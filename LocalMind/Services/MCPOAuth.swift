@@ -321,16 +321,33 @@ final class MCPOAuthService {
 
     /// A valid access token for the server, refreshing when it's about to
     /// expire. nil when the user has never signed in to this server.
-    func validToken(for serverName: String) async -> MCPOAuthToken? {
+    ///
+    /// The metadata and client caches are in memory only, so after a relaunch
+    /// they're empty while the Keychain still holds a token. Passing the
+    /// server URL lets an expired token be refreshed by rediscovering the
+    /// metadata and reading the registered client back from defaults —
+    /// otherwise the stale token is sent and the server rejects every call
+    /// until the user signs in again.
+    func validToken(for serverName: String, serverURL: URL? = nil) async -> MCPOAuthToken? {
         guard let stored = MCPTokenStore.load(for: serverName) else { return nil }
         guard stored.isExpired() else { return stored }
-        guard let refresh = stored.refreshToken,
-              let metadata = cachedMetadata[serverName] else { return stored }
+        guard let refresh = stored.refreshToken else { return stored }
+
+        if cachedMetadata[serverName] == nil, let serverURL,
+           let discovered = await discoverMetadata(for: serverURL) {
+            cachedMetadata[serverName] = discovered
+        }
+        if cachedClientID[serverName] == nil, let saved = Self.savedClient(for: serverName) {
+            cachedClientID[serverName] = saved.id
+            cachedClientSecret[serverName] = saved.secret
+        }
+        guard let metadata = cachedMetadata[serverName],
+              let clientID = cachedClientID[serverName] else { return stored }
 
         guard let refreshed = try? await exchange(
             body: MCPOAuthRequests.refreshBody(
                 refreshToken: refresh,
-                clientID: cachedClientID[serverName] ?? "",
+                clientID: clientID,
                 clientSecret: cachedClientSecret[serverName]
             ),
             at: metadata.tokenEndpoint
@@ -458,10 +475,8 @@ final class MCPOAuthService {
     /// dynamically (RFC 7591) so the user never has to create an app
     /// registration by hand.
     private func clientCredentials(for serverName: String, metadata: MCPOAuthMetadata) async throws -> (String, String?) {
-        let key = "mcpOAuthClient.\(serverName)"
-        if let saved = UserDefaults.standard.dictionary(forKey: key),
-           let id = saved["client_id"] as? String {
-            return (id, saved["client_secret"] as? String)
+        if let saved = Self.savedClient(for: serverName) {
+            return (saved.id, saved.secret)
         }
 
         guard let registrationEndpoint = metadata.registrationEndpoint else {
@@ -488,11 +503,23 @@ final class MCPOAuthService {
 
         let secret = json["client_secret"] as? String
         // Only the client id/secret pair lives here; tokens go to the Keychain.
-        UserDefaults.standard.set(
-            ["client_id": clientID, "client_secret": secret as Any],
-            forKey: key
-        )
+        // A public client (token_endpoint_auth_method "none", which is what we
+        // ask for) gets no secret back — and a nil boxed as Any isn't a
+        // property-list value, so writing it would crash in UserDefaults.
+        var record = ["client_id": clientID]
+        if let secret { record["client_secret"] = secret }
+        UserDefaults.standard.set(record, forKey: Self.clientDefaultsKey(for: serverName))
         return (clientID, secret)
+    }
+
+    private static func clientDefaultsKey(for serverName: String) -> String {
+        "mcpOAuthClient.\(serverName)"
+    }
+
+    private static func savedClient(for serverName: String) -> (id: String, secret: String?)? {
+        guard let saved = UserDefaults.standard.dictionary(forKey: clientDefaultsKey(for: serverName)),
+              let id = saved["client_id"] as? String else { return nil }
+        return (id, saved["client_secret"] as? String)
     }
 
     private func exchange(body: String, at endpoint: URL) async throws -> MCPOAuthToken {

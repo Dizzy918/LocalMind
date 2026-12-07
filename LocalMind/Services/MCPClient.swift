@@ -564,7 +564,7 @@ actor MCPClient: Sendable {
         // in by hand keeps working.
         if httpExtraHeaders["Authorization"] == nil {
             let serverName = config.name
-            if let token = await MCPOAuthService.shared.validToken(for: serverName) {
+            if let token = await MCPOAuthService.shared.validToken(for: serverName, serverURL: url) {
                 req.setValue(token.authorizationHeader, forHTTPHeaderField: "Authorization")
             }
         }
