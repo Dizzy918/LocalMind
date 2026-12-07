@@ -40,4 +40,21 @@ enum AppServices {
     static var isReadyForAutomation: Bool {
         dataStore != nil && generationService != nil && profileStore?.isSignedIn == true
     }
+
+    /// Waits a little for a cold-launched app to finish starting. A shortcut
+    /// that opens LocalMind runs its action straight away, before services
+    /// are registered or a backend has been found, and failed every time it
+    /// started the app. Returns once ready (backend included when
+    /// `needsBackend`), or when `timeout` passes — callers then report what's
+    /// still missing.
+    static func waitUntilReady(needsBackend: Bool, timeout: Duration = .seconds(15)) async {
+        let clock = ContinuousClock()
+        let deadline = clock.now + timeout
+        while clock.now < deadline, !Task.isCancelled {
+            if isReadyForAutomation, !needsBackend || generationService?.hasAvailableBackend == true { return }
+            // The app is up but nobody is signed in: waiting won't help.
+            if dataStore != nil, profileStore?.isSignedIn == false { return }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+    }
 }

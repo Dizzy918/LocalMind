@@ -48,6 +48,14 @@ final class ChatMemoryStore {
     /// an *edit* to an old turn apart from an *append* of a new one.
     private var contentSignatures: [UUID: Int] = [:]
     private let fileURL: URL
+    /// Conversations being embedded right now. A second request for one of
+    /// them (launch backfill racing an answer finishing) waits its turn in
+    /// `queuedWhileIndexing` instead of embedding the same exchanges twice.
+    private var indexing: Set<UUID> = []
+    private var queuedWhileIndexing: [UUID: Conversation] = [:]
+    /// Bumped by every forget, so an indexing pass that was mid-embed when
+    /// its chat was deleted throws its results away instead of resurrecting it.
+    private var forgetEpoch = 0
 
     /// Uses Apple embeddings unconditionally: always available, on-device,
     /// and immune to the knowledge base's provider lock.
@@ -78,6 +86,20 @@ final class ChatMemoryStore {
     /// Cheap when nothing changed; call after every completed generation.
     func indexConversation(_ conversation: Conversation) async {
         guard Self.isEnabled else { return }
+        guard !indexing.contains(conversation.id) else {
+            queuedWhileIndexing[conversation.id] = conversation
+            return
+        }
+        indexing.insert(conversation.id)
+        await index(conversation)
+        indexing.remove(conversation.id)
+        if let next = queuedWhileIndexing.removeValue(forKey: conversation.id) {
+            await indexConversation(next)
+        }
+    }
+
+    private func index(_ conversation: Conversation) async {
+        let epoch = forgetEpoch
         let exchanges = Self.exchanges(from: conversation.messages)
         var alreadyIndexed = indexedExchangeCounts[conversation.id] ?? 0
 
@@ -104,9 +126,10 @@ final class ChatMemoryStore {
         }
         guard await provider.probe() else { return }
 
+        var embedded: [ChatMemoryEntry] = []
         for exchange in exchanges[alreadyIndexed...] {
             guard let embedding = await provider.embed(exchange) else { continue }
-            entries.append(ChatMemoryEntry(
+            embedded.append(ChatMemoryEntry(
                 id: UUID(),
                 conversationID: conversation.id,
                 title: conversation.title,
@@ -115,6 +138,10 @@ final class ChatMemoryStore {
                 updatedAt: conversation.updatedAt
             ))
         }
+        // Forgotten while embedding (the chat was deleted, or memory wiped):
+        // keep nothing. Anything still wanted is picked up next time.
+        guard epoch == forgetEpoch else { return }
+        entries.append(contentsOf: embedded)
         indexedExchangeCounts[conversation.id] = exchanges.count
         contentSignatures[conversation.id] = Self.signature(of: exchanges[...])
         refreshTitle(conversation)
@@ -146,6 +173,8 @@ final class ChatMemoryStore {
 
     /// Drops everything remembered from one conversation (called on delete).
     func forget(conversationID: UUID) {
+        forgetEpoch += 1
+        queuedWhileIndexing[conversationID] = nil
         let before = entries.count
         entries.removeAll { $0.conversationID == conversationID }
         indexedExchangeCounts[conversationID] = nil
@@ -155,6 +184,8 @@ final class ChatMemoryStore {
 
     /// Wipes the whole memory index.
     func forgetEverything() {
+        forgetEpoch += 1
+        queuedWhileIndexing.removeAll()
         entries.removeAll()
         indexedExchangeCounts.removeAll()
         contentSignatures.removeAll()

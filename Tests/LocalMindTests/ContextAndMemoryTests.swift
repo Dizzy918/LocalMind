@@ -191,6 +191,22 @@ final class ChatMemoryStoreTests: XCTestCase {
         XCTAssertEqual(store.entryCount, 2)
     }
 
+    func testOverlappingIndexingOfOneChatDoesNotDuplicate() async throws {
+        guard EmbeddingService.isAvailable else {
+            throw XCTSkip("On-device embeddings unavailable on this machine")
+        }
+        // The launch backfill and a just-finished answer can index the same
+        // chat at once; each must not embed the same exchange.
+        let convo = Conversation(title: "Chat", messages: [
+            ChatMessage(role: .user, content: "How do tides work?"),
+            ChatMessage(role: .assistant, content: "The moon's gravity pulls the oceans.")
+        ])
+        async let first: Void = store.indexConversation(convo)
+        async let second: Void = store.indexConversation(convo)
+        _ = await (first, second)
+        XCTAssertEqual(store.entryCount, 1)
+    }
+
     func testEditingAnEarlierTurnReindexesInsteadOfGoingStale() async throws {
         guard EmbeddingService.isAvailable else {
             throw XCTSkip("On-device embeddings unavailable on this machine")
