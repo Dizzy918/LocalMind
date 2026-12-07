@@ -591,9 +591,13 @@ struct SettingsView: View {
         panel.begin { response in
             guard response == .OK, let url = panel.url,
                   let data = try? Data(contentsOf: url) else { return }
+            guard DataStore.decodeConversationExport(data) != nil else {
+                importStatus = "Could not parse the file — is it a LocalMind export?"
+                return
+            }
             let count = dataStore.importConversations(from: data)
             importStatus = count == 0
-                ? "Could not parse the file — is it a LocalMind export?"
+                ? "Nothing new — every conversation in this file is already here."
                 : "Imported \(count) conversation\(count == 1 ? "" : "s")."
         }
     }
@@ -605,8 +609,15 @@ struct SettingsView: View {
             savePanel.nameFieldStringValue = "LocalMind_Export.json"
             
             savePanel.begin { response in
-                if response == .OK, let url = savePanel.url {
-                    try? data.write(to: url)
+                guard response == .OK, let url = savePanel.url else { return }
+                do {
+                    try data.write(to: url, options: .atomic)
+                } catch {
+                    let alert = NSAlert()
+                    alert.messageText = "The export couldn't be saved"
+                    alert.informativeText = error.localizedDescription
+                    alert.alertStyle = .warning
+                    alert.runModal()
                 }
             }
         }

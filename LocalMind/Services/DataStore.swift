@@ -245,8 +245,15 @@ final class DataStore {
         }
     }
 
+    /// Where a chat's unsent text is kept until it's sent.
+    nonisolated static func draftKey(for conversationID: UUID) -> String {
+        "draft_\(conversationID.uuidString)"
+    }
+
     func deleteConversation(_ conversation: Conversation) {
         conversations.removeAll { $0.id == conversation.id }
+        // Unsent text typed into a deleted chat shouldn't outlive it.
+        defaults.removeObject(forKey: Self.draftKey(for: conversation.id))
 
         let url = conversationURL(for: conversation.id)
         try? fileManager.removeItem(at: url)
@@ -267,25 +274,25 @@ final class DataStore {
     /// is replaced only if the incoming `updatedAt` is newer.
     @discardableResult
     func importConversations(from data: Data) -> Int {
-        let decoder = JSONDecoder()
-        var imported: [Conversation] = []
-        if let many = try? decoder.decode([Conversation].self, from: data) {
-            imported = many
-        } else if let one = try? decoder.decode(Conversation.self, from: data) {
-            imported = [one]
-        } else {
-            return 0
-        }
+        guard let imported = Self.decodeConversationExport(data) else { return 0 }
 
         var added = 0
-        for incoming in imported {
+        for var incoming in imported {
             if let existingIndex = conversations.firstIndex(where: { $0.id == incoming.id }) {
                 if incoming.updatedAt > conversations[existingIndex].updatedAt {
+                    incoming.profileID = conversations[existingIndex].profileID
                     conversations[existingIndex] = incoming
                     saveConversation(incoming)
                     added += 1
                 }
             } else {
+                // A chat exported on another Mac belongs to a profile that
+                // doesn't exist here, which left it invisible under every
+                // profile. It joins the active profile instead (saving
+                // stamps unowned conversations).
+                if let owner = incoming.profileID, !profileExists(owner) {
+                    incoming.profileID = nil
+                }
                 saveConversation(incoming)
                 added += 1
             }
@@ -293,8 +300,32 @@ final class DataStore {
         return added
     }
 
+    /// Decodes a conversation export: an array (Export All) or a single chat
+    /// (the chat menu's JSON export), in either date format. The chat menu
+    /// writes ISO 8601 dates, which a plain decoder rejects, so its exports
+    /// could never be imported back. nil when the data isn't an export.
+    static func decodeConversationExport(_ data: Data) -> [Conversation]? {
+        let iso = JSONDecoder()
+        iso.dateDecodingStrategy = .iso8601
+        for decoder in [JSONDecoder(), iso] {
+            if let many = try? decoder.decode([Conversation].self, from: data) { return many }
+            if let one = try? decoder.decode(Conversation.self, from: data) { return [one] }
+        }
+        return nil
+    }
+
+    private func profileExists(_ id: UUID) -> Bool {
+        let file = baseDirectory
+            .appendingPathComponent("profiles", isDirectory: true)
+            .appendingPathComponent("\(id.uuidString).json")
+        return fileManager.fileExists(atPath: file.path)
+    }
+
     func deleteAllConversations() {
         conversations.removeAll()
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("draft_") {
+            defaults.removeObject(forKey: key)
+        }
 
         let dir = baseDirectory.appendingPathComponent("conversations")
         if let files = try? fileManager.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
@@ -511,17 +542,20 @@ final class DataStore {
 
         for message in conversation.messages {
             let content = message.content
-            let lower = content.lowercased()
-            guard let range = lower.range(of: firstTerm) else { continue }
+            // Found in the text itself, the way `matches` compares (localized,
+            // case-insensitive). Offsets measured in a lowercased copy were
+            // applied to the original, and lowercasing can change a string's
+            // length — enough to step past its end and crash.
+            guard let range = content.range(of: firstTerm, options: .caseInsensitive,
+                                            range: nil, locale: .current) else { continue }
             let radius = 40
-            let startOffset = max(0, lower.distance(from: lower.startIndex, to: range.lowerBound) - radius)
-            let matchEndOffset = lower.distance(from: lower.startIndex, to: range.upperBound)
-            let endOffset = min(content.count, matchEndOffset + radius)
-            let startIdx = content.index(content.startIndex, offsetBy: startOffset)
-            let endIdx = content.index(content.startIndex, offsetBy: endOffset)
-            let prefix = startOffset > 0 ? "…" : ""
-            let suffix = endOffset < content.count ? "…" : ""
-            return prefix + content[startIdx..<endIdx]
+            let start = content.index(range.lowerBound, offsetBy: -radius, limitedBy: content.startIndex)
+                ?? content.startIndex
+            let end = content.index(range.upperBound, offsetBy: radius, limitedBy: content.endIndex)
+                ?? content.endIndex
+            let prefix = start > content.startIndex ? "…" : ""
+            let suffix = end < content.endIndex ? "…" : ""
+            return prefix + content[start..<end]
                 .replacingOccurrences(of: "\n", with: " ")
                 .trimmingCharacters(in: .whitespaces) + suffix
         }

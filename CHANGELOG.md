@@ -69,6 +69,11 @@ Notable changes to LocalMind. Dates are release dates.
 - A new chat's first answer is no longer queued behind its title and emoji requests on servers that answer one request at a time
 - **Export as PDF** writes the file (the off-screen page was discarded before it loaded), and failed exports say so
 - Interrupted model downloads are reported as failed instead of finished, and download or delete errors show Ollama's reason
+- A chat exported as JSON from its menu can be imported again (its dates were rejected), chats imported from another Mac show up under the active profile, and re-importing an unchanged file says so instead of "could not parse"
+- ⇧⌘T brings back the closed tab, not just its chat
+- Deleting a chat, or clearing all history, also deletes its unsent draft
+- Search snippets can no longer crash on text whose length changes when lowercased
+- Re-running agents in the team view can't be marked finished by the previous run
 - Read-aloud skips markdown symbols, code blocks, links' URLs and reasoning, and picks a voice for the answer's language instead of always American English
 - The floating bubble no longer accepts a question while it is still answering (it was saved but never answered), lists only the active profile's recent chats, and can't attach a stale screenshot when a capture fails
 - **Apple Intelligence no longer runs out of context after a few messages.** It reused one session for every request, so each turn re-sent all earlier exchanges from every chat; overlapping requests (a title being written while an answer streamed) also failed. It now honours temperature and response length, and explains context-window and guardrail errors
