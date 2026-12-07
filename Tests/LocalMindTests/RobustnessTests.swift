@@ -350,3 +350,25 @@ final class MessageRobustnessTests: XCTestCase {
         XCTAssertGreaterThan(TokenEstimator.estimate(String(repeating: "a", count: 10_000)), 0)
     }
 }
+
+final class MemoryPressureTransitionTests: XCTestCase {
+
+    func testOnlyARiseIsAnnounced() {
+        var result = MemoryPressureMonitor.transition(from: .normal, event: .warning)
+        XCTAssertEqual(result.level, .warning)
+        XCTAssertTrue(result.announce)
+
+        result = MemoryPressureMonitor.transition(from: .warning, event: .warning)
+        XCTAssertFalse(result.announce, "a repeat warning shouldn't notify again")
+
+        result = MemoryPressureMonitor.transition(from: .warning, event: .critical)
+        XCTAssertEqual(result.level, .critical)
+        XCTAssertTrue(result.announce)
+    }
+
+    func testRecoveryClearsThePressure() {
+        let result = MemoryPressureMonitor.transition(from: .critical, event: .normal)
+        XCTAssertEqual(result.level, .normal)
+        XCTAssertFalse(result.announce)
+    }
+}

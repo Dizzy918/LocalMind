@@ -35,6 +35,10 @@ final class DataStore {
     private let fileManager = FileManager.default
     let baseDirectory: URL
 
+    /// Told which conversations were just deleted, so work still running for
+    /// them (an answer being written) can be dropped rather than saved back.
+    @ObservationIgnored var onConversationsDeleted: (([UUID]) -> Void)?
+
     /// Where profile scoping reads `activeProfileID`. Production uses
     /// `.standard`; tests inject an isolated suite so the profile filter can't
     /// be polluted by another parallel test process sharing `.standard`.
@@ -266,6 +270,7 @@ final class DataStore {
         Task { @MainActor in
             ChatMemoryStore.shared.forget(conversationID: deletedID)
         }
+        onConversationsDeleted?([deletedID])
     }
 
     /// Imports a JSON file produced by either `Export All` (an array of conversations)
@@ -322,6 +327,7 @@ final class DataStore {
     }
 
     func deleteAllConversations() {
+        let deletedIDs = conversations.map(\.id)
         conversations.removeAll()
         for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("draft_") {
             defaults.removeObject(forKey: key)
@@ -339,6 +345,7 @@ final class DataStore {
         Task { @MainActor in
             ChatMemoryStore.shared.forgetEverything()
         }
+        onConversationsDeleted?(deletedIDs)
     }
 
     func conversationsForSelection(_ selection: SidebarSelection, includeArchived: Bool = false, tag: String? = nil) -> [Conversation] {

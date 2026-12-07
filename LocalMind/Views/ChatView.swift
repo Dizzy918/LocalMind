@@ -37,6 +37,8 @@ struct ChatView: View {
     @State private var attachedImageData: Data?
     @State private var isTargetedByDrop = false
     @State private var isProcessingImage = false
+    /// Name of a dropped or picked document being read into the message.
+    @State private var readingAttachmentName: String?
     
     // Prompt History state (0 means current empty input, 1 means last sent message, etc.)
     @State private var historyOffset: Int = 0
@@ -131,51 +133,27 @@ struct ChatView: View {
             }
             .background(AppTheme.Colors.backgroundPrimary)
             // Global drop zone for the entire chat view
-            .onDrop(of: [.image, .pdf, .plainText], isTargeted: $isTargetedByDrop) { providers in
-                if let provider = providers.first(where: { $0.canLoadObject(ofClass: NSImage.self) }) {
-                    isProcessingImage = true // Show loading indicator
-                    
-                    provider.loadObject(ofClass: NSImage.self) { image, error in
-                        if let nsImage = image as? NSImage {
-                            // Explicitly hop back to the MainActor
-                            Task { @MainActor in
-                                let optimizedData = optimizeImageForAI(nsImage)
-                                self.attachedImageData = optimizedData
-                                self.isProcessingImage = false
-                            }
-                        } else {
-                            Task { @MainActor in
-                                self.isProcessingImage = false
-                            }
+            .onDrop(of: [.fileURL, .image], isTargeted: $isTargetedByDrop) { providers in
+                // Files first, so a dropped Word or PDF document is read the
+                // way the knowledge base reads it; image data (dragged out of
+                // a browser, say) has no file behind it.
+                let fileProviders = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
+                if !fileProviders.isEmpty {
+                    for provider in fileProviders {
+                        _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                            guard let url else { return }
+                            Task { @MainActor in attachFile(at: url) }
                         }
                     }
                     return true
-                } else if let provider = providers.first {
-                    // Try to load as a file URL for PDF/Text
-                    provider.loadItem(forTypeIdentifier: UTType.item.identifier, options: nil) { (item, error) in
-                        guard let data = item as? Data,
-                              let url = URL(dataRepresentation: data, relativeTo: nil) else { return }
-                        
+                }
+                if let provider = providers.first(where: { $0.canLoadObject(ofClass: NSImage.self) }) {
+                    isProcessingImage = true // Show loading indicator
+                    provider.loadObject(ofClass: NSImage.self) { image, _ in
+                        let nsImage = image as? NSImage
                         Task { @MainActor in
-                            do {
-                                let fileExtension = url.pathExtension.lowercased()
-                                var extractedText = ""
-                                
-                                if fileExtension == "pdf" {
-                                    if let pdfDocument = PDFDocument(url: url) {
-                                        extractedText = (0..<pdfDocument.pageCount).compactMap { pdfDocument.page(at: $0)?.string }.joined(separator: "\n")
-                                    }
-                                } else {
-                                    extractedText = try String(contentsOf: url, encoding: .utf8)
-                                }
-                                
-                                if !extractedText.isEmpty {
-                                    if !self.inputText.isEmpty { self.inputText += "\n\n" }
-                                    self.inputText += "📄 \(url.lastPathComponent):\n```\n\(extractedText)\n```\n"
-                                }
-                            } catch {
-                                print("Failed to read dropped file: \(error)")
-                            }
+                            if let nsImage { self.attachedImageData = optimizeImageForAI(nsImage) }
+                            self.isProcessingImage = false
                         }
                     }
                     return true
@@ -1076,6 +1054,18 @@ struct ChatView: View {
             starPromptBanner
             VStack(spacing: 0) {
                 // Attachment preview inside the pill
+                if let name = readingAttachmentName {
+                    HStack(spacing: AppTheme.Spacing.sm) {
+                        ProgressView().controlSize(.small)
+                        Text("Reading \(name)…")
+                            .font(AppTheme.Typography.caption)
+                            .foregroundStyle(AppTheme.Colors.textSecondary)
+                            .lineLimit(1)
+                        Spacer()
+                    }
+                    .padding(.horizontal, AppTheme.Spacing.md)
+                    .padding(.top, AppTheme.Spacing.md)
+                }
                 if isProcessingImage {
                     HStack(spacing: AppTheme.Spacing.sm) {
                         ProgressView().controlSize(.small)
@@ -1842,45 +1832,49 @@ struct ChatView: View {
     
     private func pickFile() {
         let openPanel = NSOpenPanel()
-        openPanel.allowedContentTypes = [.image, .pdf, .plainText]
-        openPanel.allowsMultipleSelection = false
+        openPanel.allowedContentTypes = [.image]
+            + DocumentImporter.supportedExtensions.compactMap { UTType(filenameExtension: $0) }
+        openPanel.allowsMultipleSelection = true
         openPanel.canChooseDirectories = false
         openPanel.canCreateDirectories = false
-        openPanel.title = "Select a file to attach"
-        
-        if openPanel.runModal() == .OK, let url = openPanel.url {
-            Task { @MainActor in
-                do {
-                    let fileExtension = url.pathExtension.lowercased()
-                    
-                    if let type = try? url.resourceValues(forKeys: [.contentTypeKey]).contentType, type.conforms(to: .image) {
-                        if let nsImage = NSImage(contentsOf: url) {
-                            self.isProcessingImage = true
-                            let optimizedData = optimizeImageForAI(nsImage)
-                            self.attachedImageData = optimizedData
-                            self.isProcessingImage = false
-                        }
-                        return
-                    }
-                    
-                    var extractedText = ""
-                    
-                    if fileExtension == "pdf" {
-                        if let pdfDocument = PDFDocument(url: url) {
-                            extractedText = (0..<pdfDocument.pageCount).compactMap { pdfDocument.page(at: $0)?.string }.joined(separator: "\n")
-                        }
-                    } else {
-                        extractedText = try String(contentsOf: url, encoding: .utf8)
-                    }
-                    
-                    if !extractedText.isEmpty {
-                        if !self.inputText.isEmpty { self.inputText += "\n\n" }
-                        self.inputText += "📄 \(url.lastPathComponent):\n```\n\(extractedText)\n```\n"
-                    }
-                } catch {
-                    print("Failed to read selected file: \(error)")
-                }
+        openPanel.title = "Select files to attach"
+
+        guard openPanel.runModal() == .OK else { return }
+        for url in openPanel.urls { attachFile(at: url) }
+    }
+
+    /// Longest document text put into a message. A whole book would swamp the
+    /// input field and any model's context; the knowledge base is the place
+    /// for those.
+    private static let attachmentCharacterLimit = 100_000
+
+    /// Attaches a picked or dropped file. Images go to the model's vision
+    /// input; anything else is read as the knowledge base reads it (PDF, with
+    /// OCR for scans, Word, EPUB, HTML, RTF, code, plain text) and added to
+    /// the message. Only images, PDFs and plain text used to be accepted, a
+    /// scanned PDF came through empty, and failures went unreported.
+    private func attachFile(at url: URL) {
+        let type = try? url.resourceValues(forKeys: [.contentTypeKey]).contentType
+        if type?.conforms(to: .image) == true, let image = NSImage(contentsOf: url) {
+            attachedImageData = optimizeImageForAI(image)
+            return
+        }
+        let name = url.lastPathComponent
+        readingAttachmentName = name
+        Task { @MainActor in
+            let text = await DocumentImporter.extractTextInBackground(from: url)?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if readingAttachmentName == name { readingAttachmentName = nil }
+            guard let text, !text.isEmpty else {
+                ChatAttachmentFailure.show(fileName: name)
+                return
             }
+            var body = String(text.prefix(Self.attachmentCharacterLimit))
+            if text.count > Self.attachmentCharacterLimit {
+                body += "\n[… \(text.count - Self.attachmentCharacterLimit) more characters not included]"
+            }
+            if !inputText.isEmpty { inputText += "\n\n" }
+            inputText += "📄 \(name):\n```\n\(body)\n```\n"
         }
     }
 }
@@ -1978,6 +1972,16 @@ final class PDFExportCoordinator: NSObject, WKNavigationDelegate {
 
 /// Tells the user an export didn't happen. Write failures used to be
 /// swallowed, leaving them to find out when the file wasn't there.
+enum ChatAttachmentFailure {
+    static func show(fileName: String) {
+        let alert = NSAlert()
+        alert.messageText = "“\(fileName)” couldn't be attached"
+        alert.informativeText = "LocalMind couldn't find any text in it. It reads PDFs (scans included), Word, EPUB, HTML, RTF, code and plain-text files, and images."
+        alert.alertStyle = .warning
+        alert.runModal()
+    }
+}
+
 enum ChatExportFailure {
     static func show(_ error: Error) {
         let alert = NSAlert()
