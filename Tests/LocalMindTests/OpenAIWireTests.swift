@@ -441,6 +441,34 @@ final class OpenAIWireTests: XCTestCase {
         }
     }
 
+    func testRejectedTokenSaysToCheckItRatherThanAddOne() async throws {
+        server = try ScriptedHTTPServer { _ in
+            ScriptedHTTPServer.json(#"{"error":"invalid key"}"#, status: 401)
+        }
+        try server.start()
+        let service = OpenAICompatibleService(baseURL: server.baseURL, apiKey: "sk-wrong")
+        do {
+            _ = try await service.listModels()
+            XCTFail("expected an error")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("rejected the API token"), error.localizedDescription)
+            XCTAssertTrue(error.localizedDescription.contains("Settings → Providers"), error.localizedDescription)
+        }
+        var streamError: Error?
+        do {
+            for try await _ in service.streamChat(messages: [ChatMessage(role: .user, content: "hi")], systemPrompt: nil, modelOverride: nil, parameters: nil, tools: nil) {}
+        } catch { streamError = error }
+        XCTAssertTrue(streamError?.localizedDescription.contains("rejected the API token") == true, "\(String(describing: streamError))")
+    }
+
+    func testAuthFailureMessageNamesTheFix() {
+        XCTAssertEqual(
+            OpenAICompatibleService.authFailureMessage(backendName: "LM Studio", sentToken: false),
+            "LM Studio needs an API token. Add it in Settings → Providers → OpenAI-Compatible Server."
+        )
+        XCTAssertTrue(OpenAICompatibleService.authFailureMessage(backendName: "LM Studio", sentToken: true).hasPrefix("LM Studio rejected the API token."))
+    }
+
     func testTokenScopeMatchesHostAndPortOnly() {
         let lmStudio = URL(string: "http://localhost:1234")!
         XCTAssertTrue(AIServiceManager.sameServer(lmStudio, URL(string: "http://127.0.0.1:1234/")!))

@@ -603,7 +603,7 @@ final class AIServiceManager {
             currentService = nil
             currentBackend = .none
             statusMessage = serverNeedingToken.map {
-                "\($0) is running but needs an API token. Add it in Settings → OpenAI-Compatible Server."
+                "\($0.name) is running, but " + OpenAICompatibleService.authFailureMessage(backendName: "it", sentToken: $0.sentToken)
             } ?? "No AI backend available"
             availableModels = []
             availableOpenAIModels = []
@@ -656,7 +656,7 @@ final class AIServiceManager {
         switch await service.probe() {
         case .available: return true
         case .needsAuthentication:
-            serverNeedingToken = openAIServerName
+            serverNeedingToken = (openAIServerName, service.sendsToken)
             return false
         case .unavailable: return false
         }
@@ -664,7 +664,7 @@ final class AIServiceManager {
 
     /// Set during detection when a server answered but refused us for lack of
     /// a valid API token, so the status can say so instead of "unavailable".
-    @ObservationIgnored private var serverNeedingToken: String?
+    @ObservationIgnored private var serverNeedingToken: (name: String, sentToken: Bool)?
 
     /// Scans common local AI server ports to auto-detect running servers.
     private func autoDetectOpenAIServer() async -> (service: OpenAICompatibleService, name: String)? {
@@ -685,7 +685,7 @@ final class AIServiceManager {
             case .available:
                 return (service, preset.name)
             case .needsAuthentication:
-                serverNeedingToken = preset.name
+                serverNeedingToken = (preset.name, service.sendsToken)
             case .unavailable:
                 break
             }
