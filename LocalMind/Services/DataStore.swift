@@ -204,6 +204,16 @@ final class DataStore {
             stamped.profileID = uuid
         }
         if let index = conversations.firstIndex(where: { $0.id == stamped.id }) {
+            // The rolling summary stands in for the oldest messages. If an
+            // edit, delete, merge or branch switch changed any of them, it
+            // describes a conversation that no longer exists — drop it and
+            // let the next answer rebuild it.
+            if stamped.summarizedMessageCount > 0,
+               !Conversation.sharePrefix(conversations[index].messages, stamped.messages,
+                                         count: stamped.summarizedMessageCount) {
+                stamped.contextSummary = nil
+                stamped.summarizedMessageCount = 0
+            }
             conversations[index] = stamped
         } else {
             conversations.insert(stamped, at: 0)

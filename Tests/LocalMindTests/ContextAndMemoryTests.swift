@@ -393,3 +393,89 @@ final class PromptSnippetAndCatalogTests: XCTestCase {
         }
     }
 }
+
+// MARK: - Rolling summary invalidation
+
+final class RollingSummaryInvalidationTests: XCTestCase {
+
+    var dataStore: DataStore!
+    var testDir: URL!
+
+    override func setUp() {
+        super.setUp()
+        testDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LocalMindTests-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: testDir, withIntermediateDirectories: true)
+        dataStore = DataStore(baseDirectoryOverride: testDir)
+    }
+
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: testDir)
+        dataStore = nil
+        super.tearDown()
+    }
+
+    /// A conversation of `count` messages whose first `summarized` are
+    /// covered by a saved summary.
+    private func summarizedConversation(count: Int = 6, summarized: Int = 4) -> Conversation {
+        var conversation = Conversation(title: "Long")
+        conversation.messages = (0..<count).map {
+            ChatMessage(role: $0 % 2 == 0 ? .user : .assistant, content: "message \($0)")
+        }
+        conversation.contextSummary = "They talked about messages 0 to 3."
+        conversation.summarizedMessageCount = summarized
+        dataStore.saveConversation(conversation)
+        return dataStore.conversations.first { $0.id == conversation.id }!
+    }
+
+    func testAppendingKeepsTheSummary() {
+        var conversation = summarizedConversation()
+        conversation.messages.append(ChatMessage(role: .user, content: "new"))
+        dataStore.saveConversation(conversation)
+        let saved = dataStore.conversations.first { $0.id == conversation.id }!
+        XCTAssertEqual(saved.summarizedMessageCount, 4)
+        XCTAssertNotNil(saved.contextSummary)
+    }
+
+    func testEditingAfterTheSummarizedStretchKeepsTheSummary() {
+        var conversation = summarizedConversation()
+        conversation.messages[5].content = "changed"
+        dataStore.saveConversation(conversation)
+        XCTAssertEqual(dataStore.conversations.first { $0.id == conversation.id }?.summarizedMessageCount, 4)
+    }
+
+    func testEditingASummarizedMessageDropsTheSummary() {
+        var conversation = summarizedConversation()
+        conversation.messages[1].content = "something else entirely"
+        dataStore.saveConversation(conversation)
+        let saved = dataStore.conversations.first { $0.id == conversation.id }!
+        XCTAssertNil(saved.contextSummary)
+        XCTAssertEqual(saved.summarizedMessageCount, 0)
+    }
+
+    func testTruncatingIntoTheSummarizedStretchDropsTheSummary() {
+        var conversation = summarizedConversation()
+        conversation.messages = Array(conversation.messages.prefix(2))
+        dataStore.saveConversation(conversation)
+        let saved = dataStore.conversations.first { $0.id == conversation.id }!
+        XCTAssertNil(saved.contextSummary)
+        XCTAssertEqual(saved.summarizedMessageCount, 0)
+    }
+
+    func testDeletingASummarizedMessageDropsTheSummary() {
+        var conversation = summarizedConversation()
+        conversation.messages.remove(at: 0)
+        dataStore.saveConversation(conversation)
+        XCTAssertEqual(dataStore.conversations.first { $0.id == conversation.id }?.summarizedMessageCount, 0)
+    }
+
+    func testSharePrefix() {
+        let a = ChatMessage(role: .user, content: "a")
+        let b = ChatMessage(role: .assistant, content: "b")
+        XCTAssertTrue(Conversation.sharePrefix([a, b], [a, b], count: 2))
+        XCTAssertTrue(Conversation.sharePrefix([a, b], [a], count: 1))
+        XCTAssertTrue(Conversation.sharePrefix([], [], count: 0))
+        XCTAssertFalse(Conversation.sharePrefix([a, b], [a], count: 2))
+        XCTAssertFalse(Conversation.sharePrefix([a, b], [b, a], count: 1))
+    }
+}

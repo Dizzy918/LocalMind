@@ -26,6 +26,10 @@ Notable changes to LocalMind. Dates are release dates.
 - Knowledge base: "Sync now" for watched folders, document filtering and newest-first sorting; re-importing a document replaces it instead of duplicating chunks
 - Voice mode's pause-to-send window is adjustable (1.0–4.0s)
 - `PRIVACY.md`, `ROADMAP.md`, and this changelog
+- **Move chats into projects** by dragging them onto a project in the sidebar (or onto Chat to take them out), or with **Move to Project** in a chat's context menu
+- **Context window** and **response length** settings under Settings → Chat → Generation Parameters
+- Reasoning from OpenAI-compatible servers (`reasoning_content` / `reasoning`, as sent by LM Studio, llama.cpp and vLLM) and from Ollama's `thinking` field is shown in the Thinking disclosure, like inline `<think>` blocks
+- The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
 - **Tool calls now work end to end.** Requests carrying tools no longer crash the app, and results are fed back to the model so it can answer using them; previously the raw output was appended to the message and the model never saw it
@@ -46,6 +50,20 @@ Notable changes to LocalMind. Dates are release dates.
 - The bubble window's conversation picker can always show the current selection
 - The automations timer no longer ticks while no automation is enabled
 - "Clear All Chat History" asks for confirmation first
+- Re-rolling an answer that then fails or is stopped keeps the earlier answers instead of losing them
+- An empty reply (for example, a reasoning model that spent its whole token budget thinking) shows an explanation instead of nothing
+- Errors from the model server — unknown model, out of memory, bad request — are reported with the server's own message instead of "HTTP 500"
+- Stopping a generation and starting a new one straight away no longer leaves the new one impossible to stop
+- Picking a model in Settings or the sidebar takes effect immediately, and an auto-detected OpenAI-compatible server is asked for a model it actually has
+- The app moves back to your preferred backend once it is reachable again
+- Server URLs entered with a trailing `/v1` or without `http://` connect
+- Images are no longer refused for vision models the app didn't recognise by name; the warning is a hint instead
+- Automations report the actual failure, and reject an unknown agent name before running
+- Cross-chat memory only recalls conversations from the active profile, and "Clear All Chat History" clears it too
+- Editing or deleting an older message drops the stale summary of earlier turns so it is rebuilt
+- Watched-folder changes made during a sync are picked up by a follow-up pass, and large folders save in batches
+- Rebuilding the knowledge index no longer overwrites documents imported, deleted or re-filed while it runs, and a document that fails to re-embed keeps its old index
+- Stopping a pipeline no longer reports an empty step; chats saved from a pipeline keep each step's tool runs
 
 ## 0.9 — 2026-07-19
 

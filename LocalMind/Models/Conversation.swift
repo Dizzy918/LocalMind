@@ -175,6 +175,18 @@ struct Conversation: Identifiable, Codable, Sendable {
         emoji ?? toolType.emoji
     }
 
+    /// True when the first `count` messages of both lists are the same
+    /// messages with the same text — i.e. a summary of that stretch still
+    /// describes it.
+    static func sharePrefix(_ old: [ChatMessage], _ new: [ChatMessage], count: Int) -> Bool {
+        guard count > 0 else { return true }
+        guard old.count >= count, new.count >= count else { return false }
+        for i in 0..<count where old[i].id != new[i].id || old[i].content != new[i].content {
+            return false
+        }
+        return true
+    }
+
     /// Auto-generate title from first user message
     mutating func updateTitleIfNeeded() {
         if title == "New Conversation",

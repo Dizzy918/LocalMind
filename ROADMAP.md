@@ -11,7 +11,6 @@ What's planned for LocalMind, roughly in order. This is a living document — it
 
 - **Knowledge base collection manager** — rename/merge/delete collections in one place
 - **Consolidate the multi-agent surfaces** — agents, teams, debate, auto-routing, and pipelines overlap; it isn't obvious which to reach for
-- **Drag & drop conversations** into projects in the sidebar
 
 ## Shipped
 
@@ -22,6 +21,7 @@ What's planned for LocalMind, roughly in order. This is a living document — it
 - **Tool calling for Apple Intelligence** — the on-device backend can call MCP tools
 - **Remote MCP servers with OAuth** — discovery, dynamic client registration, and PKCE sign-in, with tokens kept in the Keychain
 - **Tools in pipelines and the quick panel** — not just in chat
+- **Drag & drop conversations** into projects in the sidebar, plus a Move to Project menu
 
 ## Later
 
