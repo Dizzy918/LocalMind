@@ -6,6 +6,7 @@
 import Foundation
 import Speech
 import AVFoundation
+import NaturalLanguage
 
 @MainActor
 @Observable
@@ -76,16 +77,72 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
     // MARK: - Text to Speech
 
     func speak(text: String) {
+        let spoken = Self.speakableText(from: text)
+        guard !spoken.isEmpty else { return }
         if synthesizer.isSpeaking {
             synthesizer.stopSpeaking(at: .immediate)
         }
-        let utterance = AVSpeechUtterance(string: text)
+        let utterance = AVSpeechUtterance(string: spoken)
         utterance.rate = 0.5
-        if let voice = AVSpeechSynthesisVoice(language: "en-US") {
+        if let voice = Self.voice(for: spoken) {
             utterance.voice = voice
         }
         synthesizer.speak(utterance)
         isSpeaking = true
+    }
+
+    /// A voice for the text's own language. Every answer used to be read by
+    /// an American English voice, so a reply in German or Japanese came out
+    /// as gibberish. The user's regional variant wins when it matches (a
+    /// British voice for someone whose Mac is set to en-GB).
+    nonisolated static func voice(for text: String) -> AVSpeechSynthesisVoice? {
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(String(text.prefix(1000)))
+        if let language = recognizer.dominantLanguage, language != .undetermined {
+            let code = language.rawValue
+            if let regional = Locale.preferredLanguages.first(where: { $0 == code || $0.hasPrefix(code + "-") }),
+               let voice = AVSpeechSynthesisVoice(language: regional) {
+                return voice
+            }
+            if let voice = AVSpeechSynthesisVoice(language: code) {
+                return voice
+            }
+        }
+        return AVSpeechSynthesisVoice(language: AVSpeechSynthesisVoice.currentLanguageCode())
+    }
+
+    /// The answer as it should sound: markdown is formatting, not words, so
+    /// "**Note**" is read as "Note" rather than "asterisk asterisk Note", code
+    /// blocks are skipped, links are read by their text, and reasoning stays
+    /// silent.
+    nonisolated static func speakableText(from markdown: String) -> String {
+        var text = markdown.strippingThinkBlocks
+        func replace(_ pattern: String, with template: String, lines: Bool = false) {
+            guard let regex = try? NSRegularExpression(
+                pattern: pattern,
+                options: lines ? [.anchorsMatchLines] : []
+            ) else { return }
+            text = regex.stringByReplacingMatches(
+                in: text,
+                range: NSRange(text.startIndex..., in: text),
+                withTemplate: template
+            )
+        }
+        replace("```[\\s\\S]*?(```|$)", with: "\nCode omitted.\n")           // fenced code
+        replace("!\\[([^\\]]*)\\]\\([^)]*\\)", with: "$1")                    // images → alt text
+        replace("\\[([^\\]]+)\\]\\([^)]*\\)", with: "$1")                     // links → their text
+        replace("`([^`\\n]*)`", with: "$1")                                    // inline code
+        replace("^[ \\t]*\\|?[ \\t]*:?-{3,}[-:| \\t]*(\\n|$)", with: "", lines: true) // rules, table separators
+        replace("^[ \\t]*(\\*[ \\t]*){3,}(\\n|$)", with: "", lines: true)            // *** rules
+        replace("^[ \\t]{0,3}#{1,6}[ \\t]+", with: "", lines: true)                  // headings
+        replace("^[ \\t]*>[ \\t]?", with: "", lines: true)                           // quotes
+        replace("^[ \\t]*([-*+]|\\d+[.)])[ \\t]+", with: "", lines: true)            // list markers
+        replace("(\\*\\*|\\*|~~)(?=\\S)(.+?)(?<=\\S)\\1", with: "$2")                // emphasis
+        replace("^[ \\t]*\\|[ \\t]*(.*?)[ \\t]*\\|[ \\t]*$", with: "$1", lines: true) // table row edges
+        replace("[ \\t]*\\|[ \\t]*", with: ", ")                                     // table cells
+        replace("https?://\\S+", with: "link")                                 // bare URLs
+        replace("\\n{3,}", with: "\n\n")
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     func stopSpeaking() {
