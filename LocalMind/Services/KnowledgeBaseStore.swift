@@ -78,6 +78,12 @@ nonisolated enum DocumentImporter {
     ]
 
     /// Flattens a selection of files and folders into supported document URLs.
+    /// Folders of installed dependencies and build output, never worth indexing.
+    static let skippedFolderNames: Set<String> = [
+        "node_modules", "bower_components", "Pods", "Carthage", "DerivedData",
+        "__pycache__", "site-packages", "venv"
+    ]
+
     static func collectSupportedFiles(from urls: [URL]) -> [URL] {
         let fm = FileManager.default
         var result: [URL] = []
@@ -85,10 +91,24 @@ nonisolated enum DocumentImporter {
             var isDir: ObjCBool = false
             guard fm.fileExists(atPath: url.path, isDirectory: &isDir) else { continue }
             if isDir.boolValue {
-                if let enumerator = fm.enumerator(at: url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {
-                    for case let file as URL in enumerator
-                    where supportedExtensions.contains(file.pathExtension.lowercased()) {
-                        result.append(file)
+                // Packages (an app, a Photos library) and dependency folders
+                // are skipped: a watched project folder otherwise indexed all
+                // of node_modules, and a library inside one had every photo
+                // OCR'd.
+                if let enumerator = fm.enumerator(
+                    at: url,
+                    includingPropertiesForKeys: [.isDirectoryKey],
+                    options: [.skipsHiddenFiles, .skipsPackageDescendants]
+                ) {
+                    for case let file as URL in enumerator {
+                        if skippedFolderNames.contains(file.lastPathComponent),
+                           (try? file.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+                            enumerator.skipDescendants()
+                            continue
+                        }
+                        if supportedExtensions.contains(file.pathExtension.lowercased()) {
+                            result.append(file)
+                        }
                     }
                 }
             } else if supportedExtensions.contains(url.pathExtension.lowercased()) {
@@ -105,6 +125,31 @@ nonisolated enum DocumentImporter {
         await Task.detached(priority: .utility) {
             extractText(from: url)
         }.value
+    }
+
+    /// A text file's contents in whatever encoding it uses. Plenty of older
+    /// .txt and .csv files are Latin-1 or Windows-1252, or UTF-16 from
+    /// Windows tools; reading them strictly as UTF-8 failed the import.
+    static func readText(at url: URL) -> String? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return decodeText(data)
+    }
+
+    static func decodeText(_ data: Data) -> String? {
+        if var text = String(data: data, encoding: .utf8) {
+            if text.hasPrefix("\u{FEFF}") { text.removeFirst() }
+            return text
+        }
+        // UTF-16 announces itself with a byte-order mark.
+        if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]),
+           let text = String(data: data, encoding: .utf16) {
+            return text
+        }
+        // NUL bytes mean binary data with a text extension: not text.
+        guard !data.contains(0) else { return nil }
+        // Otherwise assume the usual 8-bit Western encoding; its superset,
+        // Latin-1, gives every byte a character, so this always reads.
+        return String(data: data, encoding: .windowsCP1252) ?? String(data: data, encoding: .isoLatin1)
     }
 
     static func extractText(from url: URL) -> String? {
@@ -144,7 +189,7 @@ nonisolated enum DocumentImporter {
             return text.isEmpty ? nil : text
 
         case "html", "htm":
-            guard let raw = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+            guard let raw = readText(at: url) else { return nil }
             return strippingMarkup(raw, paragraphBreaks: ["</p>", "</P>", "<br/>", "<br>", "</div>", "</h1>", "</h2>", "</h3>", "</li>"])
 
         case "rtf":
@@ -153,7 +198,7 @@ nonisolated enum DocumentImporter {
             return attributed.string
 
         default:
-            return try? String(contentsOf: url, encoding: .utf8)
+            return readText(at: url)
         }
         #else
         return try? String(contentsOf: url, encoding: .utf8)
@@ -343,6 +388,10 @@ final class KnowledgeBaseStore {
     /// listed the folder before the change, so another pass follows it; the
     /// change used to be dropped until something else touched the folder.
     private var resyncRequested = false
+    /// Watched files that gave no text, with the modification date they had
+    /// then. They're skipped until they change, so a save elsewhere in the
+    /// folder doesn't extract them all over again (OCR included).
+    private var unreadableFiles: [String: Date] = [:]
 
     /// Set while a sync is importing: each document's `save()` only marks the
     /// archive dirty, and it's written in batches. The archive holds every
@@ -415,10 +464,8 @@ final class KnowledgeBaseStore {
         for _ in 0..<2 {
             guard let current = await resolveProvider() else { return 0 }
             provider = current
-            produced = []
-            for piece in pieces {
-                guard let embedding = await current.embed(piece) else { continue }
-                produced.append(KnowledgeChunk(id: UUID(), documentID: documentID, text: piece, embedding: embedding))
+            produced = await current.embedPieces(pieces).map {
+                KnowledgeChunk(id: UUID(), documentID: documentID, text: $0.text, embedding: $0.vector)
             }
             if documents.isEmpty || current.id == embedderID { break }
         }
@@ -522,10 +569,8 @@ final class KnowledgeBaseStore {
                     summary.failed += 1
                     continue
                 }
-                var produced: [KnowledgeChunk] = []
-                for piece in EmbeddingService.chunk(text) {
-                    guard let embedding = await target.embed(piece) else { continue }
-                    produced.append(KnowledgeChunk(id: UUID(), documentID: document.id, text: piece, embedding: embedding))
+                let produced = await target.embedPieces(EmbeddingService.chunk(text)).map {
+                    KnowledgeChunk(id: UUID(), documentID: document.id, text: $0.text, embedding: $0.vector)
                 }
                 guard !produced.isEmpty else {
                     summary.failed += 1
@@ -737,6 +782,13 @@ final class KnowledgeBaseStore {
     private func syncPass() async {
         var importedSinceSave = 0
         for folder in watchedFolders {
+            // A folder that isn't there right now (an unplugged drive, an
+            // unmounted share) is skipped, not read as empty: that removed
+            // every document it held, all to be embedded again on its return.
+            var isDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: folder, isDirectory: &isDirectory),
+                  isDirectory.boolValue else { continue }
+
             let folderURL = URL(fileURLWithPath: folder)
             let files = DocumentImporter.collectSupportedFiles(from: [folderURL])
             let livePaths = Set(files.map(\.path))
@@ -753,10 +805,17 @@ final class KnowledgeBaseStore {
                 let modified = (try? FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate]) as? Date
                 if let existing = documents.first(where: { $0.sourcePath == file.path }) {
                     guard let modified, let known = existing.fileModifiedAt, modified > known else { continue }
-                    removeDocument(existing) // changed on disk → re-import below
+                    // Changed on disk. addDocument replaces the old copy once
+                    // the new one is indexed; removing it first lost the
+                    // document whenever the new version couldn't be read.
                 }
+                if let modified, unreadableFiles[file.path] == modified { continue }
                 guard let text = await DocumentImporter.extractTextInBackground(from: file),
-                      !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+                      !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    if let modified { unreadableFiles[file.path] = modified }
+                    continue
+                }
+                unreadableFiles[file.path] = nil
                 await addDocument(
                     name: file.lastPathComponent,
                     text: text,

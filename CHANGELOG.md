@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- **Faster knowledge-base indexing with Ollama** — chunks are embedded 32 to a request through `/api/embed` instead of one request each (older Ollama falls back automatically)
 - **Add a remote MCP server by URL** — Add Custom Server now offers "A remote server (URL)" with optional headers, so servers that use sign-in can be added from the app (before, only a command could be entered)
 - **Remote MCP servers with OAuth** — hosted MCP servers that use the MCP authorization spec can be signed in to from the app (discovery, dynamic client registration, PKCE, token refresh; tokens live in the Keychain)
 - **Apple Intelligence can call MCP tools**, so tools work on the on-device backend too
@@ -35,6 +36,10 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Text, CSV, code and HTML files saved as Windows-1252, Latin-1 or UTF-16 import into the knowledge base and chat instead of failing as unreadable
+- Importing or watching a folder skips app bundles, Photos libraries and dependency folders such as node_modules — a watched project folder indexed thousands of package files, and a library inside one had every photo OCR'd
+- A watched knowledge-base folder that's briefly missing (an unplugged drive, an unmounted share) keeps its documents instead of dropping them all and re-embedding everything when it's back
+- A changed file in a watched folder keeps its indexed copy until the new version has been read, and files that give no text aren't extracted again (OCR included) every time something else in the folder changes
 - Tabs, the backend status dot and the Voice Mode orb work with VoiceOver: they were click-only views it couldn't press (a tab also offers Close Tab as an action)
 - A remote MCP server that restarts, or lets an idle session expire, no longer breaks every later tool call with "HTTP 404": LocalMind starts a new session and retries
 - Remote MCP errors say what to do: a wrong address points at the /mcp endpoint, and other failures show the server's own message instead of a bare status code

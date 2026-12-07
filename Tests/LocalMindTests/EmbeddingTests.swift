@@ -273,3 +273,86 @@ final class EmbeddingTests: XCTestCase {
         XCTAssertEqual(EmbeddingService.cosineSimilarity(shortDim, shortDim), 1.0, accuracy: 1e-6)
     }
 }
+
+final class DocumentCollectionTests: XCTestCase {
+
+    private var root: URL!
+
+    override func setUpWithError() throws {
+        root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LocalMindCollect-\(UUID().uuidString)")
+        let fm = FileManager.default
+        for dir in ["Notes/Sub", "Project/node_modules/pkg", "Project/src", "Viewer.app/Contents/Resources"] {
+            try fm.createDirectory(at: root.appendingPathComponent(dir), withIntermediateDirectories: true)
+        }
+        for file in ["Notes/a.md", "Notes/Sub/b.txt", "Notes/skip.bin",
+                     "Project/node_modules/pkg/readme.md", "Project/src/main.swift",
+                     "Viewer.app/Contents/Resources/icon.png"] {
+            try "text".write(to: root.appendingPathComponent(file), atomically: true, encoding: .utf8)
+        }
+    }
+
+    override func tearDownWithError() throws {
+        if let root { try? FileManager.default.removeItem(at: root) }
+    }
+
+    func testDependencyFoldersAndPackagesAreSkipped() {
+        // /var is a link to /private/var, and the enumerator may report either.
+        let base = root.resolvingSymlinksInPath().path + "/"
+        let found = DocumentImporter.collectSupportedFiles(from: [root])
+            .map { $0.resolvingSymlinksInPath().path.replacingOccurrences(of: base, with: "") }
+            .sorted()
+        XCTAssertEqual(found, ["Notes/Sub/b.txt", "Notes/a.md", "Project/src/main.swift"])
+    }
+}
+
+final class TextDecodingTests: XCTestCase {
+
+    func testUTF8IsReadAndItsByteOrderMarkDropped() {
+        let data = Data([0xEF, 0xBB, 0xBF]) + Data("naïve café".utf8)
+        XCTAssertEqual(DocumentImporter.decodeText(data), "naïve café")
+    }
+
+    func testWindows1252TextIsReadInsteadOfFailing() {
+        // "café – “quoted”" in Windows-1252: é = E9, en dash = 96, curly quotes = 93/94.
+        let data = Data([0x63, 0x61, 0x66, 0xE9, 0x20, 0x96, 0x20, 0x93, 0x71, 0x94])
+        XCTAssertEqual(DocumentImporter.decodeText(data), "café – “q”")
+    }
+
+    func testUTF16WithByteOrderMarkIsRead() {
+        let data = "Résumé".data(using: .utf16)!  // includes a BOM
+        XCTAssertEqual(DocumentImporter.decodeText(data), "Résumé")
+    }
+}
+
+extension TextDecodingTests {
+    func testBinaryDataIsNotText() {
+        XCTAssertNil(DocumentImporter.decodeText(Data([0x89, 0x50, 0x4E, 0x47, 0x00, 0x00, 0x1A, 0xFF])))
+    }
+}
+
+final class EmbeddingBatchTests: XCTestCase {
+
+    /// Records how it was called, so batching can be checked without a model.
+    private struct CountingProvider: EmbeddingProvider {
+        let id = "counting"
+        func embed(_ text: String) async -> [Double]? {
+            text == "bad" ? nil : [Double(text.count), 1]
+        }
+        func probe() async -> Bool { true }
+    }
+
+    func testPiecesKeepTheirOrderAndFailuresAreDropped() async {
+        let pieces = (0..<70).map { $0 == 40 ? "bad" : String(repeating: "x", count: $0 + 1) }
+        let embedded = await CountingProvider().embedPieces(pieces, batchSize: 32)
+        XCTAssertEqual(embedded.count, 69)
+        XCTAssertEqual(embedded.map(\.text), pieces.filter { $0 != "bad" })
+        XCTAssertEqual(embedded.first?.vector, [1, 1])
+    }
+
+    func testOllamaBatchReplyIsRead() {
+        let data = Data(#"{"model":"nomic-embed-text","embeddings":[[0.1,0.2],[0.3,-0.4]]}"#.utf8)
+        XCTAssertEqual(OllamaEmbeddingProvider.batchVectors(from: data), [[0.1, 0.2], [0.3, -0.4]])
+        XCTAssertNil(OllamaEmbeddingProvider.batchVectors(from: Data(#"{"error":"not found"}"#.utf8)))
+    }
+}
