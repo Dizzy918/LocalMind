@@ -163,6 +163,12 @@ final class ChatGenerationService {
         }
     }
 
+    /// Returns once the conversation's current generation has finished, or
+    /// at once when none is running.
+    func waitUntilFinished(_ conversationID: UUID) async {
+        await tasks[conversationID]?.value
+    }
+
     /// Cancels a conversation's in-flight generation, keeping any partial
     /// text as a "[Generation stopped]" message.
     func stop(conversationID: UUID) {

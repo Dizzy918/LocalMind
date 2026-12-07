@@ -260,10 +260,19 @@ actor OllamaService: AIServiceProtocol {
                     ])
 
                     let (bytes, response) = try await URLSession.shared.bytes(for: request)
-                    guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-                        throw AIServiceError.serverError("Ollama pull failed (HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0))")
+                    let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                    guard status == 200 else {
+                        var body = ""
+                        for try await line in bytes.lines {
+                            body += line
+                            if body.count > 4096 { break }
+                        }
+                        throw AIServiceError.serverError(
+                            ServerErrorText.message(in: body) ?? "Ollama couldn't download '\(name)' (HTTP \(status))."
+                        )
                     }
 
+                    var finished = false
                     for try await line in bytes.lines {
                         if Task.isCancelled { break }
                         guard let data = line.data(using: .utf8),
@@ -276,7 +285,18 @@ actor OllamaService: AIServiceProtocol {
                             completed: chunk.completed,
                             total: chunk.total
                         ))
-                        if chunk.status == "success" { break }
+                        if chunk.status == "success" {
+                            finished = true
+                            break
+                        }
+                    }
+                    // A stream that ends without "success" is a download
+                    // that broke off (Ollama quit, the network dropped). It
+                    // used to be reported as finished.
+                    if !finished && !Task.isCancelled {
+                        throw AIServiceError.serverError(
+                            "The download of '\(name)' stopped before it finished. Pull it again to resume."
+                        )
                     }
                     continuation.finish()
                 } catch {
@@ -294,9 +314,11 @@ actor OllamaService: AIServiceProtocol {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         // Newer Ollama expects "model", older releases used "name" — send both.
         request.httpBody = try JSONSerialization.data(withJSONObject: ["model": name, "name": name])
-        let (_, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-            throw AIServiceError.serverError("Ollama couldn't delete '\(name)' (HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0))")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else {
+            let detail = ServerErrorText.message(in: String(decoding: data, as: UTF8.self))
+            throw AIServiceError.serverError(detail ?? "Ollama couldn't delete '\(name)' (HTTP \(status)).")
         }
     }
 

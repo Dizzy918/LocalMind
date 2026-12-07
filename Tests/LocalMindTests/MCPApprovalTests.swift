@@ -1,0 +1,123 @@
+//
+//  MCPApprovalTests.swift
+//  LocalMindTests
+//
+//  The tool-approval prompt: answered in order, and withdrawn when the
+//  answer that asked for it is stopped.
+//
+
+import XCTest
+@testable import LocalMind
+
+@MainActor
+final class MCPApprovalTests: XCTestCase {
+
+    private var testDir: URL!
+    private var service: MCPService!
+    private var savedRequirement: Any?
+
+    override func setUp() {
+        super.setUp()
+        testDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LocalMindApproval-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: testDir, withIntermediateDirectories: true)
+        savedRequirement = UserDefaults.standard.object(forKey: "mcpRequireApproval")
+        UserDefaults.standard.set(true, forKey: "mcpRequireApproval")
+        service = MCPService(dataStore: DataStore(baseDirectoryOverride: testDir))
+        // A chat view is "on screen", so prompts stay in-window and no
+        // standalone alert blocks the test run.
+        service.approvalPresenters = 1
+    }
+
+    override func tearDown() {
+        if let savedRequirement {
+            UserDefaults.standard.set(savedRequirement, forKey: "mcpRequireApproval")
+        } else {
+            UserDefaults.standard.removeObject(forKey: "mcpRequireApproval")
+        }
+        try? FileManager.default.removeItem(at: testDir)
+        service = nil
+        super.tearDown()
+    }
+
+    /// A tool name no real "always allow" list contains.
+    private func toolName() -> String { "test_tool_\(UUID().uuidString)" }
+
+    private func waitForPrompt(timeout: TimeInterval = 2) async {
+        let start = Date()
+        while service.pendingApproval == nil, Date().timeIntervalSince(start) < timeout {
+            await Task.yield()
+        }
+    }
+
+    func testAllowingRunsTheTool() async {
+        let ask = Task { await service.requestApproval(toolName: toolName(), serverName: "s", arguments: [:]) }
+        await waitForPrompt()
+        service.pendingApproval?.respond(.allowOnce)
+        let approved = await ask.value
+        XCTAssertTrue(approved)
+        XCTAssertNil(service.pendingApproval)
+    }
+
+    func testStoppingTheAnswerWithdrawsItsPrompt() async {
+        let ask = Task { await service.requestApproval(toolName: toolName(), serverName: "s", arguments: [:]) }
+        await waitForPrompt()
+        XCTAssertNotNil(service.pendingApproval)
+
+        ask.cancel()
+        let approved = await ask.value
+        XCTAssertFalse(approved, "a stopped answer's tool call must not be approved")
+
+        let start = Date()
+        while service.pendingApproval != nil, Date().timeIntervalSince(start) < 2 {
+            await Task.yield()
+        }
+        XCTAssertNil(service.pendingApproval, "the prompt must not stay on screen")
+    }
+
+    func testAnAlreadyStoppedAnswerIsNotPrompted() async {
+        let ask = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await service.requestApproval(toolName: toolName(), serverName: "s", arguments: [:])
+        }
+        let approved = await ask.value
+        XCTAssertFalse(approved)
+        XCTAssertNil(service.pendingApproval)
+    }
+
+    func testWithdrawingAQueuedPromptLeavesTheCurrentOne() async {
+        let first = Task { await service.requestApproval(toolName: toolName(), serverName: "s", arguments: [:]) }
+        await waitForPrompt()
+        let shownID = service.pendingApproval?.id
+
+        let second = Task { await service.requestApproval(toolName: toolName(), serverName: "s", arguments: [:]) }
+        for _ in 0..<20 { await Task.yield() }
+        second.cancel()
+        let secondApproved = await second.value
+        XCTAssertFalse(secondApproved)
+        XCTAssertEqual(service.pendingApproval?.id, shownID, "withdrawing a queued prompt must not skip the one showing")
+
+        service.pendingApproval?.respond(.allowOnce)
+        let firstApproved = await first.value
+        XCTAssertTrue(firstApproved)
+        XCTAssertNil(service.pendingApproval, "nothing should be left queued")
+    }
+
+    func testQueuedPromptsAreShownInTurn() async {
+        let first = Task { await service.requestApproval(toolName: toolName(), serverName: "s", arguments: [:]) }
+        await waitForPrompt()
+        let second = Task { await service.requestApproval(toolName: toolName(), serverName: "s", arguments: [:]) }
+        for _ in 0..<20 { await Task.yield() }
+
+        let firstID = service.pendingApproval?.id
+        service.pendingApproval?.respond(.deny)
+        let firstApproved = await first.value
+        XCTAssertFalse(firstApproved)
+
+        XCTAssertNotNil(service.pendingApproval)
+        XCTAssertNotEqual(service.pendingApproval?.id, firstID)
+        service.pendingApproval?.respond(.allowOnce)
+        let secondApproved = await second.value
+        XCTAssertTrue(secondApproved)
+    }
+}

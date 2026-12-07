@@ -21,6 +21,9 @@ struct ModelManagerView: View {
     @State private var pullFraction: Double?
     @State private var pullError: String?
     @State private var pullTask: Task<Void, Never>?
+    /// The pull that owns `isPulling`: a cancelled pull finishes after its
+    /// replacement started and must not clear the new one's progress.
+    @State private var pullID: UUID?
     @State private var modelPendingDeletion: OllamaModel?
 
     /// Common starter models, so pulling doesn't require knowing exact tags.
@@ -180,8 +183,16 @@ struct ModelManagerView: View {
         pullError = nil
         pullStatus = ""
         pullFraction = nil
+        let id = UUID()
+        pullID = id
 
         pullTask = Task {
+            defer {
+                if pullID == id {
+                    isPulling = false
+                    pullID = nil
+                }
+            }
             do {
                 for try await progress in aiManager.pullOllamaModel(name) {
                     if Task.isCancelled { break }
@@ -203,13 +214,13 @@ struct ModelManagerView: View {
                     pullError = error.localizedDescription
                 }
             }
-            isPulling = false
         }
     }
 
     private func cancelPull() {
         pullTask?.cancel()
         pullTask = nil
+        pullID = nil
         isPulling = false
         pullStatus = ""
     }
