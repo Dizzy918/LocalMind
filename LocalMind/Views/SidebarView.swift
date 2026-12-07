@@ -454,6 +454,8 @@ struct SidebarView: View {
                                 .foregroundStyle(AppTheme.Colors.textTertiary)
                         }
                         .buttonStyle(.plain)
+                        .help("Close search (Esc)")
+                        .accessibilityLabel("Close search")
                     } else {
                         Text("RECENT")
                             .font(AppTheme.Typography.captionSecondary)
@@ -809,6 +811,7 @@ struct SidebarView: View {
             .help(profileStore.currentProfile?.displayName ?? "Profile")
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("Profile: \(profileStore.currentProfile?.displayName ?? "not signed in")")
         .popover(isPresented: $showingProfileMenu, arrowEdge: .top) {
             profileMenu
         }

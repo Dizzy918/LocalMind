@@ -143,7 +143,10 @@ actor OpenAICompatibleService: AIServiceProtocol {
                     var request = Self.request("v1/chat/completions", baseURL: baseURL, apiKey: apiKey)
                     request.httpMethod = "POST"
                     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-                    request.timeoutInterval = 120
+                    // How long to wait between bytes, not for the whole answer.
+                    // Nothing arrives while a large model loads from disk or
+                    // reads a long prompt, which can take minutes on its own.
+                    request.timeoutInterval = 300
 
                     var apiMessages: [[String: Any]] = []
 

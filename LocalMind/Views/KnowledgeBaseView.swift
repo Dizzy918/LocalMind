@@ -138,6 +138,7 @@ struct KnowledgeBaseView: View {
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
                     .help("Stop watching and remove its documents")
+                    .accessibilityLabel("Stop watching \(URL(fileURLWithPath: folder).lastPathComponent)")
                 }
                 .padding(.leading, AppTheme.Spacing.lg)
             }
@@ -333,6 +334,7 @@ struct KnowledgeBaseView: View {
                                 .foregroundStyle(.secondary)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("Clear filter")
                     }
                 }
                 .padding(.horizontal, AppTheme.Spacing.sm)
@@ -386,6 +388,7 @@ struct KnowledgeBaseView: View {
                         .buttonStyle(.plain)
                         .foregroundStyle(.secondary)
                         .help("Remove document")
+                        .accessibilityLabel("Remove \(document.name)")
                     }
                     .padding(AppTheme.Spacing.sm)
                     .background(

@@ -71,9 +71,11 @@ struct QuickActionPanel: View {
                     .foregroundStyle(AppTheme.Colors.textPrimary)
                     .focused($isInputFocused)
                     .onSubmit {
-                        if !inputText.isEmpty {
-                            processInput()
-                        }
+                        guard !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+                        // Asking again mid-answer keeps what arrived so far
+                        // instead of dropping it.
+                        if isGenerating { stopGenerating() }
+                        processInput()
                     }
                 
                 if !inputText.isEmpty || !resultText.isEmpty {
@@ -90,6 +92,8 @@ struct QuickActionPanel: View {
                             .foregroundStyle(AppTheme.Colors.textTertiary)
                     }
                     .buttonStyle(.plain)
+                    .help("Clear")
+                    .accessibilityLabel("Clear")
                 }
 
                 if isGenerating {
@@ -101,6 +105,7 @@ struct QuickActionPanel: View {
                     }
                     .buttonStyle(.plain)
                     .help("Stop generating")
+                    .accessibilityLabel("Stop generating")
                 }
             }
             .padding(AppTheme.Spacing.lg)
@@ -237,6 +242,8 @@ struct QuickActionPanel: View {
                 }
                 .buttonStyle(.plain)
                 .fixedSize()
+                .help(isDarkMode ? "Switch to light mode" : "Switch to dark mode")
+                .accessibilityLabel(isDarkMode ? "Switch to light mode" : "Switch to dark mode")
                 
                 if aiManager.currentBackend == .ollama && !aiManager.availableModels.isEmpty {
                     // Bound to the manager, not to UserDefaults: the manager
@@ -338,7 +345,12 @@ struct QuickActionPanel: View {
         let runID = UUID()
         activeRunID = runID
         isGenerating = true
-        
+
+        // The chat may have moved on in the main window since this panel
+        // last touched it, or been deleted. Build on the stored copy: saving
+        // the panel's old one would drop whatever was added there.
+        refreshCurrentConversation()
+
         // If this is the start of a new interaction, clear out the result and initialize a conversation
         if currentConversation == nil {
             resultText = ""
@@ -390,6 +402,7 @@ struct QuickActionPanel: View {
                 // conversation — the answer as content and the thinking as
                 // reasoning, the way the main window saves it.
                 guard !Task.isCancelled else { return }
+                refreshCurrentConversation()
                 let (reasoning, answer) = outcome.text.separatingThinkBlocks
                 if answer.isEmpty {
                     resultText = ChatGenerationService.emptyAnswerNotice(hadReasoning: reasoning != nil)
@@ -402,6 +415,9 @@ struct QuickActionPanel: View {
                 aiMessage.promptTokens = outcome.usage?.promptTokens
                 aiMessage.completionTokens = outcome.usage?.completionTokens
                 if outcome.usage?.reachedLengthLimit == true { aiMessage.stoppedAtLengthLimit = true }
+                // Deleted while it answered: show the answer, don't bring
+                // the chat back.
+                guard currentConversation != nil else { return }
                 currentConversation?.messages.append(aiMessage)
                 currentConversation?.updatedAt = Date()
 
@@ -424,6 +440,7 @@ struct QuickActionPanel: View {
         activeRunID = nil
         isGenerating = false
 
+        refreshCurrentConversation()
         let (reasoning, answer) = resultText.separatingThinkBlocks
         guard !answer.isEmpty, currentConversation?.messages.last?.role == .user else { return }
         var partial = ChatMessage(role: .assistant, content: answer)
@@ -436,6 +453,13 @@ struct QuickActionPanel: View {
         if let convo = currentConversation {
             dataStore.saveConversation(convo)
         }
+    }
+
+    /// Swaps the panel's copy of its chat for the stored one, or drops it if
+    /// the chat was deleted.
+    private func refreshCurrentConversation() {
+        guard let id = currentConversation?.id else { return }
+        currentConversation = dataStore.conversations.first { $0.id == id }
     }
 
     private func currentModelLabel(for backend: AIBackend) -> String? {

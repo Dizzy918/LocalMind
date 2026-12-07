@@ -574,6 +574,7 @@ struct MessageBubble: View {
             }
             .buttonStyle(.plain)
             .disabled(active <= 0)
+            .accessibilityLabel("Previous version")
 
             Text("\(active + 1)/\(count)")
                 .font(.system(size: 10, weight: .medium, design: .monospaced))
@@ -583,6 +584,7 @@ struct MessageBubble: View {
             }
             .buttonStyle(.plain)
             .disabled(active >= count - 1)
+            .accessibilityLabel("Next version")
         }
         .font(.system(size: 9, weight: .semibold))
         .foregroundStyle(AppTheme.Colors.textTertiary)

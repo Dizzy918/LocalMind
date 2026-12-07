@@ -229,6 +229,7 @@ struct SignInView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(!isFormValid)
+                .keyboardShortcut(.defaultAction)
             }
             .padding(.top, AppTheme.Spacing.sm)
 
@@ -263,8 +264,15 @@ struct SignInView: View {
 
     private func continueAsGuest() {
         // Number the guest so multiple "Guest" profiles stay distinguishable.
-        let existingGuests = profileStore.profiles.filter { $0.signInMethod == .guest }.count
-        let name = existingGuests == 0 ? "Guest" : "Guest \(existingGuests + 1)"
+        // The first free name, not a count: after "Guest" is deleted, a count
+        // would hand out a second "Guest 2".
+        let taken = Set(profileStore.profiles.map(\.displayName))
+        var name = "Guest"
+        var number = 2
+        while taken.contains(name) {
+            name = "Guest \(number)"
+            number += 1
+        }
         profileStore.createProfile(
             displayName: name,
             email: "",
