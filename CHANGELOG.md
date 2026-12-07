@@ -64,6 +64,7 @@ Notable changes to LocalMind. Dates are release dates.
 - Watched-folder changes made during a sync are picked up by a follow-up pass, and large folders save in batches
 - Rebuilding the knowledge index no longer overwrites documents imported, deleted or re-filed while it runs, and a document that fails to re-embed keeps its old index
 - Stopping a pipeline no longer reports an empty step; chats saved from a pipeline keep each step's tool runs
+- **Apple Intelligence no longer runs out of context after a few messages.** It reused one session for every request, so each turn re-sent all earlier exchanges from every chat; overlapping requests (a title being written while an answer streamed) also failed. It now honours temperature and response length, and explains context-window and guardrail errors
 
 ## 0.9 — 2026-07-19
 

@@ -18,7 +18,7 @@ import NaturalLanguage
 /// Empirically tracks tiktoken's cl100k_base within ~5% for English prose and
 /// within ~8% for code, without requiring a vocabulary file (the project ships
 /// with zero external dependencies).
-enum TokenEstimator {
+nonisolated enum TokenEstimator {
     static func estimate(_ text: String) -> Int {
         guard !text.isEmpty else { return 0 }
 

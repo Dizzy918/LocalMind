@@ -120,7 +120,7 @@ protocol AIServiceProtocol: Sendable {
 /// Token counts reported by the backend itself. Preferred over
 /// `TokenEstimator`, which is a heuristic — when the server tells us what it
 /// actually processed, the stats should say so rather than guess.
-struct AIUsage: Sendable, Equatable {
+nonisolated struct AIUsage: Sendable, Equatable {
     var promptTokens: Int?
     var completionTokens: Int?
     /// Time the backend spent generating (not counting prompt evaluation),

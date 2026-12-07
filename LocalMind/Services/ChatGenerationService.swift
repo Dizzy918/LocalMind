@@ -476,6 +476,11 @@ final class ChatGenerationService {
         if let temperature = conversation.temperatureOverride ?? agent?.temperature {
             effectiveParameters.temperature = temperature
         }
+        // Apple's on-device model reads about 4K tokens whatever the setting
+        // says; budgeting for more sent prompts it rejected outright.
+        if service.backend == .appleFoundationModels {
+            effectiveParameters.contextLength = min(effectiveParameters.contextLength ?? 4096, 4096)
+        }
 
         // Context selection: the user's message cap AND the model's token
         // budget both apply, so a handful of huge messages can't overflow the

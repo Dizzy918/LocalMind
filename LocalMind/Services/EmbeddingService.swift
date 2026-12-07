@@ -10,12 +10,15 @@
 import Foundation
 import NaturalLanguage
 
-enum EmbeddingService {
+// nonisolated: embedding runs off the main actor (see AppleEmbeddingProvider),
+// so none of this may be bound to it.
+nonisolated enum EmbeddingService {
     // Sentence embedding captures more semantics but returns nil for long or
     // out-of-vocabulary text; we fall back to averaging word vectors so a
-    // chunk always produces *some* vector.
-    private static let sentence = NLEmbedding.sentenceEmbedding(for: .english)
-    private static let word = NLEmbedding.wordEmbedding(for: .english)
+    // chunk always produces *some* vector. The models are read-only once
+    // loaded, which is what makes sharing them across threads sound.
+    nonisolated(unsafe) private static let sentence = NLEmbedding.sentenceEmbedding(for: .english)
+    nonisolated(unsafe) private static let word = NLEmbedding.wordEmbedding(for: .english)
 
     /// Whether on-device embeddings are usable on this machine.
     static var isAvailable: Bool { sentence != nil || word != nil }
