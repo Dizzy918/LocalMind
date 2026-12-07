@@ -183,14 +183,48 @@ nonisolated enum EmbeddingService {
         return String(tail)
     }
 
-    private static func hardSplit(_ text: String, maxChars: Int) -> [String] {
+    /// Cuts an over-long paragraph into pieces of at most `maxChars`, ending
+    /// each at the last sentence end in its back part, else the last space,
+    /// and only failing those mid-word. Exact `maxChars` slices used to cut
+    /// words and sentences in half — and PDF text often has no blank lines,
+    /// so that was most of a document.
+    static func hardSplit(_ text: String, maxChars: Int) -> [String] {
+        guard maxChars > 0 else { return [text] }
         var result: [String] = []
-        var start = text.startIndex
-        while start < text.endIndex {
-            let end = text.index(start, offsetBy: maxChars, limitedBy: text.endIndex) ?? text.endIndex
-            result.append(String(text[start..<end]))
-            start = end
+        var rest = text[...]
+        while !rest.isEmpty {
+            guard let limit = rest.index(rest.startIndex, offsetBy: maxChars, limitedBy: rest.endIndex),
+                  limit < rest.endIndex else {
+                let last = rest.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !last.isEmpty { result.append(last) }
+                break
+            }
+            // Only look back over the last 40%, so pieces stay a useful size.
+            let earliest = rest.index(rest.startIndex, offsetBy: maxChars * 6 / 10)
+            let cut = sentenceBoundary(in: rest, from: earliest, to: limit)
+                ?? rest[earliest..<limit].lastIndex(where: \.isWhitespace).map { rest.index(after: $0) }
+                ?? limit
+            let piece = rest[..<cut].trimmingCharacters(in: .whitespacesAndNewlines)
+            if !piece.isEmpty { result.append(piece) }
+            rest = rest[cut...]
         }
         return result
+    }
+
+    /// The position just after the last sentence end in `text[from..<to]`:
+    /// ".", "!" or "?" followed by whitespace, or a CJK full stop, which
+    /// takes no space after it.
+    private static func sentenceBoundary(in text: Substring, from: String.Index, to: String.Index) -> String.Index? {
+        var index = to
+        while index > from {
+            let previous = text.index(before: index)
+            let character = text[previous]
+            if "。！？".contains(character) { return index }
+            if character.isWhitespace, previous > from, ".!?".contains(text[text.index(before: previous)]) {
+                return index
+            }
+            index = previous
+        }
+        return nil
     }
 }

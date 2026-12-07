@@ -64,3 +64,42 @@ final class SpeakableTextTests: XCTestCase {
         XCTAssertEqual(spoken("Hello there. How are you?"), "Hello there. How are you?")
     }
 }
+
+final class MarkdownBlockParsingTests: XCTestCase {
+
+    func testHeadingsAndRulesAreLiftedOut() {
+        let blocks = MessageMarkdownView.parse("""
+        ## Setup
+        Install it with **brew**.
+
+        ---
+        ### Usage ###
+        Run `tool`.
+        """)
+        XCTAssertEqual(blocks, [
+            .heading(level: 2, text: "Setup"),
+            .text("Install it with **brew**."),
+            .rule,
+            .heading(level: 3, text: "Usage"),
+            .text("Run `tool`.")
+        ])
+    }
+
+    func testHashtagsAndCodeAreNotHeadings() {
+        let blocks = MessageMarkdownView.parse("""
+        #swift is fun
+        ```sh
+        # a shell comment
+        ```
+        """)
+        XCTAssertEqual(blocks, [
+            .text("#swift is fun"),
+            .code(language: "sh", code: "# a shell comment")
+        ])
+    }
+
+    func testTableSeparatorIsNotARule() {
+        let blocks = MessageMarkdownView.parse("| a | b |\n|---|---|\n| 1 | 2 |")
+        XCTAssertEqual(blocks, [.text("| a | b |\n|---|---|\n| 1 | 2 |")])
+    }
+}

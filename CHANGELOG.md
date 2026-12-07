@@ -37,6 +37,7 @@ Notable changes to LocalMind. Dates are release dates.
 - Streamed tool calls from OpenAI-compatible servers are reassembled correctly (they arrive as fragments; each fragment was being treated as a complete call, producing empty names and truncated arguments)
 - Retrieval no longer silently drops matches: all embeddings on a machine now share one vector space, chunks overlap so a fact split across a boundary is still findable, and keyword (BM25) results are blended with semantic ones so exact terms like error codes and filenames match
 - Keyword search in the knowledge base works for Chinese and Japanese documents (a whole unspaced sentence was treated as one word) and ignores accents, so "cafe" finds "Café"
+- Long paragraphs — most of a PDF's text, which rarely has blank lines — are split into chunks at sentence ends or between words instead of every 700 characters mid-word. Use **Rebuild index** to re-chunk documents already imported
 - Token counts and tokens/sec come from the model server when it reports them, instead of always being estimated
 - MCP server processes are no longer leaked across reconnects and relaunches
 - MCP requests all time out rather than only the initial handshake, so a silent server can't wedge a tool call indefinitely
@@ -92,6 +93,10 @@ Notable changes to LocalMind. Dates are release dates.
 - **The Focus Timer can be opened again** (Window → Focus Timer, ⌥⌘F) — it had lost its way in. A session keeps running when its window is closed, is saved when it ends, and counts down from its end time so it stays right across sleep
 - An MCP server's environment accepts lines pasted from a `.env` file: quotes around values are removed (a quoted API key used to be sent with its quotes), `export` and `#` comments are ignored, and `KEY=` keeps an empty value
 - Files attached to a chat (picked or dropped) are read like knowledge-base documents: Word, EPUB, HTML, RTF and code files work, scanned PDFs are OCR'd instead of arriving empty, several files can be attached at once, very long documents are cut to 100,000 characters, and a file with no readable text says so instead of failing silently
+- ⌘V in a chat pastes text at the cursor of whichever field has focus (it was appended to the end of the message box, even while editing a message or searching), and a file copied in Finder is attached instead of its icon
+- ↑ and ↓ recall earlier prompts only from an empty message box (or one still showing a recalled prompt); in a draft they move the cursor again instead of replacing the draft, and they no longer fire while editing a message
+- **Images from the web in an answer load only when you click them.** They were fetched as soon as the answer appeared, so a model — or a web page a tool pulled into the chat — could send conversation text to any server inside an image URL
+- Markdown headings and horizontal rules in answers are rendered instead of showing as `##` and `---`
 - The knowledge base's **Add** panel no longer greys out Word, EPUB and image files
 - After a low-memory warning, background backend checks resume once memory recovers instead of staying paused until relaunch, and repeat warnings no longer send a notification each time
 - **Deleting a chat while it's answering stops the answer**; when the answer finished, it used to bring the deleted chat back
