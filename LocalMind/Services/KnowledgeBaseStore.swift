@@ -334,6 +334,17 @@ final class KnowledgeBaseStore {
     /// changes. Retrieval blends it with vector similarity.
     private var lexicalIndexCache: LexicalIndex?
 
+    /// A folder changed while a sync was already running. That sync may have
+    /// listed the folder before the change, so another pass follows it; the
+    /// change used to be dropped until something else touched the folder.
+    private var resyncRequested = false
+
+    /// Set while a sync is importing: each document's `save()` only marks the
+    /// archive dirty, and it's written in batches. The archive holds every
+    /// embedding, so rewriting it once per file made big folders crawl.
+    private var savesDeferred = false
+    private var hasUnsavedChanges = false
+
     init() {
         let dir = FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -667,10 +678,27 @@ final class KnowledgeBaseStore {
     /// Reconciles the index with what's on disk: imports new files, re-imports
     /// changed ones, and drops documents whose source file disappeared.
     func syncWatchedFolders() async {
-        guard !watchedFolders.isEmpty, !isSyncing else { return }
+        guard !watchedFolders.isEmpty else { return }
+        guard !isSyncing else {
+            resyncRequested = true
+            return
+        }
         isSyncing = true
-        defer { isSyncing = false }
+        savesDeferred = true
+        defer {
+            savesDeferred = false
+            if hasUnsavedChanges { save() }
+            isSyncing = false
+        }
 
+        repeat {
+            resyncRequested = false
+            await syncPass()
+        } while resyncRequested && !watchedFolders.isEmpty
+    }
+
+    private func syncPass() async {
+        var importedSinceSave = 0
         for folder in watchedFolders {
             let folderURL = URL(fileURLWithPath: folder)
             let files = DocumentImporter.collectSupportedFiles(from: [folderURL])
@@ -699,8 +727,20 @@ final class KnowledgeBaseStore {
                     sourcePath: file.path,
                     fileModifiedAt: modified
                 )
+                // Still write now and then, so quitting mid-sync loses little.
+                importedSinceSave += 1
+                if importedSinceSave >= 25 {
+                    importedSinceSave = 0
+                    flushDeferredSave()
+                }
             }
         }
+    }
+
+    private func flushDeferredSave() {
+        guard hasUnsavedChanges else { return }
+        hasUnsavedChanges = false
+        writeArchive()
     }
 
     private func startWatchingIfNeeded() {
@@ -726,6 +766,15 @@ final class KnowledgeBaseStore {
     }
 
     private func save() {
+        if savesDeferred {
+            hasUnsavedChanges = true
+            return
+        }
+        hasUnsavedChanges = false
+        writeArchive()
+    }
+
+    private func writeArchive() {
         let archive = KnowledgeArchive(documents: documents, chunks: chunks, embedderID: embedderID, watchedFolders: watchedFolders)
         if let data = try? JSONEncoder().encode(archive) {
             try? data.write(to: fileURL, options: .atomic)

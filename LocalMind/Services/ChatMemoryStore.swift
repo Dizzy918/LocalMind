@@ -164,12 +164,23 @@ final class ChatMemoryStore {
     // MARK: - Recall
 
     /// The most similar past exchanges from *other* conversations.
-    func recall(_ query: String, excluding conversationID: UUID, topK: Int = 3, threshold: Double = 0.25) async -> [ChatMemoryHit] {
+    ///
+    /// - Parameter allowed: when given, only these conversations may be
+    ///   recalled. The index is shared by every profile on the Mac, so
+    ///   without this one profile's chats were recalled into another's.
+    func recall(
+        _ query: String,
+        excluding conversationID: UUID,
+        within allowed: Set<UUID>? = nil,
+        topK: Int = 3,
+        threshold: Double = 0.25
+    ) async -> [ChatMemoryHit] {
         guard Self.isEnabled, !entries.isEmpty,
               await provider.probe(),
               let queryVector = await provider.embed(query) else { return [] }
         return entries
             .filter { $0.conversationID != conversationID }
+            .filter { allowed?.contains($0.conversationID) ?? true }
             .map { (entry: $0, score: EmbeddingService.cosineSimilarity(queryVector, $0.embedding)) }
             .filter { $0.score >= threshold }
             .sorted { $0.score > $1.score }

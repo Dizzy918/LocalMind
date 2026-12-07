@@ -233,6 +233,28 @@ final class ChatMemoryStoreTests: XCTestCase {
         XCTAssertEqual(store.entryCount, 0)
     }
 
+    func testRecallStaysWithinTheAllowedConversations() async throws {
+        guard EmbeddingService.isAvailable else {
+            throw XCTSkip("On-device embeddings unavailable on this machine")
+        }
+        // Another profile's chat about the same topic must not be recalled.
+        let mine = Conversation(title: "Mine", messages: [
+            ChatMessage(role: .user, content: "How do I sort an array of numbers in Swift?"),
+            ChatMessage(role: .assistant, content: "Call sorted() for a new array.")
+        ])
+        let theirs = Conversation(title: "Theirs", messages: [
+            ChatMessage(role: .user, content: "Sorting arrays of numbers in Swift, how?"),
+            ChatMessage(role: .assistant, content: "Use sort() to sort in place.")
+        ])
+        await store.indexConversation(mine)
+        await store.indexConversation(theirs)
+
+        let hits = await store.recall("sorting arrays in Swift", excluding: UUID(), within: [mine.id], topK: 5)
+        XCTAssertFalse(hits.contains { $0.title == "Theirs" })
+        let none = await store.recall("sorting arrays in Swift", excluding: UUID(), within: [], topK: 5)
+        XCTAssertTrue(none.isEmpty)
+    }
+
     func testDisabledFeatureIndexesNothing() async {
         UserDefaults.standard.set(false, forKey: "rememberPastChats")
         let conversation = Conversation(
