@@ -210,6 +210,23 @@ final class OpenAIWireTests: XCTestCase {
         XCTAssertEqual(result.usage?.completionTokens, 34)
     }
 
+    func testLengthFinishIsReportedEvenWithoutADelta() async throws {
+        // Some servers close with a bare finish_reason; it used to fail to
+        // decode, and the cut-off answer looked finished.
+        let service = try startServer { _ in
+            ScriptedHTTPServer.sse([
+                #"{"choices":[{"delta":{"content":"partial"}}]}"#,
+                #"{"choices":[{"index":0,"finish_reason":"length"}]}"#
+            ])
+        }
+        let result = try await collect(service.streamChat(
+            messages: [ChatMessage(role: .user, content: "hi")],
+            systemPrompt: nil, modelOverride: nil, parameters: nil, tools: nil
+        ))
+        XCTAssertEqual(result.text, "partial")
+        XCTAssertEqual(result.usage?.reachedLengthLimit, true)
+    }
+
     // MARK: - Tool-call reassembly on the wire
 
     func testFragmentedToolCallIsReassembledAcrossChunks() async throws {

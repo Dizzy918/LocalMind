@@ -399,6 +399,9 @@ struct QuickActionPanel: View {
                 aiMessage.reasoning = reasoning
                 aiMessage.modelUsed = currentModelLabel(for: service.backend)
                 if !outcome.toolRuns.isEmpty { aiMessage.toolRuns = outcome.toolRuns }
+                aiMessage.promptTokens = outcome.usage?.promptTokens
+                aiMessage.completionTokens = outcome.usage?.completionTokens
+                if outcome.usage?.reachedLengthLimit == true { aiMessage.stoppedAtLengthLimit = true }
                 currentConversation?.messages.append(aiMessage)
                 currentConversation?.updatedAt = Date()
 

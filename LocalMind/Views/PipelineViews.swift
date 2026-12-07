@@ -164,6 +164,10 @@ struct PipelineRunnerView: View {
     @State private var stepToolRuns: [[ToolRun]] = []
     @State private var currentStep = -1
     @State private var isRunning = false
+    /// The run allowed to write state. A stopped run is still unwinding when
+    /// Stop → Run starts the next, and its tail used to mark the new run
+    /// finished and append its last words to the new step outputs.
+    @State private var activeRunID: UUID?
     @State private var runError: String?
     @State private var runTask: Task<Void, Never>?
     @FocusState private var inputFocused: Bool
@@ -330,16 +334,20 @@ struct PipelineRunnerView: View {
         stepToolRuns = Array(repeating: [], count: pipeline.steps.count)
         isRunning = true
         let request = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        let runID = UUID()
+        activeRunID = runID
 
         runTask = Task {
             var previousOutput = request
             for (index, step) in pipeline.steps.enumerated() {
-                if Task.isCancelled { break }
+                if Task.isCancelled || activeRunID != runID { break }
                 currentStep = index
 
                 let agent = dataStore.agent(withID: step.agentID)
                 guard let service = await aiManager.service(matching: agent?.backend) else {
-                    runError = AIServiceError.noBackendAvailable.localizedDescription
+                    if activeRunID == runID {
+                        runError = AIServiceError.noBackendAvailable.localizedDescription
+                    }
                     break
                 }
 
@@ -395,21 +403,21 @@ struct PipelineRunnerView: View {
                         tools: aiManager.tools(for: agent),
                         shouldContinue: { !Task.isCancelled },
                         onDelta: { delta in
-                            stepOutputs[index] += delta
+                            if activeRunID == runID { stepOutputs[index] += delta }
                         }
                     )
+                    // Stopped mid-step: that's the user's doing, not an empty step.
+                    if Task.isCancelled || activeRunID != runID { break }
                     // Keep the clean text for the next step; the markers the
                     // user watched stay out of what gets handed downstream.
                     stepOutputs[index] = outcome.text
                     stepToolRuns[index] = outcome.toolRuns
                 } catch {
-                    if !Task.isCancelled {
+                    if !Task.isCancelled, activeRunID == runID {
                         runError = error.localizedDescription
                     }
                     break
                 }
-                // Stopped mid-step: that's the user's doing, not an empty step.
-                if Task.isCancelled { break }
 
                 stepOutputs[index] = stepOutputs[index].strippingThinkBlocks
                 if stepOutputs[index].isEmpty {
@@ -418,6 +426,7 @@ struct PipelineRunnerView: View {
                 }
                 previousOutput = stepOutputs[index]
             }
+            guard activeRunID == runID else { return }
             currentStep = -1
             isRunning = false
         }

@@ -117,6 +117,9 @@ nonisolated struct ChatMessage: Identifiable, Codable, Sendable {
     /// say, and any displayed count is TokenEstimator's approximation.
     var promptTokens: Int?
     var completionTokens: Int?
+    /// The answer was cut off by the response length limit (nil: it wasn't,
+    /// or the backend didn't say).
+    var stoppedAtLengthLimit: Bool?
 
     /// Whether the stats came from the backend rather than being estimated —
     /// lets the UI avoid presenting a guess as though it were measured.

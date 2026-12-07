@@ -347,12 +347,15 @@ nonisolated struct OllamaChatChunk: Decodable, Sendable {
     let promptEvalCount: Int?
     let evalCount: Int?
     let evalDuration: Int64?
+    /// Why generation ended: "stop", or "length" when num_predict ran out.
+    let doneReason: String?
 
     enum CodingKeys: String, CodingKey {
         case message, done
         case promptEvalCount = "prompt_eval_count"
         case evalCount = "eval_count"
         case evalDuration = "eval_duration"
+        case doneReason = "done_reason"
     }
 
     /// Usage from the final chunk, or nil when this chunk carried none.
@@ -361,7 +364,8 @@ nonisolated struct OllamaChatChunk: Decodable, Sendable {
             promptTokens: promptEvalCount,
             completionTokens: evalCount,
             // eval_duration is in nanoseconds.
-            generationSeconds: evalDuration.map { Double($0) / 1_000_000_000 }
+            generationSeconds: evalDuration.map { Double($0) / 1_000_000_000 },
+            reachedLengthLimit: doneReason == "length"
         )
         return value.isEmpty ? nil : value
     }
