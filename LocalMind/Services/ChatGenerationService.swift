@@ -80,6 +80,11 @@ final class ChatGenerationService {
     private(set) var unseenFinished: Set<UUID> = []
 
     private var tasks: [UUID: Task<Void, Never>] = [:]
+    /// Which run owns each conversation's entry in `tasks`. A stopped run is
+    /// still unwinding when a new one starts (stop, then regenerate), and
+    /// used to clear the new run's handle on its way out, which left the new
+    /// run impossible to stop.
+    private var runIDs: [UUID: UUID] = [:]
     /// Earlier answers to carry into the next generation as per-turn variants
     /// (set when the user re-rolls the latest answer).
     private var pendingVariants: [UUID: [String]] = [:]
@@ -147,8 +152,14 @@ final class ChatGenerationService {
             pendingVariants[conversationID] = carryVariants
         }
         live[conversationID] = LiveGeneration()
+        let runID = UUID()
+        runIDs[conversationID] = runID
         tasks[conversationID] = Task {
             await run(conversationID: conversationID, oneShotModel: oneShotModel)
+            if runIDs[conversationID] == runID {
+                tasks[conversationID] = nil
+                runIDs[conversationID] = nil
+            }
         }
     }
 
@@ -157,6 +168,7 @@ final class ChatGenerationService {
     func stop(conversationID: UUID) {
         tasks[conversationID]?.cancel()
         tasks[conversationID] = nil
+        runIDs[conversationID] = nil
 
         if let state = live[conversationID],
            case let split = state.text.separatingThinkBlocks, !split.answer.isEmpty,
@@ -172,6 +184,19 @@ final class ChatGenerationService {
             conversation.messages.append(partial)
             conversation.updatedAt = Date()
             dataStore.saveConversation(conversation)
+        } else if let pending = pendingVariants[conversationID], let previous = pending.last,
+                  var conversation = dataStore.conversations.first(where: { $0.id == conversationID }) {
+            // A re-roll stopped before it wrote anything. The answers it was
+            // re-rolling were taken off the conversation when it started, so
+            // without this they were simply gone.
+            var restored = ChatMessage(role: .assistant, content: previous)
+            if pending.count > 1 {
+                restored.variants = pending
+                restored.activeVariantIndex = pending.count - 1
+            }
+            conversation.messages.append(restored)
+            conversation.updatedAt = Date()
+            dataStore.saveConversation(conversation)
         }
         pendingVariants[conversationID] = nil
         live[conversationID] = nil
@@ -183,13 +208,31 @@ final class ChatGenerationService {
         case noBackend
         case timedOut
         case empty
+        /// The generation failed; carries the reason the chat would have shown.
+        case failed(String)
 
         var errorDescription: String? {
             switch self {
             case .noBackend: return "No AI backend is connected. Start Ollama or another local server and try again."
             case .timedOut: return "The model took too long to answer."
             case .empty: return "The model didn't return an answer."
+            case .failed(let reason): return reason
             }
+        }
+
+        /// The failure in a chat notice ("⚠️ reason\n\n💡 tip"), as an error.
+        /// Every failure used to be reported as "no backend", which sent
+        /// people looking at the wrong thing when the model itself had failed.
+        static func from(notice: String) -> AutomationError {
+            var reason = notice
+            if let tip = reason.range(of: "\n\n💡") {
+                reason = String(reason[..<tip.lowerBound])
+            }
+            if reason.hasPrefix("⚠️") {
+                reason = String(reason.dropFirst("⚠️".count))
+            }
+            reason = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+            return reason.isEmpty ? .empty : .failed(reason)
         }
     }
 
@@ -217,8 +260,13 @@ final class ChatGenerationService {
             title: String(prompt.prefix(50)) + (prompt.count > 50 ? "…" : ""),
             messages: [ChatMessage(role: .user, content: prompt)]
         )
-        if let agentName,
-           let agent = dataStore.agents.first(where: { $0.name.caseInsensitiveCompare(agentName) == .orderedSame }) {
+        let requestedAgent = agentName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !requestedAgent.isEmpty {
+            // A misspelt agent used to be ignored, so the shortcut quietly
+            // answered as the default assistant.
+            guard let agent = dataStore.agents.first(where: { $0.name.caseInsensitiveCompare(requestedAgent) == .orderedSame }) else {
+                throw AutomationError.failed("There's no agent named “\(requestedAgent)”. Check the name in LocalMind → Settings → Agents.")
+            }
             conversation.agentID = agent.id
             conversation.emoji = agent.emoji
         }
@@ -247,7 +295,7 @@ final class ChatGenerationService {
         // instead of receiving "⚠️ …" as if it were an answer.
         if answer.hasPrefix("⚠️") {
             if !keepInHistory { removeAutomationConversation(id) }
-            throw AutomationError.noBackend
+            throw AutomationError.from(notice: answer)
         }
 
         if !keepInHistory { removeAutomationConversation(id) }
@@ -315,17 +363,25 @@ final class ChatGenerationService {
     // MARK: - Generation Pipeline
 
     private func run(conversationID: UUID, oneShotModel: String?) async {
-        defer {
-            tasks[conversationID] = nil
-        }
-
         guard var conversation = dataStore.conversations.first(where: { $0.id == conversationID }) else {
             live[conversationID] = nil
             return
         }
 
-        func appendFailure(_ text: String) {
-            conversation.messages.append(ChatMessage(role: .assistant, content: text))
+        func appendFailure(_ text: String, reasoning: String? = nil, toolRuns: [ToolRun] = []) {
+            var failure = ChatMessage(role: .assistant, content: text)
+            failure.reasoning = reasoning
+            failure.agentName = live[conversationID]?.agentName
+            failure.agentEmoji = live[conversationID]?.agentEmoji
+            if !toolRuns.isEmpty { failure.toolRuns = toolRuns }
+            // A failed re-roll keeps the answers it was adding to. They were
+            // taken off the conversation when it started, and used to be lost
+            // with the attempt; now they're a click away in the ‹ › navigator.
+            if let pending = pendingVariants[conversationID], !pending.isEmpty {
+                failure.variants = pending + [text]
+                failure.activeVariantIndex = pending.count
+            }
+            conversation.messages.append(failure)
             conversation.updatedAt = Date()
             dataStore.saveConversation(conversation)
             live[conversationID] = nil
@@ -548,6 +604,17 @@ final class ChatGenerationService {
                     let finished = conversation
                     Task { await ChatMemoryStore.shared.indexConversation(finished) }
                     scheduleRollingSummary(conversationID: conversationID, excludedCount: selection.excludedCount)
+                } else {
+                    // Nothing to show. Saving nothing left the user's message
+                    // hanging with no reply and no reason; say what happened.
+                    if let fresh = dataStore.conversations.first(where: { $0.id == conversationID }) {
+                        conversation = fresh
+                    }
+                    appendFailure(
+                        Self.emptyAnswerNotice(hadReasoning: reasoning != nil),
+                        reasoning: reasoning,
+                        toolRuns: outcome.toolRuns
+                    )
                 }
                 pendingVariants[conversationID] = nil
                 live[conversationID] = nil
@@ -569,6 +636,14 @@ final class ChatGenerationService {
                 appendFailure(description)
             }
         }
+    }
+
+    /// What to show when a generation finished without any answer text.
+    nonisolated static func emptyAnswerNotice(hadReasoning: Bool) -> String {
+        if hadReasoning {
+            return "⚠️ The model finished thinking but didn't write an answer.\n\n💡 Try again. If it keeps happening, raise the response length limit in Settings → Chat → Generation Parameters, or pick a model that thinks less."
+        }
+        return "⚠️ The model returned an empty answer.\n\n💡 Try again, or pick a different model. The model server's own log may say why."
     }
 
     // MARK: - Context Selection

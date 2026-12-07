@@ -826,3 +826,131 @@ final class OpenAIToolCallAssemblerTests: XCTestCase {
         XCTAssertEqual(assembler.assembled().first?.arguments, "{}")
     }
 }
+
+// MARK: - Empty answers, failed re-rolls, automation errors
+
+extension ChatGenerationServiceTests {
+
+    func testEmptyAnswerLeavesAVisibleNotice() async {
+        mock.chunks = []
+
+        let conversation = makeConversation()
+        generationService.start(conversationID: conversation.id)
+        await waitForFinish(conversation.id)
+
+        let stored = storedConversation(conversation.id)
+        XCTAssertEqual(stored?.messages.count, 2, "an empty answer must not leave the question hanging")
+        XCTAssertTrue(stored?.messages.last?.content.hasPrefix("⚠️") ?? false)
+    }
+
+    func testReasoningWithoutAnAnswerKeepsTheReasoning() async {
+        mock.chunks = ["<think>", "weighing it up", "</think>"]
+
+        let conversation = makeConversation()
+        generationService.start(conversationID: conversation.id)
+        await waitForFinish(conversation.id)
+
+        let last = storedConversation(conversation.id)?.messages.last
+        XCTAssertTrue(last?.content.hasPrefix("⚠️") ?? false)
+        XCTAssertEqual(last?.reasoning, "weighing it up")
+    }
+
+    func testAFailedReRollKeepsTheEarlierAnswers() async {
+        mock.errorToThrow = AIServiceError.serverError("boom")
+
+        let conversation = makeConversation()
+        generationService.start(conversationID: conversation.id, carryVariants: ["old answer"])
+        await waitForFinish(conversation.id)
+
+        let last = storedConversation(conversation.id)?.messages.last
+        XCTAssertEqual(last?.variants?.first, "old answer", "the answer being re-rolled must survive the failure")
+        XCTAssertEqual(last?.variants?.count, 2)
+        XCTAssertEqual(last?.activeVariantIndex, 1)
+        XCTAssertTrue(last?.content.contains("boom") ?? false, "the failure is what's shown")
+    }
+
+    func testStoppingAReRollBeforeItWritesRestoresTheEarlierAnswers() async {
+        mock.chunks = Array(repeating: "late ", count: 50)
+        mock.chunkDelayNanos = 200_000_000
+
+        let conversation = makeConversation()
+        generationService.start(conversationID: conversation.id, carryVariants: ["first", "second"])
+        generationService.stop(conversationID: conversation.id)
+
+        let last = storedConversation(conversation.id)?.messages.last
+        XCTAssertEqual(last?.role, .assistant)
+        XCTAssertEqual(last?.content, "second")
+        XCTAssertEqual(last?.variants, ["first", "second"])
+        XCTAssertEqual(last?.activeVariantIndex, 1)
+
+        // The cancelled run must not add anything after the restore.
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(storedConversation(conversation.id)?.messages.count, 2)
+    }
+
+    func testStoppingAFreshAnswerBeforeItWritesAddsNothing() async {
+        mock.chunks = Array(repeating: "late ", count: 50)
+        mock.chunkDelayNanos = 200_000_000
+
+        let conversation = makeConversation()
+        generationService.start(conversationID: conversation.id)
+        generationService.stop(conversationID: conversation.id)
+
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(storedConversation(conversation.id)?.messages.count, 1)
+    }
+
+    func testARestartedGenerationCanStillBeStopped() async {
+        // Stop, then start again at once (what regenerate does mid-stream).
+        // The first run finishing its unwind used to clear the second run's
+        // task handle, so the second could no longer be cancelled and went on
+        // to append a full answer after its own "stopped" partial.
+        mock.chunks = Array(repeating: "chunk ", count: 40)
+        mock.chunkDelayNanos = 20_000_000
+
+        let conversation = makeConversation()
+        generationService.start(conversationID: conversation.id)
+        await waitForFirstText(conversation.id)
+        generationService.stop(conversationID: conversation.id)
+
+        generationService.start(conversationID: conversation.id)
+        try? await Task.sleep(nanoseconds: 150_000_000)
+        await waitForFirstText(conversation.id)
+        generationService.stop(conversationID: conversation.id)
+        let countAfterStop = storedConversation(conversation.id)?.messages.count
+
+        // Longer than the whole scripted answer takes to stream.
+        try? await Task.sleep(nanoseconds: 1_200_000_000)
+        XCTAssertEqual(storedConversation(conversation.id)?.messages.count, countAfterStop)
+        XCTAssertFalse(generationService.isStreaming(conversation.id))
+    }
+
+    func testAutomationReportsTheActualFailure() async {
+        mock.errorToThrow = AIServiceError.serverError("model crashed")
+        do {
+            _ = try await generationService.generateForAutomation(prompt: "hi", keepInHistory: false)
+            XCTFail("expected an error")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("model crashed"), error.localizedDescription)
+            XCTAssertFalse(error.localizedDescription.contains("💡"))
+        }
+    }
+
+    func testAutomationRejectsAnUnknownAgentName() async {
+        let before = dataStore.conversations.count
+        do {
+            _ = try await generationService.generateForAutomation(prompt: "hi", agentName: "Nobody By This Name")
+            XCTFail("a misspelt agent must not silently fall back to the default assistant")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("Nobody By This Name"), error.localizedDescription)
+        }
+        XCTAssertEqual(dataStore.conversations.count, before, "nothing should be saved for a rejected ask")
+    }
+
+    func testAutomationErrorFromANotice() {
+        let error = ChatGenerationService.AutomationError.from(notice: "⚠️ Server Error: boom\n\n💡 Check the logs.")
+        XCTAssertEqual(error.errorDescription, "Server Error: boom")
+        XCTAssertEqual(ChatGenerationService.AutomationError.from(notice: "⚠️").errorDescription,
+                       ChatGenerationService.AutomationError.empty.errorDescription)
+    }
+}

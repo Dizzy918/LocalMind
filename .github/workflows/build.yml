@@ -2,7 +2,9 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    # claude/** too: work done in cloud sessions has no Xcode to build with,
+    # so CI is the only place it gets compiled before a pull request.
+    branches: [main, 'claude/**']
   pull_request:
     branches: [main]
 

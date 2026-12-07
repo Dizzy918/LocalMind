@@ -676,8 +676,7 @@ struct SidebarView: View {
             Picker("", selection: Binding(
                 get: { aiManager.selectedOllamaModel },
                 set: { newValue in
-                    aiManager.selectedOllamaModel = newValue
-                    Task { await aiManager.detectAndConnect() }
+                    Task { await aiManager.selectModel(newValue, for: .ollama) }
                 }
             )) {
                 ForEach(aiManager.availableModels, id: \.name) { model in
@@ -692,8 +691,7 @@ struct SidebarView: View {
             Picker("", selection: Binding(
                 get: { aiManager.selectedOpenAIModel },
                 set: { newValue in
-                    aiManager.selectedOpenAIModel = newValue
-                    Task { await aiManager.detectAndConnect() }
+                    Task { await aiManager.selectModel(newValue, for: .openAICompatible) }
                 }
             )) {
                 ForEach(aiManager.availableOpenAIModels) { model in
