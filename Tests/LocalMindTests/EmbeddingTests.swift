@@ -62,6 +62,34 @@ final class EmbeddingTests: XCTestCase {
         XCTAssertTrue(chunks.allSatisfy { $0.count <= 300 })
     }
 
+    func testLongParagraphSplitsAtSentenceEnds() {
+        let text = "The deployment failed during startup. Engineers rolled back the release within minutes. A fix shipped the next day and the migration ran cleanly."
+        let pieces = EmbeddingService.hardSplit(text, maxChars: 60)
+        XCTAssertEqual(pieces, [
+            "The deployment failed during startup.",
+            "Engineers rolled back the release within minutes.",
+            "A fix shipped the next day and the migration ran cleanly."
+        ])
+    }
+
+    func testLongParagraphWithoutSentencesSplitsBetweenWords() {
+        let text = String(repeating: "lorem ipsum dolor ", count: 20)
+        let pieces = EmbeddingService.hardSplit(text, maxChars: 50)
+        XCTAssertTrue(pieces.allSatisfy { $0.count <= 50 })
+        let words = Set(["lorem", "ipsum", "dolor"])
+        for piece in pieces {
+            for word in piece.split(separator: " ") {
+                XCTAssertTrue(words.contains(String(word)), "\(word) is a broken word")
+            }
+        }
+    }
+
+    func testJapaneseSplitsAfterFullStops() {
+        let text = String(repeating: "東京タワーは高い。ラーメンは美味しい。日本は広い。", count: 3)
+        let pieces = EmbeddingService.hardSplit(text, maxChars: 20)
+        XCTAssertTrue(pieces.allSatisfy { $0.hasSuffix("。") })
+    }
+
     // MARK: - Chunk overlap
     //
     // Without overlap, a fact that straddles a chunk boundary is cut so neither

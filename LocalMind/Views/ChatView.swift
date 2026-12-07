@@ -1628,11 +1628,26 @@ struct ChatView: View {
         }
     }
     
-    // Cycles through previously sent prompts
+    /// ↑/↓ cycle through previously sent prompts — but only from the message
+    /// box, and only while it's empty or still showing a recalled prompt.
+    /// Otherwise the key does what it normally does: these shortcuts used to
+    /// fire everywhere in the chat, so ↑ in a multi-line draft replaced the
+    /// whole draft with the last prompt instead of moving the cursor up.
     private func navigateHistory(up: Bool) {
         let userMessages = conversation.messages.filter { $0.role == .user }
-        guard !userMessages.isEmpty else { return }
-        
+        let showingRecalled = historyOffset > 0
+            && historyOffset <= userMessages.count
+            && inputText == userMessages[userMessages.count - historyOffset].content
+        guard isInputFocused, !userMessages.isEmpty, inputText.isEmpty || showingRecalled else {
+            #if os(macOS)
+            let movement = up ? #selector(NSResponder.moveUp(_:)) : #selector(NSResponder.moveDown(_:))
+            NSApp.sendAction(movement, to: nil, from: nil)
+            #endif
+            return
+        }
+        // Cleared by hand: start again from the most recent prompt.
+        if !showingRecalled { historyOffset = 0 }
+
         if up {
             if historyOffset < userMessages.count {
                 historyOffset += 1
@@ -1649,21 +1664,31 @@ struct ChatView: View {
         }
     }
     
-    // Reads an image from the clipboard if one exists
+    /// ⌘V. Files copied in Finder are attached as if dropped, and a bare
+    /// image (a screenshot, Copy Image) is attached for vision; anything
+    /// with text is pasted normally, into whichever field has focus.
+    ///
+    /// Text used to be appended to the end of the message, wherever the
+    /// cursor was and even when the find bar or a message being edited had
+    /// focus; and a file copied in Finder attached its icon.
     private func pasteImageFromClipboard() {
         #if os(macOS)
         let pasteboard = NSPasteboard.general
-        if let images = pasteboard.readObjects(forClasses: [NSImage.self], options: nil) as? [NSImage],
-           let image = images.first {
-            
+        if let files = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
+           !files.isEmpty {
+            for url in files { attachFile(at: url) }
+        } else if pasteboard.string(forType: .string) == nil,
+                  let images = pasteboard.readObjects(forClasses: [NSImage.self], options: nil) as? [NSImage],
+                  let image = images.first {
             isProcessingImage = true
             Task { @MainActor in
                 let optimizedData = optimizeImageForAI(image)
                 self.attachedImageData = optimizedData
                 self.isProcessingImage = false
             }
-        } else if let string = pasteboard.string(forType: .string) {
-            // Fallback: If it's just text, paste the text normally
+        } else if !NSApp.sendAction(#selector(NSText.paste(_:)), to: nil, from: nil),
+                  let string = pasteboard.string(forType: .string) {
+            // No text field has focus: the message box is the obvious target.
             inputText += string
         }
         #endif
