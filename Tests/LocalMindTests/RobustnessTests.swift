@@ -140,6 +140,29 @@ final class StoreRobustnessTests: XCTestCase {
         XCTAssertEqual(store.conversations.first { $0.id == convo.id }?.tags.count, 2)
     }
 
+    // MARK: - Search snippets
+
+    func testSearchSnippetShowsTheMatchInContext() throws {
+        let text = String(repeating: "padding ", count: 20) + "the Kyoto itinerary" + String(repeating: " more", count: 20)
+        let convo = saved("Notes", text)
+        let snippet = try XCTUnwrap(store.searchSnippet(for: convo, query: "kyoto"))
+        XCTAssertTrue(snippet.contains("Kyoto"))
+        XCTAssertTrue(snippet.hasPrefix("…"))
+        XCTAssertTrue(snippet.hasSuffix("…"))
+    }
+
+    func testSearchSnippetAtTheStartHasNoLeadingEllipsis() throws {
+        let convo = saved("Short", "Kyoto first")
+        XCTAssertEqual(store.searchSnippet(for: convo, query: "kyoto"), "Kyoto first")
+    }
+
+    func testSearchSnippetSurvivesTextThatChangesWhenLowercased() {
+        // Dotted capital I lowercases to two scalars; offsets taken from a
+        // lowercased copy used to be applied to the original.
+        let convo = saved("Turkish", String(repeating: "İ", count: 120) + " Ankara")
+        XCTAssertNotNil(store.searchSnippet(for: convo, query: "ankara"))
+    }
+
     // MARK: - Import
 
     func testImportRejectsGarbageWithoutThrowing() {
@@ -161,7 +184,53 @@ final class StoreRobustnessTests: XCTestCase {
         XCTAssertEqual(store.conversations.count, afterFirst)
     }
 
+    func testASingleChatExportWithISODatesImports() throws {
+        // The chat menu's "Export as JSON" writes ISO 8601 dates; import
+        // used to reject them, so those exports could never come back.
+        var convo = Conversation(title: "From the chat menu")
+        convo.messages.append(ChatMessage(role: .user, content: "hello"))
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(convo)
+
+        XCTAssertNotNil(DataStore.decodeConversationExport(data))
+        XCTAssertEqual(store.importConversations(from: data), 1)
+        XCTAssertEqual(store.conversations.first { $0.id == convo.id }?.messages.first?.content, "hello")
+    }
+
+    func testAChatFromAnotherMacJoinsTheActiveProfile() throws {
+        var convo = Conversation(title: "Elsewhere")
+        convo.messages.append(ChatMessage(role: .user, content: "hi"))
+        convo.profileID = UUID() // a profile that doesn't exist on this Mac
+        _ = store.importConversations(from: try JSONEncoder().encode([convo]))
+
+        XCTAssertTrue(store.conversationsForActiveProfile().contains { $0.id == convo.id },
+                      "an imported chat must be visible, not owned by an unknown profile")
+    }
+
+    func testDecodeRejectsNonExports() {
+        XCTAssertNil(DataStore.decodeConversationExport(Data("{\"a\":1}".utf8)))
+        XCTAssertEqual(DataStore.decodeConversationExport(Data("[]".utf8))?.count, 0)
+    }
+
     // MARK: - Deletion
+
+    func testDeletingAChatDropsItsUnsentDraft() {
+        let convo = saved("Draft", "x")
+        store.defaults.set("half-typed secret", forKey: DataStore.draftKey(for: convo.id))
+        store.deleteConversation(convo)
+        XCTAssertNil(store.defaults.string(forKey: DataStore.draftKey(for: convo.id)))
+    }
+
+    func testClearingAllHistoryDropsEveryDraft() {
+        let a = saved("A", "x")
+        let b = saved("B", "y")
+        store.defaults.set("one", forKey: DataStore.draftKey(for: a.id))
+        store.defaults.set("two", forKey: DataStore.draftKey(for: b.id))
+        store.deleteAllConversations()
+        XCTAssertNil(store.defaults.string(forKey: DataStore.draftKey(for: a.id)))
+        XCTAssertNil(store.defaults.string(forKey: DataStore.draftKey(for: b.id)))
+    }
 
     func testDeleteRemovesBothPlainAndCompressedFiles() throws {
         let paragraph = String(repeating: "compress me ", count: 6000)

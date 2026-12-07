@@ -495,7 +495,9 @@ struct ContentView: View {
         guard layout == .tabbed else { return }
         while let id = recentlyClosedIDs.popLast() {
             guard dataStore.conversations.contains(where: { $0.id == id }) else { continue }
-            selectedConversationID = id
+            // Through `select`, so the tab comes back too — setting the
+            // selection alone showed the chat with no tab for it.
+            select(id)
             return
         }
     }

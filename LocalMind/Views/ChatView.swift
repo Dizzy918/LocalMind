@@ -233,7 +233,12 @@ struct ChatView: View {
             draftSaveTask = Task {
                 try? await Task.sleep(for: .seconds(2))
                 guard !Task.isCancelled else { return }
-                UserDefaults.standard.set(newValue, forKey: "draft_\(conversationID.uuidString)")
+                // An emptied box clears the draft rather than saving "".
+                if newValue.isEmpty {
+                    UserDefaults.standard.removeObject(forKey: DataStore.draftKey(for: conversationID))
+                } else {
+                    UserDefaults.standard.set(newValue, forKey: DataStore.draftKey(for: conversationID))
+                }
             }
         }
         .sheet(item: $comparison) { request in
@@ -1796,14 +1801,14 @@ struct ChatView: View {
     // MARK: - Draft Recovery
 
     private func restoreDraft() {
-        let key = "draft_\(conversation.id.uuidString)"
+        let key = DataStore.draftKey(for: conversation.id)
         if let saved = UserDefaults.standard.string(forKey: key), !saved.isEmpty {
             inputText = saved
         }
     }
 
     private func clearDraft() {
-        UserDefaults.standard.removeObject(forKey: "draft_\(conversation.id.uuidString)")
+        UserDefaults.standard.removeObject(forKey: DataStore.draftKey(for: conversation.id))
     }
 
     private func dictationAttributedString(prefix: String, space: String, dictated: String) -> AttributedString {

@@ -23,6 +23,9 @@ struct AgentTeamView: View {
 
     /// Per-agent streaming state for the current run.
     private struct TeamRun {
+        /// Identifies the run so a stopped one finishing late can't write
+        /// into (or mark finished) the run that replaced it.
+        let id = UUID()
         var text = ""
         var error: String?
         var isStreaming = true
@@ -514,7 +517,10 @@ struct AgentTeamView: View {
     /// Streams one agent's answer to `userContent` into its column. Shared by
     /// the first run and every debate round.
     private func launchAgentTask(agent: Agent, userContent: String) {
-        runs[agent.id] = TeamRun()
+        runTasks[agent.id]?.cancel()
+        let run = TeamRun()
+        runs[agent.id] = run
+        let runID = run.id
 
         let personalContext = ProfileStore.currentPersonalContext()
 
@@ -556,8 +562,10 @@ struct AgentTeamView: View {
             // e.g. Ollama and Apple Intelligence and run them truly in
             // parallel. Unreachable pins fall back to the current service.
             guard let service = await aiManager.service(matching: agent.backend) else {
-                runs[agent.id]?.error = AIServiceError.noBackendAvailable.localizedDescription
-                runs[agent.id]?.isStreaming = false
+                if runs[agent.id]?.id == runID {
+                    runs[agent.id]?.error = AIServiceError.noBackendAvailable.localizedDescription
+                    runs[agent.id]?.isStreaming = false
+                }
                 return
             }
             var systemPrompt = agent.systemPrompt
@@ -597,14 +605,15 @@ struct AgentTeamView: View {
                     tools: tools,
                     shouldContinue: { !Task.isCancelled },
                     onDelta: { delta in
-                        runs[agent.id]?.text += delta
+                        if runs[agent.id]?.id == runID { runs[agent.id]?.text += delta }
                     }
                 )
             } catch {
-                if !Task.isCancelled {
+                if !Task.isCancelled, runs[agent.id]?.id == runID {
                     runs[agent.id]?.error = error.localizedDescription
                 }
             }
+            guard runs[agent.id]?.id == runID else { return }
             // Drop hidden <think> reasoning so copies, saved chats, and
             // the synthesis prompt only carry the visible answer.
             if let raw = runs[agent.id]?.text {
