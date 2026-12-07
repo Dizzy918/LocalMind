@@ -179,6 +179,25 @@ final class MCPOAuthRequestTests: XCTestCase {
         // redirect, or a normal "ask" would be swallowed by the OAuth handler.
         XCTAssertNil(MCPOAuthRequests.parseCallback(URL(string: "localmind://ask?prompt=hi")!))
         XCTAssertNil(MCPOAuthRequests.parseCallback(URL(string: "localmind://oauth-callback?code=only")!))
+    }
+
+    func testCallbackErrorsAreRecognised() throws {
+        let denied = try XCTUnwrap(MCPOAuthRequests.parseCallbackError(
+            URL(string: "localmind://oauth-callback?error=access_denied&state=abc")!
+        ))
+        XCTAssertEqual(denied.error, "access_denied")
+        XCTAssertEqual(denied.state, "abc")
+        XCTAssertEqual(MCPOAuthRequests.callbackErrorMessage(error: denied.error, description: denied.description),
+                       "Access was denied in the browser.")
+
+        let described = try XCTUnwrap(MCPOAuthRequests.parseCallbackError(
+            URL(string: "localmind://oauth-callback?error=server_error&error_description=Try%20later")!
+        ))
+        XCTAssertEqual(MCPOAuthRequests.callbackErrorMessage(error: described.error, description: described.description),
+                       "Try later")
+
+        XCTAssertNil(MCPOAuthRequests.parseCallbackError(URL(string: "localmind://oauth-callback?code=x&state=y")!))
+        XCTAssertNil(MCPOAuthRequests.parseCallbackError(URL(string: "localmind://ask?error=x")!))
         XCTAssertNil(MCPOAuthRequests.parseCallback(URL(string: "https://example.com/oauth-callback?code=a&state=b")!))
     }
 }

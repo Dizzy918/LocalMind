@@ -77,6 +77,9 @@ Notable changes to LocalMind. Dates are release dates.
 - Read-aloud skips markdown symbols, code blocks, links' URLs and reasoning, and picks a voice for the answer's language instead of always American English
 - The floating bubble no longer accepts a question while it is still answering (it was saved but never answered), lists only the active profile's recent chats, and can't attach a stale screenshot when a capture fails
 - **Apple Intelligence no longer runs out of context after a few messages.** It reused one session for every request, so each turn re-sent all earlier exchanges from every chat; overlapping requests (a title being written while an answer streamed) also failed. It now honours temperature and response length, and explains context-window and guardrail errors
+- Denying access while signing in to an MCP server fails the sign-in straight away with the reason, instead of waiting for the timeout
+- **Compare with another model → Use alternative** keeps the alternative's reasoning out of the answer, records which model wrote it, and can't adopt an error message
+- Pipeline steps hide reasoning while running instead of showing raw `<think>` text
 
 ## 0.9 — 2026-07-19
 

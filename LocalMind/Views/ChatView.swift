@@ -246,9 +246,26 @@ struct ChatView: View {
                 request: request,
                 aiManager: aiManager,
                 candidateModels: aiManager.allAvailableModelIDs,
-                onReplace: { newText in
+                onReplace: { newText, model in
                     if let idx = conversation.messages.firstIndex(where: { $0.id == request.messageID }) {
-                        conversation.messages[idx].content = newText
+                        // The answer moves to its own text field and its
+                        // reasoning to the disclosure, like any other answer;
+                        // the stats and model belonged to the replaced one.
+                        let (reasoning, answer) = newText.separatingThinkBlocks
+                        var message = conversation.messages[idx]
+                        message.content = answer
+                        message.reasoning = reasoning
+                        message.modelUsed = model
+                        message.tokensPerSecond = nil
+                        message.generationSeconds = nil
+                        message.promptTokens = nil
+                        message.completionTokens = nil
+                        if var variants = message.variants,
+                           let active = message.activeVariantIndex, variants.indices.contains(active) {
+                            variants[active] = answer
+                            message.variants = variants
+                        }
+                        conversation.messages[idx] = message
                         conversation.updatedAt = Date()
                     }
                     comparison = nil
@@ -2041,13 +2058,17 @@ struct ModelCompareView: View {
     let request: ModelComparisonRequest
     let aiManager: AIServiceManager
     let candidateModels: [String]
-    let onReplace: (String) -> Void
+    /// The alternative's full text (reasoning included) and the model that wrote it.
+    let onReplace: (String, String) -> Void
     let onClose: () -> Void
 
     @State private var selectedModel: String = ""
     @State private var altContent: String = ""
     @State private var isGenerating = false
     @State private var didFinish = false
+    /// The alternative ended in an error, so there's nothing to adopt.
+    @State private var didFail = false
+    @State private var altModel = ""
     @State private var genTask: Task<Void, Never>?
 
     var body: some View {
@@ -2091,9 +2112,9 @@ struct ModelCompareView: View {
                 Divider()
                 compareColumn(
                     title: selectedModel.isEmpty ? "Alternative" : selectedModel,
-                    text: altContent.isEmpty && !isGenerating ? "Press Generate to produce an alternative." : altContent,
+                    text: altContent.isEmpty && !isGenerating ? "Press Generate to produce an alternative." : altAnswer,
                     accent: true,
-                    showSpinner: isGenerating && altContent.isEmpty
+                    showSpinner: isGenerating && altAnswer.isEmpty
                 )
             }
             .frame(maxHeight: .infinity)
@@ -2104,9 +2125,9 @@ struct ModelCompareView: View {
             HStack {
                 Spacer()
                 Button("Keep current", action: onClose)
-                Button("Use alternative") { onReplace(altContent) }
+                Button("Use alternative") { onReplace(altContent, altModel) }
                     .buttonStyle(.borderedProminent)
-                    .disabled(altContent.isEmpty || isGenerating || !didFinish)
+                    .disabled(altAnswer.isEmpty || isGenerating || !didFinish || didFail)
             }
         }
         .padding(AppTheme.Spacing.lg)
@@ -2138,12 +2159,17 @@ struct ModelCompareView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
+    /// The alternative as shown: reasoning stays out of the comparison.
+    private var altAnswer: String { altContent.strippingThinkBlocks }
+
     private func generate() {
         genTask?.cancel()
         altContent = ""
         isGenerating = true
         didFinish = false
+        didFail = false
         let model = selectedModel
+        altModel = model
         genTask = Task {
             guard let service = aiManager.currentService else {
                 isGenerating = false
@@ -2161,8 +2187,11 @@ struct ModelCompareView: View {
                     if case .text(let text) = chunk { altContent += text }
                 }
             } catch {
+                if Task.isCancelled { return }
                 altContent += "\n\n⚠️ \(error.localizedDescription)"
+                didFail = true
             }
+            if Task.isCancelled { return }
             isGenerating = false
             didFinish = true
         }

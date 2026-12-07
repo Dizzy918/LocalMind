@@ -303,8 +303,12 @@ struct PipelineRunnerView: View {
             if index < stepToolRuns.count, !stepToolRuns[index].isEmpty {
                 ToolRunTranscript(runs: stepToolRuns[index])
             }
-            if index < stepOutputs.count, !stepOutputs[index].isEmpty {
-                MessageMarkdownView(text: stepOutputs[index])
+            // A reasoning model streams its thinking inside <think> tags;
+            // show only the answer, as the chat does.
+            let raw = index < stepOutputs.count ? stepOutputs[index] : ""
+            let shown = raw.strippingThinkBlocks
+            if !shown.isEmpty {
+                MessageMarkdownView(text: shown)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(AppTheme.Spacing.sm)
                     .background(
@@ -312,7 +316,7 @@ struct PipelineRunnerView: View {
                             .fill(AppTheme.Colors.backgroundSecondary.opacity(0.5))
                     )
             } else if currentStep == index {
-                Text("Working…")
+                Text(raw.contains("<think>") ? "Thinking…" : "Working…")
                     .font(AppTheme.Typography.caption)
                     .foregroundStyle(.secondary)
             }

@@ -276,6 +276,30 @@ nonisolated enum MCPOAuthRequests {
         }
         return (code, state)
     }
+
+    /// The error an authorization server redirects back with instead of a
+    /// code — the user pressed Deny, say (RFC 6749 §4.1.2.1).
+    static func parseCallbackError(_ url: URL) -> (error: String, description: String?, state: String?)? {
+        guard url.scheme?.lowercased() == "localmind",
+              url.host?.lowercased() == "oauth-callback",
+              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+              let error = items.first(where: { $0.name == "error" })?.value else {
+            return nil
+        }
+        return (error,
+                items.first(where: { $0.name == "error_description" })?.value,
+                items.first(where: { $0.name == "state" })?.value)
+    }
+
+    /// What to tell the user about a callback error.
+    static func callbackErrorMessage(error: String, description: String?) -> String {
+        if let description, !description.isEmpty { return description }
+        switch error {
+        case "access_denied": return "Access was denied in the browser."
+        case "invalid_scope": return "The server doesn't offer the access LocalMind asked for."
+        default: return "The server refused the sign-in (\(error))."
+        }
+    }
 }
 
 // MARK: - Keychain
@@ -479,6 +503,18 @@ final class MCPOAuthService {
     /// Returns whether the URL was an OAuth callback we were waiting for.
     @discardableResult
     func handleCallback(_ url: URL) -> Bool {
+        // Denied or refused: end the attempt now. Ignoring the redirect left
+        // the sign-in waiting until the five-minute timeout, which then
+        // blamed the browser for not coming back.
+        if let failure = MCPOAuthRequests.parseCallbackError(url) {
+            if let awaiting = pending, failure.state == nil || failure.state == awaiting.state {
+                pending = nil
+                awaiting.continuation.resume(throwing: MCPOAuthError.authorizationFailed(
+                    MCPOAuthRequests.callbackErrorMessage(error: failure.error, description: failure.description)
+                ))
+            }
+            return true
+        }
         guard let (code, state) = MCPOAuthRequests.parseCallback(url),
               let awaiting = pending else { return false }
         // A mismatched state means this redirect isn't the one we started —
