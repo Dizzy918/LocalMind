@@ -22,7 +22,7 @@ actor OpenAICompatibleService: AIServiceProtocol {
     private let apiKey: String?
 
     /// Whether requests carry an API token (a blank one counts as none).
-    var sendsToken: Bool { apiKey != nil }
+    nonisolated var sendsToken: Bool { apiKey != nil }
 
     /// What a probe of `/v1/models` found.
     enum ProbeResult: Sendable, Equatable {

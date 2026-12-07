@@ -164,25 +164,30 @@ final class DataStore {
     }
 
     /// Writes with atomic semantics and logs failures instead of dropping them.
-    private func writeOrLog(_ data: Data, to url: URL) {
+    @discardableResult
+    private func writeOrLog(_ data: Data, to url: URL) -> Bool {
         do {
             try data.write(to: url, options: .atomic)
+            return true
         } catch {
             Self.logger.error("Failed to write \(url.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            return false
         }
     }
 
+    /// Writes the new copy, then removes the other format's copy — only once
+    /// the write succeeded. Removing it regardless meant a failed write (disk
+    /// full) deleted the last good copy of the conversation.
     private func writeWithCompression(_ data: Data, to url: URL) {
+        let compressedURL = url.deletingPathExtension().appendingPathExtension("json.gz")
         if data.count > Self.compressionThreshold, let compressed = compressData(data) {
-            let compressedURL = url.deletingPathExtension().appendingPathExtension("json.gz")
-            writeOrLog(compressed, to: compressedURL)
-            // Remove uncompressed version if it exists
-            try? fileManager.removeItem(at: url)
+            if writeOrLog(compressed, to: compressedURL) {
+                try? fileManager.removeItem(at: url)
+            }
         } else {
-            writeOrLog(data, to: url)
-            // Remove compressed version if it exists
-            let compressedURL = url.deletingPathExtension().appendingPathExtension("json.gz")
-            try? fileManager.removeItem(at: compressedURL)
+            if writeOrLog(data, to: url) {
+                try? fileManager.removeItem(at: compressedURL)
+            }
         }
     }
 
@@ -196,6 +201,14 @@ final class DataStore {
     }
 
     // MARK: - Conversations
+
+    /// The stored copy of a conversation. Sidebar actions (pin, archive, tag,
+    /// move) receive the copy the row was drawn with; saving that whole copy
+    /// back could roll back an answer that streamed in since, so they change
+    /// the stored one instead. Falls back to the given copy if it isn't stored.
+    func stored(_ conversation: Conversation) -> Conversation {
+        conversations.first { $0.id == conversation.id } ?? conversation
+    }
 
     func saveConversation(_ conversation: Conversation) {
         // Stamp the current profile onto unstamped conversations so they
@@ -467,17 +480,17 @@ final class DataStore {
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
             .filter { !$0.isEmpty && seen.insert($0).inserted }
 
-        var updated = conversation
+        var updated = stored(conversation)
         updated.tags = normalized
         saveConversation(updated)
     }
 
     func addTag(_ tag: String, to conversation: Conversation) {
-        setTags(conversation.tags + [tag], for: conversation)
+        setTags(stored(conversation).tags + [tag], for: conversation)
     }
 
     func removeTag(_ tag: String, from conversation: Conversation) {
-        setTags(conversation.tags.filter { $0 != tag.lowercased() }, for: conversation)
+        setTags(stored(conversation).tags.filter { $0 != tag.lowercased() }, for: conversation)
     }
 
     /// Drops a tag from every conversation that carries it.
@@ -489,13 +502,13 @@ final class DataStore {
     }
 
     func togglePin(_ conversation: Conversation) {
-        var updated = conversation
+        var updated = stored(conversation)
         updated.isPinned.toggle()
         saveConversation(updated)
     }
 
     func toggleArchive(_ conversation: Conversation) {
-        var updated = conversation
+        var updated = stored(conversation)
         updated.isArchived.toggle()
         // Unpinning while archiving keeps the sidebar clean
         if updated.isArchived { updated.isPinned = false }
@@ -817,8 +830,8 @@ final class DataStore {
     /// nil. There was no way to do this: only a chat started inside a project
     /// ever belonged to one.
     func moveConversation(_ conversation: Conversation, toProject projectID: UUID?) {
-        guard conversation.projectID != projectID else { return }
-        var moved = conversation
+        var moved = stored(conversation)
+        guard moved.projectID != projectID else { return }
         moved.projectID = projectID
         saveConversation(moved)
     }

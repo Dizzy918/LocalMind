@@ -752,8 +752,6 @@ struct SidebarView: View {
         }
     }
 
-    /// Collapses the search bar back to the "RECENT" header. Used by both
-    /// the X button and the Escape key while the search field is focused.
     /// Moves the conversations named by dropped drag payloads. Returns whether
     /// anything was moved, which tells the drop whether it was accepted.
     private func moveDroppedConversations(_ payloads: [String], toProject projectID: UUID?) -> Bool {
@@ -766,6 +764,8 @@ struct SidebarView: View {
         return moved
     }
 
+    /// Collapses the search bar back to the "RECENT" header. Used by both
+    /// the X button and the Escape key while the search field is focused.
     private func exitSearch() {
         withAnimation(AppTheme.Animations.quick) {
             searchQuery = ""

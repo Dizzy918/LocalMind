@@ -26,6 +26,12 @@ extension Notification.Name {
 /// Lives in its own `Commands` type because it needs `@Environment(\.openWindow)`,
 /// which only resolves inside a `Commands`/`View` body — the app's `.commands`
 /// closure has no environment of its own.
+/// App-wide setup that the main window's onAppear performs on the first
+/// window only.
+enum AppLaunch {
+    static var didRunSetup = false
+}
+
 struct NewWindowCommand: Commands {
     @Environment(\.openWindow) private var openWindow
 
@@ -234,6 +240,14 @@ struct LocalMindApp: App {
                        !sharedProfileStore.isSignedIn {
                         _ = sharedProfileStore.createProfile(displayName: "UI Test", email: "", method: .guest)
                     }
+
+                    // Everything below is app-wide and runs once. ⇧⌘N opens
+                    // another main window, and each one's onAppear used to
+                    // start a second MCP service — a duplicate process for
+                    // every configured server — re-run the memory sync and ask
+                    // for Accessibility access again.
+                    guard !AppLaunch.didRunSetup else { return }
+                    AppLaunch.didRunSetup = true
 
                     // "Ask LocalMind" in every app's Services menu.
                     servicesProvider.onAsk = { text in

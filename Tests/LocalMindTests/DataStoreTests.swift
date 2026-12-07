@@ -226,6 +226,26 @@ final class DataStoreTests: XCTestCase {
         XCTAssertTrue(dataStore.conversations.allSatisfy { $0.tags.isEmpty })
     }
 
+    func testSidebarActionsOnAnOldCopyKeepNewerMessages() {
+        // The sidebar row was drawn before the answer finished streaming.
+        let rowCopy = savedConversation("Streaming")
+        var fresh = rowCopy
+        fresh.messages.append(ChatMessage(role: .assistant, content: "the answer"))
+        dataStore.saveConversation(fresh)
+
+        dataStore.togglePin(rowCopy)
+        dataStore.toggleArchive(rowCopy)
+        dataStore.addTag("kept", to: rowCopy)
+        dataStore.moveConversation(rowCopy, toProject: UUID())
+
+        let stored = dataStore.conversations.first { $0.id == rowCopy.id }!
+        XCTAssertEqual(stored.messages.map(\.content), ["hello", "the answer"])
+        XCTAssertTrue(stored.isArchived)
+        XCTAssertFalse(stored.isPinned, "archiving unpins")
+        XCTAssertEqual(stored.tags, ["kept"])
+        XCTAssertNotNil(stored.projectID)
+    }
+
     func testTagsSurviveAReload() {
         let convo = savedConversation("Persisted")
         dataStore.setTags(["keepme"], for: convo)

@@ -10,9 +10,7 @@ import SwiftUI
 
 class BubbleWindowController: NSWindowController {
     static let shared = BubbleWindowController()
-    
-    private var isVisible = false
-    
+
     init() {
         let window = NSPanel(
             contentRect: NSRect(x: 0, y: 0, width: 600, height: 400),
@@ -63,24 +61,27 @@ class BubbleWindowController: NSWindowController {
         window?.contentView = NSHostingView(rootView: rootView)
     }
     
+    /// Hides the bubble when it's in front, summons it otherwise. This asks
+    /// the window rather than keeping a flag: closing the panel with its close
+    /// button or ⌘W left the flag set, so the next hotkey press did nothing.
+    /// A bubble left behind another app's windows comes forward instead of
+    /// disappearing.
     func toggle() {
-        if isVisible {
+        if let window, window.isVisible, window.isKeyWindow {
             hide()
         } else {
             show()
         }
     }
-    
+
     func show() {
-        positionAtBottom()
+        if window?.isVisible != true { positionAtBottom() }
         window?.orderFrontRegardless()
         window?.makeKey()
-        isVisible = true
     }
-    
+
     func hide() {
         window?.orderOut(nil)
-        isVisible = false
     }
     
     func updateWindowLevel() {
