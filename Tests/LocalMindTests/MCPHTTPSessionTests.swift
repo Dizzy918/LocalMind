@@ -10,117 +10,95 @@
 import XCTest
 @testable import LocalMind
 
+/// A minimal Streamable HTTP MCP server's state. Each initialize opens a new
+/// session; calling the `restart` tool forgets every session, the way a
+/// restarted server would, so the next request with the old session id gets
+/// a 404.
+private final class ScriptedMCPSessions: @unchecked Sendable {
+    private let lock = NSLock()
+    private var session: String?
+    private var inits = 0
+
+    func respond(headers: String, body: String) -> String {
+        lock.lock(); defer { lock.unlock() }
+        guard let message = (try? JSONSerialization.jsonObject(with: Data(body.utf8))) as? [String: Any] else {
+            return Self.response(status: 400, json: nil)
+        }
+        let method = message["method"] as? String
+        let id = message["id"]
+
+        if method == "initialize" {
+            inits += 1
+            session = "s\(inits)"
+            return Self.response(status: 200, json: [
+                "jsonrpc": "2.0", "id": id ?? NSNull(),
+                "result": [
+                    "protocolVersion": "2024-11-05",
+                    "capabilities": ["tools": [String: Any]()],
+                    "serverInfo": ["name": "scripted-http", "version": "1"]
+                ]
+            ], session: session)
+        }
+        guard Self.sessionID(in: headers) == session, session != nil else {
+            return Self.response(status: 404, json: [
+                "jsonrpc": "2.0", "error": ["code": -32001, "message": "Session not found"]
+            ])
+        }
+        guard let id else { return Self.response(status: 202, json: nil) }
+        if method == "tools/call" {
+            let name = (message["params"] as? [String: Any])?["name"] as? String
+            if name == "restart" { session = nil }
+            let text = name == "count" ? "inits=\(inits)" : "ok"
+            return Self.response(status: 200, json: [
+                "jsonrpc": "2.0", "id": id,
+                "result": ["content": [["type": "text", "text": text]]]
+            ])
+        }
+        return Self.response(status: 200, json: ["jsonrpc": "2.0", "id": id, "result": [String: Any]()])
+    }
+
+    private static func sessionID(in headers: String) -> String? {
+        for line in headers.split(separator: "\r\n") {
+            let parts = line.split(separator: ":", maxSplits: 1)
+            if parts.count == 2, parts[0].lowercased() == "mcp-session-id" {
+                return parts[1].trimmingCharacters(in: .whitespaces)
+            }
+        }
+        return nil
+    }
+
+    private static func response(status: Int, json: [String: Any]?, session: String? = nil) -> String {
+        let body = json.flatMap { try? JSONSerialization.data(withJSONObject: $0) }
+            .map { String(decoding: $0, as: UTF8.self) } ?? ""
+        var head = "HTTP/1.1 \(status) Scripted\r\n"
+        head += "Content-Type: application/json\r\n"
+        head += "Content-Length: \(body.utf8.count)\r\n"
+        if let session { head += "Mcp-Session-Id: \(session)\r\n" }
+        head += "Connection: close\r\n\r\n"
+        return head + body
+    }
+}
+
 final class MCPHTTPSessionTests: XCTestCase {
 
-    /// A minimal Streamable HTTP MCP server. Each initialize opens a new
-    /// session; calling the `restart` tool forgets every session, the way a
-    /// restarted server would, so the next request with the old session id
-    /// gets a 404. It prints its port on its first line.
-    private static let serverScript = #"""
-    import json, sys
-    from http.server import BaseHTTPRequestHandler, HTTPServer
+    private var server: ScriptedHTTPServer?
 
-    state = {"session": None, "inits": 0}
-
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):
-            pass
-
-        def reply(self, status, obj=None, session=None):
-            body = b"" if obj is None else json.dumps(obj).encode()
-            self.send_response(status)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(body)))
-            if session:
-                self.send_header("Mcp-Session-Id", session)
-            self.end_headers()
-            self.wfile.write(body)
-
-        def do_POST(self):
-            length = int(self.headers.get("Content-Length", "0"))
-            msg = json.loads(self.rfile.read(length) or b"{}")
-            method, rid = msg.get("method"), msg.get("id")
-            if method == "initialize":
-                state["inits"] += 1
-                state["session"] = "s%d" % state["inits"]
-                return self.reply(200, {"jsonrpc": "2.0", "id": rid, "result": {
-                    "protocolVersion": "2024-11-05", "capabilities": {"tools": {}},
-                    "serverInfo": {"name": "scripted-http", "version": "1"}}},
-                    session=state["session"])
-            if self.headers.get("Mcp-Session-Id") != state["session"]:
-                return self.reply(404, {"jsonrpc": "2.0", "error": {"code": -32001, "message": "Session not found"}})
-            if rid is None:
-                return self.reply(202)
-            if method == "tools/call":
-                name = msg["params"]["name"]
-                if name == "restart":
-                    state["session"] = None
-                text = "inits=%d" % state["inits"] if name == "count" else "ok"
-                return self.reply(200, {"jsonrpc": "2.0", "id": rid, "result": {
-                    "content": [{"type": "text", "text": text}]}})
-            return self.reply(200, {"jsonrpc": "2.0", "id": rid, "result": {}})
-
-    server = HTTPServer(("127.0.0.1", 0), Handler)
-    print(server.server_address[1], flush=True)
-    server.serve_forever()
-    """#
-
-    private var scriptDir: URL!
-    private var serverProcess: Process?
-
-    override func setUpWithError() throws {
-        try super.setUpWithError()
-        let python = "/usr/bin/python3"
-        guard FileManager.default.isExecutableFile(atPath: python) else {
-            throw XCTSkip("python3 isn't available to run the scripted server")
-        }
-        let probe = Process()
-        probe.executableURL = URL(fileURLWithPath: python)
-        probe.arguments = ["-c", "import http.server"]
-        probe.standardOutput = FileHandle.nullDevice
-        probe.standardError = FileHandle.nullDevice
-        do {
-            try probe.run()
-            probe.waitUntilExit()
-        } catch {
-            throw XCTSkip("python3 couldn't be started: \(error.localizedDescription)")
-        }
-        guard probe.terminationStatus == 0 else {
-            throw XCTSkip("python3 isn't usable here")
-        }
-        scriptDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("LocalMindMCPHTTP-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: scriptDir, withIntermediateDirectories: true)
-        try Self.serverScript.write(to: scriptDir.appendingPathComponent("server.py"), atomically: true, encoding: .utf8)
+    override func tearDown() {
+        server?.stop()
+        server = nil
+        super.tearDown()
     }
 
-    override func tearDownWithError() throws {
-        serverProcess?.terminate()
-        serverProcess?.waitUntilExit()
-        if let scriptDir { try? FileManager.default.removeItem(at: scriptDir) }
-        try super.tearDownWithError()
-    }
-
-    /// Starts the scripted server and returns the port it listens on.
-    private func startServer() async throws -> Int {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
-        process.arguments = ["-u", scriptDir.appendingPathComponent("server.py").path]
-        let out = Pipe()
-        process.standardOutput = out
-        process.standardError = FileHandle.nullDevice
-        try process.run()
-        serverProcess = process
-        for await line in PipeLines.stream(from: out.fileHandleForReading) {
-            if let port = Int(line.trimmingCharacters(in: .whitespaces)) { return port }
-        }
-        throw XCTSkip("the scripted HTTP server didn't start")
-    }
-
-    private func connect(port: Int) async throws -> MCPClient {
+    private func connect() async throws -> MCPClient {
+        let sessions = ScriptedMCPSessions()
+        let server = try ScriptedHTTPServer(handler: { _, headers, body in
+            sessions.respond(headers: headers, body: body)
+        })
+        try server.start()
+        self.server = server
         let config = MCPServerConfig(
             name: "Scripted HTTP \(UUID().uuidString)",
-            transport: .http(url: "http://127.0.0.1:\(port)/mcp", headers: nil),
+            transport: .http(url: "http://127.0.0.1:\(server.port)/mcp", headers: nil),
             enabled: true
         )
         let client = MCPClient(config: config)
@@ -129,8 +107,7 @@ final class MCPHTTPSessionTests: XCTestCase {
     }
 
     func testRequestAfterTheServerForgetsTheSessionStartsANewOne() async throws {
-        let port = try await startServer()
-        let client = try await connect(port: port)
+        let client = try await connect()
 
         _ = try await client.callTool(name: "restart", arguments: [:])
         // The old session is gone; this used to fail with "HTTP 404".

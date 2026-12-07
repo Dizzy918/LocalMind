@@ -23,8 +23,9 @@ import XCTest
 final class ScriptedHTTPServer: @unchecked Sendable {
     private let listener: NWListener
     private let queue = DispatchQueue(label: "scripted-http")
-    /// Raw HTTP response bytes, chosen per request path.
-    private let respond: @Sendable (String) -> String
+    /// Raw HTTP response bytes, chosen from the request's path, header
+    /// block and body.
+    private let respond: @Sendable (_ path: String, _ headers: String, _ body: String) -> String
     private(set) var port: UInt16 = 0
     /// Bodies the server received, for asserting what the client actually sent.
     private let lock = NSLock()
@@ -40,8 +41,15 @@ final class ScriptedHTTPServer: @unchecked Sendable {
         return _receivedHeaders
     }
 
-    init(respond: @escaping @Sendable (String) -> String) throws {
-        self.respond = respond
+    /// A server that answers by request path alone.
+    convenience init(respond: @escaping @Sendable (String) -> String) throws {
+        try self.init(handler: { path, _, _ in respond(path) })
+    }
+
+    /// A server that answers from the whole request, for protocols that put
+    /// what matters in headers and bodies.
+    init(handler: @escaping @Sendable (_ path: String, _ headers: String, _ body: String) -> String) throws {
+        self.respond = handler
         let parameters = NWParameters.tcp
         parameters.allowLocalEndpointReuse = true
         listener = try NWListener(using: parameters, on: .any)
@@ -104,7 +112,7 @@ final class ScriptedHTTPServer: @unchecked Sendable {
             self.lock.unlock()
 
             let path = headers.split(separator: " ").dropFirst().first.map(String.init) ?? "/"
-            let response = self.respond(path)
+            let response = self.respond(path, headers, body)
             connection.send(content: Data(response.utf8), completion: .contentProcessed { _ in
                 connection.cancel()
             })
