@@ -762,6 +762,16 @@ final class DataStore {
         }
     }
 
+    /// Moves a conversation into a project, or back to the loose chats with
+    /// nil. There was no way to do this: only a chat started inside a project
+    /// ever belonged to one.
+    func moveConversation(_ conversation: Conversation, toProject projectID: UUID?) {
+        guard conversation.projectID != projectID else { return }
+        var moved = conversation
+        moved.projectID = projectID
+        saveConversation(moved)
+    }
+
     func project(withID id: UUID?) -> Project? {
         guard let id else { return nil }
         return projects.first { $0.id == id }

@@ -45,6 +45,8 @@ struct SidebarView: View {
     /// Conversation awaiting a new tag name, and the name being typed.
     @State private var taggingConversation: Conversation?
     @State private var newTagName = ""
+    /// Project row a conversation is being dragged over, for its highlight.
+    @State private var dropTargetProjectID: UUID?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -286,6 +288,10 @@ struct SidebarView: View {
                 }
             }
             .padding(.horizontal, AppTheme.Spacing.sm)
+            // Dropping a project's conversation here takes it out of the project.
+            .dropDestination(for: String.self) { payloads, _ in
+                moveDroppedConversations(payloads, toProject: nil)
+            }
             
             ForEach(dataStore.customTools) { customTool in
                 ToolButton(
@@ -377,10 +383,25 @@ struct SidebarView: View {
                 RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusSmall)
                     .fill(isSelected ? AppTheme.Colors.accentPrimary.opacity(0.12) : Color.clear)
             }
+            .overlay {
+                if dropTargetProjectID == project.id {
+                    RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusSmall)
+                        .strokeBorder(AppTheme.Colors.accentPrimary, lineWidth: 1.5)
+                }
+            }
             .contentShape(Rectangle())
             .help(isCompact ? project.name : "")
         }
         .buttonStyle(.plain)
+        .dropDestination(for: String.self) { payloads, _ in
+            moveDroppedConversations(payloads, toProject: project.id)
+        } isTargeted: { targeted in
+            if targeted {
+                dropTargetProjectID = project.id
+            } else if dropTargetProjectID == project.id {
+                dropTargetProjectID = nil
+            }
+        }
         .contextMenu {
             Button {
                 editingProject = project
@@ -521,6 +542,8 @@ struct SidebarView: View {
                             }
                             .id(conversation.id)
                             .padding(.horizontal, AppTheme.Spacing.sm)
+                            // Drag onto a project to move it there.
+                            .draggable(ConversationDrag.payload(for: conversation.id))
                             .contextMenu {
                                 Button {
                                     dataStore.togglePin(conversation)
@@ -568,6 +591,30 @@ struct SidebarView: View {
                                     mergeSource = conversation
                                 } label: {
                                     Label("Merge into…", systemImage: "arrow.triangle.merge")
+                                }
+
+                                if !dataStore.projects.isEmpty {
+                                    Menu {
+                                        ForEach(dataStore.projects) { project in
+                                            Button {
+                                                dataStore.moveConversation(conversation, toProject: project.id)
+                                            } label: {
+                                                Label("\(project.emoji) \(project.name)",
+                                                      systemImage: conversation.projectID == project.id ? "checkmark" : "folder")
+                                            }
+                                            .disabled(conversation.projectID == project.id)
+                                        }
+                                        if conversation.projectID != nil {
+                                            Divider()
+                                            Button {
+                                                dataStore.moveConversation(conversation, toProject: nil)
+                                            } label: {
+                                                Label("Remove from Project", systemImage: "tray.and.arrow.up")
+                                            }
+                                        }
+                                    } label: {
+                                        Label("Move to Project", systemImage: "folder")
+                                    }
                                 }
 
                                 Divider()
@@ -707,6 +754,18 @@ struct SidebarView: View {
 
     /// Collapses the search bar back to the "RECENT" header. Used by both
     /// the X button and the Escape key while the search field is focused.
+    /// Moves the conversations named by dropped drag payloads. Returns whether
+    /// anything was moved, which tells the drop whether it was accepted.
+    private func moveDroppedConversations(_ payloads: [String], toProject projectID: UUID?) -> Bool {
+        var moved = false
+        for id in payloads.compactMap(ConversationDrag.conversationID(from:)) {
+            guard let conversation = dataStore.conversations.first(where: { $0.id == id }) else { continue }
+            dataStore.moveConversation(conversation, toProject: projectID)
+            moved = true
+        }
+        return moved
+    }
+
     private func exitSearch() {
         withAnimation(AppTheme.Animations.quick) {
             searchQuery = ""
@@ -914,6 +973,22 @@ struct SidebarView: View {
                 openSettings()
             }
         }
+    }
+}
+
+/// A conversation dragged in the sidebar travels as plain text with a prefix.
+/// Text needs no custom type declared in Info.plist, and the prefix keeps an
+/// unrelated text drop from being mistaken for a conversation.
+nonisolated enum ConversationDrag {
+    static let prefix = "localmind-conversation:"
+
+    static func payload(for id: UUID) -> String {
+        prefix + id.uuidString
+    }
+
+    static func conversationID(from payload: String) -> UUID? {
+        guard payload.hasPrefix(prefix) else { return nil }
+        return UUID(uuidString: String(payload.dropFirst(prefix.count)))
     }
 }
 

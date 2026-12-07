@@ -24,6 +24,10 @@ struct QuickActionPanel: View {
     @State private var resultText = ""
     @State private var isGenerating = false
     @State private var currentTask: Task<Void, Never>?
+    /// Identifies the generation that owns `isGenerating`. A cancelled run
+    /// finishes after its replacement has started; without this check it
+    /// would clear the spinner while the new answer is still streaming.
+    @State private var activeRunID: UUID?
     @State private var showCopied = false
     
     @State private var currentConversation: Conversation?
@@ -32,14 +36,26 @@ struct QuickActionPanel: View {
     
     @AppStorage("isDarkMode") private var isDarkMode: Bool = true
     
-    // Dynamically finds the last active conversation
+    // Dynamically finds the last active conversation — in the active
+    // profile only, so the panel never offers to continue someone else's chat.
     private var recentConversation: Conversation? {
-        dataStore.conversations
+        dataStore.conversationsForActiveProfile()
             .filter { !$0.messages.isEmpty && $0.title != "New Conversation" }
             .sorted { $0.updatedAt > $1.updatedAt }
             .first
     }
     
+    /// The answer as shown and copied: reasoning models stream their thinking
+    /// inside `<think>` tags, which belong in the main window's disclosure,
+    /// not in a menu-bar answer.
+    private var displayedResult: String {
+        let answer = resultText.strippingThinkBlocks
+        if answer.isEmpty && isGenerating && resultText.contains("<think>") {
+            return "Thinking…"
+        }
+        return answer
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             // Search / Input bar
@@ -62,6 +78,10 @@ struct QuickActionPanel: View {
                 
                 if !inputText.isEmpty || !resultText.isEmpty {
                     Button {
+                        currentTask?.cancel()
+                        currentTask = nil
+                        activeRunID = nil
+                        isGenerating = false
                         inputText = ""
                         resultText = ""
                         currentConversation = nil // Reset for next time
@@ -70,6 +90,17 @@ struct QuickActionPanel: View {
                             .foregroundStyle(AppTheme.Colors.textTertiary)
                     }
                     .buttonStyle(.plain)
+                }
+
+                if isGenerating {
+                    Button {
+                        stopGenerating()
+                    } label: {
+                        Image(systemName: "stop.circle.fill")
+                            .foregroundStyle(AppTheme.Colors.textSecondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Stop generating")
                 }
             }
             .padding(AppTheme.Spacing.lg)
@@ -81,7 +112,7 @@ struct QuickActionPanel: View {
             if !resultText.isEmpty || isGenerating {
                 VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
                     ScrollView {
-                        Text(resultText)
+                        Text(displayedResult)
                             .font(AppTheme.Typography.body)
                             .foregroundStyle(AppTheme.Colors.textPrimary)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -95,9 +126,9 @@ struct QuickActionPanel: View {
                             Button {
                                 #if os(macOS)
                                 NSPasteboard.general.clearContents()
-                                NSPasteboard.general.setString(resultText, forType: .string)
+                                NSPasteboard.general.setString(displayedResult, forType: .string)
                                 #else
-                                UIPasteboard.general.string = resultText
+                                UIPasteboard.general.string = displayedResult
                                 #endif
                                 
                                 showCopied = true
@@ -304,6 +335,8 @@ struct QuickActionPanel: View {
         inputText = "" // Clear the input text immediately
         
         currentTask?.cancel()
+        let runID = UUID()
+        activeRunID = runID
         isGenerating = true
         
         // If this is the start of a new interaction, clear out the result and initialize a conversation
@@ -326,6 +359,12 @@ struct QuickActionPanel: View {
         }
         
         currentTask = Task {
+            defer {
+                if activeRunID == runID {
+                    isGenerating = false
+                    activeRunID = nil
+                }
+            }
             do {
                 // Pass the full conversation history to the model so it remembers the context
                 let history = currentConversation?.messages ?? [userMessage]
@@ -342,27 +381,66 @@ struct QuickActionPanel: View {
                     parameters: aiManager.aiParameters,
                     tools: aiManager.tools(for: nil),
                     shouldContinue: { !Task.isCancelled },
-                    onDelta: { delta in resultText += delta }
+                    onDelta: { delta in
+                        if activeRunID == runID { resultText += delta }
+                    }
                 )
 
-                // When finished generating, save the AI's response to the conversation
-                if !Task.isCancelled && !outcome.text.isEmpty {
-                    var aiMessage = ChatMessage(role: .assistant, content: outcome.text)
-                    if !outcome.toolRuns.isEmpty { aiMessage.toolRuns = outcome.toolRuns }
-                    currentConversation?.messages.append(aiMessage)
-                    currentConversation?.updatedAt = Date()
+                // When finished generating, save the AI's response to the
+                // conversation — the answer as content and the thinking as
+                // reasoning, the way the main window saves it.
+                guard !Task.isCancelled else { return }
+                let (reasoning, answer) = outcome.text.separatingThinkBlocks
+                if answer.isEmpty {
+                    resultText = ChatGenerationService.emptyAnswerNotice(hadReasoning: reasoning != nil)
+                    return
+                }
+                var aiMessage = ChatMessage(role: .assistant, content: answer)
+                aiMessage.reasoning = reasoning
+                aiMessage.modelUsed = currentModelLabel(for: service.backend)
+                if !outcome.toolRuns.isEmpty { aiMessage.toolRuns = outcome.toolRuns }
+                currentConversation?.messages.append(aiMessage)
+                currentConversation?.updatedAt = Date()
 
-                    if let convo = currentConversation {
-                        dataStore.saveConversation(convo)
-                    }
+                if let convo = currentConversation {
+                    dataStore.saveConversation(convo)
                 }
             } catch {
                 if !Task.isCancelled {
                     resultText += "\n\n⚠️ Error: \(error.localizedDescription)"
                 }
             }
-            
-            isGenerating = false
+        }
+    }
+
+    /// Stops the answer in progress and keeps what has arrived so far, both
+    /// on screen and in the saved conversation.
+    private func stopGenerating() {
+        currentTask?.cancel()
+        currentTask = nil
+        activeRunID = nil
+        isGenerating = false
+
+        let (reasoning, answer) = resultText.separatingThinkBlocks
+        guard !answer.isEmpty, currentConversation?.messages.last?.role == .user else { return }
+        var partial = ChatMessage(role: .assistant, content: answer)
+        partial.reasoning = reasoning
+        if let backend = aiManager.currentService?.backend {
+            partial.modelUsed = currentModelLabel(for: backend)
+        }
+        currentConversation?.messages.append(partial)
+        currentConversation?.updatedAt = Date()
+        if let convo = currentConversation {
+            dataStore.saveConversation(convo)
+        }
+    }
+
+    private func currentModelLabel(for backend: AIBackend) -> String? {
+        switch backend {
+        case .ollama: return aiManager.selectedOllamaModel
+        case .openAICompatible: return aiManager.selectedOpenAIModel
+        case .appleFoundationModels: return "Apple Intelligence"
+        case .none: return nil
         }
     }
     
