@@ -9,11 +9,11 @@ What's planned for LocalMind, roughly in order. This is a living document — it
 
 ## Next
 
-- **Knowledge base collection manager** — rename/merge/delete collections in one place
 - **Consolidate the multi-agent surfaces** — agents, teams, debate, auto-routing, and pipelines overlap; it isn't obvious which to reach for
 
 ## Shipped
 
+- **Knowledge base collection manager** — rename, merge, ungroup or delete collections; agents and projects follow a rename
 - **Signed & notarized releases**, **Sparkle auto-updates**, **first-run onboarding**, and the **community agent & pipeline gallery**
 - **Shortcuts app intents** — Ask / Search Documents / New Chat, returning results to the shortcut
 - **Conversation tags** — organize loose chats without forcing them into projects

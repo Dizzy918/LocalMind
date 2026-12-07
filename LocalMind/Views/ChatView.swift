@@ -277,7 +277,7 @@ struct ChatView: View {
             Text("\(request.serverName) wants to run “\(request.toolName)”.\n\n\(request.argumentsPreview)")
         }
         .sheet(isPresented: $showingKnowledgeBase) {
-            KnowledgeBaseView(store: KnowledgeBaseStore.shared) {
+            KnowledgeBaseView(store: KnowledgeBaseStore.shared, dataStore: dataStore) {
                 showingKnowledgeBase = false
             }
         }

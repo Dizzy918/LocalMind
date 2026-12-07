@@ -214,6 +214,37 @@ final class KnowledgeBaseEndToEndTests: XCTestCase {
         return url
     }
 
+    func testCollectionsCanBeRenamedMergedAndDissolved() async throws {
+        try XCTSkipUnless(EmbeddingService.isAvailable, "no on-device embeddings — skipping")
+        let store = KnowledgeBaseStore.shared
+        let garden = await store.addDocument(
+            name: "e2e-garden.txt", text: "Notes on the garden: tomatoes need sun and daily water.", collection: "e2e-garden"
+        )
+        let kitchen = await store.addDocument(
+            name: "e2e-kitchen.txt", text: "Notes on the kitchen: the bread recipe wants a hot oven.", collection: "e2e-Kitchen"
+        )
+        try XCTSkipIf(garden == 0 || kitchen == 0, "documents produced no vectors — skipping")
+
+        // A name already in use, in any case, merges into that collection.
+        XCTAssertEqual(store.renameCollection("e2e-garden", to: "  e2e-kitchen "), "e2e-Kitchen")
+        XCTAssertEqual(store.documentCount(inCollection: "e2e-Kitchen"), 2)
+        XCTAssertFalse(store.collections.contains("e2e-garden"))
+        XCTAssertNil(store.renameCollection("e2e-Kitchen", to: "  "), "a blank name changes nothing")
+
+        // Ungrouping keeps the documents.
+        store.dissolveCollection("e2e-Kitchen", deletingDocuments: false)
+        let ours = store.documents.filter { $0.name.hasPrefix("e2e-") }
+        XCTAssertEqual(ours.count, 2)
+        XCTAssertTrue(ours.allSatisfy { $0.collection == nil })
+
+        // Deleting takes the collection's documents, and only those.
+        let gardenDocument = try XCTUnwrap(ours.first { $0.name == "e2e-garden.txt" })
+        store.setCollection("e2e-trash", for: gardenDocument)
+        store.dissolveCollection("e2e-trash", deletingDocuments: true)
+        XCTAssertFalse(store.documents.contains { $0.name == "e2e-garden.txt" })
+        XCTAssertTrue(store.documents.contains { $0.name == "e2e-kitchen.txt" })
+    }
+
     func testTextAndMarkdownFilesExtractAndRetrieve() async throws {
         try XCTSkipUnless(EmbeddingService.isAvailable, "no on-device embeddings — skipping")
         let store = KnowledgeBaseStore.shared
