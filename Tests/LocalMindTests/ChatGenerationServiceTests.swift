@@ -713,6 +713,12 @@ final class AgentRouterTests: XCTestCase {
         XCTAssertEqual(AgentRouter.match(reply: reply, agents: agents)?.name, "Coder")
     }
 
+    func testThinkingWithoutAnAnswerPicksNobody() {
+        // Cut off mid-thought: a name it was only considering isn't a choice.
+        let reply = "<think>Researcher? Or maybe Writer"
+        XCTAssertNil(AgentRouter.match(reply: reply, agents: agents))
+    }
+
     func testNoMatchReturnsNil() {
         XCTAssertNil(AgentRouter.match(reply: "Astronaut", agents: agents))
         XCTAssertNil(AgentRouter.match(reply: "", agents: agents))

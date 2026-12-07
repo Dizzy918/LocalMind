@@ -34,7 +34,9 @@ struct QuickActionPanel: View {
     
     @FocusState private var isInputFocused: Bool
     
-    @AppStorage("isDarkMode") private var isDarkMode: Bool = true
+    @AppStorage(AppAppearance.darkModeKey) private var isDarkMode: Bool = true
+    @AppStorage(AppAppearance.matchSystemKey) private var matchSystemAppearance: Bool = false
+    @Environment(\.colorScheme) private var colorScheme
     
     // Dynamically finds the last active conversation — in the active
     // profile only, so the panel never offers to continue someone else's chat.
@@ -234,16 +236,20 @@ struct QuickActionPanel: View {
                 .fixedSize()
                 
                 Button {
-                    isDarkMode.toggle()
+                    // Hold the appearance not on screen, leaving "Match System".
+                    let stored = AppAppearance.opposite(of: colorScheme)
+                        .storedValues(currentDarkMode: isDarkMode)
+                    matchSystemAppearance = stored.matchSystem
+                    isDarkMode = stored.isDarkMode
                 } label: {
-                    Image(systemName: isDarkMode ? "moon.fill" : "sun.max.fill")
+                    Image(systemName: colorScheme == .dark ? "moon.fill" : "sun.max.fill")
                         .font(.system(size: 14))
                         .foregroundStyle(AppTheme.Colors.textTertiary)
                 }
                 .buttonStyle(.plain)
                 .fixedSize()
-                .help(isDarkMode ? "Switch to light mode" : "Switch to dark mode")
-                .accessibilityLabel(isDarkMode ? "Switch to light mode" : "Switch to dark mode")
+                .help(colorScheme == .dark ? "Switch to light mode" : "Switch to dark mode")
+                .accessibilityLabel(colorScheme == .dark ? "Switch to light mode" : "Switch to dark mode")
                 
                 if aiManager.currentBackend == .ollama && !aiManager.availableModels.isEmpty {
                     // Bound to the manager, not to UserDefaults: the manager

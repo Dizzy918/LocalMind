@@ -79,7 +79,11 @@ struct LocalMindApp: App {
     @State private var sharedProfileStore: ProfileStore
     @State private var sharedMCPService: MCPService?
     @State private var servicesProvider = ServicesProvider()
-    @AppStorage("isDarkMode") private var isDarkMode: Bool = true
+    @AppStorage(AppAppearance.darkModeKey) private var isDarkMode: Bool = true
+    @AppStorage(AppAppearance.matchSystemKey) private var matchSystemAppearance: Bool = false
+    private var appearance: AppAppearance {
+        AppAppearance(matchSystem: matchSystemAppearance, isDarkMode: isDarkMode)
+    }
     @AppStorage("enableGlobalShortcut") private var enableGlobalShortcut: Bool = false
     // Drives the File menu's labels — ⌘W closes a tab or the window depending
     // on the layout, and the menu should say which.
@@ -102,8 +106,11 @@ struct LocalMindApp: App {
         // alive) with no UI. Reproduced repeatedly: `open` would activate it
         // but never produce a window.
         UserDefaults.standard.register(defaults: ["NSQuitAlwaysKeepsWindows": false])
-        let isDark = UserDefaults.standard.bool(forKey: "isDarkMode")
-        NSApplication.shared.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
+        let launchAppearance = AppAppearance(
+            matchSystem: UserDefaults.standard.bool(forKey: AppAppearance.matchSystemKey),
+            isDarkMode: UserDefaults.standard.bool(forKey: AppAppearance.darkModeKey)
+        )
+        NSApplication.shared.appearance = Self.nsAppearance(for: launchAppearance)
 
         // The generation service outlives any single view so answers keep
         // streaming when the user switches conversations — it needs the same
@@ -230,12 +237,12 @@ struct LocalMindApp: App {
             }
                 .frame(minWidth: AppTheme.Dimensions.minWindowWidth, minHeight: AppTheme.Dimensions.minWindowHeight)
                 .background(AppTheme.Colors.backgroundPrimary)
-                .preferredColorScheme(isDarkMode ? .dark : .light)
+                .preferredColorScheme(appearance.colorScheme)
                 .onOpenURL { url in
                     handleIncomingURL(url)
                 }
                 .onAppear {
-                    applyAppearance(isDarkMode)
+                    applyAppearance(appearance)
                     // UI-test hook: land signed in as a guest so smoke tests
                     // skip the sign-in screen on fresh machines.
                     if CommandLine.arguments.contains("--uitest-autosignin"),
@@ -314,7 +321,7 @@ struct LocalMindApp: App {
                         HotkeyManager.shared.requestPermissions()
                     }
                 }
-                .onChange(of: isDarkMode) { _, newValue in
+                .onChange(of: appearance) { _, newValue in
                     applyAppearance(newValue)
                 }
                 .onChange(of: enableGlobalShortcut) { _, isEnabled in
@@ -383,7 +390,7 @@ struct LocalMindApp: App {
         Window("Focus Timer", id: "focus-timer") {
             FocusTimerView(aiManager: sharedAIManager, dataStore: sharedDataStore)
                 .frame(minWidth: 420, minHeight: 560)
-                .preferredColorScheme(isDarkMode ? .dark : .light)
+                .preferredColorScheme(appearance.colorScheme)
         }
         .defaultSize(width: 460, height: 640)
 
@@ -395,13 +402,13 @@ struct LocalMindApp: App {
                 profileStore: sharedProfileStore,
                 scheduleService: sharedScheduleService
             )
-                .preferredColorScheme(isDarkMode ? .dark : .light)
+                .preferredColorScheme(appearance.colorScheme)
         }
         
         // Use the label initializer so we can attach a tooltip (.help) to the icon
         MenuBarExtra {
             QuickActionPanel(aiManager: sharedAIManager, dataStore: sharedDataStore)
-                .preferredColorScheme(isDarkMode ? .dark : .light)
+                .preferredColorScheme(appearance.colorScheme)
         } label: {
             // We build a real NSImage (rather than `Image(systemName:)`) so we
             // can flip `isTemplate = false`. Template images get inverted by
@@ -432,12 +439,24 @@ struct LocalMindApp: App {
         return image
     }
 
+    /// nil means "inherit", which for the app means following macOS.
+    static func nsAppearance(for choice: AppAppearance) -> NSAppearance? {
+        switch choice {
+        case .system: return nil
+        case .light: return NSAppearance(named: .aqua)
+        case .dark: return NSAppearance(named: .darkAqua)
+        }
+    }
+
     /// Sync `NSApp.appearance` with the user's preference so the dynamic
     /// NSColors in Theme.swift (which gate on `NSColor.darkAqua`) match
     /// SwiftUI's environment. Without this, MenuBarExtra and floating
     /// panels render in the system appearance instead of the app's.
-    private func applyAppearance(_ dark: Bool) {
-        let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    ///
+    /// Under "Match System" everything is set back to nil so it follows macOS,
+    /// including when the system appearance changes later.
+    private func applyAppearance(_ choice: AppAppearance) {
+        let appearance = Self.nsAppearance(for: choice)
         NSApp.appearance = appearance
         // MenuBarExtra and floating panels cache appearance on first show;
         // explicitly push it to every existing window so they re-render.

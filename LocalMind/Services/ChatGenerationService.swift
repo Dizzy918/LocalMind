@@ -35,7 +35,9 @@ nonisolated enum AgentRouter {
     /// often think out loud about several candidates before naming their
     /// final choice at the end.
     static func match(reply: String, agents: [Agent]) -> Agent? {
-        let cleaned = reply.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        // Only the answer counts: a reasoning model's thinking weighs up
+        // several agents by name before it picks one.
+        let cleaned = reply.strippingThinkBlocks.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !cleaned.isEmpty else { return nil }
 
         if let exact = agents.first(where: { $0.name.lowercased() == cleaned }) {
@@ -735,8 +737,9 @@ final class ChatGenerationService {
             if let previous = conversation.contextSummary, !previous.isEmpty {
                 source += "Summary so far:\n\(previous)\n\nNewer messages to fold in:\n"
             }
+            // Any inline thinking is left out so it can't crowd out the answer.
             source += newlyExcluded
-                .map { "\($0.role == .user ? "User" : "Assistant"): \(String($0.content.prefix(500)))" }
+                .map { "\($0.role == .user ? "User" : "Assistant"): \(String($0.content.strippingThinkBlocks.prefix(500)))" }
                 .joined(separator: "\n")
 
             let prompt = """

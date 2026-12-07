@@ -28,7 +28,10 @@ struct SidebarView: View {
 
     @Environment(\.openSettings) private var openSettingsAction
 
-    @AppStorage("isDarkMode") private var isDarkMode: Bool = true
+    @AppStorage(AppAppearance.darkModeKey) private var isDarkMode: Bool = true
+    @AppStorage(AppAppearance.matchSystemKey) private var matchSystemAppearance: Bool = false
+    /// What's on screen, which under "Match System" can differ from `isDarkMode`.
+    @Environment(\.colorScheme) private var colorScheme
     @AppStorage("enableGlobalShortcut") private var globalShortcutEnabled: Bool = false
     @AppStorage(AppLayout.storageKey) private var layoutRaw: String = AppLayout.classic.rawValue
     private var layout: AppLayout { AppLayout(rawValue: layoutRaw) ?? .classic }
@@ -669,13 +672,13 @@ struct SidebarView: View {
                     helpButton(size: 14)
 
                     HoverIconButton(
-                        systemName: isDarkMode ? "moon.fill" : "sun.max.fill",
+                        systemName: colorScheme == .dark ? "moon.fill" : "sun.max.fill",
                         size: 14,
                         baseColor: AppTheme.Colors.textTertiary,
                         hoverColor: AppTheme.Colors.textPrimary,
-                        helpText: isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"
+                        helpText: colorScheme == .dark ? "Switch to Light Mode" : "Switch to Dark Mode"
                     ) {
-                        isDarkMode.toggle()
+                        switchAppearance()
                     }
 
                     StatusBadge(
@@ -696,13 +699,13 @@ struct SidebarView: View {
                     helpButton(size: 12)
 
                     HoverIconButton(
-                        systemName: isDarkMode ? "moon.fill" : "sun.max.fill",
+                        systemName: colorScheme == .dark ? "moon.fill" : "sun.max.fill",
                         size: 12,
                         baseColor: AppTheme.Colors.textTertiary,
                         hoverColor: AppTheme.Colors.textPrimary,
-                        helpText: isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"
+                        helpText: colorScheme == .dark ? "Switch to Light Mode" : "Switch to Dark Mode"
                     ) {
-                        isDarkMode.toggle()
+                        switchAppearance()
                     }
 
                     Spacer()
@@ -811,6 +814,15 @@ struct SidebarView: View {
     /// Sign Out. Falls back to a generic icon when no profile is signed in
     /// (shouldn't happen here since we gate the whole app on sign-in, but
     /// keeps the view defensible).
+    /// Flips to the appearance not on screen and holds it, leaving "Match
+    /// System" if it was on.
+    private func switchAppearance() {
+        let target = AppAppearance.opposite(of: colorScheme)
+        let stored = target.storedValues(currentDarkMode: isDarkMode)
+        matchSystemAppearance = stored.matchSystem
+        isDarkMode = stored.isDarkMode
+    }
+
     private func profileButton(size: CGFloat) -> some View {
         Button {
             showingProfileMenu.toggle()

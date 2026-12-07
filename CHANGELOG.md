@@ -8,6 +8,8 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- **Tables in answers** — markdown tables now render as tables, with column alignment, instead of rows of pipes and dashes
+- **Match System appearance** — Settings → General → Appearance now offers Match System, Light or Dark; with Match System the app follows macOS, including when it switches at sunset. The sidebar and menu-bar sun/moon buttons still flip to the other look
 - **Faster knowledge-base indexing with Ollama** — chunks are embedded 32 to a request through `/api/embed` instead of one request each (older Ollama falls back automatically)
 - **Add a remote MCP server by URL** — Add Custom Server now offers "A remote server (URL)" with optional headers, so servers that use sign-in can be added from the app (before, only a command could be entered)
 - **Remote MCP servers with OAuth** — hosted MCP servers that use the MCP authorization spec can be signed in to from the app (discovery, dynamic client registration, PKCE, token refresh; tokens live in the Keychain)
@@ -36,6 +38,10 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Code blocks lost the first line's indentation, and code inside a numbered or bulleted list kept the list's indent on every line
+- Code blocks in the light theme had a mid-gray header with gray text on it
+- With a reasoning model, a new chat's title no longer comes out as "<think>" and its emoji is picked from the answer rather than the thinking; titles also lose stray quotes, bold markers and a trailing period
+- Saved pipeline runs get a one-line title
 - Text, CSV, code and HTML files saved as Windows-1252, Latin-1 or UTF-16 import into the knowledge base and chat instead of failing as unreadable
 - Importing or watching a folder skips app bundles, Photos libraries and dependency folders such as node_modules — a watched project folder indexed thousands of package files, and a library inside one had every photo OCR'd
 - A watched knowledge-base folder that's briefly missing (an unplugged drive, an unmounted share) keeps its documents instead of dropping them all and re-embedding everything when it's back

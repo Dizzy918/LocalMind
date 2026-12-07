@@ -44,6 +44,9 @@ jobs:
   test:
     name: Unit tests
     runs-on: macos-26
+    # The suite takes a few minutes; without a limit a hung test held the
+    # runner for GitHub's default of six hours.
+    timeout-minutes: 30
   
     steps:
       - uses: actions/checkout@v7
@@ -62,6 +65,8 @@ jobs:
             -scheme LocalMind \
             -destination 'platform=macOS' \
             -skip-testing:LocalMindUITests \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 180 \
             CODE_SIGN_IDENTITY="-" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
