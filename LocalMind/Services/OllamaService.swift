@@ -21,9 +21,12 @@ actor OllamaService: AIServiceProtocol {
     }
 
     func checkAvailability() async -> Bool {
-        let url = baseURL.appendingPathComponent("api/tags")
+        // A probe that waits out the default 60s timeout stalls detection at
+        // launch (and the health poll after it) behind one hung connection.
+        var request = URLRequest(url: baseURL.appendingPathComponent("api/tags"))
+        request.timeoutInterval = 10
         do {
-            let (_, response) = try await URLSession.shared.data(from: url)
+            let (_, response) = try await URLSession.shared.data(for: request)
             return (response as? HTTPURLResponse)?.statusCode == 200
         } catch {
             return false
@@ -163,16 +166,34 @@ actor OllamaService: AIServiceProtocol {
                         throw AIServiceError.serverError("Ollama returned HTTP \(httpResponse.statusCode): \(errorBody)")
                     }
 
+                    var reasoning = ReasoningTagger()
+
                     for try await line in bytes.lines {
                         if Task.isCancelled { break }
 
-                        guard let data = line.data(using: .utf8),
-                              let chunk = try? JSONDecoder().decode(OllamaChatChunk.self, from: data)
-                        else {
+                        guard let data = line.data(using: .utf8) else { continue }
+
+                        // Failures after the response has started (a model
+                        // that can't load, a runner that crashed) arrive as
+                        // an {"error": "…"} line. It doesn't decode as a
+                        // chunk, so it used to be skipped and the answer
+                        // ended blank with no explanation.
+                        if let failure = ServerErrorText.streamedError(in: line) {
+                            throw AIServiceError.serverError(failure)
+                        }
+
+                        guard let chunk = try? JSONDecoder().decode(OllamaChatChunk.self, from: data) else {
                             continue
                         }
 
                         if let message = chunk.message {
+                            // Thinking models on current Ollama send their
+                            // reasoning in its own field.
+                            let thought = reasoning.reasoning(message.thinking ?? "")
+                            if !thought.isEmpty {
+                                continuation.yield(.text(thought))
+                            }
+
                             // Handle tool calls in the message
                             if let toolCalls = message.toolCalls {
                                 for toolCall in toolCalls {
@@ -184,12 +205,17 @@ actor OllamaService: AIServiceProtocol {
                                 }
                             }
 
-                            if let content = message.content, !content.isEmpty {
-                                continuation.yield(.text(content))
+                            let answer = reasoning.answer(message.content ?? "")
+                            if !answer.isEmpty {
+                                continuation.yield(.text(answer))
                             }
                         }
 
                         if chunk.done {
+                            let closing = reasoning.close()
+                            if !closing.isEmpty {
+                                continuation.yield(.text(closing))
+                            }
                             if let usage = chunk.usage {
                                 continuation.yield(.usage(usage))
                             }
@@ -198,6 +224,11 @@ actor OllamaService: AIServiceProtocol {
                         }
                     }
 
+                    // A stream cut off mid-thought still needs its block closed.
+                    let unclosed = reasoning.close()
+                    if !unclosed.isEmpty {
+                        continuation.yield(.text(unclosed))
+                    }
                     continuation.finish()
                 } catch {
                     continuation.finish(throwing: error)
@@ -277,7 +308,10 @@ actor OllamaService: AIServiceProtocol {
                 result += text
             }
         }
-        return result
+        // One-shot callers (titles, emoji, routing, summaries) want the
+        // answer alone. With a thinking model such as the default qwen3, a
+        // title used to come back as "<think>".
+        return result.strippingThinkBlocks
     }
 }
 
@@ -314,9 +348,11 @@ nonisolated struct OllamaChatChunk: Decodable, Sendable {
         let role: String?
         let content: String?
         let toolCalls: [OllamaToolCall]?
+        /// Reasoning, when Ollama separates it from the answer.
+        let thinking: String?
 
         enum CodingKeys: String, CodingKey {
-            case role, content, toolCalls = "tool_calls"
+            case role, content, thinking, toolCalls = "tool_calls"
         }
     }
 

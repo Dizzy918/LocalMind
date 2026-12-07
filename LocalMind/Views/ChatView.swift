@@ -1069,8 +1069,8 @@ struct ChatView: View {
                                 .font(AppTheme.Typography.caption)
                                 .foregroundStyle(AppTheme.Colors.textPrimary)
 
-                            if !aiManager.selectedOllamaModel.lowercased().contains("llava") {
-                                Text("Requires llava model for vision")
+                            if !isVisionCompatible {
+                                Text("This model may not read images. Try gemma3, qwen2.5vl or llava.")
                                     .font(AppTheme.Typography.captionSecondary)
                                     .foregroundStyle(AppTheme.Colors.accentOrange)
                             }
@@ -1310,20 +1310,21 @@ struct ChatView: View {
 
     // MARK: - Actions
 
+    /// Whether the model this conversation will use looks able to read
+    /// images. Only a hint: it used to block sending unless the model's name
+    /// contained "llava", which shut out gemma3, qwen2.5vl, llama3.2-vision
+    /// and every other vision model. The server has the final word.
     private var isVisionCompatible: Bool {
-        if aiManager.currentBackend == .ollama {
-            return aiManager.selectedOllamaModel.lowercased().contains("llava")
-        }
-        return true
+        guard aiManager.currentBackend == .ollama else { return true }
+        let model = conversation.modelOverride
+            ?? currentAgent?.modelID
+            ?? aiManager.selectedOllamaModel
+        return AIServiceManager.modelLikelySupportsImages(model)
     }
     
     private var canSend: Bool {
         let hasText = !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let hasImage = attachedImageData != nil
-        
-        if hasImage && !isVisionCompatible {
-            return false
-        }
         
         return (hasText || hasImage)
         && !isStreaming

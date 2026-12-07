@@ -83,19 +83,24 @@ final class AIServiceManager {
     private(set) var openAIServerName: String = "LM Studio"
 
     /// The active parameters for generation, persisted in `UserDefaults`.
-    var aiParameters: AIParameters {
-        get {
-            if let data = UserDefaults.standard.data(forKey: "aiParameters"),
-               let decoded = try? JSONDecoder().decode(AIParameters.self, from: data) {
-                return decoded
-            }
-            return .default
-        }
-        set {
-            if let encoded = try? JSONEncoder().encode(newValue) {
+    ///
+    /// Stored rather than computed over UserDefaults: Observation can't see a
+    /// computed property's backing store change, so the settings sliders
+    /// moved while their labels kept showing the old value.
+    var aiParameters: AIParameters = AIServiceManager.storedParameters() {
+        didSet {
+            if let encoded = try? JSONEncoder().encode(aiParameters) {
                 UserDefaults.standard.set(encoded, forKey: "aiParameters")
             }
         }
+    }
+
+    private static func storedParameters() -> AIParameters {
+        if let data = UserDefaults.standard.data(forKey: "aiParameters"),
+           let decoded = try? JSONDecoder().decode(AIParameters.self, from: data) {
+            return decoded
+        }
+        return .default
     }
     
     /// Unified list of available model IDs for the current backend
@@ -523,8 +528,18 @@ final class AIServiceManager {
     ///
     /// Call this on app launch and whenever the user changes their preference.
     func detectAndConnect() async {
-        isCheckingAvailability = true
-        statusMessage = "Checking AI availability..."
+        await detect(announcing: true)
+    }
+
+    /// Detection behind `detectAndConnect`. The background poll runs it
+    /// without announcing: with nothing connected it re-detects every few
+    /// seconds, and the status line used to flash "Checking AI
+    /// availability..." each time.
+    private func detect(announcing: Bool) async {
+        if announcing {
+            isCheckingAvailability = true
+            statusMessage = "Checking AI availability..."
+        }
         serverNeedingToken = nil
 
         // 1. Honour the user's explicit preference if the backend is reachable.
@@ -601,6 +616,29 @@ final class AIServiceManager {
         await detectAndConnect()
     }
 
+    /// Picks the model a backend answers with by default.
+    ///
+    /// Model pickers used to re-run full detection for this, which probed
+    /// every backend and flashed "Checking…" just to change a name.
+    func selectModel(_ name: String, for backend: AIBackend) async {
+        switch backend {
+        case .ollama:
+            selectedOllamaModel = name
+            await ollamaService.setModel(name)
+            if currentBackend == .ollama {
+                statusMessage = "Connected to Ollama (\(name))"
+            }
+        case .openAICompatible:
+            selectedOpenAIModel = name
+            await openAIService?.setModel(name)
+            if let current = currentService as? OpenAICompatibleService {
+                await current.setModel(name)
+            }
+        case .appleFoundationModels, .none:
+            break
+        }
+    }
+
     // MARK: - Private Helpers
     
     /// Creates an OpenAI-compatible service from user preferences.
@@ -654,6 +692,21 @@ final class AIServiceManager {
         return nil
     }
 
+    /// Whether a model is likely to accept images, judged by its name.
+    ///
+    /// Families are matched rather than exact tags, so new sizes and quants of
+    /// a known vision family count. It's a heuristic for a UI hint: a model
+    /// that can't see the image says so, and nothing is blocked on this.
+    nonisolated static func modelLikelySupportsImages(_ model: String) -> Bool {
+        let name = model.lowercased()
+        let markers = [
+            "llava", "vision", "-vl", "vl:", "qwen2.5vl", "qwen3vl", "gemma3", "gemma-3",
+            "minicpm-v", "moondream", "llama4", "mistral-small3.1", "mistral-small3.2",
+            "pixtral", "internvl", "cogvlm", "smolvlm", "bakllava", "granite3.2-vision"
+        ]
+        return markers.contains { name.contains($0) }
+    }
+
     /// Whether two URLs point at the same host and port.
     nonisolated static func sameServer(_ a: URL, _ b: URL) -> Bool {
         func normalizedHost(_ url: URL) -> String {
@@ -704,7 +757,7 @@ final class AIServiceManager {
 
         if currentBackend == .none {
             // Nothing connected — try to find anything
-            await detectAndConnect()
+            await detect(announcing: false)
             return
         }
 
@@ -721,6 +774,12 @@ final class AIServiceManager {
 
         if stillUp {
             consecutiveHealthFailures = 0
+            // Launched before the preferred backend was up, the app settled
+            // on another one and stayed there. Move over once it appears.
+            if let preferred = preferredBackend, preferred != .none, preferred != currentBackend,
+               await isBackendAvailable(preferred), activeRequests == 0 {
+                await detect(announcing: false)
+            }
             return
         }
 
@@ -730,7 +789,7 @@ final class AIServiceManager {
         consecutiveHealthFailures += 1
         guard consecutiveHealthFailures >= Self.healthFailuresBeforeRedetect else { return }
         consecutiveHealthFailures = 0
-        await detectAndConnect()
+        await detect(announcing: false)
     }
 
     /// Fetches the model list from Ollama and stores it in `availableModels`.
@@ -746,11 +805,15 @@ final class AIServiceManager {
     private func loadOpenAIModels(_ service: OpenAICompatibleService) async {
         do {
             availableOpenAIModels = try await service.listModels()
-            // Auto-select the first model if current selection is "default"
-            if selectedOpenAIModel == "default", let first = availableOpenAIModels.first {
-                selectedOpenAIModel = first.id
-                await service.setModel(first.id)
+            // The selection carries over from the last session, maybe from
+            // another server. Keep it when this server offers it; otherwise
+            // use the first model it does offer. An auto-detected server was
+            // also never told the selection at all, and asked for "default".
+            let offered = availableOpenAIModels.map(\.id)
+            if !offered.isEmpty, !offered.contains(selectedOpenAIModel) {
+                selectedOpenAIModel = offered[0]
             }
+            await service.setModel(selectedOpenAIModel)
         } catch {
             availableOpenAIModels = []
         }

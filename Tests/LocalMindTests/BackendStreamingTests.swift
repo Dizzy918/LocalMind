@@ -1,0 +1,310 @@
+//
+//  BackendStreamingTests.swift
+//  LocalMindTests
+//
+//  Reasoning fields, error reporting and server-address handling for the
+//  Ollama and OpenAI-compatible backends, against the scripted HTTP server
+//  from OpenAIWireTests.
+//
+
+import Foundation
+import XCTest
+@testable import LocalMind
+
+/// Drains a stream into its text, failing on nothing.
+private func streamedText(_ stream: AsyncThrowingStream<AIStreamChunk, Error>) async throws -> String {
+    var text = ""
+    for try await chunk in stream {
+        if case .text(let piece) = chunk { text += piece }
+    }
+    return text
+}
+
+private let hello = [ChatMessage(role: .user, content: "hi")]
+
+// MARK: - Shared helpers
+
+final class ReasoningTaggerTests: XCTestCase {
+
+    func testReasoningThenAnswerIsWrappedOnce() {
+        var tagger = ReasoningTagger()
+        var out = tagger.reasoning("a")
+        out += tagger.reasoning("b")
+        out += tagger.answer("c")
+        out += tagger.answer("d")
+        out += tagger.close()
+        XCTAssertEqual(out, "<think>ab</think>cd")
+    }
+
+    func testAnswerAloneIsUntouched() {
+        var tagger = ReasoningTagger()
+        XCTAssertEqual(tagger.answer("plain") + tagger.close(), "plain")
+    }
+
+    func testEmptyFragmentsOpenNothing() {
+        var tagger = ReasoningTagger()
+        XCTAssertEqual(tagger.reasoning(""), "")
+        XCTAssertFalse(tagger.isOpen)
+        XCTAssertEqual(tagger.close(), "")
+    }
+}
+
+final class ServerErrorTextTests: XCTestCase {
+
+    func testCommonErrorShapes() {
+        XCTAssertEqual(ServerErrorText.message(in: #"{"error":"model not loaded"}"#), "model not loaded")
+        XCTAssertEqual(ServerErrorText.message(in: #"{"error":{"message":"No models loaded","type":"x"}}"#), "No models loaded")
+        XCTAssertEqual(ServerErrorText.message(in: #"{"message":"bad request"}"#), "bad request")
+        XCTAssertEqual(ServerErrorText.message(in: #"{"detail":"Not Found"}"#), "Not Found")
+        XCTAssertEqual(ServerErrorText.message(in: "plain text failure"), "plain text failure")
+    }
+
+    func testUselessBodiesGiveNil() {
+        XCTAssertNil(ServerErrorText.message(in: ""))
+        XCTAssertNil(ServerErrorText.message(in: "<html><body>502</body></html>"))
+        XCTAssertNil(ServerErrorText.message(in: "[1,2,3]"))
+    }
+
+    func testOnlyATopLevelErrorKeyCountsInAStream() {
+        XCTAssertEqual(ServerErrorText.streamedError(in: #"{"error":{"message":"Context overflow"}}"#), "Context overflow")
+        XCTAssertNil(ServerErrorText.streamedError(in: #"{"choices":[{"delta":{"content":"the \"error\" was mine"}}]}"#))
+        XCTAssertNil(ServerErrorText.streamedError(in: #"{"choices":[],"error":null}"#))
+        XCTAssertNil(ServerErrorText.streamedError(in: "not json \"error\""))
+    }
+}
+
+// MARK: - OpenAI-compatible
+
+final class OpenAICompatibleStreamingTests: XCTestCase {
+
+    private var server: ScriptedHTTPServer!
+
+    override func tearDown() {
+        server?.stop()
+        server = nil
+        super.tearDown()
+    }
+
+    private func startServer(_ respond: @escaping @Sendable (String) -> String) throws -> OpenAICompatibleService {
+        server = try ScriptedHTTPServer(respond: respond)
+        try server.start()
+        return OpenAICompatibleService(baseURL: server.baseURL, model: "test-model", displayName: "Scripted")
+    }
+
+    private func stream(_ service: OpenAICompatibleService) -> AsyncThrowingStream<AIStreamChunk, Error> {
+        service.streamChat(messages: hello, systemPrompt: nil, modelOverride: nil, parameters: nil, tools: nil)
+    }
+
+    func testReasoningContentBecomesAThinkBlock() async throws {
+        // llama.cpp and LM Studio send reasoning apart from the answer.
+        let service = try startServer { _ in
+            ScriptedHTTPServer.sse([
+                #"{"choices":[{"delta":{"reasoning_content":"Let me "}}]}"#,
+                #"{"choices":[{"delta":{"reasoning_content":"think."}}]}"#,
+                #"{"choices":[{"delta":{"content":"Answer."}}]}"#
+            ])
+        }
+        let text = try await streamedText(stream(service))
+        XCTAssertEqual(text, "<think>Let me think.</think>Answer.")
+        let split = text.separatingThinkBlocks
+        XCTAssertEqual(split.reasoning, "Let me think.")
+        XCTAssertEqual(split.answer, "Answer.")
+    }
+
+    func testReasoningFieldIsAlsoRead() async throws {
+        // Ollama's OpenAI endpoint and vLLM call it `reasoning`.
+        let service = try startServer { _ in
+            ScriptedHTTPServer.sse([
+                #"{"choices":[{"delta":{"reasoning":"hmm"}}]}"#,
+                #"{"choices":[{"delta":{"content":"Yes."}}]}"#
+            ])
+        }
+        let text = try await streamedText(stream(service))
+        XCTAssertEqual(text, "<think>hmm</think>Yes.")
+    }
+
+    func testAStreamThatEndsWhileThinkingIsClosed() async throws {
+        let service = try startServer { _ in
+            ScriptedHTTPServer.sse([#"{"choices":[{"delta":{"reasoning_content":"still going"}}]}"#])
+        }
+        let text = try await streamedText(stream(service))
+        XCTAssertEqual(text, "<think>still going</think>")
+    }
+
+    func testOneShotGenerationLeavesReasoningOut() async throws {
+        let service = try startServer { _ in
+            ScriptedHTTPServer.sse([
+                #"{"choices":[{"delta":{"reasoning_content":"pondering"}}]}"#,
+                #"{"choices":[{"delta":{"content":"Rust Borrow Checker Help"}}]}"#
+            ])
+        }
+        let title = try await service.generateOnce(prompt: "title?", systemPrompt: nil, modelOverride: nil, parameters: nil, tools: nil)
+        XCTAssertEqual(title, "Rust Borrow Checker Help")
+    }
+
+    func testErrorFrameMidStreamThrowsItsMessage() async throws {
+        let service = try startServer { _ in
+            ScriptedHTTPServer.sse([
+                #"{"choices":[{"delta":{"content":"Partial"}}]}"#,
+                #"{"error":{"message":"Context length exceeded"}}"#
+            ])
+        }
+        do {
+            _ = try await streamedText(stream(service))
+            XCTFail("an error frame must not end the answer silently")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("Context length exceeded"), error.localizedDescription)
+        }
+    }
+
+    func testErrorBodyIsShownInsteadOfABareStatus() async throws {
+        let service = try startServer { _ in
+            ScriptedHTTPServer.json(#"{"error":{"message":"No models loaded. Please load a model."}}"#, status: 400)
+        }
+        do {
+            _ = try await streamedText(stream(service))
+            XCTFail("expected an error")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("No models loaded"), error.localizedDescription)
+        }
+    }
+
+    func testUnknownModelIsReportedAsModelNotFound() async throws {
+        let service = try startServer { _ in
+            ScriptedHTTPServer.json(#"{"error":"model 'ghost' not found"}"#, status: 404)
+        }
+        do {
+            _ = try await streamedText(stream(service))
+            XCTFail("expected an error")
+        } catch AIServiceError.modelNotFound(let detail) {
+            XCTAssertTrue(detail.contains("ghost"), detail)
+        } catch {
+            XCTFail("expected modelNotFound, got \(error)")
+        }
+    }
+
+    func testDataLinesWithoutASpaceAreRead() async throws {
+        // The space after "data:" is optional in SSE, and some servers drop it.
+        let body = "data:{\"choices\":[{\"delta\":{\"content\":\"tight\"}}]}\n\ndata:[DONE]\n\n"
+        let service = try startServer { _ in
+            "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
+        }
+        let text = try await streamedText(stream(service))
+        XCTAssertEqual(text, "tight")
+    }
+
+    func testBaseURLAcceptsWhatPeoplePaste() {
+        func root(_ text: String) -> String? { OpenAICompatibleService.baseURL(from: text)?.absoluteString }
+        XCTAssertEqual(root("http://localhost:1234/v1"), "http://localhost:1234")
+        XCTAssertEqual(root("http://localhost:1234/v1/"), "http://localhost:1234")
+        XCTAssertEqual(root("http://localhost:1234/"), "http://localhost:1234")
+        XCTAssertEqual(root("localhost:1234"), "http://localhost:1234")
+        XCTAssertEqual(root("  http://127.0.0.1:8080 \n"), "http://127.0.0.1:8080")
+        XCTAssertEqual(root("https://box.local:8443/v1"), "https://box.local:8443")
+        XCTAssertNil(root(""))
+        XCTAssertNil(root("   "))
+    }
+
+    func testAServerAddressEndingInV1StillConnects() async throws {
+        server = try ScriptedHTTPServer { path in
+            path == "/v1/models"
+                ? ScriptedHTTPServer.json(#"{"data":[{"id":"m1"}]}"#)
+                : ScriptedHTTPServer.json(#"{"error":"no route"}"#, status: 404)
+        }
+        try server.start()
+        let pasted = try XCTUnwrap(URL(string: server.baseURL.absoluteString + "/v1"))
+        let service = OpenAICompatibleService(baseURL: pasted, model: "m1", displayName: "LM Studio")
+        let up = await service.checkAvailability()
+        XCTAssertTrue(up)
+        let models = try await service.listModels()
+        XCTAssertEqual(models.map(\.id), ["m1"])
+    }
+}
+
+// MARK: - Ollama
+
+final class OllamaStreamingTests: XCTestCase {
+
+    private var server: ScriptedHTTPServer!
+
+    override func tearDown() {
+        server?.stop()
+        server = nil
+        super.tearDown()
+    }
+
+    /// Ollama streams newline-delimited JSON objects.
+    private func startServer(lines: [String], status: Int = 200) throws -> OllamaService {
+        let body = lines.joined(separator: "\n") + "\n"
+        server = try ScriptedHTTPServer { _ in ScriptedHTTPServer.json(body, status: status) }
+        try server.start()
+        return OllamaService(baseURL: server.baseURL, model: "test-model")
+    }
+
+    private func stream(_ service: OllamaService) -> AsyncThrowingStream<AIStreamChunk, Error> {
+        service.streamChat(messages: hello, systemPrompt: nil, modelOverride: nil, parameters: nil, tools: nil)
+    }
+
+    func testPlainAnswerStreams() async throws {
+        let service = try startServer(lines: [
+            #"{"message":{"role":"assistant","content":"Hel"},"done":false}"#,
+            #"{"message":{"role":"assistant","content":"lo"},"done":false}"#,
+            #"{"message":{"role":"assistant","content":""},"done":true,"eval_count":2}"#
+        ])
+        let text = try await streamedText(stream(service))
+        XCTAssertEqual(text, "Hello")
+    }
+
+    func testThinkingFieldBecomesAThinkBlock() async throws {
+        let service = try startServer(lines: [
+            #"{"message":{"role":"assistant","content":"","thinking":"Weighing "},"done":false}"#,
+            #"{"message":{"role":"assistant","content":"","thinking":"it up."},"done":false}"#,
+            #"{"message":{"role":"assistant","content":"Done."},"done":false}"#,
+            #"{"message":{"role":"assistant","content":""},"done":true}"#
+        ])
+        let text = try await streamedText(stream(service))
+        XCTAssertEqual(text, "<think>Weighing it up.</think>Done.")
+        XCTAssertEqual(text.separatingThinkBlocks.answer, "Done.")
+    }
+
+    func testErrorLineMidStreamThrows() async throws {
+        let service = try startServer(lines: [
+            #"{"message":{"role":"assistant","content":"Start"},"done":false}"#,
+            #"{"error":"llama runner process has terminated"}"#
+        ])
+        do {
+            _ = try await streamedText(stream(service))
+            XCTFail("an error line must not end the answer silently")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("runner process"), error.localizedDescription)
+        }
+    }
+
+    func testOneShotGenerationLeavesInlineReasoningOut() async throws {
+        let service = try startServer(lines: [
+            #"{"message":{"role":"assistant","content":"<think>\nOkay, a title.\n</think>\n\n"},"done":false}"#,
+            #"{"message":{"role":"assistant","content":"Sourdough Starter Tips"},"done":false}"#,
+            #"{"message":{"role":"assistant","content":""},"done":true}"#
+        ])
+        let title = try await service.generateOnce(prompt: "title?", systemPrompt: nil, modelOverride: nil, parameters: nil, tools: nil)
+        XCTAssertEqual(title, "Sourdough Starter Tips")
+    }
+}
+
+// MARK: - Model capabilities
+
+final class VisionModelHeuristicTests: XCTestCase {
+
+    func testKnownVisionFamiliesAreRecognised() {
+        for model in ["llava:13b", "llama3.2-vision:11b", "gemma3:12b", "qwen2.5vl:7b", "minicpm-v:8b",
+                      "moondream:latest", "Qwen2.5-VL-7B-Instruct", "qwen3-vl:8b", "granite3.2-vision"] {
+            XCTAssertTrue(AIServiceManager.modelLikelySupportsImages(model), model)
+        }
+    }
+
+    func testTextOnlyModelsAreNot() {
+        for model in ["qwen3:8b", "llama3.1:8b", "deepseek-r1:14b", "mistral:7b", "phi4"] {
+            XCTAssertFalse(AIServiceManager.modelLikelySupportsImages(model), model)
+        }
+    }
+}

@@ -166,6 +166,82 @@ nonisolated func encodeChatRequestBody(_ body: [String: Any]) throws -> Data {
     return try JSONSerialization.data(withJSONObject: withoutTools)
 }
 
+/// Pulls the human-readable message out of a server's error response.
+nonisolated enum ServerErrorText {
+    /// The message in an error body. Servers shape these as `{"error": "…"}`,
+    /// `{"error": {"message": "…"}}`, `{"message": "…"}` or `{"detail": "…"}`;
+    /// plain text is passed through, and an HTML error page gives nil.
+    static func message(in body: String) -> String? {
+        let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if let data = trimmed.data(using: .utf8),
+           let object = try? JSONSerialization.jsonObject(with: data) {
+            guard let dictionary = object as? [String: Any] else { return nil }
+            return errorText(in: dictionary) ?? (dictionary["message"] as? String) ?? (dictionary["detail"] as? String)
+        }
+        guard !trimmed.hasPrefix("<") else { return nil }
+        return String(trimmed.prefix(300))
+    }
+
+    /// The message of an error frame inside a stream, or nil for any frame
+    /// that isn't one. Only a top-level `error` key counts, so answer text
+    /// that happens to mention errors is never mistaken for a failure.
+    static func streamedError(in frame: String) -> String? {
+        guard frame.contains("\"error\""),
+              let data = frame.data(using: .utf8),
+              let dictionary = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            return nil
+        }
+        return errorText(in: dictionary)
+    }
+
+    private static func errorText(in dictionary: [String: Any]) -> String? {
+        if let text = dictionary["error"] as? String, !text.isEmpty {
+            return text
+        }
+        if let nested = dictionary["error"] as? [String: Any] {
+            if let text = nested["message"] as? String, !text.isEmpty { return text }
+            return "The server reported an error."
+        }
+        return nil
+    }
+}
+
+/// Turns reasoning that a server streams in a field of its own back into
+/// inline `<think>` blocks.
+///
+/// Thinking models either write their reasoning into the answer inside
+/// `<think>` tags, or the server splits it out: llama.cpp and LM Studio send
+/// `reasoning_content`, Ollama sends `message.thinking`. Everything downstream
+/// (the live "Thinking…" disclosure, `separatingThinkBlocks`, the persisted
+/// `reasoning`) understands the tags, so the split form is folded back into
+/// them. Without this the split form was dropped: the reasoning was lost, and
+/// the bubble sat empty for as long as the model thought.
+nonisolated struct ReasoningTagger: Sendable {
+    private(set) var isOpen = false
+
+    /// Text to emit for a fragment of reasoning.
+    mutating func reasoning(_ fragment: String) -> String {
+        guard !fragment.isEmpty else { return "" }
+        if isOpen { return fragment }
+        isOpen = true
+        return "<think>" + fragment
+    }
+
+    /// Text to emit for a fragment of the answer; closes open reasoning first.
+    mutating func answer(_ fragment: String) -> String {
+        guard !fragment.isEmpty else { return "" }
+        return close() + fragment
+    }
+
+    /// Closes open reasoning. Empty when none is open.
+    mutating func close() -> String {
+        guard isOpen else { return "" }
+        isOpen = false
+        return "</think>"
+    }
+}
+
 /// A chunk of streaming response from an AI model.
 enum AIStreamChunk: Sendable {
     case text(String)

@@ -291,8 +291,7 @@ struct SettingsView: View {
                                 Picker("Model:", selection: Binding(
                                     get: { aiManager.selectedOllamaModel },
                                     set: { newValue in
-                                        aiManager.selectedOllamaModel = newValue
-                                        Task { await aiManager.refresh() }
+                                        Task { await aiManager.selectModel(newValue, for: .ollama) }
                                     }
                                 )) {
                                     ForEach(aiManager.availableModels) { model in
@@ -370,8 +369,7 @@ struct SettingsView: View {
                                 Picker("Model:", selection: Binding(
                                     get: { aiManager.selectedOpenAIModel },
                                     set: { newValue in
-                                        aiManager.selectedOpenAIModel = newValue
-                                        Task { await aiManager.refresh() }
+                                        Task { await aiManager.selectModel(newValue, for: .openAICompatible) }
                                     }
                                 )) {
                                     ForEach(aiManager.availableOpenAIModels) { model in
@@ -482,6 +480,49 @@ struct SettingsView: View {
                         ), in: 0.0...1.0, step: 0.05)
                     }
                     Text("Limits tokens to top cumulative probability. 1.0 means no limit.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 4)
+
+                VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
+                    Picker("Context window:", selection: Binding(
+                        get: { aiManager.aiParameters.contextLength ?? 4096 },
+                        set: { newValue in
+                            var params = aiManager.aiParameters
+                            params.contextLength = newValue
+                            aiManager.aiParameters = params
+                        }
+                    )) {
+                        Text("2K tokens").tag(2048)
+                        Text("4K tokens").tag(4096)
+                        Text("8K tokens").tag(8192)
+                        Text("16K tokens").tag(16384)
+                        Text("32K tokens").tag(32768)
+                    }
+                    Text("How much the model reads at once: the conversation, document excerpts, and memories. Bigger windows use more memory. Ollama applies this directly; LM Studio and other servers use the size the model was loaded with, and LocalMind fits the conversation to this budget either way.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 4)
+
+                VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
+                    Picker("Response length:", selection: Binding(
+                        get: { aiManager.aiParameters.maxTokens ?? 0 },
+                        set: { newValue in
+                            var params = aiManager.aiParameters
+                            params.maxTokens = newValue > 0 ? newValue : nil
+                            aiManager.aiParameters = params
+                        }
+                    )) {
+                        Text("No limit").tag(0)
+                        Text("512 tokens").tag(512)
+                        Text("1,024 tokens").tag(1024)
+                        Text("2,048 tokens").tag(2048)
+                        Text("4,096 tokens").tag(4096)
+                        Text("8,192 tokens").tag(8192)
+                    }
+                    Text("The most an answer can run to. Thinking models count their reasoning against this, so a low limit can cut them off before they answer.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
