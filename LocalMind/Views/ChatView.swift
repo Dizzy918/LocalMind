@@ -46,6 +46,13 @@ struct ChatView: View {
     // Voice Dictation
     @State private var voiceManager = VoiceManager()
     @State private var preDictationText = "" // Saves text that existed before hitting record
+    /// Whether the composer's mic started the current recording. Voice Mode
+    /// shares the VoiceManager, and its utterances used to pile up in the
+    /// message box behind the sheet.
+    @State private var isDictating = false
+    /// What dictation last put in the box, so the recognizer's final words
+    /// (they arrive just after Stop) land only if the user hasn't typed since.
+    @State private var dictatedInput: String?
 
     // Draft Recovery
     @State private var draftSaveTask: Task<Void, Never>?
@@ -452,6 +459,8 @@ struct ChatView: View {
 
             // Hands-free voice conversation.
             Button {
+                if voiceManager.isRecording { voiceManager.stopRecording() }
+                isDictating = false
                 showingVoiceMode = true
             } label: {
                 Image(systemName: "waveform.circle")
@@ -1139,7 +1148,14 @@ struct ChatView: View {
                                 baseColor: voiceManager.isRecording ? .red : AppTheme.Colors.textTertiary,
                                 hoverColor: voiceManager.isRecording ? .red : AppTheme.Colors.textPrimary,
                                 helpText: voiceManager.isRecording ? "Stop" : "Dictate",
-                                action: { voiceManager.toggleRecording() }
+                                action: {
+                                    if !voiceManager.isRecording {
+                                        preDictationText = inputText
+                                        dictatedInput = inputText
+                                        isDictating = true
+                                    }
+                                    voiceManager.toggleRecording()
+                                }
                             )
 
                             if voiceManager.isRecording {
@@ -1152,7 +1168,7 @@ struct ChatView: View {
 
                     // Text input
                     ZStack(alignment: .topLeading) {
-                        if voiceManager.isRecording {
+                        if isDictating && voiceManager.isRecording {
                             let prefix = preDictationText.trimmingCharacters(in: .whitespaces)
                             let space = prefix.isEmpty || voiceManager.transcribedText.isEmpty ? "" : " "
                             Text(dictationAttributedString(prefix: prefix, space: space, dictated: voiceManager.transcribedText))
@@ -1166,17 +1182,14 @@ struct ChatView: View {
                             .font(AppTheme.Typography.body)
                             .foregroundStyle(AppTheme.Colors.textPrimary)
                             .lineLimit(1...8)
-                            .opacity(voiceManager.isRecording ? 0 : 1)
+                            .opacity(isDictating && voiceManager.isRecording ? 0 : 1)
                             .focused($isInputFocused)
                     }
-                    .onChange(of: voiceManager.isRecording) { _, isRecording in
-                        if isRecording { preDictationText = inputText }
-                    }
                     .onChange(of: voiceManager.transcribedText) { _, newText in
-                        if voiceManager.isRecording {
-                            let prefix = preDictationText.trimmingCharacters(in: .whitespaces)
-                            inputText = prefix.isEmpty ? newText : (newText.isEmpty ? prefix : prefix + " " + newText)
-                        }
+                        guard isDictating, voiceManager.isRecording || inputText == dictatedInput else { return }
+                        let prefix = preDictationText.trimmingCharacters(in: .whitespaces)
+                        inputText = prefix.isEmpty ? newText : (newText.isEmpty ? prefix : prefix + " " + newText)
+                        dictatedInput = inputText
                     }
                     .onSubmit {
                         if canSend { sendMessage() }

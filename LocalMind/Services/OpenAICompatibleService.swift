@@ -21,6 +21,9 @@ actor OpenAICompatibleService: AIServiceProtocol {
     /// servers that don't check it ignore the header.
     private let apiKey: String?
 
+    /// Whether requests carry an API token (a blank one counts as none).
+    var sendsToken: Bool { apiKey != nil }
+
     /// What a probe of `/v1/models` found.
     enum ProbeResult: Sendable, Equatable {
         case available
@@ -57,6 +60,15 @@ actor OpenAICompatibleService: AIServiceProtocol {
         if trimmed.lowercased().hasSuffix("/v1") { trimmed.removeLast(3) }
         guard let url = URL(string: trimmed), url.host != nil else { return nil }
         return url
+    }
+
+    /// What to tell the user when the server refuses us (HTTP 401/403):
+    /// a missing token and a wrong one need different fixes.
+    nonisolated static func authFailureMessage(backendName: String, sentToken: Bool) -> String {
+        let place = "Settings → Providers → OpenAI-Compatible Server"
+        return sentToken
+            ? "\(backendName) rejected the API token. Check it in \(place)."
+            : "\(backendName) needs an API token. Add it in \(place)."
     }
 
     /// A request to `path` on this server, carrying the API token if one is set.
@@ -96,7 +108,7 @@ actor OpenAICompatibleService: AIServiceProtocol {
               httpResponse.statusCode == 200
         else {
             if let status = (response as? HTTPURLResponse)?.statusCode, status == 401 || status == 403 {
-                throw AIServiceError.serverError("\(backendName) needs an API token. Add it in Settings → OpenAI-Compatible Server.")
+                throw AIServiceError.serverError(Self.authFailureMessage(backendName: backendName, sentToken: apiKey != nil))
             }
             let detail = ServerErrorText.message(in: String(decoding: data.prefix(4096), as: UTF8.self))
             throw AIServiceError.serverError(detail ?? "Failed to fetch models from \(backendName)")
@@ -225,7 +237,7 @@ actor OpenAICompatibleService: AIServiceProtocol {
                     else {
                         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                         if status == 401 || status == 403 {
-                            throw AIServiceError.serverError("\(backendName) needs an API token. Add it in Settings → OpenAI-Compatible Server.")
+                            throw AIServiceError.serverError(Self.authFailureMessage(backendName: backendName, sentToken: apiKey != nil))
                         }
                         // The body says what went wrong (no model loaded, an
                         // unknown model, a prompt past the context length);

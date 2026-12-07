@@ -30,6 +30,12 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
 
     private var hasRequestedPermissions = false
 
+    /// Identifies the current recording. Callbacks from a recognition task
+    /// that was stopped or replaced still arrive afterwards; without this a
+    /// late one overwrote the new transcript (in Voice Mode that re-sent the
+    /// previous utterance) or tore down the recording that had just started.
+    private var recordingID = UUID()
+
     override init() {
         super.init()
         synthesizer.delegate = self
@@ -197,6 +203,8 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
         isTranscriptionFinal = false
         transcribedText = ""
         errorMessage = nil
+        let recording = UUID()
+        recordingID = recording
 
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
@@ -224,8 +232,11 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
             let rms = sqrtf(sum / Float(max(frames, 1)))
             let level = max(0, min(1, rms * 4))
             Task { @MainActor [weak self] in
-                self?.recognitionRequest?.append(buffer)
-                self?.audioLevel = level
+                // Buffers still in flight after Stop must not reach a request
+                // that was told the audio ended, nor light the level meter.
+                guard let self, self.recordingID == recording, self.isRecording else { return }
+                self.recognitionRequest?.append(buffer)
+                self.audioLevel = level
             }
         }
 
@@ -234,7 +245,7 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
                 let text = result.bestTranscription.formattedString
                 let isFinal = result.isFinal
                 Task { @MainActor [weak self] in
-                    guard let self = self else { return }
+                    guard let self, self.recordingID == recording else { return }
                     self.transcribedText = text
                     if isFinal {
                         self.isTranscriptionFinal = true
@@ -250,7 +261,7 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
                 }
                 let description = error.localizedDescription
                 Task { @MainActor [weak self] in
-                    guard let self = self else { return }
+                    guard let self, self.recordingID == recording else { return }
                     if self.transcribedText.isEmpty {
                         self.errorMessage = "Voice recognition error: \(description)"
                     }
