@@ -211,7 +211,7 @@ nonisolated enum AIServiceError: Error, LocalizedError {
         case .generationFailed: return "The model failed to generate a response. Try rephrasing your message."
         case .networkError: return "Check that the server URL is correct and the server is reachable."
         case .timeout: return "The model may still be loading into memory. Wait a moment and try again."
-        case .noBackendAvailable: return "Start Ollama (ollama serve) or LM Studio, then the app will connect automatically."
+        case .noBackendAvailable: return "Start Ollama (ollama serve) or the LM Studio server (also used by LM Studio Bionic), then the app will connect automatically."
         }
     }
 }

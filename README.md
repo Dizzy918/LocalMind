@@ -175,8 +175,10 @@ Best for: model discovery via a UI, easy switching between models.
 
 1. Download from [lmstudio.ai](https://lmstudio.ai)
 2. Search and download a model (e.g. `Llama 3.2 8B Instruct`)
-3. Go to the **Local Server** tab → load your model → click **Start Server**
+3. Go to the **Developer** tab (**Local Server** in older versions) → load your model → click **Start Server**
 4. LocalMind will auto-detect it on `http://localhost:1234`
+
+**Using LM Studio Bionic?** Bionic is LM Studio's agent app and runs local models through LM Studio, so LocalMind connects to the same LM Studio server: keep LM Studio running with its server started. If you turned on **Require authentication** in LM Studio's server settings, create an API token on its Developer page and paste it into LocalMind's **Settings → OpenAI-Compatible Server → API token**.
 
 #### Option C: Apple Intelligence (zero setup)
 

@@ -73,6 +73,12 @@ final class AIServiceManager {
         didSet { UserDefaults.standard.set(selectedPresetID, forKey: "selectedPresetID") }
     }
     
+    /// Optional API token for the OpenAI-compatible server, kept in the
+    /// Keychain. Needed when LM Studio's "Require authentication" is on.
+    var openAIAPIKey: String = ServerTokenStore.load() ?? "" {
+        didSet { ServerTokenStore.save(openAIAPIKey) }
+    }
+
     /// The display name of the currently connected OpenAI-compatible server.
     private(set) var openAIServerName: String = "LM Studio"
 
@@ -495,6 +501,7 @@ final class AIServiceManager {
     func detectAndConnect() async {
         isCheckingAvailability = true
         statusMessage = "Checking AI availability..."
+        serverNeedingToken = nil
 
         // 1. Honour the user's explicit preference if the backend is reachable.
         if let preferred = preferredBackend {
@@ -519,7 +526,7 @@ final class AIServiceManager {
                 }
             case .openAICompatible:
                 if let service = createOpenAIService(),
-                   await service.checkAvailability() {
+                   await probeConfigured(service) {
                     await service.setModel(selectedOpenAIModel)
                     openAIService = service
                     currentService = service
@@ -555,7 +562,9 @@ final class AIServiceManager {
         } else {
             currentService = nil
             currentBackend = .none
-            statusMessage = "No AI backend available"
+            statusMessage = serverNeedingToken.map {
+                "\($0) is running but needs an API token. Add it in Settings → OpenAI-Compatible Server."
+            } ?? "No AI backend available"
             availableModels = []
             availableOpenAIModels = []
         }
@@ -576,25 +585,58 @@ final class AIServiceManager {
         let preset = LocalAIServerPreset.presets.first { $0.id == selectedPresetID }
         let name = preset?.name ?? "OpenAI Compatible"
         openAIServerName = name
-        return OpenAICompatibleService(baseURL: url, model: selectedOpenAIModel, displayName: name)
+        return OpenAICompatibleService(baseURL: url, model: selectedOpenAIModel, displayName: name, apiKey: openAIAPIKey)
     }
     
+    /// Probes the user's configured server, noting when it wants a token.
+    private func probeConfigured(_ service: OpenAICompatibleService) async -> Bool {
+        switch await service.probe() {
+        case .available: return true
+        case .needsAuthentication:
+            serverNeedingToken = openAIServerName
+            return false
+        case .unavailable: return false
+        }
+    }
+
+    /// Set during detection when a server answered but refused us for lack of
+    /// a valid API token, so the status can say so instead of "unavailable".
+    @ObservationIgnored private var serverNeedingToken: String?
+
     /// Scans common local AI server ports to auto-detect running servers.
     private func autoDetectOpenAIServer() async -> (service: OpenAICompatibleService, name: String)? {
         // Only scan the most common, non-conflicting ports
         let scannablePresets = LocalAIServerPreset.presets.filter { $0.id != "custom" && $0.id != "localai" }
         
         for preset in scannablePresets {
+            // The token only goes to the server the user configured it for,
+            // never to whatever else happens to be listening on another port.
+            let isConfiguredServer = URL(string: openAIServerURL).map { Self.sameServer(preset.defaultURL, $0) } ?? false
             let service = OpenAICompatibleService(
                 baseURL: preset.defaultURL,
                 model: "default",
-                displayName: preset.name
+                displayName: preset.name,
+                apiKey: isConfiguredServer ? openAIAPIKey : nil
             )
-            if await service.checkAvailability() {
+            switch await service.probe() {
+            case .available:
                 return (service, preset.name)
+            case .needsAuthentication:
+                serverNeedingToken = preset.name
+            case .unavailable:
+                break
             }
         }
         return nil
+    }
+
+    /// Whether two URLs point at the same host and port.
+    nonisolated static func sameServer(_ a: URL, _ b: URL) -> Bool {
+        func normalizedHost(_ url: URL) -> String {
+            let host = url.host?.lowercased() ?? ""
+            return host == "127.0.0.1" ? "localhost" : host
+        }
+        return normalizedHost(a) == normalizedHost(b) && a.port == b.port
     }
     
     /// Starts a background polling task that checks for backends silently

@@ -8,42 +8,78 @@
 import Foundation
 
 /// OpenAI-compatible REST API service — connects to any local server that
-/// implements the OpenAI `/v1/chat/completions` API (LM Studio, llama.cpp,
-/// Jan, LocalAI, GPT4All, etc.).
+/// implements the OpenAI `/v1/chat/completions` API (LM Studio — including the
+/// server LM Studio Bionic uses — llama.cpp, Jan, LocalAI, GPT4All, etc.).
 actor OpenAICompatibleService: AIServiceProtocol {
     nonisolated let backendName: String
     nonisolated let backend: AIBackend = .openAICompatible
 
     private let baseURL: URL
     private var selectedModel: String
+    /// Optional API token, sent as `Authorization: Bearer`. LM Studio 0.4+
+    /// (the server LM Studio Bionic runs its local models on) can require one;
+    /// servers that don't check it ignore the header.
+    private let apiKey: String?
+
+    /// What a probe of `/v1/models` found.
+    enum ProbeResult: Sendable, Equatable {
+        case available
+        /// A server answered but refused us: it wants an API token, or the
+        /// one we sent is wrong.
+        case needsAuthentication
+        case unavailable
+    }
 
     init(
         baseURL: URL = URL(string: "http://localhost:1234")!,
         model: String = "default",
-        displayName: String = "LM Studio"
+        displayName: String = "LM Studio",
+        apiKey: String? = nil
     ) {
         self.baseURL = baseURL
         self.selectedModel = model
         self.backendName = displayName
+        let trimmed = apiKey?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.apiKey = (trimmed?.isEmpty ?? true) ? nil : trimmed
+    }
+
+    /// A request to `path` on this server, carrying the API token if one is set.
+    private nonisolated static func request(_ path: String, baseURL: URL, apiKey: String?) -> URLRequest {
+        var request = URLRequest(url: baseURL.appendingPathComponent(path))
+        if let apiKey {
+            request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        }
+        return request
     }
 
     func checkAvailability() async -> Bool {
-        let url = baseURL.appendingPathComponent("v1/models")
+        await probe() == .available
+    }
+
+    func probe() async -> ProbeResult {
+        let request = Self.request("v1/models", baseURL: baseURL, apiKey: apiKey)
         do {
-            let (_, response) = try await URLSession.shared.data(from: url)
-            return (response as? HTTPURLResponse)?.statusCode == 200
+            let (_, response) = try await URLSession.shared.data(for: request)
+            switch (response as? HTTPURLResponse)?.statusCode {
+            case 200: return .available
+            case 401, 403: return .needsAuthentication
+            default: return .unavailable
+            }
         } catch {
-            return false
+            return .unavailable
         }
     }
 
     func listModels() async throws -> [OpenAIModel] {
-        let url = baseURL.appendingPathComponent("v1/models")
-        let (data, response) = try await URLSession.shared.data(from: url)
+        let request = Self.request("v1/models", baseURL: baseURL, apiKey: apiKey)
+        let (data, response) = try await URLSession.shared.data(for: request)
 
         guard let httpResponse = response as? HTTPURLResponse,
               httpResponse.statusCode == 200
         else {
+            if let status = (response as? HTTPURLResponse)?.statusCode, status == 401 || status == 403 {
+                throw AIServiceError.serverError("\(backendName) needs an API token. Add it in Settings → OpenAI-Compatible Server.")
+            }
             throw AIServiceError.serverError("Failed to fetch models from OpenAI-compatible server")
         }
 
@@ -67,12 +103,13 @@ actor OpenAICompatibleService: AIServiceProtocol {
         tools: [AITool]?
     ) -> AsyncThrowingStream<AIStreamChunk, Error> {
         let baseURL = self.baseURL
+        let apiKey = self.apiKey
+        let backendName = self.backendName
 
         return AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    let url = baseURL.appendingPathComponent("v1/chat/completions")
-                    var request = URLRequest(url: url)
+                    var request = Self.request("v1/chat/completions", baseURL: baseURL, apiKey: apiKey)
                     request.httpMethod = "POST"
                     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
                     request.timeoutInterval = 120
@@ -167,6 +204,9 @@ actor OpenAICompatibleService: AIServiceProtocol {
                     guard let httpResponse = response as? HTTPURLResponse,
                           httpResponse.statusCode == 200
                     else {
+                        if let status = (response as? HTTPURLResponse)?.statusCode, status == 401 || status == 403 {
+                            throw AIServiceError.serverError("\(backendName) needs an API token. Add it in Settings → OpenAI-Compatible Server.")
+                        }
                         throw AIServiceError.serverError("OpenAI-compatible server returned non-200 status")
                     }
 

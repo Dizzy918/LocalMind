@@ -33,6 +33,12 @@ final class ScriptedHTTPServer: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         return _receivedBodies
     }
+    /// Header blocks of every request, for asserting what the client sent.
+    private var _receivedHeaders: [String] = []
+    var receivedHeaders: [String] {
+        lock.lock(); defer { lock.unlock() }
+        return _receivedHeaders
+    }
 
     init(respond: @escaping @Sendable (String) -> String) throws {
         self.respond = respond
@@ -92,9 +98,10 @@ final class ScriptedHTTPServer: @unchecked Sendable {
                 return
             }
 
-            if !body.isEmpty {
-                self.lock.lock(); self._receivedBodies.append(body); self.lock.unlock()
-            }
+            self.lock.lock()
+            self._receivedHeaders.append(headers)
+            if !body.isEmpty { self._receivedBodies.append(body) }
+            self.lock.unlock()
 
             let path = headers.split(separator: " ").dropFirst().first.map(String.init) ?? "/"
             let response = self.respond(path)
@@ -360,5 +367,67 @@ final class OpenAIWireTests: XCTestCase {
         // Nothing listening on that port any more.
         let down = await healthy.checkAvailability()
         XCTAssertFalse(down)
+    }
+
+    // MARK: - API token (LM Studio "Require authentication")
+
+    private func authorizationHeader(in headers: String) -> String? {
+        headers.split(separator: "\r\n")
+            .first { $0.lowercased().hasPrefix("authorization:") }
+            .map { String($0.dropFirst("authorization:".count)).trimmingCharacters(in: .whitespaces) }
+    }
+
+    func testAPITokenIsSentAsBearerOnEveryRequest() async throws {
+        server = try ScriptedHTTPServer { path in
+            path.contains("chat/completions")
+                ? ScriptedHTTPServer.sse([#"{"choices":[{"index":0,"delta":{"content":"hi"}}]}"#])
+                : ScriptedHTTPServer.json(#"{"data":[]}"#)
+        }
+        try server.start()
+        let service = OpenAICompatibleService(baseURL: server.baseURL, model: "m", displayName: "LM Studio", apiKey: "  sk-lm-secret \n")
+
+        let up = await service.checkAvailability()
+        XCTAssertTrue(up)
+        _ = try await service.listModels()
+        _ = try await collect(service.streamChat(
+            messages: [ChatMessage(role: .user, content: "hey")],
+            systemPrompt: nil, modelOverride: nil, parameters: nil, tools: nil
+        ))
+
+        let sent = server.receivedHeaders.map(authorizationHeader(in:))
+        XCTAssertEqual(sent.count, 3)
+        XCTAssertTrue(sent.allSatisfy { $0 == "Bearer sk-lm-secret" }, "\(sent)")
+    }
+
+    func testNoAuthorizationHeaderWithoutAToken() async throws {
+        server = try ScriptedHTTPServer { _ in ScriptedHTTPServer.json(#"{"data":[]}"#) }
+        try server.start()
+        let service = OpenAICompatibleService(baseURL: server.baseURL, apiKey: "   ")
+        _ = await service.checkAvailability()
+        XCTAssertEqual(server.receivedHeaders.count, 1)
+        XCTAssertNil(authorizationHeader(in: server.receivedHeaders[0]))
+    }
+
+    func testUnauthorizedServerIsReportedAsNeedingAToken() async throws {
+        let service = try startServer { _ in
+            ScriptedHTTPServer.json(#"{"error":"unauthorized"}"#, status: 401)
+        }
+        let result = await service.probe()
+        XCTAssertEqual(result, .needsAuthentication)
+        let up = await service.checkAvailability()
+        XCTAssertFalse(up)
+        do {
+            _ = try await service.listModels()
+            XCTFail("expected an error")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("API token"), error.localizedDescription)
+        }
+    }
+
+    func testTokenScopeMatchesHostAndPortOnly() {
+        let lmStudio = URL(string: "http://localhost:1234")!
+        XCTAssertTrue(AIServiceManager.sameServer(lmStudio, URL(string: "http://127.0.0.1:1234/")!))
+        XCTAssertFalse(AIServiceManager.sameServer(lmStudio, URL(string: "http://localhost:8080")!))
+        XCTAssertFalse(AIServiceManager.sameServer(lmStudio, URL(string: "http://192.168.1.5:1234")!))
     }
 }

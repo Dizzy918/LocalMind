@@ -346,6 +346,25 @@ struct SettingsView: View {
                                 }
                                 .controlSize(.small)
                             }
+
+                            HStack {
+                                Text("API token:")
+                                    .font(.caption)
+                                SecureField("Optional", text: Binding(
+                                    get: { aiManager.openAIAPIKey },
+                                    set: { aiManager.openAIAPIKey = $0 }
+                                ))
+                                .textFieldStyle(.roundedBorder)
+                                .font(.caption)
+                                .onSubmit { Task { await aiManager.refresh() } }
+                            }
+
+                            if aiManager.selectedPresetID == "lmstudio" {
+                                Text("Using LM Studio Bionic? Bionic runs local models through LM Studio, so start LM Studio's local server (Developer → Start Server) and LocalMind connects on port 1234. If \"Require authentication\" is on, paste an API token from LM Studio's Developer page above.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                             
                             if !aiManager.availableOpenAIModels.isEmpty {
                                 Picker("Model:", selection: Binding(
