@@ -240,6 +240,14 @@ private struct ChatTabItem: View {
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: onSelect)
+        // A tap gesture alone is invisible to VoiceOver: present the tab as
+        // one button, with closing as a named action.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(tab.title)
+        .accessibilityValue(tab.isStreaming ? "Answering" : tab.hasUnseenReply ? "New reply" : "")
+        .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { onSelect() }
+        .accessibilityAction(named: "Close Tab") { onClose() }
         .animation(AppTheme.Animations.tabHighlight, value: isActive)
         .help(tab.title)
         .onHover { hovering in

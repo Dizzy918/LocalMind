@@ -408,3 +408,22 @@ final class MCPRemoteTextTests: XCTestCase {
         XCTAssertEqual(MCPRemoteText.formatHeaders(nil), "")
     }
 }
+
+final class MCPHTTPFailureMessageTests: XCTestCase {
+
+    func testSignInStatusesPointAtSignIn() {
+        XCTAssertTrue(MCPClient.httpFailureMessage(status: 401, body: "").contains("Sign In…"))
+        XCTAssertTrue(MCPClient.httpFailureMessage(status: 403, body: "").contains("Sign In…"))
+    }
+
+    func testWrongAddressSaysWhatToCheck() {
+        let message = MCPClient.httpFailureMessage(status: 405, body: "<html>Method Not Allowed</html>")
+        XCTAssertTrue(message.contains("/mcp"), message)
+    }
+
+    func testServerMessageIsShownForOtherFailures() {
+        let message = MCPClient.httpFailureMessage(status: 500, body: #"{"error":{"message":"database is down"}}"#)
+        XCTAssertEqual(message, "HTTP 500: database is down")
+        XCTAssertEqual(MCPClient.httpFailureMessage(status: 502, body: "<html>Bad gateway</html>"), "HTTP 502 from server")
+    }
+}

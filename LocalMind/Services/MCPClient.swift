@@ -138,6 +138,9 @@ actor MCPClient: Sendable {
     private var httpURL: URL?
     private var httpExtraHeaders: [String: String] = [:]
     private var httpSessionID: String?
+    /// A fresh initialize in progress after the server forgot our session;
+    /// requests that hit the same 404 meanwhile wait for it.
+    private var sessionRecovery: Task<Bool, Never>?
     private nonisolated let httpSession: URLSession = {
         let cfg = URLSessionConfiguration.ephemeral
         cfg.timeoutIntervalForRequest = 60
@@ -707,8 +710,9 @@ actor MCPClient: Sendable {
     /// which transport it's running on. Supports both plain JSON responses
     /// and SSE streams (which a Streamable-HTTP server can return when it
     /// wants to push multiple events for a single request).
-    private func performHTTPPost(body: Data) async {
+    private func performHTTPPost(body: Data, isRetry: Bool = false) async {
         guard let url = httpURL else { return }
+        let sentSessionID = httpSessionID
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -736,11 +740,31 @@ actor MCPClient: Sendable {
 
             // 202 Accepted = notification, no body to read.
             if http.statusCode == 202 { return }
+
+            // A server that restarted, or let an idle session expire, answers
+            // 404 to the session it no longer knows. The spec's remedy is a
+            // new initialize and the request again; without it every tool
+            // call failed until the server was reconnected by hand.
+            if http.statusCode == 404, let sentSessionID, !isRetry, case .connected = state {
+                if await reestablishSession(replacing: sentSessionID) {
+                    await performHTTPPost(body: body, isRetry: true)
+                } else {
+                    failAllPending(with: MCPError.transportError(
+                        "The server ended the session and a new one couldn't be started. Use Reconnect on this server in Settings → MCP."
+                    ))
+                }
+                return
+            }
+
             if !(200...299).contains(http.statusCode) {
-                let detail = (http.statusCode == 401 || http.statusCode == 403)
-                    ? "HTTP \(http.statusCode): the server wants you to sign in. Use Sign In… on this server in Settings → MCP, or add an Authorization header."
-                    : "HTTP \(http.statusCode) from server"
-                failAllPending(with: MCPError.transportError(detail))
+                var errorBody = ""
+                for try await line in bytes.lines {
+                    errorBody += line
+                    if errorBody.count > 2000 { break }
+                }
+                failAllPending(with: MCPError.transportError(
+                    Self.httpFailureMessage(status: http.statusCode, body: errorBody)
+                ))
                 return
             }
 
@@ -773,6 +797,43 @@ actor MCPClient: Sendable {
             }
         } catch {
             failAllPending(with: MCPError.transportError("HTTP request failed: \(error.localizedDescription)"))
+        }
+    }
+
+    /// Starts a new session after the server dropped `staleID`. Requests that
+    /// failed on the same stale session share one recovery.
+    private func reestablishSession(replacing staleID: String) async -> Bool {
+        if let running = sessionRecovery { return await running.value }
+        // Another request already recovered: just retry with the new session.
+        if let current = httpSessionID, current != staleID { return true }
+        let recovery = Task { () -> Bool in
+            self.httpSessionID = nil
+            do {
+                _ = try await self.sendInitialize()
+                try await self.sendInitializedNotification()
+                return true
+            } catch {
+                return false
+            }
+        }
+        sessionRecovery = recovery
+        let recovered = await recovery.value
+        sessionRecovery = nil
+        return recovered
+    }
+
+    /// What to tell the user about a failed POST to a remote server.
+    nonisolated static func httpFailureMessage(status: Int, body: String) -> String {
+        switch status {
+        case 401, 403:
+            return "HTTP \(status): the server wants you to sign in. Use Sign In… on this server in Settings → MCP, or add an Authorization header."
+        case 404, 405:
+            return "HTTP \(status): nothing at this address takes MCP requests. Check the URL — it's the server's MCP endpoint, often ending in /mcp. Servers that only offer the older SSE transport aren't supported."
+        default:
+            if let message = ServerErrorText.message(in: body) {
+                return "HTTP \(status): \(message)"
+            }
+            return "HTTP \(status) from server"
         }
     }
 
