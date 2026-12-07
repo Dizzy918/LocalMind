@@ -416,11 +416,14 @@ struct KnowledgeBaseView: View {
     private func addDocuments() {
         #if os(macOS)
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.pdf, .plainText, .text]
+        // Everything the importer reads. Listing only PDF and text left Word,
+        // EPUB and image files greyed out, though they import fine.
+        panel.allowedContentTypes = DocumentImporter.supportedExtensions
+            .compactMap { UTType(filenameExtension: $0) } + [.folder]
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = true
         panel.title = "Add documents to your knowledge base"
-        panel.message = "Pick files or a folder — subfolders are scanned for PDFs and text files."
+        panel.message = "Pick files or a folder — subfolders are scanned for documents, images and code."
         guard panel.runModal() == .OK else { return }
         importURLs(panel.urls)
         #endif
@@ -432,7 +435,7 @@ struct KnowledgeBaseView: View {
         importError = nil
         let files = DocumentImporter.collectSupportedFiles(from: urls)
         guard !files.isEmpty else {
-            importError = "No PDFs or text files found in that selection."
+            importError = "Nothing LocalMind can read in that selection — it takes documents (PDF, Word, EPUB, text), images and code."
             return
         }
         Task {

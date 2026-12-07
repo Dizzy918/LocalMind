@@ -97,6 +97,21 @@ final class ChatGenerationService {
     init(dataStore: DataStore, aiManager: AIServiceManager) {
         self.dataStore = dataStore
         self.aiManager = aiManager
+        dataStore.onConversationsDeleted = { [weak self] ids in
+            for id in ids { self?.discard(conversationID: id) }
+        }
+    }
+
+    /// Ends whatever is running for a conversation that has been deleted,
+    /// keeping nothing. Its answer used to be saved when it finished, which
+    /// brought the deleted chat back.
+    func discard(conversationID: UUID) {
+        tasks[conversationID]?.cancel()
+        tasks[conversationID] = nil
+        runIDs[conversationID] = nil
+        live[conversationID] = nil
+        pendingVariants[conversationID] = nil
+        unseenFinished.remove(conversationID)
     }
 
     // MARK: - View-facing State
@@ -383,6 +398,12 @@ final class ChatGenerationService {
         }
 
         func appendFailure(_ text: String, reasoning: String? = nil, toolRuns: [ToolRun] = []) {
+            // Deleted while it ran: there's nothing to report the failure in.
+            guard dataStore.conversations.contains(where: { $0.id == conversationID }) else {
+                live[conversationID] = nil
+                pendingVariants[conversationID] = nil
+                return
+            }
             var failure = ChatMessage(role: .assistant, content: text)
             failure.reasoning = reasoning
             failure.agentName = live[conversationID]?.agentName
@@ -614,20 +635,22 @@ final class ChatGenerationService {
 
                     // Re-read the conversation: the user may have renamed it
                     // (or the title/emoji tasks may have written) mid-stream.
+                    // Gone means deleted mid-answer — saving the copy taken at
+                    // the start would bring it back.
                     if let fresh = dataStore.conversations.first(where: { $0.id == conversationID }) {
                         conversation = fresh
-                    }
-                    conversation.messages.append(assistantMessage)
-                    conversation.updatedAt = Date()
-                    dataStore.saveConversation(conversation)
-                    unseenFinished.insert(conversationID)
+                        conversation.messages.append(assistantMessage)
+                        conversation.updatedAt = Date()
+                        dataStore.saveConversation(conversation)
+                        unseenFinished.insert(conversationID)
 
-                    // Post-generation housekeeping, both off the critical path:
-                    // remember this exchange, and refresh the rolling summary
-                    // if older messages have fallen out of the window.
-                    let finished = conversation
-                    Task { await ChatMemoryStore.shared.indexConversation(finished) }
-                    scheduleRollingSummary(conversationID: conversationID, excludedCount: selection.excludedCount)
+                        // Post-generation housekeeping, both off the critical path:
+                        // remember this exchange, and refresh the rolling summary
+                        // if older messages have fallen out of the window.
+                        let finished = conversation
+                        Task { await ChatMemoryStore.shared.indexConversation(finished) }
+                        scheduleRollingSummary(conversationID: conversationID, excludedCount: selection.excludedCount)
+                    }
                 } else {
                     // Nothing to show. Saving nothing left the user's message
                     // hanging with no reply and no reason; say what happened.

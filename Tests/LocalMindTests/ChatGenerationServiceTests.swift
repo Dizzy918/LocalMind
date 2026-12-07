@@ -963,6 +963,22 @@ extension ChatGenerationServiceTests {
         XCTAssertEqual(dataStore.conversations.count, before, "nothing should be saved for a rejected ask")
     }
 
+    func testDeletingAChatWhileItAnswersKeepsItDeleted() async throws {
+        mock.chunks = ["one ", "two ", "three"]
+        mock.chunkDelayNanos = 100_000_000
+        let conversation = makeConversation()
+        generationService.start(conversationID: conversation.id)
+        try await Task.sleep(for: .milliseconds(150))
+        XCTAssertTrue(generationService.isStreaming(conversation.id))
+
+        dataStore.deleteConversation(conversation)
+        XCTAssertFalse(generationService.isStreaming(conversation.id), "deleting stops the answer")
+
+        // Long enough for the stream to have finished on its own.
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertNil(storedConversation(conversation.id), "a deleted chat mustn't come back when its answer ends")
+    }
+
     func testCancelledAutomationStopsPromptly() async throws {
         // A shortcut the user stops cancels the ask; it must end now, not
         // spin until the model finishes on its own.
