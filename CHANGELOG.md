@@ -86,6 +86,8 @@ Notable changes to LocalMind. Dates are release dates.
 - Inserting a snippet with `{{clipboard}}` no longer hangs the app when the copied text itself contains `{{clipboard}}`
 - Cross-chat memory no longer stores an exchange twice when a chat is indexed by two things at once, and a chat deleted while it was being indexed isn't remembered afterwards
 - **Ask LocalMind** from Shortcuts works when the shortcut has to start the app (it failed before the backend was found), and stopping the shortcut stops the answer instead of leaving it running at full CPU
+- **The Focus Timer can be opened again** (Window → Focus Timer, ⌥⌘F) — it had lost its way in. A session keeps running when its window is closed, is saved when it ends, and counts down from its end time so it stays right across sleep
+- An MCP server's environment accepts lines pasted from a `.env` file: quotes around values are removed (a quoted API key used to be sent with its quotes), `export` and `#` comments are ignored, and `KEY=` keeps an empty value
 
 ## 0.9 — 2026-07-19
 

@@ -74,7 +74,7 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **Custom Tools** — create reusable AI tools with custom system prompts
 - **Menu Bar App** — quick access from the menu bar without switching windows
 - **Global Hotkey** — summon a floating bubble window from anywhere
-- **Focus Timer** — built-in Pomodoro-style focus sessions
+- **Focus Timer** — Pomodoro-style focus sessions in their own window (Window → Focus Timer, ⌥⌘F) that keep running when it's closed
 - **Draft Recovery** — unsent messages are auto-saved and restored
 - **Conversation Compression** — large conversations are automatically gzip-compressed on disk
 - **Memory Pressure Monitoring** — pauses background polling and notifies you when system memory is low

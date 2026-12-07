@@ -217,3 +217,29 @@ final class MCPSSEParsingTests: XCTestCase {
         XCTAssertEqual(splitSSE(stream), ["hello"])
     }
 }
+
+final class MCPEnvironmentTextTests: XCTestCase {
+
+    func testReadsAPastedDotEnvFile() {
+        let pasted = """
+        # Notion
+        export NOTION_TOKEN="secret_abc=="
+        NOTION_VERSION='2022-06-28'\r
+        EMPTY=
+
+        BASE_URL = https://example.com/a=b
+        not a setting
+        =orphan
+        """
+        XCTAssertEqual(MCPEnvironmentText.parse(pasted), [
+            "NOTION_TOKEN": "secret_abc==",
+            "NOTION_VERSION": "2022-06-28",
+            "EMPTY": "",
+            "BASE_URL": "https://example.com/a=b"
+        ])
+    }
+
+    func testLoneQuoteIsKept() {
+        XCTAssertEqual(MCPEnvironmentText.parse("A=\""), ["A": "\""])
+    }
+}
