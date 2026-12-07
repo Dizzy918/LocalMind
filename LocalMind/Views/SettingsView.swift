@@ -27,7 +27,8 @@ struct SettingsView: View {
     static let deepLinkTabKey = "settingsDeepLinkTab"
     
     // New AppStorage bindings
-    @AppStorage("isDarkMode") private var isDarkMode: Bool = true
+    @AppStorage(AppAppearance.darkModeKey) private var isDarkMode: Bool = true
+    @AppStorage(AppAppearance.matchSystemKey) private var matchSystemAppearance: Bool = false
     @AppStorage(AppLayout.storageKey) private var layoutRaw: String = AppLayout.classic.rawValue
     @AppStorage("bubbleWindowAlwaysOnTop") private var bubbleWindowAlwaysOnTop: Bool = false
     @AppStorage("autoReadResponses") private var autoReadResponses: Bool = false
@@ -130,11 +131,28 @@ struct SettingsView: View {
         UserDefaults.standard.removeObject(forKey: Self.deepLinkTabKey)
     }
     
+    /// Light, Dark, or following macOS, over the two stored keys.
+    private var appearanceSelection: Binding<AppAppearance> {
+        Binding(
+            get: { AppAppearance(matchSystem: matchSystemAppearance, isDarkMode: isDarkMode) },
+            set: { choice in
+                let stored = choice.storedValues(currentDarkMode: isDarkMode)
+                matchSystemAppearance = stored.matchSystem
+                isDarkMode = stored.isDarkMode
+            }
+        )
+    }
+
     // MARK: - General Tab
     private var generalTab: some View {
         Form {
             Section("Appearance") {
-                Toggle("Dark Mode", isOn: $isDarkMode)
+                Picker("Theme", selection: appearanceSelection) {
+                    ForEach(AppAppearance.allCases) { option in
+                        Text(option.displayName).tag(option)
+                    }
+                }
+                .pickerStyle(.segmented)
 
                 Picker("Layout", selection: $layoutRaw) {
                     ForEach(AppLayout.allCases) { option in

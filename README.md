@@ -79,7 +79,7 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **Draft Recovery** — unsent messages are auto-saved and restored
 - **Conversation Compression** — large conversations are automatically gzip-compressed on disk
 - **Memory Pressure Monitoring** — pauses background polling and notifies you when system memory is low
-- **Dark & Light Mode** — full theme support with one-click toggle
+- **Dark & Light Mode** — follow macOS or pick one, with a one-click toggle
 - **Fully Private** — everything runs locally, data stored in `~/Library/Application Support/LocalMind/`
 
 </details>

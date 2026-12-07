@@ -134,6 +134,17 @@ final class ChatMemoryStoreTests: XCTestCase {
         XCTAssertTrue(exchanges[0].contains("Use sorted()."))
     }
 
+    func testExchangesLeaveOutTheModelsThinking() {
+        let reasoning = String(repeating: "Let me think about sorting. ", count: 30)
+        let messages = [
+            ChatMessage(role: .user, content: "How do I sort in Swift?"),
+            ChatMessage(role: .assistant, content: "<think>\(reasoning)</think>\n\nUse sorted().")
+        ]
+        let exchange = ChatMemoryStore.exchanges(from: messages)[0]
+        XCTAssertTrue(exchange.hasSuffix("Assistant: Use sorted()."), exchange)
+        XCTAssertFalse(exchange.contains("Let me think"))
+    }
+
     func testIndexAndRecallAcrossConversations() async throws {
         guard EmbeddingService.isAvailable else {
             throw XCTSkip("On-device embeddings unavailable on this machine")

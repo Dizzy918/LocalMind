@@ -6,6 +6,7 @@
 //
 
 import XCTest
+import SwiftUI
 @testable import LocalMind
 
 final class ConversationTests: XCTestCase {
@@ -136,5 +137,60 @@ final class ConversationTests: XCTestCase {
         XCTAssertEqual(decoded.imageData, Data([0x01, 0x02, 0x03]))
         XCTAssertEqual(decoded.attachedFileName, "report.pdf")
         XCTAssertEqual(decoded.attachedFileContent, "PDF contents here")
+    }
+}
+
+final class GeneratedTitleTests: XCTestCase {
+
+    func testThinkingIsNotTheTitle() {
+        let reply = "<think>\nThe user asks about sorting.\n</think>\n\nPython Sorting Algorithm Help"
+        XCTAssertEqual(ChatView.cleanedTitle(from: reply), "Python Sorting Algorithm Help")
+    }
+
+    func testPreambleQuotesAndEmphasisAreRemoved() {
+        XCTAssertEqual(ChatView.cleanedTitle(from: "Title: \"Trip Planning for Kyoto\""), "Trip Planning for Kyoto")
+        XCTAssertEqual(ChatView.cleanedTitle(from: "**Budget Spreadsheet Formulas**"), "Budget Spreadsheet Formulas")
+        XCTAssertEqual(ChatView.cleanedTitle(from: "Fixing a Leaky Faucet."), "Fixing a Leaky Faucet")
+    }
+
+    func testEmptyOrRamblingReplyGivesNoTitle() {
+        XCTAssertNil(ChatView.cleanedTitle(from: "<think>only thinking</think>"))
+        XCTAssertNil(ChatView.cleanedTitle(from: String(repeating: "word ", count: 30)))
+    }
+}
+
+final class AppAppearanceTests: XCTestCase {
+    func testMatchSystemWinsOverTheStoredDarkMode() {
+        XCTAssertEqual(AppAppearance(matchSystem: true, isDarkMode: true), .system)
+        XCTAssertEqual(AppAppearance(matchSystem: true, isDarkMode: false), .system)
+        XCTAssertEqual(AppAppearance(matchSystem: false, isDarkMode: true), .dark)
+        XCTAssertEqual(AppAppearance(matchSystem: false, isDarkMode: false), .light)
+    }
+
+    func testOnlyMatchSystemLeavesTheSchemeToMacOS() {
+        XCTAssertNil(AppAppearance.system.colorScheme)
+        XCTAssertEqual(AppAppearance.light.colorScheme, .light)
+        XCTAssertEqual(AppAppearance.dark.colorScheme, .dark)
+    }
+
+    func testChoosingMatchSystemKeepsTheLightDarkChoiceForLater() {
+        let stored = AppAppearance.system.storedValues(currentDarkMode: false)
+        XCTAssertTrue(stored.matchSystem)
+        XCTAssertFalse(stored.isDarkMode)
+        XCTAssertEqual(AppAppearance(matchSystem: false, isDarkMode: stored.isDarkMode), .light)
+    }
+
+    func testEveryChoiceRoundTripsThroughItsStoredValues() {
+        for choice in AppAppearance.allCases {
+            for current in [true, false] {
+                let stored = choice.storedValues(currentDarkMode: current)
+                XCTAssertEqual(AppAppearance(matchSystem: stored.matchSystem, isDarkMode: stored.isDarkMode), choice)
+            }
+        }
+    }
+
+    func testTheQuickToggleHoldsTheOtherAppearance() {
+        XCTAssertEqual(AppAppearance.opposite(of: .dark), .light)
+        XCTAssertEqual(AppAppearance.opposite(of: .light), .dark)
     }
 }

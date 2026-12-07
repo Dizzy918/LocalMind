@@ -712,7 +712,7 @@ struct ChatView: View {
                 Text(branch.label)
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(AppTheme.Colors.textPrimary)
-                Text("\(branch.messages.count) messages" + (branch.messages.last.map { " · \($0.content.prefix(48))" } ?? ""))
+                Text("\(branch.messages.count) messages" + (branch.messages.last.map { " · \($0.content.strippingThinkBlocks.prefix(48))" } ?? ""))
                     .font(AppTheme.Typography.captionSecondary)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -1421,6 +1421,24 @@ struct ChatView: View {
         }
     }
     
+    /// The title in a model's reply, or nil if there isn't a usable one.
+    /// A reasoning model's reply starts with its thinking, whose first line
+    /// ("<think>") used to become the chat's title.
+    nonisolated static func cleanedTitle(from response: String) -> String? {
+        var title = response.strippingThinkBlocks
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .first { !$0.isEmpty } ?? ""
+        for prefix in ["Title: ", "title: ", "Title - ", "**Title:** "] where title.hasPrefix(prefix) {
+            title = String(title.dropFirst(prefix.count))
+        }
+        // Quotes and markdown emphasis the prompt asked the model to leave out.
+        title = title.trimmingCharacters(in: CharacterSet(charactersIn: "\"'“”‘’*_#`").union(.whitespaces))
+        if title.hasSuffix(".") { title.removeLast() }
+        guard !title.isEmpty, title.count <= 60 else { return nil }
+        return title
+    }
+
     /// Asks the AI to generate a title for the conversation
     private func generateTitleIfNeeded() {
         guard let firstMessage = conversation.messages.first(where: { $0.role == .user }),
@@ -1450,30 +1468,16 @@ struct ChatView: View {
                     tools: nil
                 )
 
-                var title = response
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                    .trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
-                    .components(separatedBy: .newlines).first ?? ""
-
-                // Strip common preamble patterns the model might add
-                for prefix in ["Title: ", "title: ", "Title - "] {
-                    if title.hasPrefix(prefix) {
-                        title = String(title.dropFirst(prefix.count))
-                    }
-                }
-
-                if title.isEmpty || title.count > 60 {
-                    title = String(firstMessage.content.prefix(40)).trimmingCharacters(in: .whitespacesAndNewlines)
-                    if title.count == 40 { title += "..." }
-                }
-
+                let title = Self.cleanedTitle(from: response)
+                    ?? Conversation.provisionalTitle(from: firstMessage.content)
+                    ?? conversation.title
                 conversation.title = title
                 dataStore.saveConversation(conversation)
             } catch {
-                var fallback = String(firstMessage.content.prefix(40)).trimmingCharacters(in: .whitespacesAndNewlines)
-                if fallback.count == 40 { fallback += "..." }
-                conversation.title = fallback
-                dataStore.saveConversation(conversation)
+                if let fallback = Conversation.provisionalTitle(from: firstMessage.content) {
+                    conversation.title = fallback
+                    dataStore.saveConversation(conversation)
+                }
             }
         }
     }
@@ -1501,8 +1505,9 @@ struct ChatView: View {
                     tools: nil
                 )
                 
-                // Extract the first emoji from the response
-                let emoji = extractFirstEmoji(from: response)
+                // Extract the first emoji from the answer — not from a
+                // reasoning model's thinking, which can mention several.
+                let emoji = extractFirstEmoji(from: response.strippingThinkBlocks)
                 
                 if let emoji {
                     conversation.emoji = String(emoji)

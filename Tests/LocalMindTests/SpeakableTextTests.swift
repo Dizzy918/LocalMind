@@ -98,8 +98,62 @@ final class MarkdownBlockParsingTests: XCTestCase {
         ])
     }
 
+    func testCodeKeepsTheIndentOfItsFirstLine() {
+        let blocks = MessageMarkdownView.parse("Inside the method:\n```python\n    return total\n```")
+        XCTAssertEqual(blocks.last, .code(language: "python", code: "    return total"))
+    }
+
+    func testCodeInAListItemLosesTheFencesIndent() {
+        let blocks = MessageMarkdownView.parse("""
+        1. Install it:
+           ```sh
+           brew install tool
+             --verbose
+           ```
+        """)
+        XCTAssertEqual(blocks, [
+            .text("1. Install it:"),
+            .code(language: "sh", code: "brew install tool\n  --verbose")
+        ])
+    }
+
     func testTableSeparatorIsNotARule() {
         let blocks = MessageMarkdownView.parse("| a | b |\n|---|---|\n| 1 | 2 |")
-        XCTAssertEqual(blocks, [.text("| a | b |\n|---|---|\n| 1 | 2 |")])
+        XCTAssertFalse(blocks.contains(.rule))
+    }
+
+    func testPipeTablesBecomeTables() {
+        let blocks = MessageMarkdownView.parse("""
+        Here's the comparison:
+        | Model | Size | Notes |
+        |:------|-----:|:-----:|
+        | Llama | 8B | **fast** |
+        | Qwen | 14B |
+        Pick one.
+        """)
+        XCTAssertEqual(blocks, [
+            .text("Here's the comparison:"),
+            .table(MarkdownTable(
+                header: ["Model", "Size", "Notes"],
+                alignments: [.leading, .trailing, .center],
+                rows: [["Llama", "8B", "**fast**"], ["Qwen", "14B", ""]]
+            )),
+            .text("Pick one.")
+        ])
+    }
+
+    func testTableCellsKeepEscapedPipesAndAllowNoOuterPipes() {
+        XCTAssertEqual(MessageMarkdownView.tableCells("a \\| b | c"), ["a | b", "c"])
+        XCTAssertEqual(MessageMarkdownView.tableCells("| `x` | y |"), ["`x`", "y"])
+    }
+
+    func testAPipeWithoutADelimiterRowIsJustText() {
+        let blocks = MessageMarkdownView.parse("Use a | b for either.\nThat's all.")
+        XCTAssertEqual(blocks, [.text("Use a | b for either.\nThat's all.")])
+    }
+
+    func testDelimiterWithTheWrongCellCountIsNotATable() {
+        let blocks = MessageMarkdownView.parse("| a | b |\n|---|")
+        XCTAssertEqual(blocks, [.text("| a | b |\n|---|")])
     }
 }

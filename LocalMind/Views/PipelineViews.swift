@@ -457,7 +457,9 @@ struct PipelineRunnerView: View {
             messages.append(message)
         }
         var conversation = Conversation(
-            title: "\(pipeline.emoji) " + String(request.prefix(44)) + (request.count > 44 ? "..." : ""),
+            // On one line, like any chat title: a request with line breaks
+            // used to give the sidebar a multi-line title.
+            title: "\(pipeline.emoji) " + (Conversation.provisionalTitle(from: request) ?? pipeline.name),
             messages: messages,
             toolType: .chat,
             emoji: pipeline.emoji

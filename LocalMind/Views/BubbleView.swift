@@ -19,8 +19,6 @@ struct BubbleView: View {
     @State private var selectedConversationID: UUID?
     @FocusState private var inputIsFocused: Bool
 
-    @AppStorage("isDarkMode") private var isDarkMode: Bool = true
-
     /// The bubble reflects the shared generation service, so an answer it
     /// started keeps streaming (and finishes) even after the bubble is hidden.
     private var activeConversation: Conversation? {

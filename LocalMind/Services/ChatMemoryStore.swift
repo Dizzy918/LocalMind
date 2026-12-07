@@ -222,7 +222,9 @@ final class ChatMemoryStore {
     // MARK: - Chunking
 
     /// One memory unit per user↔assistant exchange, truncated so a recall
-    /// snippet stays compact in the prompt.
+    /// snippet stays compact in the prompt. Answers normally keep their
+    /// thinking apart already; any still inline is left out so the snippet
+    /// is the answer.
     nonisolated static func exchanges(from messages: [ChatMessage]) -> [String] {
         var result: [String] = []
         var index = 0
@@ -230,7 +232,9 @@ final class ChatMemoryStore {
             if messages[index].role == .user {
                 var text = "User: \(messages[index].content.prefix(300))"
                 if index + 1 < messages.count, messages[index + 1].role == .assistant {
-                    text += "\nAssistant: \(messages[index + 1].content.prefix(400))"
+                    let answer = messages[index + 1].content.strippingThinkBlocks
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                    text += "\nAssistant: \(answer.prefix(400))"
                     index += 1
                 }
                 result.append(text)

@@ -18,7 +18,7 @@ struct SignInView: View {
     @State private var email: String = ""
     @State private var name: String = ""
     @State private var errorMessage: String = ""
-    @AppStorage("isDarkMode") private var isDarkMode: Bool = true
+    @Environment(\.colorScheme) private var colorScheme
 
     enum Mode: Equatable {
         case options
@@ -95,7 +95,7 @@ struct SignInView: View {
                 },
                 onCompletion: handleAppleResult
             )
-            .signInWithAppleButtonStyle(isDarkMode ? .white : .black)
+            .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
             .frame(height: 44)
 
             providerButton(
