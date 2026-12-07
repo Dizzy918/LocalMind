@@ -659,7 +659,7 @@ struct AgentTeamView: View {
                     messages: [ChatMessage(role: .user, content: judgePrompt)],
                     systemPrompt: "You are a fair, decisive moderator. No fence-sitting.",
                     modelOverride: nil,
-                    parameters: AIParameters(temperature: 0.3),
+                    parameters: aiManager.parameters(temperature: 0.3),
                     tools: nil
                 ) {
                     if Task.isCancelled { break }
@@ -741,7 +741,7 @@ struct AgentTeamView: View {
     private func continueAsChat(agent: Agent, answer: String) {
         let question = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         var conversation = Conversation(
-            title: String(question.prefix(50)) + (question.count > 50 ? "..." : ""),
+            title: Conversation.provisionalTitle(from: question) ?? "New Conversation",
             messages: [
                 ChatMessage(role: .user, content: question),
                 ChatMessage(role: .assistant, content: answer)

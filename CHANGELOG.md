@@ -101,12 +101,18 @@ Notable changes to LocalMind. Dates are release dates.
 - MCP servers that ping the app, or ask it for something it doesn't offer, get an answer; their request used to be mistaken for the reply to one of LocalMind's own, which could make a tool call come back empty. LocalMind also no longer claims to provide "roots" it never sent
 - MCP tool failures show the server's own message (an unknown tool, bad arguments) instead of "Empty tools/call response", and a tool that reports it failed is marked as failed in the transcript and audit log rather than as a success
 - MCP servers with many tools have all of them listed, not just the first page
+- Icon-only buttons have VoiceOver labels (it read symbol names like "plus" and "arrow up"), and the Send button and code-block Copy button have tooltips
+- Automatic update checks start at launch. The updater was only created the first time someone chose Check for Updates…, so until then the app never checked on its own
+- With Ollama, conversation summaries, agent routing, the debate judge and Focus Timer suggestions use the context length set in Settings. They used the default, and Ollama reloads a model whenever that changes — so with a custom context length, each of them cost two model reloads
 - The Focus Timer shortcut is now ⇧⌘F; ⌥⌘F belongs to Edit → Find → Find and Replace, which took it whenever the message box had focus
 - A remote MCP server that refuses with HTTP 401/403 now says to sign in, instead of a bare status code
 - When an MCP server announces that its tools changed, the list the model sees is refreshed without reconnecting
 - A document imported while the knowledge base was switching embedding models is embedded with the new model, instead of being added with vectors search can't compare
 - A failed save (for example on a full disk) no longer deletes the previous copy of the conversation
+- With two main windows open, ⌘N, ⌘W, ⌘T and ⇧⌘T act on the front window only — ⌘W closed a tab in every window — and chats opened from the bubble, Shortcuts or the Services menu appear in one window instead of all of them
 - Opening another main window (⇧⌘N) no longer starts a second copy of every MCP server or asks for Accessibility access again
+- A chat's provisional title is one line, even when the first message starts with a blank line or spans several
+- The floating bubble's question field has focus when the bubble appears, so you can type straight away
 - The floating bubble's hotkey works after closing the bubble with its close button or ⌘W (the first press used to do nothing), and brings a bubble hidden behind other windows to the front instead of hiding it
 - Pinning, archiving, tagging or moving a chat from the sidebar while it is answering no longer rolls the answer back to what the row last showed
 - Dictation keeps the last words the recognizer delivers just after you press Stop, and Voice Mode no longer leaves everything you said piled up in the message box when you close it

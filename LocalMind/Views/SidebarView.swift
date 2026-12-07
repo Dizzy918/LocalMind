@@ -905,7 +905,8 @@ struct SidebarView: View {
                     shortcutRow("⌘W", "Close tab")
                     shortcutRow("⇧⌘T", "Reopen closed tab")
                 }
-                shortcutRow("⌘↩", "Send message")
+                shortcutRow("↩ or ⌘↩", "Send message")
+                shortcutRow("⌥↩", "New line in the message")
                 shortcutRow("↑ ↓", "Cycle previous prompts")
                 shortcutRow("Esc", "Exit search")
                 shortcutRow("⌘V", "Paste an image or text")

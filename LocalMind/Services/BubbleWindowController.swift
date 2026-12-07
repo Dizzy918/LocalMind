@@ -78,6 +78,7 @@ class BubbleWindowController: NSWindowController {
         if window?.isVisible != true { positionAtBottom() }
         window?.orderFrontRegardless()
         window?.makeKey()
+        NotificationCenter.default.post(name: .bubbleDidShow, object: nil)
     }
 
     func hide() {

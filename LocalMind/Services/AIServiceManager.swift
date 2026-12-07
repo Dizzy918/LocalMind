@@ -87,6 +87,15 @@ final class AIServiceManager {
     /// Stored rather than computed over UserDefaults: Observation can't see a
     /// computed property's backing store change, so the settings sliders
     /// moved while their labels kept showing the old value.
+    /// Parameters for background calls (summaries, routing, judging) at
+    /// their own temperature, with no length cap. They keep the user's
+    /// context length on purpose: Ollama reloads a model whenever num_ctx
+    /// changes, so a call built from the defaults reloaded it once for itself
+    /// and again for the next chat message.
+    func parameters(temperature: Double) -> AIParameters {
+        AIParameters(temperature: temperature, topP: nil, maxTokens: nil, contextLength: aiParameters.contextLength)
+    }
+
     var aiParameters: AIParameters = AIServiceManager.storedParameters() {
         didSet {
             if let encoded = try? JSONEncoder().encode(aiParameters) {

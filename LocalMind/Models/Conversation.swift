@@ -189,10 +189,22 @@ struct Conversation: Identifiable, Codable, Sendable {
 
     /// Auto-generate title from first user message
     mutating func updateTitleIfNeeded() {
-        if title == "New Conversation",
-           let firstUserMessage = messages.first(where: { $0.role == .user }) {
-            let preview = String(firstUserMessage.content.prefix(50))
-            title = preview + (firstUserMessage.content.count > 50 ? "..." : "")
-        }
+        guard title == "New Conversation",
+              let firstUserMessage = messages.first(where: { $0.role == .user }),
+              let provisional = Self.provisionalTitle(from: firstUserMessage.content) else { return }
+        title = provisional
+    }
+
+    /// A title to show until a better one is generated: the start of the
+    /// first message, on one line — a message that opened with a blank line
+    /// or spanned several made a title that started empty or broke across
+    /// lines. nil when there's no text.
+    static func provisionalTitle(from text: String) -> String? {
+        let flattened = text
+            .components(separatedBy: .whitespacesAndNewlines)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+        guard !flattened.isEmpty else { return nil }
+        return String(flattened.prefix(50)) + (flattened.count > 50 ? "..." : "")
     }
 }

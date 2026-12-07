@@ -38,6 +38,14 @@ final class ConversationTests: XCTestCase {
         XCTAssertLessThanOrEqual(conversation.title.count, 53)
     }
 
+    func testUpdateTitleIfNeededKeepsTheTitleOnOneLine() {
+        var conversation = Conversation()
+        conversation.messages.append(ChatMessage(role: .user, content: "\n\n  Fix this:\n\tlet x = 1  \n"))
+        conversation.updateTitleIfNeeded()
+
+        XCTAssertEqual(conversation.title, "Fix this: let x = 1")
+    }
+
     func testUpdateTitleIfNeededIgnoresAlreadyTitled() {
         var conversation = Conversation(title: "Custom Title")
         conversation.messages.append(ChatMessage(role: .user, content: "Other content"))

@@ -19,6 +19,8 @@ extension Notification.Name {
     static let reopenClosedTab = Notification.Name("LocalMind.reopenClosedTab")
     /// Posted by ⌘T; ContentView raises the searchable conversation picker.
     static let showTabPicker = Notification.Name("LocalMind.showTabPicker")
+    /// Posted when the floating bubble is summoned, so its field takes focus.
+    static let bubbleDidShow = Notification.Name("LocalMind.bubbleDidShow")
 }
 
 /// Adds "New Window" back to the File menu, and Window → Focus Timer.
@@ -197,7 +199,7 @@ struct LocalMindApp: App {
     /// creates a conversation, opens it, and starts generating.
     private func startQuickAsk(prompt: String, agentName: String?) {
         var conversation = Conversation(
-            title: String(prompt.prefix(50)) + (prompt.count > 50 ? "..." : ""),
+            title: Conversation.provisionalTitle(from: prompt) ?? "New Conversation",
             messages: [ChatMessage(role: .user, content: prompt)]
         )
         if let agentName,
@@ -248,6 +250,16 @@ struct LocalMindApp: App {
                     // for Accessibility access again.
                     guard !AppLaunch.didRunSetup else { return }
                     AppLaunch.didRunSetup = true
+
+                    // Sparkle schedules automatic update checks only once its
+                    // controller exists, and the shared updater is created
+                    // lazily — so until someone chose Check for Updates…, the
+                    // app never checked on its own. Not under test, where an
+                    // update prompt would block the run.
+                    if NSClassFromString("XCTestCase") == nil,
+                       !CommandLine.arguments.contains("--uitest-autosignin") {
+                        _ = UpdaterService.shared
+                    }
 
                     // "Ask LocalMind" in every app's Services menu.
                     servicesProvider.onAsk = { text in
