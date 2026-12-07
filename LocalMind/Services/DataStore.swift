@@ -794,6 +794,21 @@ final class DataStore {
         return imported.count
     }
 
+    /// Points agents and projects that retrieve from a knowledge collection
+    /// at its new name, so renaming it doesn't quietly cut them off.
+    func renameKnowledgeCollection(_ old: String, to new: String) {
+        for agent in agents where agent.knowledgeCollections?.contains(old) == true {
+            var updated = agent
+            updated.knowledgeCollections = KnowledgeBaseStore.renamingSubscription(updated.knowledgeCollections, from: old, to: new)
+            saveAgent(updated)
+        }
+        for project in projects where project.knowledgeCollections?.contains(old) == true {
+            var updated = project
+            updated.knowledgeCollections = KnowledgeBaseStore.renamingSubscription(updated.knowledgeCollections, from: old, to: new)
+            saveProject(updated)
+        }
+    }
+
     // MARK: - Projects
 
     func saveProject(_ project: Project) {

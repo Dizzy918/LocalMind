@@ -13,6 +13,16 @@ nonisolated enum MarkdownBlock: Hashable, Sendable {
     case heading(level: Int, text: String)
     case rule
     case table(MarkdownTable)
+    case list([MarkdownListItem])
+}
+
+/// One item of a bulleted, numbered or task list.
+nonisolated struct MarkdownListItem: Hashable, Sendable {
+    /// Nesting depth, 0 for the outermost list.
+    var level: Int
+    /// What's shown before the text: a bullet, "3." or a checkbox.
+    var marker: String
+    var text: String
 }
 
 /// A GitHub-style pipe table.
@@ -83,8 +93,8 @@ struct MessageMarkdownView: View {
         return lines.joined(separator: "\n")
     }
 
-    /// Lifts ATX headings ("## Title"), thematic breaks ("---") and pipe
-    /// tables out of a text run; everything else stays together as
+    /// Lifts ATX headings ("## Title"), thematic breaks ("---"), pipe tables
+    /// and lists out of a text run; everything else stays together as
     /// inline-markdown text.
     nonisolated static func splitHeadingsAndRules(_ text: String) -> [MarkdownBlock] {
         var blocks: [MarkdownBlock] = []
@@ -103,6 +113,13 @@ struct MessageMarkdownView: View {
                 flush()
                 blocks.append(.table(found.0))
                 index = found.1
+                continue
+            }
+            if listMarker(in: line) != nil, !isRule(trimmed) {
+                flush()
+                let (items, next) = list(in: lines, at: index)
+                blocks.append(.list(items))
+                index = next
                 continue
             }
             index += 1
@@ -195,6 +212,76 @@ struct MessageMarkdownView: View {
         return cells
     }
 
+    /// A list item's indent, marker and text, or nil if the line isn't one.
+    /// "- ", "* ", "+ " start a bullet, "1. " or "1) " a numbered item.
+    nonisolated static func listMarker(in line: String) -> (indent: Int, marker: String, text: String)? {
+        let indent = line.prefix(while: { $0 == " " || $0 == "\t" })
+            .reduce(0) { $0 + ($1 == "\t" ? 4 : 1) }
+        let rest = line.drop(while: { $0 == " " || $0 == "\t" })
+        let marker: Substring
+        if let first = rest.first, "-*+".contains(first) {
+            marker = rest.prefix(1)
+        } else {
+            let digits = rest.prefix(while: { $0.isASCII && $0.isNumber })
+            guard (1...9).contains(digits.count),
+                  let delimiter = rest.dropFirst(digits.count).first, delimiter == "." || delimiter == ")" else { return nil }
+            marker = rest.prefix(digits.count + 1)
+        }
+        let afterMarker = rest.dropFirst(marker.count)
+        guard let space = afterMarker.first, space == " " || space == "\t" else { return nil }
+        let text = afterMarker.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return nil }
+        return (indent, String(marker), text)
+    }
+
+    /// The list starting at `lines[index]`, and the index of the first line
+    /// after it. Deeper-indented items nest; an indented line that isn't an
+    /// item continues the one before it; a blank line between items is
+    /// allowed, and anything else ends the list.
+    nonisolated static func list(in lines: [String], at index: Int) -> ([MarkdownListItem], Int) {
+        var items: [MarkdownListItem] = []
+        var indents: [Int] = []
+        var next = index
+        while next < lines.count {
+            let line = lines[next]
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if let parsed = listMarker(in: line), !isRule(trimmed) {
+                while indents.count > 1, let last = indents.last, parsed.indent < last { indents.removeLast() }
+                if indents.isEmpty || parsed.indent > indents[indents.count - 1] { indents.append(parsed.indent) }
+                let level = indents.count - 1
+                let shown = displayMarker(parsed.marker, level: level, text: parsed.text)
+                items.append(MarkdownListItem(level: level, marker: shown.marker, text: shown.text))
+            } else if trimmed.isEmpty {
+                // Keep going only if another item follows the blank line(s).
+                var lookahead = next + 1
+                while lookahead < lines.count, lines[lookahead].trimmingCharacters(in: .whitespaces).isEmpty {
+                    lookahead += 1
+                }
+                guard lookahead < lines.count, listMarker(in: lines[lookahead]) != nil else { break }
+                next = lookahead
+                continue
+            } else if let first = line.first, first == " " || first == "\t", !items.isEmpty,
+                      headingLevel(of: trimmed) == nil {
+                items[items.count - 1].text += " " + trimmed
+            } else {
+                break
+            }
+            next += 1
+        }
+        return (items, next)
+    }
+
+    /// Bullets become •, ◦ and ▪ by depth; numbers stay; "[ ]" and "[x]"
+    /// after a bullet become checkboxes.
+    private nonisolated static func displayMarker(_ marker: String, level: Int, text: String) -> (marker: String, text: String) {
+        guard "-*+".contains(marker) else { return (marker, text) }
+        let lowered = text.lowercased()
+        if lowered.hasPrefix("[ ] ") { return ("☐", String(text.dropFirst(4))) }
+        if lowered.hasPrefix("[x] ") { return ("☑", String(text.dropFirst(4))) }
+        let bullets = ["•", "◦", "▪"]
+        return (bullets[min(level, bullets.count - 1)], text)
+    }
+
     private nonisolated static func isRule(_ line: String) -> Bool {
         let compact = line.filter { $0 != " " }
         guard compact.count >= 3, let first = compact.first, "-*_".contains(first) else { return false }
@@ -259,6 +346,8 @@ struct MessageMarkdownView: View {
                     Divider()
                 case .table(let table):
                     MarkdownTableView(table: table)
+                case .list(let items):
+                    MarkdownListView(items: items)
                 }
             }
         }
@@ -272,6 +361,30 @@ extension MessageMarkdownView {
         case 2: return .system(size: 17, weight: .bold)
         case 3: return .system(size: 15, weight: .semibold)
         default: return .system(size: 14, weight: .semibold)
+        }
+    }
+}
+
+struct MarkdownListView: View {
+    let items: [MarkdownListItem]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                // The marker sits in its own column, so a wrapped line lines
+                // up with the text rather than running under the bullet.
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(item.marker)
+                        .font(AppTheme.Typography.body.monospacedDigit())
+                        .foregroundStyle(AppTheme.Colors.textSecondary)
+                    Text(LocalizedStringKey(item.text))
+                        .font(AppTheme.Typography.body)
+                        .foregroundStyle(AppTheme.Colors.textPrimary)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.leading, CGFloat(item.level) * 18)
+            }
         }
     }
 }

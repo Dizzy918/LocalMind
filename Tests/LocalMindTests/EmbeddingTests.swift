@@ -356,3 +356,25 @@ final class EmbeddingBatchTests: XCTestCase {
         XCTAssertNil(OllamaEmbeddingProvider.batchVectors(from: Data(#"{"error":"not found"}"#.utf8)))
     }
 }
+
+final class CollectionSubscriptionTests: XCTestCase {
+
+    func testARenamedCollectionIsRenamedInPlace() {
+        XCTAssertEqual(
+            KnowledgeBaseStore.renamingSubscription(["Work", "Notes", "Recipes"], from: "Notes", to: "Journal"),
+            ["Work", "Journal", "Recipes"]
+        )
+    }
+
+    func testMergingIntoAListedCollectionDoesNotListItTwice() {
+        XCTAssertEqual(
+            KnowledgeBaseStore.renamingSubscription(["Work", "Notes"], from: "Notes", to: "Work"),
+            ["Work"]
+        )
+    }
+
+    func testOtherListsAreLeftAlone() {
+        XCTAssertNil(KnowledgeBaseStore.renamingSubscription(nil, from: "Notes", to: "Journal"))
+        XCTAssertEqual(KnowledgeBaseStore.renamingSubscription(["Work"], from: "Notes", to: "Journal"), ["Work"])
+    }
+}

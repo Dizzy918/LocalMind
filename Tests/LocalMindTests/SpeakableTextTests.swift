@@ -112,9 +112,49 @@ final class MarkdownBlockParsingTests: XCTestCase {
            ```
         """)
         XCTAssertEqual(blocks, [
-            .text("1. Install it:"),
+            .list([MarkdownListItem(level: 0, marker: "1.", text: "Install it:")]),
             .code(language: "sh", code: "brew install tool\n  --verbose")
         ])
+    }
+
+    func testListsNestAndWrappedLinesJoinTheirItem() {
+        let blocks = MessageMarkdownView.parse("""
+        You'll need:
+        - Xcode
+          from the App Store
+            - Command Line Tools
+        - Homebrew
+
+        1. Clone it
+        2) Build
+        Done.
+        """)
+        XCTAssertEqual(blocks, [
+            .text("You'll need:"),
+            .list([
+                MarkdownListItem(level: 0, marker: "•", text: "Xcode from the App Store"),
+                MarkdownListItem(level: 1, marker: "◦", text: "Command Line Tools"),
+                MarkdownListItem(level: 0, marker: "•", text: "Homebrew"),
+                MarkdownListItem(level: 0, marker: "1.", text: "Clone it"),
+                MarkdownListItem(level: 0, marker: "2)", text: "Build")
+            ]),
+            .text("Done.")
+        ])
+    }
+
+    func testTaskItemsBecomeCheckboxes() {
+        let blocks = MessageMarkdownView.parse("- [ ] Write tests\n- [x] Ship")
+        XCTAssertEqual(blocks, [.list([
+            MarkdownListItem(level: 0, marker: "☐", text: "Write tests"),
+            MarkdownListItem(level: 0, marker: "☑", text: "Ship")
+        ])])
+    }
+
+    func testEmphasisNumbersAndRulesAreNotListItems() {
+        XCTAssertNil(MessageMarkdownView.listMarker(in: "*Note:* this matters"))
+        XCTAssertNil(MessageMarkdownView.listMarker(in: "3.5 GHz is plenty"))
+        XCTAssertNil(MessageMarkdownView.listMarker(in: "+1 to that"))
+        XCTAssertEqual(MessageMarkdownView.parse("Above\n\n* * *\n\nBelow"), [.text("Above"), .rule, .text("Below")])
     }
 
     func testTableSeparatorIsNotARule() {

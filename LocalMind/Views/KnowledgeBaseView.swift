@@ -14,6 +14,8 @@ import PDFKit
 
 struct KnowledgeBaseView: View {
     let store: KnowledgeBaseStore
+    /// Agents and projects to update when a collection is renamed.
+    var dataStore: DataStore? = nil
     let onClose: () -> Void
 
     @AppStorage("useKnowledgeBase") private var useKnowledgeBase = false
@@ -27,6 +29,11 @@ struct KnowledgeBaseView: View {
     @State private var collectionPromptDocument: KnowledgeDocument?
     @State private var newCollectionName = ""
     @State private var documentFilter = ""
+    /// The collection being renamed, and the name typed for it.
+    @State private var collectionBeingRenamed: String?
+    @State private var collectionRenameText = ""
+    /// A collection waiting on "Delete its documents?".
+    @State private var collectionPendingDeletion: String?
 
     /// Documents shown in the list: filtered by the search field (name or
     /// collection, case-insensitive) and sorted newest-first so recent imports
@@ -88,6 +95,76 @@ struct KnowledgeBaseView: View {
         } message: {
             Text("Group documents so agents can retrieve from just this set.")
         }
+        .alert("Rename Collection", isPresented: Binding(
+            get: { collectionBeingRenamed != nil },
+            set: { if !$0 { collectionBeingRenamed = nil } }
+        )) {
+            TextField("Collection name", text: $collectionRenameText)
+            Button("Cancel", role: .cancel) { collectionBeingRenamed = nil }
+            Button("Rename") {
+                if let old = collectionBeingRenamed,
+                   let new = store.renameCollection(old, to: collectionRenameText) {
+                    dataStore?.renameKnowledgeCollection(old, to: new)
+                }
+                collectionBeingRenamed = nil
+            }
+        } message: {
+            Text("Using another collection's name merges the two. Agents and projects that retrieve from it follow the new name.")
+        }
+        .confirmationDialog(
+            "Delete this collection and its documents?",
+            isPresented: Binding(
+                get: { collectionPendingDeletion != nil },
+                set: { if !$0 { collectionPendingDeletion = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: collectionPendingDeletion
+        ) { name in
+            let count = store.documentCount(inCollection: name)
+            Button("Delete \(count) \(count == 1 ? "Document" : "Documents")", role: .destructive) {
+                store.dissolveCollection(name, deletingDocuments: true)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { name in
+            Text(store.collectionHasWatchedFiles(name)
+                 ? "“\(name)” is removed from the knowledge base. Files from a watched folder are indexed again on its next sync; stop watching the folder to remove them for good."
+                 : "“\(name)” and its documents are removed from the knowledge base. The files on disk aren't touched.")
+        }
+    }
+
+    /// "3 collections · 2 ungrouped"
+    private var collectionSummary: String {
+        let count = store.collections.count
+        let ungrouped = store.documents.reduce(0) { $0 + ($1.collection == nil ? 1 : 0) }
+        let collections = "\(count) \(count == 1 ? "collection" : "collections")"
+        return ungrouped > 0 ? "\(collections) · \(ungrouped) ungrouped" : collections
+    }
+
+    /// Rename, merge, ungroup or delete whole collections.
+    private var collectionsMenu: some View {
+        Menu {
+            ForEach(store.collections, id: \.self) { name in
+                Menu("\(name) (\(store.documentCount(inCollection: name)))") {
+                    Button("Rename…") {
+                        collectionRenameText = name
+                        collectionBeingRenamed = name
+                    }
+                    Button("Ungroup Documents") {
+                        store.dissolveCollection(name, deletingDocuments: false)
+                    }
+                    Divider()
+                    Button("Delete Collection and Documents…", role: .destructive) {
+                        collectionPendingDeletion = name
+                    }
+                }
+            }
+        } label: {
+            Label("Collections", systemImage: "rectangle.stack")
+                .font(.system(size: 12))
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help("Rename, merge or remove collections")
     }
 
     // MARK: - Watched Folders
@@ -316,6 +393,15 @@ struct KnowledgeBaseView: View {
 
     private var documentList: some View {
         VStack(spacing: AppTheme.Spacing.sm) {
+            if !store.collections.isEmpty {
+                HStack {
+                    Text(collectionSummary)
+                        .font(AppTheme.Typography.captionSecondary)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    collectionsMenu
+                }
+            }
             // Filter — with dozens of documents, scrolling stops scaling.
             if store.documents.count > 5 {
                 HStack(spacing: AppTheme.Spacing.sm) {

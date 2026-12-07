@@ -511,6 +511,70 @@ final class KnowledgeBaseStore {
         save()
     }
 
+    /// How many documents a collection holds.
+    func documentCount(inCollection name: String) -> Int {
+        documents.reduce(0) { $0 + ($1.collection == name ? 1 : 0) }
+    }
+
+    /// Whether any of a collection's documents come from a watched folder,
+    /// and so would be indexed again on the next sync.
+    func collectionHasWatchedFiles(_ name: String) -> Bool {
+        documents.contains { document in
+            document.collection == name && watchedFolders.contains { folder in
+                document.sourcePath?.hasPrefix(folder + "/") == true
+            }
+        }
+    }
+
+    /// Renames a collection, or merges it into another when `newName` is
+    /// already one (matched ignoring case, so "notes" joins "Notes").
+    /// Returns the name the documents ended up under, or nil if nothing
+    /// changed.
+    @discardableResult
+    func renameCollection(_ name: String, to newName: String) -> String? {
+        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != name else { return nil }
+        let target = collections.first {
+            $0 != name && $0.caseInsensitiveCompare(trimmed) == .orderedSame
+        } ?? trimmed
+        var changed = false
+        for index in documents.indices where documents[index].collection == name {
+            documents[index].collection = target
+            changed = true
+        }
+        guard changed else { return nil }
+        save()
+        return target
+    }
+
+    /// Ends a collection: its documents stay, ungrouped, or are deleted.
+    func dissolveCollection(_ name: String, deletingDocuments: Bool) {
+        if deletingDocuments {
+            let doomed = Set(documents.filter { $0.collection == name }.map(\.id))
+            guard !doomed.isEmpty else { return }
+            chunks.removeAll { doomed.contains($0.documentID) }
+            documents.removeAll { doomed.contains($0.id) }
+        } else {
+            for index in documents.indices where documents[index].collection == name {
+                documents[index].collection = nil
+            }
+        }
+        save()
+    }
+
+    /// A subscription list (an agent's or project's collections) after
+    /// `old` was renamed to `new`, without listing `new` twice when it was
+    /// merged into a collection already on the list.
+    nonisolated static func renamingSubscription(_ list: [String]?, from old: String, to new: String) -> [String]? {
+        guard let list, list.contains(old) else { return list }
+        var result: [String] = []
+        for name in list {
+            let mapped = name == old ? new : name
+            if !result.contains(mapped) { result.append(mapped) }
+        }
+        return result
+    }
+
     func clear() {
         chunks.removeAll()
         documents.removeAll()
@@ -803,7 +867,8 @@ final class KnowledgeBaseStore {
             let collection = folderURL.lastPathComponent
             for file in files {
                 let modified = (try? FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate]) as? Date
-                if let existing = documents.first(where: { $0.sourcePath == file.path }) {
+                let existing = documents.first(where: { $0.sourcePath == file.path })
+                if let existing {
                     guard let modified, let known = existing.fileModifiedAt, modified > known else { continue }
                     // Changed on disk. addDocument replaces the old copy once
                     // the new one is indexed; removing it first lost the
@@ -819,7 +884,10 @@ final class KnowledgeBaseStore {
                 await addDocument(
                     name: file.lastPathComponent,
                     text: text,
-                    collection: collection,
+                    // A file already indexed keeps its collection (nil lets
+                    // addDocument carry it over), so a renamed or ungrouped
+                    // collection isn't reset to the folder's name on an edit.
+                    collection: existing == nil ? collection : nil,
                     sourcePath: file.path,
                     fileModifiedAt: modified
                 )
