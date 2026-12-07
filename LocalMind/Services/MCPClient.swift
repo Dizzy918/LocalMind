@@ -408,15 +408,12 @@ actor MCPClient: Sendable {
     private func handleIncomingLine(_ line: String) async {
         guard let data = line.data(using: .utf8) else { return }
 
-        do {
-            // Try to decode as response first
-            if let response = try? decoder.decode(JSONRPCResponse.self, from: data) {
-                await handleResponse(response)
-            } else if let notification = try? decoder.decode(JSONRPCNotification.self, from: data) {
-                await handleNotification(notification)
-            }
-        } catch {
-            print("MCPClient: Failed to decode message: \(error)")
+        // Try to decode as a response first. Anything else that isn't a
+        // notification (server log noise on stdout, say) is ignored.
+        if let response = try? decoder.decode(JSONRPCResponse.self, from: data) {
+            await handleResponse(response)
+        } else if let notification = try? decoder.decode(JSONRPCNotification.self, from: data) {
+            await handleNotification(notification)
         }
     }
 
@@ -627,7 +624,7 @@ actor MCPClient: Sendable {
     }
 }
 
-enum MCPError: Error, LocalizedError, Sendable {
+nonisolated enum MCPError: Error, LocalizedError, Sendable {
     case notConnected
     case notImplemented(String)
     case transportError(String)

@@ -7,7 +7,7 @@ import Foundation
 
 // MARK: - JSON-RPC 2.0
 
-struct JSONRPCRequest: Codable, Sendable {
+nonisolated struct JSONRPCRequest: Codable, Sendable {
     let jsonrpc: String
     let id: JSONRPCID
     let method: String
@@ -21,26 +21,26 @@ struct JSONRPCRequest: Codable, Sendable {
     }
 }
 
-struct JSONRPCResponse: Codable, Sendable {
+nonisolated struct JSONRPCResponse: Codable, Sendable {
     let jsonrpc: String
     let id: JSONRPCID
     let result: AnyCodable?
     let error: JSONRPCError?
 }
 
-struct JSONRPCNotification: Codable, Sendable {
+nonisolated struct JSONRPCNotification: Codable, Sendable {
     let jsonrpc: String
     let method: String
     let params: [String: AnyCodable]?
 }
 
-struct JSONRPCError: Codable, Sendable, Error {
+nonisolated struct JSONRPCError: Codable, Sendable, Error {
     let code: Int
     let message: String
     let data: AnyCodable?
 }
 
-enum JSONRPCID: Codable, Sendable, Hashable {
+nonisolated enum JSONRPCID: Codable, Sendable, Hashable {
     case string(String)
     case number(Int)
     case null
@@ -67,7 +67,7 @@ enum JSONRPCID: Codable, Sendable, Hashable {
 }
 
 /// Type-erased Codable wrapper for arbitrary JSON values.
-struct AnyCodable: @unchecked Sendable, Codable {
+nonisolated struct AnyCodable: @unchecked Sendable, Codable {
     let value: Any
 
     init(_ value: Any) {
@@ -132,57 +132,57 @@ struct AnyCodable: @unchecked Sendable, Codable {
 
 // MARK: - MCP Protocol
 
-struct MCPInitializeRequest: Codable, Sendable {
+nonisolated struct MCPInitializeRequest: Codable, Sendable {
     let protocolVersion: String
     let capabilities: MCPClientCapabilities
     let clientInfo: MCPImplementation
 }
 
-struct MCPClientCapabilities: Codable, Sendable {
+nonisolated struct MCPClientCapabilities: Codable, Sendable {
     let roots: MCPRootsCapability?
     let sampling: MCPSamplingCapability?
 }
 
-struct MCPRootsCapability: Codable, Sendable {
+nonisolated struct MCPRootsCapability: Codable, Sendable {
     let listChanged: Bool?
 }
 
-struct MCPSamplingCapability: Codable, Sendable {}
+nonisolated struct MCPSamplingCapability: Codable, Sendable {}
 
-struct MCPImplementation: Codable, Sendable {
+nonisolated struct MCPImplementation: Codable, Sendable {
     let name: String
     let version: String
 }
 
-struct MCPInitializeResponse: Codable, Sendable {
+nonisolated struct MCPInitializeResponse: Codable, Sendable {
     let protocolVersion: String
     let capabilities: MCPServerCapabilities
     let serverInfo: MCPImplementation
 }
 
-struct MCPServerCapabilities: Codable, Sendable {
+nonisolated struct MCPServerCapabilities: Codable, Sendable {
     let tools: MCPToolsCapability?
     let resources: MCPResourcesCapability?
     let prompts: MCPPromptsCapability?
     let logging: MCPLoggingCapability?
 }
 
-struct MCPToolsCapability: Codable, Sendable {
+nonisolated struct MCPToolsCapability: Codable, Sendable {
     let listChanged: Bool?
 }
 
-struct MCPResourcesCapability: Codable, Sendable {
+nonisolated struct MCPResourcesCapability: Codable, Sendable {
     let subscribe: Bool?
     let listChanged: Bool?
 }
 
-struct MCPPromptsCapability: Codable, Sendable {
+nonisolated struct MCPPromptsCapability: Codable, Sendable {
     let listChanged: Bool?
 }
 
-struct MCPLoggingCapability: Codable, Sendable {}
+nonisolated struct MCPLoggingCapability: Codable, Sendable {}
 
-struct MCPTool: Codable, Sendable, Identifiable, Hashable {
+nonisolated struct MCPTool: Codable, Sendable, Identifiable, Hashable {
     let name: String
     let description: String?
     let inputSchema: AnyCodable
@@ -193,17 +193,17 @@ struct MCPTool: Codable, Sendable, Identifiable, Hashable {
     func hash(into hasher: inout Hasher) { hasher.combine(name) }
 }
 
-struct MCPListToolsResponse: Codable, Sendable {
+nonisolated struct MCPListToolsResponse: Codable, Sendable {
     let tools: [MCPTool]
     let nextCursor: String?
 }
 
-struct MCPCallToolResponse: Codable, Sendable {
+nonisolated struct MCPCallToolResponse: Codable, Sendable {
     let content: [MCPToolContent]
     let isError: Bool?
 }
 
-struct MCPToolContent: Codable, Sendable {
+nonisolated struct MCPToolContent: Codable, Sendable {
     let type: String
     let text: String?
     let data: String?
@@ -212,14 +212,14 @@ struct MCPToolContent: Codable, Sendable {
 
 // MARK: - Server Configuration
 
-struct MCPServerConfig: Codable, Sendable, Identifiable, Hashable {
+nonisolated struct MCPServerConfig: Codable, Sendable, Identifiable, Hashable {
     var id: String { name }
     var name: String
     var transport: MCPTransport
     var enabled: Bool
 }
 
-enum MCPTransport: Codable, Sendable, Hashable {
+nonisolated enum MCPTransport: Codable, Sendable, Hashable {
     case stdio(command: String, args: [String], env: [String: String]?)
     case http(url: String, headers: [String: String]?)
 
@@ -263,7 +263,7 @@ enum MCPTransport: Codable, Sendable, Hashable {
 
 // MARK: - Log Line
 
-struct MCPLogLine: Sendable, Hashable, Identifiable {
+nonisolated struct MCPLogLine: Sendable, Hashable, Identifiable {
     enum Source: String, Sendable { case stderr, transport }
 
     let id = UUID()
@@ -274,7 +274,7 @@ struct MCPLogLine: Sendable, Hashable, Identifiable {
 
 // MARK: - Connection State
 
-enum MCPConnectionState: Sendable {
+nonisolated enum MCPConnectionState: Sendable {
     case disconnected
     case connecting
     case connected(serverInfo: MCPImplementation, capabilities: MCPServerCapabilities)
