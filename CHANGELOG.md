@@ -97,6 +97,10 @@ Notable changes to LocalMind. Dates are release dates.
 - ↑ and ↓ recall earlier prompts only from an empty message box (or one still showing a recalled prompt); in a draft they move the cursor again instead of replacing the draft, and they no longer fire while editing a message
 - **Images from the web in an answer load only when you click them.** They were fetched as soon as the answer appeared, so a model — or a web page a tool pulled into the chat — could send conversation text to any server inside an image URL
 - Markdown headings and horizontal rules in answers are rendered instead of showing as `##` and `---`
+- MCP servers that ping the app, or ask it for something it doesn't offer, get an answer; their request used to be mistaken for the reply to one of LocalMind's own, which could make a tool call come back empty. LocalMind also no longer claims to provide "roots" it never sent
+- A remote MCP server that refuses with HTTP 401/403 now says to sign in, instead of a bare status code
+- When an MCP server announces that its tools changed, the list the model sees is refreshed without reconnecting
+- A document imported while the knowledge base was switching embedding models is embedded with the new model, instead of being added with vectors search can't compare
 - A failed save (for example on a full disk) no longer deletes the previous copy of the conversation
 - Opening another main window (⇧⌘N) no longer starts a second copy of every MCP server or asks for Accessibility access again
 - The floating bubble's hotkey works after closing the bubble with its close button or ⌘W (the first press used to do nothing), and brings a bubble hidden behind other windows to the front instead of hiding it

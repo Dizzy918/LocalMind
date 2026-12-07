@@ -243,3 +243,40 @@ final class MCPEnvironmentTextTests: XCTestCase {
         XCTAssertEqual(MCPEnvironmentText.parse("A=\""), ["A": "\""])
     }
 }
+
+final class MCPMessageRoutingTests: XCTestCase {
+    private func envelope(_ json: String) throws -> JSONRPCEnvelope {
+        try JSONDecoder().decode(JSONRPCEnvelope.self, from: Data(json.utf8))
+    }
+
+    func testServerRequestIsNotTakenForAResponse() throws {
+        // Same id as one of our own requests; the method is what tells them apart.
+        let ping = try envelope(#"{"jsonrpc":"2.0","id":2,"method":"ping"}"#)
+        XCTAssertEqual(ping.method, "ping")
+        XCTAssertEqual(ping.id, .number(2))
+
+        let answer = try envelope(#"{"jsonrpc":"2.0","id":2,"result":{"tools":[]}}"#)
+        XCTAssertNil(answer.method)
+        XCTAssertEqual(answer.id, .number(2))
+
+        let notice = try envelope(#"{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}"#)
+        XCTAssertNil(notice.id)
+        XCTAssertEqual(notice.method, "notifications/tools/list_changed")
+    }
+
+    func testPingIsAnsweredWithAnEmptyResult() throws {
+        let reply = MCPClient.reply(toServerRequest: "ping", id: .string("abc"))
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(reply)) as? [String: Any])
+        XCTAssertEqual(json["id"] as? String, "abc")
+        XCTAssertEqual((json["result"] as? [String: Any])?.isEmpty, true)
+        XCTAssertNil(json["error"])
+    }
+
+    func testUnknownServerRequestGetsMethodNotFound() throws {
+        let reply = MCPClient.reply(toServerRequest: "sampling/createMessage", id: .number(7))
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(reply)) as? [String: Any])
+        XCTAssertEqual(json["id"] as? Int, 7)
+        XCTAssertEqual((json["error"] as? [String: Any])?["code"] as? Int, -32601)
+        XCTAssertNil(json["result"])
+    }
+}

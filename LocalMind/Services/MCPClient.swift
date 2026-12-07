@@ -96,6 +96,15 @@ actor MCPClient: Sendable {
         self.onUnexpectedFailure = handler
     }
 
+    /// Callback fired when the server announces that its tool list changed
+    /// (a plugin loaded, a sign-in completed), so the list the model sees
+    /// can be refreshed without reconnecting.
+    private var onToolsChanged: (@Sendable () -> Void)?
+
+    func setOnToolsChanged(_ handler: @escaping @Sendable () -> Void) {
+        self.onToolsChanged = handler
+    }
+
     init(config: MCPServerConfig) {
         self.config = config
         self.transport = config.transport
@@ -406,15 +415,43 @@ actor MCPClient: Sendable {
     }
 
     private func handleIncomingLine(_ line: String) async {
-        guard let data = line.data(using: .utf8) else { return }
+        // Anything that isn't JSON-RPC (log noise on stdout, say) is ignored.
+        guard let data = line.data(using: .utf8),
+              let envelope = try? decoder.decode(JSONRPCEnvelope.self, from: data) else { return }
 
-        // Try to decode as a response first. Anything else that isn't a
-        // notification (server log noise on stdout, say) is ignored.
-        if let response = try? decoder.decode(JSONRPCResponse.self, from: data) {
+        // A message with a method comes from the server's side of the
+        // conversation: a request of its own (with an id) or a notification.
+        // Only the rest answer us. A server's request — a ping — used to be
+        // read as the answer to whichever of ours had the same id, resolving
+        // it with nothing, and the server never got its reply.
+        if let method = envelope.method {
+            if let id = envelope.id {
+                await answerServerRequest(id: id, method: method)
+            } else {
+                handleNotification(method: method)
+            }
+        } else if let response = try? decoder.decode(JSONRPCResponse.self, from: data) {
             await handleResponse(response)
-        } else if let notification = try? decoder.decode(JSONRPCNotification.self, from: data) {
-            await handleNotification(notification)
         }
+    }
+
+    private func answerServerRequest(id: JSONRPCID, method: String) async {
+        let reply = Self.reply(toServerRequest: method, id: id)
+        guard let data = try? encoder.encode(reply),
+              let json = String(data: data, encoding: .utf8) else { return }
+        try? await writeToTransport(json + "\n")
+    }
+
+    /// The answer to a request the server sent us: an empty result for a
+    /// ping, "method not found" for anything we don't offer.
+    nonisolated static func reply(toServerRequest method: String, id: JSONRPCID) -> JSONRPCResponse {
+        if method == "ping" {
+            return JSONRPCResponse(jsonrpc: "2.0", id: id, result: AnyCodable([String: Any]()), error: nil)
+        }
+        return JSONRPCResponse(
+            jsonrpc: "2.0", id: id, result: nil,
+            error: JSONRPCError(code: -32601, message: "Method not found: \(method)", data: nil)
+        )
     }
 
     private func handleResponse(_ response: JSONRPCResponse) async {
@@ -447,21 +484,24 @@ actor MCPClient: Sendable {
         }
     }
 
-    private func handleNotification(_ notification: JSONRPCNotification) async {
-        // Handle server notifications (e.g., tools/list_changed)
-        print("MCPClient: Received notification: \(notification.method)")
+    private func handleNotification(method: String) {
+        if method == "notifications/tools/list_changed" {
+            onToolsChanged?()
+        }
     }
 
     private func sendInitialize() async throws -> MCPInitializeResponse {
         let request = MCPInitializeRequest(
             protocolVersion: "2024-11-05",
-            capabilities: MCPClientCapabilities(roots: MCPRootsCapability(listChanged: true), sampling: nil),
+            // No roots: LocalMind has none to offer. Claiming the capability
+            // invited servers to ask for them, and the request went unanswered.
+            capabilities: MCPClientCapabilities(roots: nil, sampling: nil),
             clientInfo: MCPImplementation(name: "LocalMind", version: "1.0.0")
         )
 
         let params: [String: AnyCodable] = [
             "protocolVersion": AnyCodable(request.protocolVersion),
-            "capabilities": AnyCodable(["roots": ["listChanged": true]]),
+            "capabilities": AnyCodable([String: Any]()),
             "clientInfo": AnyCodable(["name": request.clientInfo.name, "version": request.clientInfo.version])
         ]
 
@@ -578,8 +618,10 @@ actor MCPClient: Sendable {
             // 202 Accepted = notification, no body to read.
             if http.statusCode == 202 { return }
             if !(200...299).contains(http.statusCode) {
-                let err = MCPError.transportError("HTTP \(http.statusCode) from server")
-                failAllPending(with: err)
+                let detail = (http.statusCode == 401 || http.statusCode == 403)
+                    ? "HTTP \(http.statusCode): the server wants you to sign in. Use Sign In… on this server in Settings → MCP, or add an Authorization header."
+                    : "HTTP \(http.statusCode) from server"
+                failAllPending(with: MCPError.transportError(detail))
                 return
             }
 

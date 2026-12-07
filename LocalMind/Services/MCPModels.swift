@@ -28,6 +28,13 @@ nonisolated struct JSONRPCResponse: Codable, Sendable {
     let error: JSONRPCError?
 }
 
+/// The fields that say what kind of JSON-RPC message a line is: requests
+/// and notifications carry a method, responses don't.
+nonisolated struct JSONRPCEnvelope: Decodable, Sendable {
+    let id: JSONRPCID?
+    let method: String?
+}
+
 nonisolated struct JSONRPCNotification: Codable, Sendable {
     let jsonrpc: String
     let method: String

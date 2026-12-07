@@ -403,15 +403,26 @@ final class KnowledgeBaseStore {
         indexingJobs += 1
         defer { indexingJobs -= 1 }
 
-        guard let provider = await resolveProvider() else { return 0 }
-
         let documentID = UUID()
+        let pieces = EmbeddingService.chunk(text)
+        var provider: EmbeddingProvider?
         var produced: [KnowledgeChunk] = []
-        for piece in EmbeddingService.chunk(text) {
-            guard let embedding = await provider.embed(piece) else { continue }
-            produced.append(KnowledgeChunk(id: UUID(), documentID: documentID, text: piece, embedding: embedding))
+        // Embedding awaits, and meanwhile a rebuild can switch the store to
+        // another model, or a concurrent first import can lock it to one.
+        // Vectors from a different model aren't comparable, so a document
+        // embedded with the wrong one is embedded again with the store's.
+        for _ in 0..<2 {
+            guard let current = await resolveProvider() else { return 0 }
+            provider = current
+            produced = []
+            for piece in pieces {
+                guard let embedding = await current.embed(piece) else { continue }
+                produced.append(KnowledgeChunk(id: UUID(), documentID: documentID, text: piece, embedding: embedding))
+            }
+            if documents.isEmpty || current.id == embedderID { break }
         }
-        guard !produced.isEmpty else { return 0 }
+        guard let provider, !produced.isEmpty,
+              documents.isEmpty || provider.id == embedderID else { return 0 }
 
         // Re-importing the same file replaces the old copy instead of
         // duplicating its chunks — matched by source path when known,
