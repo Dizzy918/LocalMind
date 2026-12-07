@@ -35,7 +35,9 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-The workflow archives the app, packages a DMG, creates a GitHub Release, and attaches the DMG plus its checksum. You can also run it manually from the Actions tab (**workflow_dispatch**).
+The workflow archives the app, packages a DMG, creates a GitHub Release, and attaches the DMG plus its checksum. The release notes are the `## <version>` section of [`CHANGELOG.md`](../CHANGELOG.md) (e.g. `## 1.0.0 — 2026-12-15` for `v1.0.0`), so date that section before tagging.
+
+The workflow stops before building if the Sparkle keys don't line up: a `SUPublicEDKey` in `Config/Info.plist` without the `SPARKLE_ED_PRIVATE_KEY` secret, or a signed release with no `SUPublicEDKey`. You can also run it manually from the Actions tab (**workflow_dispatch**).
 
 ### Signing & notarization (optional but recommended)
 
@@ -65,7 +67,7 @@ To add EdDSA signatures (recommended, on top of the Developer ID chain):
 
 1. Create a public repo named **`homebrew-localmind`** (the `homebrew-` prefix is what makes it a tap).
 2. Copy [`Casks/localmind.rb`](../Casks/localmind.rb) into it at `Casks/localmind.rb`.
-3. After each release, update `version` and the `sha256` values from the release's `.dmg.sha256` file.
+3. After each release, update `version` and `sha256` from the release's `.dmg.sha256` file.
 4. Users install with `brew install --cask <you>/localmind/localmind`.
 
 ## Continuous integration

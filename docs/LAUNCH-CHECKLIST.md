@@ -8,8 +8,8 @@ The steps that need a human (you) — roughly in order. Everything code-side is 
 - [ ] **Sparkle keys**: run `./bin/generate_keys` from a [Sparkle release](https://github.com/sparkle-project/Sparkle/releases) once; put the public key in `Config/Info.plist` (`SUPublicEDKey`) and add the private key as the `SPARKLE_ED_PRIVATE_KEY` repo secret. Details in [DISTRIBUTION.md](DISTRIBUTION.md).
 - [ ] **Screenshots**: capture 4-5 (chat with citations, agent team, automations, voice mode, dark mode hero) into `docs/images/`, link them from the README and landing page.
 - [ ] **Demo video** (~60s): the killer flow — drag a folder of PDFs in → ask a question → cited answer, offline. Screen Studio or QuickTime is fine. Embed on the landing page; upload to YouTube for embedding elsewhere.
-- [ ] **Enable GitHub Pages**: repo Settings → Pages → Source: "GitHub Actions". The site workflow deploys `site/` automatically after that.
-- [ ] **Enable GitHub Discussions** (repo Settings → General → Features) as the community home.
+- [x] **Enable GitHub Pages**: repo Settings → Pages → Source: "GitHub Actions". The site workflow deploys `site/` automatically after that.
+- [x] **Enable GitHub Discussions** (repo Settings → General → Features) as the community home.
 - [ ] **App icon**: commission or design a proper icon (the SF Symbol placeholder won't survive a Product Hunt thumbnail).
 - [ ] Tag `v1.0.0` and verify the release DMG installs cleanly on a fresh Mac (or a new macOS user account).
 

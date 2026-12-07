@@ -41,6 +41,33 @@ jobs:
             echo "::warning::No Developer ID secrets set — building an ad-hoc-signed, un-notarized DMG. Gatekeeper will require a right-click → Open on first launch."
           fi
 
+      # --- Sparkle key check -------------------------------------------------
+      # An app that carries SUPublicEDKey rejects any update the appcast
+      # doesn't EdDSA-sign, so a public key without the private-key secret
+      # would ship a release that can never update. A signed (official)
+      # release without the public key ships updates protected only by the
+      # Developer ID signature, which docs/QA-CHECKLIST.md treats as a
+      # blocker. Fail early on both rather than after the build.
+
+      - name: Check Sparkle keys
+        env:
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+          SIGNED: ${{ steps.signing.outputs.available }}
+        run: |
+          if /usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' Config/Info.plist >/dev/null 2>&1; then
+            HAS_PUBLIC=true
+          else
+            HAS_PUBLIC=false
+          fi
+          if [ "$HAS_PUBLIC" = true ] && [ -z "$SPARKLE_ED_PRIVATE_KEY" ]; then
+            echo "::error::Config/Info.plist has SUPublicEDKey but the SPARKLE_ED_PRIVATE_KEY secret is missing — this release could never be updated."
+            exit 1
+          fi
+          if [ "$HAS_PUBLIC" = false ] && [ "$SIGNED" = true ]; then
+            echo "::error::Signed release without SUPublicEDKey in Config/Info.plist. Generate Sparkle keys first (docs/DISTRIBUTION.md)."
+            exit 1
+          fi
+
       - name: Import signing certificate
         if: steps.signing.outputs.available == 'true'
         env:
@@ -173,7 +200,7 @@ jobs:
         run: |
           TAG="${GITHUB_REF_NAME}"
           if [ -z "$TAG" ] || [ "$TAG" = "main" ]; then TAG="${{ github.event.inputs.tag }}"; fi
-          SPARKLE_VERSION="2.10.1"
+          SPARKLE_VERSION="2.10.1"  # keep in step with Package.resolved
           curl -fsSL -o "$RUNNER_TEMP/sparkle.tar.xz" \
             "https://github.com/sparkle-project/Sparkle/releases/download/${SPARKLE_VERSION}/Sparkle-${SPARKLE_VERSION}.tar.xz"
           mkdir -p "$RUNNER_TEMP/sparkle-dist"
@@ -205,10 +232,27 @@ jobs:
           [ -f "$RUNNER_TEMP/appcast.xml" ] && cp "$RUNNER_TEMP/appcast.xml" "$DIST/" || true
           ls -la "$DIST"
 
+      - name: Extract release notes from CHANGELOG
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [ -z "$TAG" ] || [ "$TAG" = "main" ]; then TAG="${{ github.event.inputs.tag }}"; fi
+          VERSION="${TAG#v}"
+          # The section under "## <version>" up to the next "## " heading,
+          # without HTML comments.
+          awk -v v="$VERSION" '
+            /^## / { if (found) exit; if ($0 == "## " v || index($0, "## " v " ") == 1) { found=1; next } }
+            found
+          ' CHANGELOG.md | sed '/<!--/,/-->/d' > "$RUNNER_TEMP/release-notes.md"
+          if [ ! -s "$RUNNER_TEMP/release-notes.md" ]; then
+            echo "::warning::No CHANGELOG.md section for $VERSION — the release gets generated notes only."
+          fi
+          cat "$RUNNER_TEMP/release-notes.md"
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64  # v3.0.3
         with:
           files: |
             ${{ runner.temp }}/dist/*
+          body_path: ${{ runner.temp }}/release-notes.md
           generate_release_notes: true
           fail_on_unmatched_files: true
