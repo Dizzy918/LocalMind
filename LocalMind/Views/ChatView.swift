@@ -728,6 +728,7 @@ struct ChatView: View {
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
             .help("Delete this saved version")
+            .accessibilityLabel("Delete saved version")
         }
         .padding(AppTheme.Spacing.sm)
         .background(
@@ -790,6 +791,7 @@ struct ChatView: View {
             .buttonStyle(.plain)
             .foregroundStyle(AppTheme.Colors.textTertiary)
             .disabled(searchMatches.isEmpty)
+            .accessibilityLabel("Previous match")
 
             Button { stepMatch(1) } label: {
                 Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold))
@@ -797,6 +799,7 @@ struct ChatView: View {
             .buttonStyle(.plain)
             .foregroundStyle(AppTheme.Colors.textTertiary)
             .disabled(searchMatches.isEmpty)
+            .accessibilityLabel("Next match")
 
             Button { closeChatSearch() } label: {
                 Image(systemName: "xmark").font(.system(size: 10, weight: .semibold))
@@ -804,6 +807,7 @@ struct ChatView: View {
             .buttonStyle(.plain)
             .foregroundStyle(AppTheme.Colors.textTertiary)
             .help("Close search (Esc)")
+            .accessibilityLabel("Close search")
         }
         .padding(.horizontal, AppTheme.Spacing.xl)
         .padding(.vertical, AppTheme.Spacing.sm)
@@ -1013,6 +1017,7 @@ struct ChatView: View {
             }
             .buttonStyle(.plain)
             .help("Dismiss")
+            .accessibilityLabel("Dismiss")
         }
         .padding(.horizontal, AppTheme.Spacing.lg)
         .padding(.vertical, AppTheme.Spacing.md)
@@ -1121,6 +1126,8 @@ struct ChatView: View {
                                 .foregroundStyle(AppTheme.Colors.textTertiary)
                         }
                         .buttonStyle(.plain)
+                        .help("Remove image")
+                        .accessibilityLabel("Remove image")
                     }
                     .padding(.horizontal, AppTheme.Spacing.md)
                     .padding(.top, AppTheme.Spacing.md)
@@ -1292,6 +1299,8 @@ struct ChatView: View {
                                 }
                                 .buttonStyle(.plain)
                                 .foregroundStyle(.secondary)
+                                .help("Delete snippet")
+                                .accessibilityLabel("Delete snippet")
                             }
                             .padding(6)
                             .background(

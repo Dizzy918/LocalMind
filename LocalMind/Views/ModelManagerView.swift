@@ -92,6 +92,7 @@ struct ModelManagerView: View {
                         .foregroundStyle(.secondary)
                         .disabled(isPulling)
                         .help("Delete this model from disk")
+                        .accessibilityLabel("Delete \(model.name)")
                     }
                 }
             }
@@ -120,6 +121,7 @@ struct ModelManagerView: View {
                 .menuStyle(.borderlessButton)
                 .fixedSize()
                 .help("Suggested models")
+                .accessibilityLabel("Suggested models")
                 .disabled(isPulling)
 
                 if isPulling {

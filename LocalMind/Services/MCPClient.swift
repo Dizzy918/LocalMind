@@ -353,6 +353,11 @@ actor MCPClient: Sendable {
         process.standardOutput = stdoutPipe
         process.standardError = stderrPipe
 
+        // A server can exit between our check and our write. Writing to its
+        // closed stdin would raise SIGPIPE, which ends the whole app; with
+        // this the write just throws and the request fails.
+        _ = fcntl(stdinPipe.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+
         self.process = process
         self.stdinPipe = stdinPipe
         self.stdoutPipe = stdoutPipe

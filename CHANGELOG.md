@@ -34,6 +34,12 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Asking in the menu-bar panel after continuing its chat in the main window no longer overwrites the messages added there, and a chat deleted meanwhile isn't brought back; asking again mid-answer keeps the partial answer
+- Saving a display name works with Return, and Personal Context's "Saved." disappears once you edit again
+- Return creates the profile on the email sign-in form, and a new guest gets the first free name instead of a second "Guest 2"
+- Onboarding's "You're ready" card no longer reads "Connected to Connected to Ollama"
+- An MCP server that quits just as a request goes out can no longer take LocalMind down with it
+- Chats wait up to 5 minutes (was 2) for a large model to load or a long prompt to be read before calling it a timeout
 - Connected stdio MCP servers no longer tie up a background thread each while they sit idle; with a few servers, or on a Mac with few cores, that could stall the rest of the app
 - Finding your shell's PATH for MCP servers gives up after 10 seconds instead of waiting forever on a shell profile that hangs, and ignores whatever else the profile prints (greetings, version-manager notices); fish's PATH is read correctly too
 - The bubble's screenshot button no longer freezes the bubble while it captures
@@ -105,7 +111,7 @@ Notable changes to LocalMind. Dates are release dates.
 - MCP servers that ping the app, or ask it for something it doesn't offer, get an answer; their request used to be mistaken for the reply to one of LocalMind's own, which could make a tool call come back empty. LocalMind also no longer claims to provide "roots" it never sent
 - MCP tool failures show the server's own message (an unknown tool, bad arguments) instead of "Empty tools/call response", and a tool that reports it failed is marked as failed in the transcript and audit log rather than as a success
 - MCP servers with many tools have all of them listed, not just the first page
-- Icon-only buttons have VoiceOver labels (it read symbol names like "plus" and "arrow up"), and the Send button and code-block Copy button have tooltips
+- Icon-only buttons have VoiceOver labels (it read symbol names like "plus", "trash" and "xmark") — including tab close, version and search-match arrows, and the delete buttons for models, documents, snippets and pipeline steps — and the Send button and code-block Copy button have tooltips
 - Automatic update checks start at launch. The updater was only created the first time someone chose Check for Updates…, so until then the app never checked on its own
 - With Ollama, conversation summaries, agent routing, the debate judge and Focus Timer suggestions use the context length set in Settings. They used the default, and Ollama reloads a model whenever that changes — so with a custom context length, each of them cost two model reloads
 - The Focus Timer shortcut is now ⇧⌘F; ⌥⌘F belongs to Edit → Find → Find and Replace, which took it whenever the message box had focus

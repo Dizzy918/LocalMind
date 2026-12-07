@@ -211,6 +211,7 @@ private struct ChatTabItem: View {
                     }
                     .buttonStyle(.plain)
                     .help("Close Tab (⌘W)")
+                    .accessibilityLabel("Close tab")
                 }
             }
             .frame(width: 14)

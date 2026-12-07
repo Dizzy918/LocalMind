@@ -117,6 +117,8 @@ struct PipelineEditorView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
                 .disabled(steps.count <= 1)
+                .help("Remove step")
+                .accessibilityLabel("Remove step")
             }
 
             TextField(

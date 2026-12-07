@@ -94,6 +94,7 @@ struct ProfileSettingsView: View {
                     }
                     .buttonStyle(.plain)
                     .help("Change profile picture")
+                    .accessibilityLabel("Change profile picture")
                 }
 
                 VStack(alignment: .leading, spacing: 3) {
@@ -134,16 +135,20 @@ struct ProfileSettingsView: View {
                 TextField("Your name", text: $displayNameDraft)
                     .textFieldStyle(.plain)
                     .multilineTextAlignment(.leading)
+                    .onSubmit(saveDisplayName)
 
                 if isDisplayNameDirty {
-                    Button("Save") {
-                        profileStore.updateCurrentDisplayName(displayNameDraft.trimmingCharacters(in: .whitespaces))
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
+                    Button("Save", action: saveDisplayName)
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
                 }
             }
         }
+    }
+
+    private func saveDisplayName() {
+        guard isDisplayNameDirty else { return }
+        profileStore.updateCurrentDisplayName(displayNameDraft.trimmingCharacters(in: .whitespaces))
     }
 
     private var isDisplayNameDirty: Bool {
@@ -186,7 +191,8 @@ struct ProfileSettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
-                if !saveStatus.isEmpty {
+                // "Saved." stops showing once the text is edited again.
+                if !saveStatus.isEmpty, !isPersonalContextDirty {
                     Text(saveStatus)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -196,9 +202,13 @@ struct ProfileSettingsView: View {
                     profileStore.updateCurrentPersonalContext(personalContextDraft)
                     saveStatus = "Saved."
                 }
-                .disabled(personalContextDraft == (profile?.personalContext ?? ""))
+                .disabled(!isPersonalContextDirty)
             }
         }
+    }
+
+    private var isPersonalContextDirty: Bool {
+        personalContextDraft != (profile?.personalContext ?? "")
     }
 
     private var memoryImportSection: some View {

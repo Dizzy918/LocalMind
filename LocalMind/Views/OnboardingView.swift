@@ -156,7 +156,8 @@ struct OnboardingView: View {
         setupCard(icon: "checkmark.circle.fill", iconColor: .green) {
             Text("You're ready")
                 .font(.system(size: 15, weight: .semibold))
-            Text("Connected to \(aiManager.statusMessage.isEmpty ? "a local backend" : aiManager.statusMessage). Your first conversation is one click away.")
+            // statusMessage already reads "Connected to …".
+            Text("\(aiManager.statusMessage.hasPrefix("Connected") ? aiManager.statusMessage : "Connected to a local backend"). Your first conversation is one click away.")
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
         }
