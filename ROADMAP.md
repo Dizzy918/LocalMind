@@ -5,14 +5,10 @@ What's planned for LocalMind, roughly in order. This is a living document — it
 ## Near term
 
 - **Sparkle update signing** — generate the EdDSA key and set `SUPublicEDKey`, so updates are signature-verified as well as Developer ID signed
-- **Conversation tags** — organize loose chats without forcing them into projects
-- **Usage insights** — local-only stats: tokens/sec by model, most-used agents, generation time (now that backends' real token counts are recorded)
 - **Pipeline step transcripts** — inspect each intermediate step of a pipeline run
 
 ## Next
 
-- **Tool calling for Apple Intelligence** — the on-device backend can't use MCP tools yet, so tools silently do nothing when it's selected
-- **Remote MCP servers with OAuth** — HTTP transport exists but only takes static headers; the ecosystem is moving to OAuth
 - **Knowledge base collection manager** — rename/merge/delete collections in one place
 - **Consolidate the multi-agent surfaces** — agents, teams, debate, auto-routing, and pipelines overlap; it isn't obvious which to reach for
 - **Drag & drop conversations** into projects in the sidebar
@@ -21,6 +17,11 @@ What's planned for LocalMind, roughly in order. This is a living document — it
 
 - **Signed & notarized releases**, **Sparkle auto-updates**, **first-run onboarding**, and the **community agent & pipeline gallery**
 - **Shortcuts app intents** — Ask / Search Documents / New Chat, returning results to the shortcut
+- **Conversation tags** — organize loose chats without forcing them into projects
+- **Usage insights** — local-only stats computed from conversations on disk: tokens/sec by model, most-used agents, generation time
+- **Tool calling for Apple Intelligence** — the on-device backend can call MCP tools
+- **Remote MCP servers with OAuth** — discovery, dynamic client registration, and PKCE sign-in, with tokens kept in the Keychain
+- **Tools in pipelines and the quick panel** — not just in chat
 
 ## Later
 
