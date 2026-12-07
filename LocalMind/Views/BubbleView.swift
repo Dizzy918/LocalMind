@@ -183,29 +183,36 @@ struct BubbleView: View {
     }
     
     private func takeScreenshot() {
-        let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("localmind_screenshot.jpg")
-        // A capture that fails (no Screen Recording permission, say) writes
-        // nothing, and the previous screenshot at this path used to be
-        // attached instead. Nor should a screenshot linger on disk.
-        try? FileManager.default.removeItem(at: tempURL)
-        defer { try? FileManager.default.removeItem(at: tempURL) }
-
-        let task = Process()
-        task.launchPath = "/usr/sbin/screencapture"
-        task.arguments = ["-x", "-t", "jpg", tempURL.path]
-        
-        do {
-            try task.run()
-            task.waitUntilExit()
-            
-            if let data = try? Data(contentsOf: tempURL) {
+        // screencapture runs off the main thread, so the bubble doesn't
+        // freeze while it works.
+        Task {
+            if let data = await Self.captureScreen() {
                 attachedImageData = data
             }
-        } catch {
-            print("Failed to take screenshot: \(error)")
         }
     }
-    
+
+    private nonisolated static func captureScreen() async -> Data? {
+        await Task.detached(priority: .userInitiated) {
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent("localmind_screenshot-\(UUID().uuidString).jpg")
+            // A capture that fails (no Screen Recording permission, say)
+            // writes nothing; nor should a screenshot linger on disk.
+            defer { try? FileManager.default.removeItem(at: url) }
+            let task = Process()
+            task.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+            task.arguments = ["-x", "-t", "jpg", url.path]
+            do {
+                try task.run()
+                task.waitUntilExit()
+            } catch {
+                print("Failed to take screenshot: \(error)")
+                return nil
+            }
+            return try? Data(contentsOf: url)
+        }.value
+    }
+
     private func sendMessage() {
         let text = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
         // Return while an answer streams would save a question the busy

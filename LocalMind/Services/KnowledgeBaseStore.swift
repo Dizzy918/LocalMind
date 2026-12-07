@@ -203,8 +203,9 @@ nonisolated enum DocumentImporter {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
         process.arguments = ["-qq", "-o", url.path, "-d", workDir.path]
-        process.standardOutput = Pipe()
-        process.standardError = Pipe()
+        // Unread pipes would stall unzip once its warnings filled them.
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
         do {
             try process.run()
             process.waitUntilExit()

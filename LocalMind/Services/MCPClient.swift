@@ -16,6 +16,73 @@ import Foundation
 /// runs (and blocking the main thread to wait for a `@MainActor` task
 /// deadlocks). A lock-protected registry can be drained straight from the
 /// notification handler with no suspension at all.
+/// Lines read from a pipe, as they arrive.
+///
+/// Uses a readability handler, which the system calls on its own queue only
+/// when there's data. `FileHandle.bytes` was used before; as far as we can
+/// tell its reads block a Swift-concurrency thread while they wait, and every
+/// connected stdio server kept two of them waiting (stdout and stderr). With
+/// a few servers, or on a Mac with few cores, that's enough to stall every
+/// other piece of async work in the app.
+nonisolated enum PipeLines {
+    static func stream(from handle: FileHandle) -> AsyncStream<String> {
+        let (stream, continuation) = AsyncStream<String>.makeStream()
+        let buffer = LineBuffer()
+        handle.readabilityHandler = { handle in
+            let chunk = handle.availableData
+            guard !chunk.isEmpty else {
+                // End of file: the process closed its end.
+                handle.readabilityHandler = nil
+                if let rest = buffer.remainder() { continuation.yield(rest) }
+                continuation.finish()
+                return
+            }
+            for line in buffer.append(chunk) { continuation.yield(line) }
+        }
+        continuation.onTermination = { _ in handle.readabilityHandler = nil }
+        return stream
+    }
+}
+
+/// Splits a byte stream into lines across reads that end mid-line. Bytes are
+/// held until their line is complete, so a character split between two reads
+/// is decoded whole.
+nonisolated final class LineBuffer: @unchecked Sendable {
+    private var pending = Data()
+    private let lock = NSLock()
+
+    /// Adds bytes and returns the lines they complete, without the newline
+    /// (or the carriage return of a CRLF).
+    func append(_ data: Data) -> [String] {
+        lock.lock(); defer { lock.unlock() }
+        pending.append(data)
+        var lines: [String] = []
+        while let newline = pending.firstIndex(of: 0x0A) {
+            var line = pending[pending.startIndex..<newline]
+            if line.last == 0x0D { line = line.dropLast() }
+            lines.append(String(decoding: line, as: UTF8.self))
+            pending = Data(pending[pending.index(after: newline)...])
+        }
+        return lines
+    }
+
+    /// A last line that ended without a newline, if any.
+    func remainder() -> String? {
+        lock.lock(); defer { lock.unlock() }
+        guard !pending.isEmpty else { return nil }
+        defer { pending.removeAll() }
+        return String(decoding: pending, as: UTF8.self)
+    }
+}
+
+/// Bytes handed from one thread to another.
+nonisolated final class LockedData: @unchecked Sendable {
+    private var data = Data()
+    private let lock = NSLock()
+    func set(_ newValue: Data) { lock.lock(); data = newValue; lock.unlock() }
+    func get() -> Data { lock.lock(); defer { lock.unlock() }; return data }
+}
+
 nonisolated final class MCPProcessRegistry: @unchecked Sendable {
     static let shared = MCPProcessRegistry()
 
@@ -343,6 +410,23 @@ actor MCPClient: Sendable {
 
     static func userShellPath() -> [String] { _cachedShellPath }
 
+    /// Prefix of the line carrying PATH, so whatever else an interactive
+    /// shell prints (a greeting, a fortune, a version manager's notice)
+    /// isn't taken for directories.
+    nonisolated static let pathMarker = "__LOCALMIND_PATH__"
+
+    /// The directories in the shell's PATH report, or none if it has no
+    /// marked line.
+    nonisolated static func parseShellPath(_ output: String) -> [String] {
+        guard let line = output.split(whereSeparator: \.isNewline).last(where: { $0.hasPrefix(pathMarker) }) else {
+            return []
+        }
+        return line.dropFirst(pathMarker.count)
+            .split(separator: ":")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+    }
+
     private static func computeUserShellPath() -> [String] {
         let fallback = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
         let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
@@ -353,23 +437,33 @@ actor MCPClient: Sendable {
         // -i forces interactive so .zshrc/.bashrc run; -l adds login shell
         // so .zprofile/.bash_profile run too. Both are needed because version
         // managers split their PATH exports across these files differently.
-        proc.arguments = ["-ilc", "echo $PATH"]
+        proc.arguments = ["-ilc", "printf '\\n\(pathMarker)%s\\n' \"$PATH\""]
         let out = Pipe()
         proc.standardOutput = out
-        proc.standardError = Pipe()
+        proc.standardError = FileHandle.nullDevice
         proc.standardInput = FileHandle.nullDevice
 
+        // Read while the shell runs, so a chatty profile can't fill the pipe
+        // and stall it, and give up after a while: a profile that waits on
+        // something would otherwise hold up every server's connect for good.
+        let finished = DispatchSemaphore(value: 0)
+        let output = LockedData()
         do {
             try proc.run()
-            proc.waitUntilExit()
         } catch {
             return fallback
         }
+        DispatchQueue.global(qos: .userInitiated).async {
+            output.set((try? out.fileHandleForReading.readToEnd()) ?? Data())
+            finished.signal()
+        }
+        guard finished.wait(timeout: .now() + 10) == .success else {
+            proc.terminate()
+            print("MCPClient: login shell took too long to report PATH; using defaults")
+            return fallback
+        }
 
-        let data = (try? out.fileHandleForReading.readToEnd()) ?? Data()
-        let output = String(data: data, encoding: .utf8)?
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let discovered = output.split(separator: ":").map(String.init).filter { !$0.isEmpty }
+        let discovered = parseShellPath(String(decoding: output.get(), as: UTF8.self))
 
         // Union: shell-discovered first, then the common fallbacks for anything missing.
         var seen = Set<String>()
@@ -384,17 +478,13 @@ actor MCPClient: Sendable {
         // Capture server stderr into the per-client ring buffer so the UI
         // can show it on demand. Also mirrors to Xcode console for the
         // developer-debug case.
+        let lines = PipeLines.stream(from: pipe.fileHandleForReading)
         Task.detached(priority: .utility) { [weak self] in
-            let handle = pipe.fileHandleForReading
-            do {
-                for try await line in handle.bytes.lines {
-                    if Task.isCancelled { break }
-                    await self?.appendLog(.init(timestamp: Date(), source: .stderr, text: line))
-                    let serverName = await self?.config.name ?? "?"
-                    print("[MCP \(serverName) stderr] \(line)")
-                }
-            } catch {
-                // Pipe closed when the process exits — expected.
+            // Ends when the process exits and closes its end of the pipe.
+            for await line in lines {
+                guard let self else { break }
+                await self.appendLog(.init(timestamp: Date(), source: .stderr, text: line))
+                print("[MCP \(self.config.name) stderr] \(line)")
             }
         }
     }
@@ -426,16 +516,11 @@ actor MCPClient: Sendable {
     }
 
     private func startReadingStdout(_ pipe: Pipe) {
+        let lines = PipeLines.stream(from: pipe.fileHandleForReading)
         readerTask = Task { [weak self] in
-            guard let self = self else { return }
-            let fileHandle = pipe.fileHandleForReading
-            do {
-                for try await line in fileHandle.bytes.lines {
-                    if Task.isCancelled { break }
-                    await self.handleIncomingLine(line)
-                }
-            } catch {
-                print("MCPClient: Reader task error: \(error)")
+            for await line in lines {
+                guard let self, !Task.isCancelled else { break }
+                await self.handleIncomingLine(line)
             }
         }
     }

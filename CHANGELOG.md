@@ -34,6 +34,10 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Connected stdio MCP servers no longer tie up a background thread each while they sit idle; with a few servers, or on a Mac with few cores, that could stall the rest of the app
+- Finding your shell's PATH for MCP servers gives up after 10 seconds instead of waiting forever on a shell profile that hangs, and ignores whatever else the profile prints (greetings, version-manager notices); fish's PATH is read correctly too
+- The bubble's screenshot button no longer freezes the bubble while it captures
+- Importing a .docx or .epub can't stall on a flood of unzip warnings
 - **Tool calls now work end to end.** Requests carrying tools no longer crash the app, and results are fed back to the model so it can answer using them; previously the raw output was appended to the message and the model never saw it
 - Streamed tool calls from OpenAI-compatible servers are reassembled correctly (they arrive as fragments; each fragment was being treated as a complete call, producing empty names and truncated arguments)
 - Retrieval no longer silently drops matches: all embeddings on a machine now share one vector space, chunks overlap so a fact split across a boundary is still findable, and keyword (BM25) results are blended with semantic ones so exact terms like error codes and filenames match
