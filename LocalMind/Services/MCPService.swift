@@ -252,6 +252,10 @@ final class MCPService {
             }
         }
 
+        await client.setOnToolsChanged { [weak self] in
+            Task { @MainActor in await self?.refreshTools() }
+        }
+
         do {
             try await client.connect()
             connectionStates[config.name] = await client.connectionState
