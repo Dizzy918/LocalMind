@@ -347,3 +347,63 @@ final class UsageInsightsTests: XCTestCase {
         XCTAssertEqual(calendar.component(.day, from: busiest.day), 2)
     }
 }
+
+// MARK: - Protected-resource discovery
+
+final class MCPProtectedResourceTests: XCTestCase {
+
+    func testMetadataURLsTryPathScopedLocationFirst() throws {
+        let server = try XCTUnwrap(URL(string: "https://mcp.example.com/servers/notes?x=1"))
+        let urls = MCPProtectedResource.metadataURLs(for: server).map(\.absoluteString)
+        XCTAssertEqual(urls, [
+            "https://mcp.example.com/.well-known/oauth-protected-resource/servers/notes",
+            "https://mcp.example.com/.well-known/oauth-protected-resource"
+        ])
+    }
+
+    func testMetadataURLsForRootServer() throws {
+        let server = try XCTUnwrap(URL(string: "https://mcp.example.com"))
+        XCTAssertEqual(MCPProtectedResource.metadataURLs(for: server).map(\.absoluteString),
+                       ["https://mcp.example.com/.well-known/oauth-protected-resource"])
+    }
+
+    func testAuthorizationServersAreReadFromTheDocument() {
+        // Hosted servers usually delegate sign-in to an identity provider on
+        // another host; that's only discoverable through this document.
+        let servers = MCPProtectedResource.authorizationServers(in: [
+            "resource": "https://mcp.example.com",
+            "authorization_servers": ["https://login.example.org/tenant"]
+        ])
+        XCTAssertEqual(servers.map(\.absoluteString), ["https://login.example.org/tenant"])
+        XCTAssertTrue(MCPProtectedResource.authorizationServers(in: [:]).isEmpty)
+    }
+
+    func testCanonicalResourceDropsQueryAndLowercasesHost() throws {
+        let server = try XCTUnwrap(URL(string: "HTTPS://MCP.Example.com/mcp?session=1#frag"))
+        XCTAssertEqual(MCPProtectedResource.canonicalResource(for: server), "https://mcp.example.com/mcp")
+        let root = try XCTUnwrap(URL(string: "https://mcp.example.com/"))
+        XCTAssertEqual(MCPProtectedResource.canonicalResource(for: root), "https://mcp.example.com")
+    }
+
+    func testResourceTravelsOnAuthorizationAndTokenRequests() throws {
+        let metadata = try XCTUnwrap(MCPOAuthMetadata(json: [
+            "authorization_endpoint": "https://auth.example.com/authorize",
+            "token_endpoint": "https://auth.example.com/token"
+        ]))
+        let url = try XCTUnwrap(MCPOAuthRequests.authorizationURL(
+            metadata: metadata, clientID: "c", pkce: PKCEPair(), state: "s", scopes: [],
+            resource: "https://mcp.example.com/mcp"
+        ))
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        XCTAssertEqual(items.first { $0.name == "resource" }?.value, "https://mcp.example.com/mcp")
+
+        let exchange = MCPOAuthRequests.tokenExchangeBody(
+            code: "k", clientID: "c", clientSecret: nil, verifier: "v", resource: "https://mcp.example.com/mcp"
+        )
+        XCTAssertTrue(exchange.contains("resource=https%3A%2F%2Fmcp.example.com%2Fmcp"))
+        let refresh = MCPOAuthRequests.refreshBody(
+            refreshToken: "r", clientID: "c", clientSecret: nil, resource: "https://mcp.example.com/mcp"
+        )
+        XCTAssertTrue(refresh.contains("resource=https%3A%2F%2Fmcp.example.com%2Fmcp"))
+    }
+}

@@ -267,6 +267,9 @@ struct MCPServerRowView: View {
     /// Surfaced inline rather than thrown away — an OAuth failure is usually
     /// something the user has to act on (wrong account, denied consent).
     @State private var oauthError: String?
+    /// True while the browser is open for sign-in, so the menu offers Cancel
+    /// instead of starting a second attempt.
+    @State private var isSigningIn = false
 
     var body: some View {
         HStack(spacing: AppTheme.Spacing.md) {
@@ -324,7 +327,13 @@ struct MCPServerRowView: View {
                 // hand-typed API key header.
                 if case .http(let url, _) = config.transport, let parsed = URL(string: url) {
                     Divider()
-                    if MCPOAuthService.shared.isSignedIn(serverName: config.name) {
+                    if isSigningIn {
+                        Button {
+                            MCPOAuthService.shared.cancelSignIn()
+                        } label: {
+                            Label("Cancel Sign-In", systemImage: "xmark.circle")
+                        }
+                    } else if MCPOAuthService.shared.isSignedIn(serverName: config.name) {
                         Button {
                             MCPOAuthService.shared.signOut(serverName: config.name)
                         } label: {
@@ -334,9 +343,13 @@ struct MCPServerRowView: View {
                         Button {
                             Task {
                                 oauthError = nil
+                                isSigningIn = true
+                                defer { isSigningIn = false }
                                 do {
                                     try await MCPOAuthService.shared.signIn(serverName: config.name, serverURL: parsed)
                                     await onReconnect()
+                                } catch MCPOAuthError.cancelled {
+                                    // The user cancelled; nothing to report.
                                 } catch {
                                     oauthError = error.localizedDescription
                                 }

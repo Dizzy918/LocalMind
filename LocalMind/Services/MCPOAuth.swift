@@ -108,6 +108,48 @@ nonisolated struct MCPOAuthMetadata: Sendable, Equatable {
     }
 }
 
+/// RFC 9728 protected-resource metadata: what the MCP spec has servers
+/// publish first. It names the authorization server, which for hosted MCP
+/// servers is often on another host entirely (an identity provider), so
+/// looking only on the MCP server's own host never finds it.
+nonisolated enum MCPProtectedResource {
+    /// Path-scoped location first, as the spec prefers, then the root.
+    static func metadataURLs(for server: URL) -> [URL] {
+        guard var components = URLComponents(url: server, resolvingAgainstBaseURL: false) else { return [] }
+        let path = components.path
+        components.query = nil
+        components.fragment = nil
+        var candidates: [URL] = []
+        if !path.isEmpty, path != "/" {
+            components.path = "/.well-known/oauth-protected-resource" + path
+            if let url = components.url { candidates.append(url) }
+        }
+        components.path = "/.well-known/oauth-protected-resource"
+        if let url = components.url { candidates.append(url) }
+        return candidates
+    }
+
+    /// The authorization servers a protected-resource document lists.
+    static func authorizationServers(in json: [String: Any]) -> [URL] {
+        ((json["authorization_servers"] as? [String]) ?? []).compactMap(URL.init(string:))
+    }
+
+    /// The `resource` value (RFC 8707) the spec requires on authorization and
+    /// token requests: the server URL without query or fragment, with the
+    /// scheme and host lowercased.
+    static func canonicalResource(for server: URL) -> String {
+        guard var components = URLComponents(url: server, resolvingAgainstBaseURL: false) else {
+            return server.absoluteString
+        }
+        components.scheme = components.scheme?.lowercased()
+        components.host = components.host?.lowercased()
+        components.query = nil
+        components.fragment = nil
+        if components.path == "/" { components.path = "" }
+        return components.url?.absoluteString ?? server.absoluteString
+    }
+}
+
 /// A token set as returned by the token endpoint.
 nonisolated struct MCPOAuthToken: Codable, Sendable, Equatable {
     var accessToken: String
@@ -159,7 +201,8 @@ nonisolated enum MCPOAuthRequests {
         clientID: String,
         pkce: PKCEPair,
         state: String,
-        scopes: [String]
+        scopes: [String],
+        resource: String? = nil
     ) -> URL? {
         guard var components = URLComponents(url: metadata.authorizationEndpoint, resolvingAgainstBaseURL: false) else {
             return nil
@@ -172,6 +215,7 @@ nonisolated enum MCPOAuthRequests {
             URLQueryItem(name: "code_challenge_method", value: pkce.method),
             URLQueryItem(name: "state", value: state)
         ]
+        if let resource { items.append(URLQueryItem(name: "resource", value: resource)) }
         let requested = scopes.isEmpty ? metadata.scopesSupported : scopes
         if !requested.isEmpty {
             items.append(URLQueryItem(name: "scope", value: requested.joined(separator: " ")))
@@ -181,7 +225,7 @@ nonisolated enum MCPOAuthRequests {
     }
 
     /// Form body for exchanging an authorization code for tokens.
-    static func tokenExchangeBody(code: String, clientID: String, clientSecret: String?, verifier: String) -> String {
+    static func tokenExchangeBody(code: String, clientID: String, clientSecret: String?, verifier: String, resource: String? = nil) -> String {
         var fields = [
             "grant_type": "authorization_code",
             "code": code,
@@ -190,16 +234,18 @@ nonisolated enum MCPOAuthRequests {
             "code_verifier": verifier
         ]
         if let clientSecret { fields["client_secret"] = clientSecret }
+        if let resource { fields["resource"] = resource }
         return formEncoded(fields)
     }
 
-    static func refreshBody(refreshToken: String, clientID: String, clientSecret: String?) -> String {
+    static func refreshBody(refreshToken: String, clientID: String, clientSecret: String?, resource: String? = nil) -> String {
         var fields = [
             "grant_type": "refresh_token",
             "refresh_token": refreshToken,
             "client_id": clientID
         ]
         if let clientSecret { fields["client_secret"] = clientSecret }
+        if let resource { fields["resource"] = resource }
         return formEncoded(fields)
     }
 
@@ -313,8 +359,14 @@ final class MCPOAuthService {
         let clientSecret: String?
         let pkce: PKCEPair
         let state: String
+        let resource: String
         let continuation: CheckedContinuation<MCPOAuthToken, Error>
     }
+
+    /// How long to wait for the browser to come back before giving up. Closing
+    /// the browser tab sends nothing back, so without a limit the sign-in
+    /// would wait forever.
+    static let callbackTimeout: TimeInterval = 300
 
     private var pending: PendingAuthorization?
     private let session = URLSession(configuration: .ephemeral)
@@ -348,7 +400,8 @@ final class MCPOAuthService {
             body: MCPOAuthRequests.refreshBody(
                 refreshToken: refresh,
                 clientID: clientID,
-                clientSecret: cachedClientSecret[serverName]
+                clientSecret: cachedClientSecret[serverName],
+                resource: serverURL.map(MCPProtectedResource.canonicalResource(for:))
             ),
             at: metadata.tokenEndpoint
         ) else {
@@ -381,12 +434,14 @@ final class MCPOAuthService {
 
         let pkce = PKCEPair()
         let state = PKCEPair.randomVerifier(byteCount: 16)
+        let resource = MCPProtectedResource.canonicalResource(for: serverURL)
         guard let authorizationURL = MCPOAuthRequests.authorizationURL(
             metadata: metadata,
             clientID: clientID,
             pkce: pkce,
             state: state,
-            scopes: []
+            scopes: [],
+            resource: resource
         ) else {
             throw MCPOAuthError.authorizationFailed("Couldn't build the authorization URL.")
         }
@@ -402,11 +457,18 @@ final class MCPOAuthService {
                 clientSecret: clientSecret,
                 pkce: pkce,
                 state: state,
+                resource: resource,
                 continuation: continuation
             )
             #if os(macOS)
             NSWorkspace.shared.open(authorizationURL)
             #endif
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(Self.callbackTimeout * 1_000_000_000))
+                self?.cancelSignIn(ifState: state, reason: .authorizationFailed(
+                    "The browser didn't come back within \(Int(Self.callbackTimeout / 60)) minutes. Try signing in again."
+                ))
+            }
         }
 
         MCPTokenStore.save(token, for: serverName)
@@ -435,7 +497,8 @@ final class MCPOAuthService {
                         code: code,
                         clientID: awaiting.clientID,
                         clientSecret: awaiting.clientSecret,
-                        verifier: awaiting.pkce.verifier
+                        verifier: awaiting.pkce.verifier,
+                        resource: awaiting.resource
                     ),
                     at: awaiting.metadata.tokenEndpoint
                 )
@@ -445,6 +508,21 @@ final class MCPOAuthService {
             }
         }
         return true
+    }
+
+    /// Abandons the sign-in that's waiting on the browser, if any.
+    func cancelSignIn() {
+        guard let awaiting = pending else { return }
+        pending = nil
+        awaiting.continuation.resume(throwing: MCPOAuthError.cancelled)
+    }
+
+    /// Ends the pending sign-in only if it's still the one with this state,
+    /// so a timeout from an earlier attempt can't cancel a newer one.
+    private func cancelSignIn(ifState state: String, reason: MCPOAuthError) {
+        guard let awaiting = pending, awaiting.state == state else { return }
+        pending = nil
+        awaiting.continuation.resume(throwing: reason)
     }
 
     func signOut(serverName: String) {
@@ -460,15 +538,33 @@ final class MCPOAuthService {
 
     // MARK: - Steps
 
+    /// Follows the MCP spec's order: the server's protected-resource
+    /// document names its authorization server, whose metadata is then read.
+    /// Servers that predate that document are tried directly on their own
+    /// host, as before.
     private func discoverMetadata(for serverURL: URL) async -> MCPOAuthMetadata? {
-        for candidate in MCPOAuthMetadata.discoveryURLs(for: serverURL) {
-            guard let (data, response) = try? await session.data(from: candidate),
-                  (response as? HTTPURLResponse)?.statusCode == 200,
-                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let metadata = MCPOAuthMetadata(json: json) else { continue }
-            return metadata
+        for candidate in MCPProtectedResource.metadataURLs(for: serverURL) {
+            guard let json = await fetchJSON(candidate) else { continue }
+            for issuer in MCPProtectedResource.authorizationServers(in: json) {
+                if let metadata = await authorizationServerMetadata(at: issuer) { return metadata }
+            }
+        }
+        return await authorizationServerMetadata(at: serverURL)
+    }
+
+    private func authorizationServerMetadata(at issuer: URL) async -> MCPOAuthMetadata? {
+        for candidate in MCPOAuthMetadata.discoveryURLs(for: issuer) {
+            if let json = await fetchJSON(candidate), let metadata = MCPOAuthMetadata(json: json) {
+                return metadata
+            }
         }
         return nil
+    }
+
+    private func fetchJSON(_ url: URL) async -> [String: Any]? {
+        guard let (data, response) = try? await session.data(from: url),
+              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
     }
 
     /// Reuses a previously registered client, otherwise registers one
