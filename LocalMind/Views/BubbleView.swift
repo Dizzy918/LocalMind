@@ -44,11 +44,11 @@ struct BubbleView: View {
         activeConversation?.messages.last(where: { $0.role == .assistant })?.content
     }
 
-    /// Conversations offered in the picker: the 20 most recent, plus the
-    /// selected one if it's older than that — otherwise the menu couldn't
-    /// even display the current selection.
+    /// Conversations offered in the picker: the active profile's 20 most
+    /// recently used, plus the selected one if it's older than that —
+    /// otherwise the menu couldn't even display the current selection.
     private var pickerConversations: [Conversation] {
-        var recent = Array(dataStore.conversations.prefix(20))
+        var recent = Array(dataStore.conversationsForActiveProfile().prefix(20))
         if let id = selectedConversationID,
            !recent.contains(where: { $0.id == id }),
            let selected = dataStore.conversations.first(where: { $0.id == id }) {
@@ -179,7 +179,12 @@ struct BubbleView: View {
     
     private func takeScreenshot() {
         let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("localmind_screenshot.jpg")
-        
+        // A capture that fails (no Screen Recording permission, say) writes
+        // nothing, and the previous screenshot at this path used to be
+        // attached instead. Nor should a screenshot linger on disk.
+        try? FileManager.default.removeItem(at: tempURL)
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+
         let task = Process()
         task.launchPath = "/usr/sbin/screencapture"
         task.arguments = ["-x", "-t", "jpg", tempURL.path]
@@ -198,7 +203,9 @@ struct BubbleView: View {
     
     private func sendMessage() {
         let text = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, aiManager.currentService != nil else { return }
+        // Return while an answer streams would save a question the busy
+        // conversation never answers.
+        guard !text.isEmpty, !isStreaming, aiManager.currentService != nil else { return }
 
         // Find or create the target conversation.
         var targetConversation: Conversation

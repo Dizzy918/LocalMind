@@ -104,8 +104,12 @@ struct VoiceModeView: View {
             guard phase == .thinking, newCount > oldCount,
                   let last = conversation.messages.last, last.role == .assistant else { return }
             phase = .speaking
-            statusText = String(last.content.prefix(220))
+            statusText = String(VoiceManager.speakableText(from: last.content).prefix(220))
             voiceManager.speak(text: last.content)
+            // Nothing to say (an answer with no readable text) means no
+            // "finished speaking" event either — listen again straight away
+            // instead of waiting in the speaking phase forever.
+            if !voiceManager.isSpeaking { beginListening() }
         }
         .onChange(of: voiceManager.isSpeaking) { wasSpeaking, isSpeaking in
             // Finished reading the answer → open the mic again.
