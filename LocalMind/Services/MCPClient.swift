@@ -331,7 +331,7 @@ actor MCPClient: Sendable {
 
         let process = Process()
         process.executableURL = URL(fileURLWithPath: resolved)
-        process.arguments = args
+        process.arguments = args.map(MCPCommandLine.expandingTilde)
 
         // Carry through the user's PATH (discovered from a login shell so
         // version managers like nvm/fnm/volta/mise resolve) so the launched

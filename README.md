@@ -70,6 +70,7 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **Find in Conversation** — ⌘F inside any chat jumps between matches with the active one spotlighted
 - **Prompt Library** — save prompts you reuse and insert them from the input bar's book button
 - **MCP Server Catalog** — 27 one-click servers across files, dev, web, productivity, communication, and Apple apps: filesystem, Git, GitHub, PostgreSQL, SQLite, Kubernetes, web fetch, DuckDuckGo & Brave search, browser automation (Playwright), YouTube transcripts, Google Maps, **Gmail, Google Calendar, Google Drive, Notion, Slack, Todoist**, **Apple Suite (Mail/Messages/Calendar/Reminders/Contacts), Apple Reminders, Apple Shortcuts, AppleScript, Apple Notes**, Obsidian vaults, memory, sequential thinking, and time. You supply your own API keys/OAuth — nothing is brokered through a cloud
+- **Custom & Remote MCP Servers** — add any server as a command on your Mac or as a URL; remote servers that use the MCP authorization spec are signed in to from the server's menu (OAuth with PKCE, tokens in the Keychain)
 - **Stop All** — when several chats are generating at once, the sidebar shows a count with a one-click kill switch
 - **Custom Tools** — create reusable AI tools with custom system prompts
 - **Menu Bar App** — quick access from the menu bar without switching windows

@@ -21,6 +21,10 @@ struct AgentSettingsView: View {
     @State private var editingPipeline: AgentPipeline?
     @State private var isCreatingPipeline = false
     @State private var runningPipeline: AgentPipeline?
+    @State private var agentPendingDeletion: Agent?
+    @State private var pipelinePendingDeletion: AgentPipeline?
+    /// The latest status message; an older message's timer doesn't clear it.
+    @State private var statusID = UUID()
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.md) {
@@ -150,6 +154,32 @@ struct AgentSettingsView: View {
                 onCancel: { editingPipeline = nil }
             )
         }
+        // Deleting is one click from the row and can't be undone, so ask:
+        // an agent's prompt can be a lot of work to rebuild.
+        .confirmationDialog(
+            "Delete \(agentPendingDeletion?.name ?? "agent")?",
+            isPresented: Binding(
+                get: { agentPendingDeletion != nil },
+                set: { if !$0 { agentPendingDeletion = nil } }
+            ),
+            presenting: agentPendingDeletion
+        ) { agent in
+            Button("Delete", role: .destructive) { dataStore.deleteAgent(agent) }
+        } message: { _ in
+            Text("This can't be undone. Export your agents first if you might want it back.")
+        }
+        .confirmationDialog(
+            "Delete \(pipelinePendingDeletion?.name ?? "pipeline")?",
+            isPresented: Binding(
+                get: { pipelinePendingDeletion != nil },
+                set: { if !$0 { pipelinePendingDeletion = nil } }
+            ),
+            presenting: pipelinePendingDeletion
+        ) { pipeline in
+            Button("Delete", role: .destructive) { dataStore.deletePipeline(pipeline) }
+        } message: { _ in
+            Text("This can't be undone. The agents it uses are kept.")
+        }
         .sheet(item: $runningPipeline) { pipeline in
             PipelineRunnerView(
                 pipeline: pipeline,
@@ -203,7 +233,7 @@ struct AgentSettingsView: View {
                         Button("Edit") { editingPipeline = pipeline }
                             .buttonStyle(.plain)
                             .foregroundStyle(AppTheme.Colors.accentPrimary)
-                        Button("Delete", role: .destructive) { dataStore.deletePipeline(pipeline) }
+                        Button("Delete", role: .destructive) { pipelinePendingDeletion = pipeline }
                             .buttonStyle(.plain)
                             .foregroundStyle(AppTheme.Colors.accentRed)
                     }
@@ -295,7 +325,7 @@ struct AgentSettingsView: View {
             .help("Duplicate")
 
             Button("Delete", role: .destructive) {
-                dataStore.deleteAgent(agent)
+                agentPendingDeletion = agent
             }
             .buttonStyle(.plain)
             .foregroundStyle(AppTheme.Colors.accentRed)
@@ -305,6 +335,26 @@ struct AgentSettingsView: View {
 
     // MARK: - Import / Export
 
+    /// Saves an export, saying so if it fails instead of failing silently.
+    private func write(_ data: Data, to url: URL) {
+        do {
+            try data.write(to: url, options: .atomic)
+            showStatus("Saved \(url.lastPathComponent).")
+        } catch {
+            showStatus("Couldn't save \(url.lastPathComponent): \(error.localizedDescription)")
+        }
+    }
+
+    private func showStatus(_ message: String) {
+        let id = UUID()
+        statusID = id
+        importStatus = message
+        Task {
+            try? await Task.sleep(for: .seconds(4))
+            if statusID == id { importStatus = "" }
+        }
+    }
+
     private func exportAgents() {
         guard let data = dataStore.exportAgentsData() else { return }
         let panel = NSSavePanel()
@@ -312,7 +362,7 @@ struct AgentSettingsView: View {
         panel.nameFieldStringValue = "LocalMind-Agents.json"
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
-            try? data.write(to: url)
+            write(data, to: url)
         }
     }
 
@@ -324,13 +374,9 @@ struct AgentSettingsView: View {
             guard response == .OK, let url = panel.url,
                   let data = try? Data(contentsOf: url) else { return }
             let count = dataStore.importAgents(from: data)
-            importStatus = count > 0
+            showStatus(count > 0
                 ? "Imported \(count) agent\(count == 1 ? "" : "s")."
-                : "That file doesn't contain any agents."
-            Task {
-                try? await Task.sleep(for: .seconds(4))
-                importStatus = ""
-            }
+                : "That file doesn't contain any agents.")
         }
     }
 
@@ -341,7 +387,7 @@ struct AgentSettingsView: View {
         panel.nameFieldStringValue = "LocalMind-Pipelines.json"
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
-            try? data.write(to: url)
+            write(data, to: url)
         }
     }
 
@@ -353,13 +399,9 @@ struct AgentSettingsView: View {
             guard response == .OK, let url = panel.url,
                   let data = try? Data(contentsOf: url) else { return }
             let count = dataStore.importPipelines(from: data)
-            importStatus = count > 0
+            showStatus(count > 0
                 ? "Imported \(count) pipeline\(count == 1 ? "" : "s")."
-                : "That file doesn't contain any pipelines."
-            Task {
-                try? await Task.sleep(for: .seconds(4))
-                importStatus = ""
-            }
+                : "That file doesn't contain any pipelines.")
         }
     }
 }

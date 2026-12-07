@@ -36,6 +36,8 @@ struct SidebarView: View {
     @State private var isSearching = false
     @FocusState private var isSearchFocused: Bool
     @State private var mergeSource: Conversation?
+    /// A chat waiting on "Delete?" — deleting can't be undone.
+    @State private var conversationPendingDeletion: Conversation?
     @State private var showingProfileMenu = false
     @State private var showingHelp = false
     @State private var editingProject: Project?
@@ -138,6 +140,23 @@ struct SidebarView: View {
                 },
                 onCancel: { mergeSource = nil }
             )
+        }
+        .confirmationDialog(
+            "Delete \"\(conversationPendingDeletion?.title ?? "this chat")\"?",
+            isPresented: Binding(
+                get: { conversationPendingDeletion != nil },
+                set: { if !$0 { conversationPendingDeletion = nil } }
+            ),
+            presenting: conversationPendingDeletion
+        ) { conversation in
+            Button("Delete", role: .destructive) {
+                dataStore.deleteConversation(conversation)
+                if selectedConversationID == conversation.id {
+                    selectedConversationID = nil
+                }
+            }
+        } message: { _ in
+            Text("The chat and everything LocalMind remembers from it are removed. This can't be undone.")
         }
         .alert("New Tag", isPresented: Binding(
             get: { taggingConversation != nil },
@@ -622,10 +641,7 @@ struct SidebarView: View {
                                 Divider()
 
                                 Button(role: .destructive) {
-                                    dataStore.deleteConversation(conversation)
-                                    if selectedConversationID == conversation.id {
-                                        selectedConversationID = nil
-                                    }
+                                    conversationPendingDeletion = conversation
                                 } label: {
                                     Label("Delete", systemImage: "trash")
                                 }
