@@ -488,7 +488,15 @@ struct AgentTeamView: View {
         guard previous.count >= 2 else { return }
 
         round += 1
+        // A synthesis or verdict of the previous round would keep streaming
+        // into the cleared panels.
+        synthesisTask?.cancel()
+        synthesisTask = nil
+        isSynthesizing = false
         synthesisText = ""
+        judgeTask?.cancel()
+        judgeTask = nil
+        isJudging = false
         verdictText = ""
 
         for agent in runAgents {
@@ -662,6 +670,9 @@ struct AgentTeamView: View {
                     verdictText += "\n\n⚠️ \(error.localizedDescription)"
                 }
             }
+            // Cancelled: cancelAll has reset the state, and a new verdict may
+            // already be streaming — this tail mustn't touch it.
+            guard !Task.isCancelled else { return }
             verdictText = verdictText.strippingThinkBlocks
             isJudging = false
         }
@@ -719,6 +730,7 @@ struct AgentTeamView: View {
                     synthesisText += "\n\n⚠️ \(error.localizedDescription)"
                 }
             }
+            guard !Task.isCancelled else { return }
             synthesisText = synthesisText.strippingThinkBlocks
             isSynthesizing = false
         }

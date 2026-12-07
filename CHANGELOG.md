@@ -36,6 +36,7 @@ Notable changes to LocalMind. Dates are release dates.
 - **Tool calls now work end to end.** Requests carrying tools no longer crash the app, and results are fed back to the model so it can answer using them; previously the raw output was appended to the message and the model never saw it
 - Streamed tool calls from OpenAI-compatible servers are reassembled correctly (they arrive as fragments; each fragment was being treated as a complete call, producing empty names and truncated arguments)
 - Retrieval no longer silently drops matches: all embeddings on a machine now share one vector space, chunks overlap so a fact split across a boundary is still findable, and keyword (BM25) results are blended with semantic ones so exact terms like error codes and filenames match
+- Keyword search in the knowledge base works for Chinese and Japanese documents (a whole unspaced sentence was treated as one word) and ignores accents, so "cafe" finds "Café"
 - Token counts and tokens/sec come from the model server when it reports them, instead of always being estimated
 - MCP server processes are no longer leaked across reconnects and relaunches
 - MCP requests all time out rather than only the initial handshake, so a silent server can't wedge a tool call indefinitely
@@ -75,12 +76,14 @@ Notable changes to LocalMind. Dates are release dates.
 - Deleting a chat, or clearing all history, also deletes its unsent draft
 - Search snippets can no longer crash on text whose length changes when lowercased
 - Re-running agents in the team view can't be marked finished by the previous run
+- In the team view, a synthesis or moderator verdict that's stopped, or overtaken by a new debate round, no longer writes into the next one
 - Read-aloud skips markdown symbols, code blocks, links' URLs and reasoning, and picks a voice for the answer's language instead of always American English
 - The floating bubble no longer accepts a question while it is still answering (it was saved but never answered), lists only the active profile's recent chats, and can't attach a stale screenshot when a capture fails
 - **Apple Intelligence no longer runs out of context after a few messages.** It reused one session for every request, so each turn re-sent all earlier exchanges from every chat; overlapping requests (a title being written while an answer streamed) also failed. It now honours temperature and response length, and explains context-window and guardrail errors
 - Denying access while signing in to an MCP server fails the sign-in straight away with the reason, instead of waiting for the timeout
 - **Compare with another model → Use alternative** keeps the alternative's reasoning out of the answer, records which model wrote it, and can't adopt an error message
 - Pipeline steps hide reasoning while running instead of showing raw `<think>` text
+- Stopping a pipeline and running it again straight away can't have the stopped run mark the new one finished or add its last words to the new steps
 - A new automation, or one switched back on or moved to a new time, starts at its next slot instead of firing at once because today's time had already passed
 - Saving an automation whose editor was open while it ran no longer makes it run a second time that day
 - Inserting a snippet with `{{clipboard}}` no longer hangs the app when the copied text itself contains `{{clipboard}}`
@@ -92,6 +95,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The knowledge base's **Add** panel no longer greys out Word, EPUB and image files
 - After a low-memory warning, background backend checks resume once memory recovers instead of staying paused until relaunch, and repeat warnings no longer send a notification each time
 - **Deleting a chat while it's answering stops the answer**; when the answer finished, it used to bring the deleted chat back
+- An answer cut off by the response length limit says so under the message instead of looking finished (Ollama's `done_reason` and OpenAI-compatible `finish_reason` are now read; a closing chunk with no delta no longer fails to decode)
 
 ## 0.9 — 2026-07-19
 

@@ -618,6 +618,9 @@ final class ChatGenerationService {
                     assistantMessage.generationSeconds = seconds
                     assistantMessage.promptTokens = outcome.usage?.promptTokens
                     assistantMessage.completionTokens = outcome.usage?.completionTokens
+                    if outcome.usage?.reachedLengthLimit == true {
+                        assistantMessage.stoppedAtLengthLimit = true
+                    }
 
                     if let completion = outcome.usage?.completionTokens,
                        let generating = outcome.usage?.generationSeconds, generating > 0 {

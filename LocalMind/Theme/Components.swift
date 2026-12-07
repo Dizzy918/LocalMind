@@ -388,6 +388,14 @@ struct MessageBubble: View {
                     }
                 }
 
+                // A truncated answer otherwise reads as a finished one.
+                if !isUser, message.stoppedAtLengthLimit == true {
+                    Label("Cut off at the response length limit — raise it in Settings → Chat → Generation Parameters, or ask the model to continue.", systemImage: "scissors")
+                        .font(AppTheme.Typography.captionSecondary)
+                        .foregroundStyle(AppTheme.Colors.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
                 // What the model ran to produce this answer. Sits below the
                 // text because it's provenance for the answer above it —
                 // and because the app can launch real tools on the user's

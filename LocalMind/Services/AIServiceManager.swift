@@ -246,6 +246,7 @@ final class AIServiceManager {
             running.promptTokens = sum(running.promptTokens, usage.promptTokens)
             running.completionTokens = sum(running.completionTokens, usage.completionTokens)
             running.generationSeconds = sum(running.generationSeconds, usage.generationSeconds)
+            running.reachedLengthLimit = running.reachedLengthLimit || usage.reachedLengthLimit
             totalUsage = running
         }
 

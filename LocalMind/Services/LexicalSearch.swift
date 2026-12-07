@@ -57,14 +57,66 @@ nonisolated struct LexicalIndex: Sendable {
         self.averageLength = entries.isEmpty ? 0 : Double(totalLength) / Double(entries.count)
     }
 
-    /// Lowercased alphanumeric tokens. Deliberately simple: no stemming, so an
-    /// exact identifier stays exactly itself, which is the point of having a
-    /// lexical leg at all.
+    /// Lowercased, accent-folded alphanumeric tokens. Deliberately simple: no
+    /// stemming, so an exact identifier stays exactly itself, which is the
+    /// point of having a lexical leg at all.
+    ///
+    /// Chinese and Japanese aren't written with spaces, so a whole sentence
+    /// used to be one "word" and nothing in it could match. Runs of those
+    /// characters become overlapping pairs instead (the usual bigram
+    /// approach), so "東京" finds "東京タワー".
     static func tokenize(_ text: String) -> [String] {
-        text.lowercased()
-            .split(whereSeparator: { !$0.isLetter && !$0.isNumber })
-            .map(String.init)
-            .filter { $0.count > 1 }
+        var tokens: [String] = []
+        for word in text.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }) {
+            guard word.contains(where: isUnspacedScript) else {
+                // Accents folded here only: kana voicing marks count as
+                // diacritics too, and folding them would make が match か.
+                let folded = word.folding(options: .diacriticInsensitive, locale: nil)
+                if folded.count > 1 { tokens.append(folded) }
+                continue
+            }
+            var run: [Character] = []
+            var other = ""
+            func flushRun() {
+                if run.count == 1 {
+                    tokens.append(String(run))
+                } else if run.count > 1 {
+                    for i in 0..<(run.count - 1) { tokens.append(String(run[i...i + 1])) }
+                }
+                run.removeAll()
+            }
+            func flushOther() {
+                if other.count > 1 { tokens.append(other) }
+                other = ""
+            }
+            for character in word {
+                if isUnspacedScript(character) {
+                    flushOther()
+                    run.append(character)
+                } else {
+                    flushRun()
+                    other.append(character)
+                }
+            }
+            flushRun()
+            flushOther()
+        }
+        return tokens
+    }
+
+    /// Han ideographs and kana: scripts written without spaces between words.
+    private static func isUnspacedScript(_ character: Character) -> Bool {
+        guard let scalar = character.unicodeScalars.first?.value else { return false }
+        switch scalar {
+        case 0x3040...0x30FF,   // Hiragana, Katakana
+             0x3400...0x4DBF,   // CJK Extension A
+             0x4E00...0x9FFF,   // CJK Unified Ideographs
+             0xF900...0xFAFF,   // CJK Compatibility Ideographs
+             0x20000...0x2FFFF: // CJK Extensions B and later
+            return true
+        default:
+            return false
+        }
     }
 
     /// BM25 score per chunk for `query`, keyed by chunk id. Chunks that match

@@ -615,6 +615,20 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertTrue(last?.hasMeasuredTokens ?? false)
     }
 
+    func testAnswerCutOffByTheLengthLimitIsMarked() async {
+        mock.scriptedRounds = [[
+            .text("The first half of"),
+            .usage(AIUsage(completionTokens: 256, reachedLengthLimit: true))
+        ]]
+        let conversation = makeConversation()
+        generationService.start(conversationID: conversation.id)
+        await waitForFinish(conversation.id)
+
+        let last = storedConversation(conversation.id)?.messages.last
+        XCTAssertEqual(last?.content, "The first half of")
+        XCTAssertEqual(last?.stoppedAtLengthLimit, true)
+    }
+
     func testUsageIsSummedAcrossToolRounds() async throws {
         // Each tool round is its own backend call, so the answer's cost is
         // every round added together.
@@ -760,6 +774,16 @@ final class BackendUsageDecodingTests: XCTestCase {
         XCTAssertEqual(usage.generationSeconds ?? 0, 4.883583, accuracy: 0.0001)
     }
 
+    func testOllamaLengthStopIsReported() throws {
+        let json = #"{"message":{"content":""},"done":true,"done_reason":"length","eval_count":512}"#
+        let chunk = try JSONDecoder().decode(OllamaChatChunk.self, from: json.data(using: .utf8)!)
+        XCTAssertEqual(chunk.usage?.reachedLengthLimit, true)
+
+        let finished = #"{"message":{"content":""},"done":true,"done_reason":"stop","eval_count":12}"#
+        let normal = try JSONDecoder().decode(OllamaChatChunk.self, from: finished.data(using: .utf8)!)
+        XCTAssertEqual(normal.usage?.reachedLengthLimit, false)
+    }
+
     func testOllamaMidStreamChunkReportsNoUsage() throws {
         let json = #"{"message":{"content":"hi"},"done":false}"#
         let chunk = try JSONDecoder().decode(OllamaChatChunk.self, from: json.data(using: .utf8)!)
@@ -786,7 +810,7 @@ final class OpenAIToolCallAssemblerTests: XCTestCase {
     private func fragments(_ json: String) -> [OpenAIStreamChunk.OpenAIToolCall] {
         let data = json.data(using: .utf8)!
         let chunk = try! JSONDecoder().decode(OpenAIStreamChunk.self, from: data)
-        return chunk.choices?.first?.delta.toolCalls ?? []
+        return chunk.choices?.first?.delta?.toolCalls ?? []
     }
 
     func testReassemblesFragmentedNameAndArguments() {

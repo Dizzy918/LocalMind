@@ -284,6 +284,9 @@ actor OpenAICompatibleService: AIServiceProtocol {
                         if let usage = chunk.usage?.asUsage {
                             continuation.yield(.usage(usage))
                         }
+                        if chunk.choices?.first?.finishReason == "length" {
+                            continuation.yield(.usage(AIUsage(reachedLengthLimit: true)))
+                        }
 
                         guard let delta = chunk.choices?.first?.delta else { continue }
 
@@ -418,7 +421,9 @@ nonisolated struct OpenAIStreamChunk: Decodable, Sendable {
 
     nonisolated struct OpenAIStreamChoice: Decodable, Sendable {
         let index: Int?
-        let delta: OpenAIStreamDelta
+        /// Optional: some servers send the closing `finish_reason` chunk
+        /// with no delta at all, and failing to decode it lost the reason.
+        let delta: OpenAIStreamDelta?
         let finishReason: String?
 
         enum CodingKeys: String, CodingKey {

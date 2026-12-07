@@ -126,9 +126,12 @@ nonisolated struct AIUsage: Sendable, Equatable {
     /// Time the backend spent generating (not counting prompt evaluation),
     /// which yields a truer tokens/sec than wall-clock does.
     var generationSeconds: Double?
+    /// The answer ended because it reached the response length limit rather
+    /// than because the model was done.
+    var reachedLengthLimit = false
 
     var isEmpty: Bool {
-        promptTokens == nil && completionTokens == nil && generationSeconds == nil
+        promptTokens == nil && completionTokens == nil && generationSeconds == nil && !reachedLengthLimit
     }
 }
 

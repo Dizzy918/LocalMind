@@ -177,6 +177,25 @@ final class EmbeddingTests: XCTestCase {
         XCTAssertTrue(index.scores(for: "").isEmpty)
     }
 
+    func testChineseAndJapaneseTextIsSearchable() {
+        let tower = UUID(), noodles = UUID()
+        let index = LexicalIndex(documents: [
+            (tower, "東京タワーの高さは333メートルです。"),
+            (noodles, "ラーメンは日本の人気料理です。")
+        ])
+        let scores = index.scores(for: "東京")
+        XCTAssertNotNil(scores[tower], "a word inside an unspaced sentence must match")
+        XCTAssertNil(scores[noodles])
+        XCTAssertEqual(LexicalIndex.tokenize("東京タワー"), ["東京", "京タ", "タワ", "ワー"])
+        XCTAssertEqual(LexicalIndex.tokenize("iPhone用ケース"), ["iphone", "用ケ", "ケー", "ース"])
+    }
+
+    func testAccentsAndCaseDoNotMatter() {
+        let cafe = UUID()
+        let index = LexicalIndex(documents: [(cafe, "Meet at the Café Müller at noon.")])
+        XCTAssertNotNil(index.scores(for: "cafe muller")[cafe])
+    }
+
     func testEmptyIndexIsSafe() {
         let index = LexicalIndex(documents: [])
         XCTAssertTrue(index.isEmpty)
