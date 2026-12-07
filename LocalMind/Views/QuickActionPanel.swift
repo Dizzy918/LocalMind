@@ -119,11 +119,9 @@ struct QuickActionPanel: View {
             if !resultText.isEmpty || isGenerating {
                 VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
                     ScrollView {
-                        Text(displayedResult)
-                            .font(AppTheme.Typography.body)
-                            .foregroundStyle(AppTheme.Colors.textPrimary)
+                        // Formatted like the chat; plain Text showed the markdown.
+                        MessageMarkdownView(text: displayedResult)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .textSelection(.enabled)
                     }
                     .frame(maxHeight: 300)
                     

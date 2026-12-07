@@ -1829,7 +1829,7 @@ struct ChatView: View {
             body += """
             <div class="message \(role)">
               <div class="role">\(label)</div>
-              <div class="content">\(message.content.htmlEscaped.replacingOccurrences(of: "\n", with: "<br>"))</div>
+              <div class="content">\(MarkdownHTML.html(from: message.content))</div>
             </div>
 
             """
@@ -1850,6 +1850,21 @@ struct ChatView: View {
             .role { font-size: 13px; font-weight: 600; color: #6e6e73; margin-bottom: 4px; }
             .user .content { background: #f0f3f9; padding: 12px 16px; border-radius: 12px; color: #1d1d1f; }
             .assistant .content { padding: 4px 0; color: #1d1d1f; }
+            .content p { margin: 0 0 10px; }
+            .content > :last-child { margin-bottom: 0; }
+            h2, h3, h4, h5, h6 { margin: 16px 0 8px; line-height: 1.3; }
+            code { font-family: ui-monospace, Menlo, monospace; font-size: 0.9em; }
+            p code, .item code, td code, blockquote code { background: #f0f0f2; padding: 1px 4px; border-radius: 4px; }
+            pre { background: #f5f5f7; padding: 12px 14px; border-radius: 8px; white-space: pre-wrap; word-wrap: break-word; margin: 0 0 10px; }
+            table { border-collapse: collapse; margin: 0 0 10px; }
+            th, td { border: 1px solid #d2d2d7; padding: 6px 10px; vertical-align: top; }
+            th { background: #f5f5f7; }
+            blockquote { margin: 0 0 10px; padding-left: 12px; border-left: 3px solid #d2d2d7; color: #515154; }
+            .list { margin: 0 0 10px; }
+            .item { display: flex; gap: 6px; margin: 2px 0; }
+            .marker { flex: none; min-width: 1em; color: #6e6e73; }
+            hr { border: none; border-top: 1px solid #d2d2d7; margin: 12px 0; }
+            img { max-width: 100%; }
             @media print {
               body { margin: 0; padding: 24px; }
               .message { page-break-inside: avoid; }

@@ -57,8 +57,9 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **Automation** — Shortcuts actions that return the answer to your workflow, plus `localmind://ask?prompt=…&agent=Coder` for scripts and other apps
 - **Ask LocalMind Anywhere** — select text in any Mac app and right-click → Services → "Ask LocalMind" to send it straight to a chat
 - **Floating Bubble** — the global-hotkey quick-ask now routes through the same engine as the main window, so its answers get agents, memory, and context — and keep generating after you dismiss it
-- **Knowledge Collections** — group documents into named sets and point each agent at just the collections it needs
+- **Knowledge Collections** — group documents into named sets and point each agent at just the collections it needs; rename, merge or remove them from the Collections menu
 - **Watched Folders** — point the knowledge base at a folder and its files are indexed and kept in sync automatically as they change on disk
+- **Rich Answers** — headings, lists, tables, quotes and code blocks render as formatted text in chats, the quick panel and exports
 - **Per-Message Stats** — every answer shows the model, tokens/sec, and generation time
 - **Agent Import/Export** — share agent packs as JSON files (Settings → Agents)
 - **Per-Agent Tool Allowlists** — limit an agent to specific MCP tools, or disable tools for it entirely; pre-approved tools also work in team runs
