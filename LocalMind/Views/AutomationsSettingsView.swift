@@ -15,6 +15,7 @@ struct AutomationsSettingsView: View {
 
     @State private var editingRun: ScheduledRun?
     @State private var isCreating = false
+    @State private var runPendingDeletion: ScheduledRun?
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.md) {
@@ -58,6 +59,18 @@ struct AutomationsSettingsView: View {
         .padding(AppTheme.Spacing.xl)
         // Anchor to the top — see the note in CustomToolSettingsView.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .confirmationDialog(
+            "Delete \"\(runPendingDeletion?.name ?? "automation")\"?",
+            isPresented: Binding(
+                get: { runPendingDeletion != nil },
+                set: { if !$0 { runPendingDeletion = nil } }
+            ),
+            presenting: runPendingDeletion
+        ) { run in
+            Button("Delete", role: .destructive) { scheduleService.delete(run) }
+        } message: { _ in
+            Text("It stops running. Chats it already made are kept.")
+        }
         .sheet(isPresented: $isCreating) {
             ScheduledRunEditorView(
                 run: nil,
@@ -95,6 +108,7 @@ struct AutomationsSettingsView: View {
             .labelsHidden()
             .toggleStyle(.switch)
             .controlSize(.mini)
+            .accessibilityLabel("Run \(run.name) on schedule")
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(run.name)
@@ -128,7 +142,7 @@ struct AutomationsSettingsView: View {
             Button("Edit") { editingRun = run }
                 .buttonStyle(.plain)
                 .foregroundStyle(AppTheme.Colors.accentPrimary)
-            Button("Delete", role: .destructive) { scheduleService.delete(run) }
+            Button("Delete", role: .destructive) { runPendingDeletion = run }
                 .buttonStyle(.plain)
                 .foregroundStyle(AppTheme.Colors.accentRed)
         }

@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- **Add a remote MCP server by URL** — Add Custom Server now offers "A remote server (URL)" with optional headers, so servers that use sign-in can be added from the app (before, only a command could be entered)
 - **Remote MCP servers with OAuth** — hosted MCP servers that use the MCP authorization spec can be signed in to from the app (discovery, dynamic client registration, PKCE, token refresh; tokens live in the Keychain)
 - **Apple Intelligence can call MCP tools**, so tools work on the on-device backend too
 - Tools also run in **pipeline steps** and the **menu-bar quick panel**, not only in chat
@@ -34,6 +35,12 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Deleting a chat, agent, pipeline, automation, custom tool or MCP server asks first — each was gone on one click, with no undo (an MCP server took its API keys with it)
+- Exporting agents or pipelines says when the file couldn't be saved, instead of failing silently
+- The MCP log view keeps following new output once the log is full
+- Editing a remote MCP server no longer turns its URL into a command to run, which broke it
+- MCP server arguments are read like Terminal does: a quoted path with spaces ("~/My Notes") stays one argument, and `~/…` points at your home folder
+- Adding a custom MCP server under a name that's already installed no longer silently replaces that server
 - Asking in the menu-bar panel after continuing its chat in the main window no longer overwrites the messages added there, and a chat deleted meanwhile isn't brought back; asking again mid-answer keeps the partial answer
 - Saving a display name works with Return, and Personal Context's "Saved." disappears once you edit again
 - Return creates the profile on the email sign-in form, and a new guest gets the first free name instead of a second "Guest 2"

@@ -317,3 +317,114 @@ nonisolated enum MCPEnvironmentText {
         return result
     }
 }
+
+// MARK: - Command-line text
+
+/// The "Arguments" text in the MCP server editors, read the way a shell
+/// would: quotes keep spaces inside one argument ("~/My Notes"), and a
+/// backslash escapes the next character. Splitting on every space used to
+/// break any path with a space in it into pieces.
+nonisolated enum MCPCommandLine {
+    static func split(_ text: String) -> [String] {
+        var args: [String] = []
+        var current = ""
+        var inArgument = false
+        var quote: Character?
+        var escaping = false
+        for char in text {
+            if escaping {
+                // Inside double quotes a backslash only escapes a quote or
+                // another backslash; before anything else it's kept, so
+                // "\d+" stays as typed.
+                if quote == "\"" && char != "\"" && char != "\\" {
+                    current.append("\\")
+                }
+                current.append(char)
+                escaping = false
+                continue
+            }
+            if let open = quote {
+                if char == open {
+                    quote = nil
+                } else if char == "\\" && open == "\"" {
+                    escaping = true
+                } else {
+                    current.append(char)
+                }
+                continue
+            }
+            switch char {
+            case "\\":
+                escaping = true
+                inArgument = true
+            case "\"", "'":
+                quote = char
+                inArgument = true
+            case _ where char.isWhitespace:
+                if inArgument {
+                    args.append(current)
+                    current = ""
+                    inArgument = false
+                }
+            default:
+                current.append(char)
+                inArgument = true
+            }
+        }
+        if inArgument { args.append(current) }
+        return args
+    }
+
+    /// The arguments as editable text that `split` reads back unchanged.
+    static func join(_ args: [String]) -> String {
+        args.map { arg in
+            let needsQuotes = arg.isEmpty || arg.contains { $0.isWhitespace || "\"'\\".contains($0) }
+            guard needsQuotes else { return arg }
+            if !arg.contains("'") { return "'\(arg)'" }
+            let escaped = arg.replacingOccurrences(of: "\\", with: "\\\\")
+                .replacingOccurrences(of: "\"", with: "\\\"")
+            return "\"\(escaped)\""
+        }
+        .joined(separator: " ")
+    }
+
+    /// `~` and `~/…` become the home folder, as a shell would expand them.
+    /// The server gets its arguments without a shell, so a `~/Documents`
+    /// argument otherwise reaches it as a folder literally named "~".
+    static func expandingTilde(_ arg: String) -> String {
+        guard arg == "~" || arg.hasPrefix("~/") else { return arg }
+        return NSString(string: arg).expandingTildeInPath
+    }
+}
+
+// MARK: - Remote server text
+
+/// The URL and "Header: value" text in the remote MCP server editors.
+nonisolated enum MCPRemoteText {
+    /// An http(s) URL with a host, or nil.
+    static func url(_ text: String) -> URL? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: trimmed),
+              let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
+              let host = url.host, !host.isEmpty else { return nil }
+        return url
+    }
+
+    /// One `Name: value` per line; blank lines and `#` comments are skipped.
+    static func parseHeaders(_ raw: String) -> [String: String] {
+        var result: [String: String] = [:]
+        for rawLine in raw.split(whereSeparator: \.isNewline) {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            guard !line.isEmpty, !line.hasPrefix("#"), let colon = line.firstIndex(of: ":") else { continue }
+            let name = line[..<colon].trimmingCharacters(in: .whitespaces)
+            let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            guard !name.isEmpty else { continue }
+            result[name] = value
+        }
+        return result
+    }
+
+    static func formatHeaders(_ headers: [String: String]?) -> String {
+        (headers ?? [:]).map { "\($0.key): \($0.value)" }.sorted().joined(separator: "\n")
+    }
+}

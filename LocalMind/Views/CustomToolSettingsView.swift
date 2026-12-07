@@ -11,6 +11,7 @@ struct CustomToolSettingsView: View {
     let dataStore: DataStore
     
     @State private var showingAddTool = false
+    @State private var toolPendingDeletion: CustomTool?
     
     var body: some View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.md) {
@@ -37,7 +38,7 @@ struct CustomToolSettingsView: View {
                             Text(tool.name)
                             Spacer()
                             Button("Delete", role: .destructive) {
-                                dataStore.deleteCustomTool(tool)
+                                toolPendingDeletion = tool
                             }
                             .buttonStyle(.plain)
                             .foregroundStyle(AppTheme.Colors.accentRed)
@@ -53,6 +54,18 @@ struct CustomToolSettingsView: View {
         // the Settings TabView centres it vertically — which reads as a bug in
         // the empty state, where the heading floats in the middle of the pane.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .confirmationDialog(
+            "Delete \"\(toolPendingDeletion?.name ?? "tool")\"?",
+            isPresented: Binding(
+                get: { toolPendingDeletion != nil },
+                set: { if !$0 { toolPendingDeletion = nil } }
+            ),
+            presenting: toolPendingDeletion
+        ) { tool in
+            Button("Delete", role: .destructive) { dataStore.deleteCustomTool(tool) }
+        } message: { _ in
+            Text("This can't be undone.")
+        }
         .sheet(isPresented: $showingAddTool) {
             AddCustomToolView(dataStore: dataStore) {
                 showingAddTool = false

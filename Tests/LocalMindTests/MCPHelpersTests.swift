@@ -340,3 +340,71 @@ final class LineBufferTests: XCTestCase {
         XCTAssertEqual(received, ["one", "two", "three"])
     }
 }
+
+// MARK: - Arguments and remote server text
+
+final class MCPCommandLineTests: XCTestCase {
+
+    func testPlainArgumentsSplitOnSpaces() {
+        XCTAssertEqual(MCPCommandLine.split("-y  @scope/server   ~/Documents"),
+                       ["-y", "@scope/server", "~/Documents"])
+    }
+
+    func testQuotedPathWithSpacesStaysOneArgument() {
+        XCTAssertEqual(MCPCommandLine.split(#"-y server "~/My Notes" '/tmp/a b'"#),
+                       ["-y", "server", "~/My Notes", "/tmp/a b"])
+    }
+
+    func testBackslashEscapesASpaceOutsideQuotes() {
+        XCTAssertEqual(MCPCommandLine.split(#"/Users/me/My\ Notes"#), ["/Users/me/My Notes"])
+    }
+
+    func testBackslashInsideDoubleQuotesIsKeptUnlessItEscapesAQuote() {
+        XCTAssertEqual(MCPCommandLine.split(#""\d+" "say \"hi\"""#), [#"\d+"#, #"say "hi""#])
+    }
+
+    func testEmptyQuotedArgumentIsKept() {
+        XCTAssertEqual(MCPCommandLine.split(#"--token "" --verbose"#), ["--token", "", "--verbose"])
+    }
+
+    func testJoinReadsBackUnchanged() {
+        let args = ["-y", "~/My Notes", "", "it's", #"a "quoted" \ word"#, "plain"]
+        XCTAssertEqual(MCPCommandLine.split(MCPCommandLine.join(args)), args)
+    }
+
+    func testJoinLeavesSimpleArgumentsBare() {
+        XCTAssertEqual(MCPCommandLine.join(["-y", "@scope/server", "~/Documents"]), "-y @scope/server ~/Documents")
+    }
+
+    func testTildeExpandsOnlyAtTheStart() {
+        let home = NSHomeDirectory()
+        XCTAssertEqual(MCPCommandLine.expandingTilde("~"), home)
+        XCTAssertEqual(MCPCommandLine.expandingTilde("~/Documents"), home + "/Documents")
+        XCTAssertEqual(MCPCommandLine.expandingTilde("--dir=~/x"), "--dir=~/x")
+        XCTAssertEqual(MCPCommandLine.expandingTilde("~other"), "~other")
+    }
+}
+
+final class MCPRemoteTextTests: XCTestCase {
+
+    func testURLNeedsHTTPSchemeAndHost() {
+        XCTAssertEqual(MCPRemoteText.url("  https://mcp.example.com/mcp \n")?.absoluteString, "https://mcp.example.com/mcp")
+        XCTAssertNotNil(MCPRemoteText.url("http://localhost:8080/sse"))
+        XCTAssertNil(MCPRemoteText.url("mcp.example.com/mcp"))
+        XCTAssertNil(MCPRemoteText.url("ftp://example.com"))
+        XCTAssertNil(MCPRemoteText.url("https://"))
+    }
+
+    func testHeadersParseAndFormatRoundTrip() {
+        let parsed = MCPRemoteText.parseHeaders("""
+        # comment
+        Authorization: Bearer abc:def
+
+        X-Api-Key:  123
+        not a header
+        """)
+        XCTAssertEqual(parsed, ["Authorization": "Bearer abc:def", "X-Api-Key": "123"])
+        XCTAssertEqual(MCPRemoteText.parseHeaders(MCPRemoteText.formatHeaders(parsed)), parsed)
+        XCTAssertEqual(MCPRemoteText.formatHeaders(nil), "")
+    }
+}
