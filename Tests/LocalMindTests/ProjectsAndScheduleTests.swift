@@ -58,6 +58,34 @@ final class ProjectTests: XCTestCase {
         XCTAssertNil(conversation.projectID)
     }
 
+    func testMovingAConversationIntoAndOutOfAProject() {
+        let project = Project(name: "Work")
+        dataStore.saveProject(project)
+        let loose = Conversation(title: "Loose", messages: [ChatMessage(role: .user, content: "hi")])
+        dataStore.saveConversation(loose)
+        XCTAssertEqual(dataStore.conversationsForSelection(.chat).map(\.id), [loose.id])
+
+        dataStore.moveConversation(loose, toProject: project.id)
+        XCTAssertTrue(dataStore.conversationsForSelection(.chat).isEmpty)
+        XCTAssertEqual(dataStore.conversationsForSelection(.project(project.id)).map(\.id), [loose.id])
+
+        // The move is saved, not just held in memory.
+        let reloaded = DataStore(baseDirectoryOverride: testDir)
+        XCTAssertEqual(reloaded.conversations.first { $0.id == loose.id }?.projectID, project.id)
+
+        let moved = dataStore.conversations.first { $0.id == loose.id }!
+        dataStore.moveConversation(moved, toProject: nil)
+        XCTAssertEqual(dataStore.conversationsForSelection(.chat).map(\.id), [loose.id])
+    }
+
+    func testConversationDragPayloadRoundTrips() {
+        let id = UUID()
+        XCTAssertEqual(ConversationDrag.conversationID(from: ConversationDrag.payload(for: id)), id)
+        // Unrelated text dropped on a project is ignored.
+        XCTAssertNil(ConversationDrag.conversationID(from: id.uuidString))
+        XCTAssertNil(ConversationDrag.conversationID(from: "localmind-conversation:not-a-uuid"))
+    }
+
     func testConversationFilteringByProject() {
         let project = Project(name: "Work")
         dataStore.saveProject(project)

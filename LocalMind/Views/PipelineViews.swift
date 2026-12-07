@@ -339,7 +339,7 @@ struct PipelineRunnerView: View {
                     break
                 }
 
-                let systemPrompt = agent?.systemPrompt
+                let systemPrompt = agent.flatMap { $0.systemPrompt.isEmpty ? nil : $0.systemPrompt }
                     ?? "You are a capable assistant executing one stage of a multi-step workflow."
                 let instruction = step.instruction.isEmpty
                     ? (index == 0 ? "Complete the request." : "Improve on the previous step's output.")
@@ -404,6 +404,8 @@ struct PipelineRunnerView: View {
                     }
                     break
                 }
+                // Stopped mid-step: that's the user's doing, not an empty step.
+                if Task.isCancelled { break }
 
                 stepOutputs[index] = stepOutputs[index].strippingThinkBlocks
                 if stepOutputs[index].isEmpty {
@@ -433,6 +435,10 @@ struct PipelineRunnerView: View {
             var message = ChatMessage(role: .assistant, content: stepOutputs[index])
             message.agentName = "\(agent?.name ?? "Assistant") (step \(index + 1))"
             message.agentEmoji = agent?.emoji
+            // Keep what each step ran, so the saved chat shows the tools too.
+            if index < stepToolRuns.count, !stepToolRuns[index].isEmpty {
+                message.toolRuns = stepToolRuns[index]
+            }
             messages.append(message)
         }
         var conversation = Conversation(
