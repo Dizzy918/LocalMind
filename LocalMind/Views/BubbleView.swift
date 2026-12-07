@@ -170,6 +170,11 @@ struct BubbleView: View {
             .background(AppTheme.Colors.backgroundSecondary.opacity(0.8))
         }
         .background(AppTheme.Colors.backgroundPrimary.opacity(0.6))
+        // Summoned by the hotkey to type a question — the field has to be
+        // ready for it, not wait for a click.
+        .onReceive(NotificationCenter.default.publisher(for: .bubbleDidShow)) { _ in
+            inputIsFocused = true
+        }
         .cornerRadius(AppTheme.Dimensions.cornerRadiusLarge)
         .overlay(
             RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusLarge)

@@ -37,6 +37,18 @@ struct TabPickerView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            // ↑/↓ as key equivalents, the way the chat box does it: the
+            // search field's editor would otherwise take arrows for itself.
+            ZStack {
+                Button("") { highlighted = max(highlighted - 1, 0) }
+                    .keyboardShortcut(.upArrow, modifiers: [])
+                Button("") { highlighted = min(highlighted + 1, max(results.count - 1, 0)) }
+                    .keyboardShortcut(.downArrow, modifiers: [])
+            }
+            .opacity(0)
+            .frame(width: 0, height: 0)
+            .accessibilityHidden(true)
+
             searchField
 
             Divider().overlay(AppTheme.Colors.divider)
@@ -85,14 +97,6 @@ struct TabPickerView: View {
                     .focused($isSearchFocused)
                     .onKeyPress(.escape) {
                         onCancel()
-                        return .handled
-                    }
-                    .onKeyPress(.downArrow) {
-                        highlighted = min(highlighted + 1, max(results.count - 1, 0))
-                        return .handled
-                    }
-                    .onKeyPress(.upArrow) {
-                        highlighted = max(highlighted - 1, 0)
                         return .handled
                     }
                     .onSubmit {

@@ -278,7 +278,7 @@ final class ChatGenerationService {
         guard hasAvailableBackend else { throw AutomationError.noBackend }
 
         var conversation = Conversation(
-            title: String(prompt.prefix(50)) + (prompt.count > 50 ? "…" : ""),
+            title: Conversation.provisionalTitle(from: prompt) ?? "New Conversation",
             messages: [ChatMessage(role: .user, content: prompt)]
         )
         let requestedAgent = agentName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -750,7 +750,7 @@ final class ChatGenerationService {
                 prompt: prompt,
                 systemPrompt: "You maintain a compact running summary of a conversation.",
                 modelOverride: nil,
-                parameters: AIParameters(temperature: 0.2),
+                parameters: aiManager.parameters(temperature: 0.2),
                 tools: nil
             ) else { return }
 
@@ -779,7 +779,7 @@ final class ChatGenerationService {
             prompt: prompt,
             systemPrompt: "You are a router. Output only one name from the list, nothing else.",
             modelOverride: nil,
-            parameters: AIParameters(temperature: 0.0),
+            parameters: aiManager.parameters(temperature: 0.0),
             tools: nil
         ) else { return nil }
         return AgentRouter.match(reply: reply, agents: agents)

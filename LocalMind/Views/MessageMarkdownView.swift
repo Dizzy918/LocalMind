@@ -264,6 +264,8 @@ struct CodeBlockView: View {
                 }
                 .buttonStyle(.plain)
                 .onHover { isHovering = $0 }
+                .help(didCopy ? "Copied" : "Copy code")
+                .accessibilityLabel(didCopy ? "Copied" : "Copy code")
             }
             .padding(.horizontal, AppTheme.Spacing.md)
             .padding(.vertical, AppTheme.Spacing.sm)

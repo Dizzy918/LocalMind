@@ -61,6 +61,8 @@ struct HoverIconButton: View {
         }
         .buttonStyle(.plain)
         .help(helpText)
+        // VoiceOver otherwise reads the symbol's name ("plus", "mic").
+        .accessibilityLabel(helpText)
         .onHover { hovering in
             withAnimation(AppTheme.Animations.quick) {
                 isHovering = hovering

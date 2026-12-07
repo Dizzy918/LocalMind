@@ -469,6 +469,7 @@ struct ChatView: View {
             }
             .buttonStyle(.plain)
             .help("Hands-free voice mode")
+            .accessibilityLabel("Voice mode")
 
             // Knowledge base — "chat with your documents". Filled when active.
             Button {
@@ -480,6 +481,8 @@ struct ChatView: View {
             }
             .buttonStyle(.plain)
             .help(useKnowledgeBase ? "Your documents are being used in chats" : "Chat with your documents")
+            .accessibilityLabel("Chat with your documents")
+            .accessibilityValue(useKnowledgeBase ? "On" : "Off")
 
             // Per-conversation model & generation parameters. "cpu" reads as
             // "which model / how it generates" for this chat specifically.
@@ -493,6 +496,7 @@ struct ChatView: View {
             }
             .buttonStyle(.plain)
             .help(hasModelParamOverride ? "Custom model / temperature set for this conversation" : "Set model & temperature for this conversation")
+            .accessibilityLabel("Model and temperature for this conversation")
             .popover(isPresented: $showingModelSettings, arrowEdge: .bottom) {
                 modelSettingsPopover
             }
@@ -510,6 +514,7 @@ struct ChatView: View {
             }
             .buttonStyle(.plain)
             .help(conversation.systemPromptOverride != nil ? "Custom instructions set for this conversation" : "Set custom instructions for this conversation")
+            .accessibilityLabel("Custom instructions for this conversation")
 
             // Export menu — kept furthest right.
             Menu {
@@ -548,6 +553,7 @@ struct ChatView: View {
             .fixedSize()
             .disabled(conversation.messages.isEmpty)
             .help("Export conversation")
+            .accessibilityLabel("Export conversation")
         }
         .padding(.horizontal, AppTheme.Spacing.xl)
         .padding(.vertical, AppTheme.Spacing.sm)
@@ -1216,6 +1222,8 @@ struct ChatView: View {
                     }
                     .buttonStyle(.plain)
                     .focusable(false)
+                    .help(isStreaming ? "Stop" : "Send (⌘↩)")
+                    .accessibilityLabel(isStreaming ? "Stop" : "Send")
                     .disabled(!canSend && !isStreaming)
                     .keyboardShortcut(.return, modifiers: .command)
                     .symbolEffect(.bounce, value: isStreaming)

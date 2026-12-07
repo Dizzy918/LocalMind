@@ -10,6 +10,15 @@ import SwiftUI
 import AppKit
 #endif
 
+/// The main window that menu commands and hand-offs (⌘N, ⌘W, opening a chat
+/// from the bubble or a shortcut) go to: the one in front, or the one most
+/// recently in front while another kind of window — Settings, the Focus
+/// Timer — has focus.
+@MainActor
+enum FrontWindow {
+    static var token: UUID?
+}
+
 struct ContentView: View {
     let aiManager: AIServiceManager
     let dataStore: DataStore
@@ -17,6 +26,9 @@ struct ContentView: View {
     let generationService: ChatGenerationService
 
     @State private var selectedSelection: SidebarSelection = .chat
+    @Environment(\.controlActiveState) private var controlActiveState
+    /// Identifies this window to `FrontWindow`.
+    @State private var windowToken = UUID()
     @State private var selectedConversationID: UUID?
     /// Unsent conversations, keyed by id — they have nothing on disk yet, so
     /// the tab strip and the chat binding both resolve them from here.
@@ -116,6 +128,10 @@ struct ContentView: View {
         )
     }
 
+    private var isCommandTarget: Bool {
+        FrontWindow.token == nil || FrontWindow.token == windowToken
+    }
+
     var body: some View {
         Group {
             switch layout {
@@ -209,28 +225,43 @@ struct ContentView: View {
         // ⌘W would close a tab but the strip wouldn't repaint until the next
         // click. Hopping to the next main-queue tick puts the mutation in a
         // clean turn so it renders immediately.
+        //
+        // Every main window hears every one of these, so each acts only if
+        // it's the window commands are meant for. Otherwise, with two windows
+        // open, ⌘W closed a tab in both and ⌘N started a chat in each.
+        .onChange(of: controlActiveState, initial: true) { _, state in
+            if state == .key || FrontWindow.token == nil {
+                FrontWindow.token = windowToken
+            }
+        }
+        .onDisappear {
+            if FrontWindow.token == windowToken { FrontWindow.token = nil }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .newConversation)) { _ in
+            guard isCommandTarget else { return }
             DispatchQueue.main.async { startNewConversation() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .openConversation)) { note in
             // The Agent Team panel saves a run as a conversation and asks us
             // to show it so the user can keep talking to that agent.
-            guard let id = note.object as? UUID else { return }
+            guard isCommandTarget, let id = note.object as? UUID else { return }
             DispatchQueue.main.async {
                 selectedSelection = .chat
                 select(id)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .closeCurrentTab)) { _ in
+            guard isCommandTarget else { return }
             DispatchQueue.main.async {
                 if let id = selectedConversationID { closeTab(id) }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .reopenClosedTab)) { _ in
+            guard isCommandTarget else { return }
             DispatchQueue.main.async { reopenLastClosedTab() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .showTabPicker)) { _ in
-            guard layout == .tabbed else { return }
+            guard isCommandTarget, layout == .tabbed else { return }
             DispatchQueue.main.async { showingTabPicker = true }
         }
     }

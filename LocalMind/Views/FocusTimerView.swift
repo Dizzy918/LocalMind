@@ -355,7 +355,13 @@ struct FocusTimerView: View {
             """
             
             do {
-                let reply = try await service.generateOnce(prompt: prompt, systemPrompt: "You are a productivity coach. Suggest specific, achievable focus goals.")
+                let reply = try await service.generateOnce(
+                    prompt: prompt,
+                    systemPrompt: "You are a productivity coach. Suggest specific, achievable focus goals.",
+                    modelOverride: nil,
+                    parameters: aiManager.aiParameters,
+                    tools: nil
+                )
                 // Reasoning models think out loud first; keep only the goal.
                 aiGoal = reply.strippingThinkBlocks.trimmingCharacters(in: .whitespacesAndNewlines)
                 if aiGoal.isEmpty { aiGoal = "Focus deeply on your most important task." }
