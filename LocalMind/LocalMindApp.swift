@@ -21,7 +21,7 @@ extension Notification.Name {
     static let showTabPicker = Notification.Name("LocalMind.showTabPicker")
 }
 
-/// Adds "New Window" back to the File menu.
+/// Adds "New Window" back to the File menu, and Window → Focus Timer.
 ///
 /// Lives in its own `Commands` type because it needs `@Environment(\.openWindow)`,
 /// which only resolves inside a `Commands`/`View` body — the app's `.commands`
@@ -35,6 +35,13 @@ struct NewWindowCommand: Commands {
                 openWindow(id: "main")
             }
             .keyboardShortcut("n", modifiers: [.command, .shift])
+        }
+        CommandGroup(before: .windowList) {
+            Button("Focus Timer") {
+                openWindow(id: "focus-timer")
+            }
+            .keyboardShortcut("f", modifiers: [.command, .option])
+            Divider()
         }
     }
 }
@@ -345,6 +352,15 @@ struct LocalMindApp: App {
             }
         }
         
+        // Its own window, so a session can run beside the chats. The session
+        // lives in FocusTimerModel, so closing the window doesn't stop it.
+        Window("Focus Timer", id: "focus-timer") {
+            FocusTimerView(aiManager: sharedAIManager, dataStore: sharedDataStore)
+                .frame(minWidth: 420, minHeight: 560)
+                .preferredColorScheme(isDarkMode ? .dark : .light)
+        }
+        .defaultSize(width: 460, height: 640)
+
         Settings {
             SettingsView(
                 aiManager: sharedAIManager,

@@ -488,14 +488,7 @@ struct AddCustomServerView: View {
     }
 
     private func parseEnv(_ raw: String) -> [String: String] {
-        var result: [String: String] = [:]
-        for line in raw.split(separator: "\n") {
-            let parts = line.split(separator: "=", maxSplits: 1).map(String.init)
-            if parts.count == 2 {
-                result[parts[0].trimmingCharacters(in: .whitespaces)] = parts[1].trimmingCharacters(in: .whitespaces)
-            }
-        }
-        return result
+        MCPEnvironmentText.parse(raw)
     }
 }
 
@@ -570,14 +563,7 @@ struct EditMCPServerView: View {
     }
 
     private func parseEnv(_ raw: String) -> [String: String] {
-        var result: [String: String] = [:]
-        for line in raw.split(separator: "\n") {
-            let parts = line.split(separator: "=", maxSplits: 1).map(String.init)
-            if parts.count == 2 {
-                result[parts[0].trimmingCharacters(in: .whitespaces)] = parts[1].trimmingCharacters(in: .whitespaces)
-            }
-        }
-        return result
+        MCPEnvironmentText.parse(raw)
     }
 }
 

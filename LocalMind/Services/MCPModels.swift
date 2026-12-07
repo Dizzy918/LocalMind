@@ -280,3 +280,33 @@ nonisolated enum MCPConnectionState: Sendable {
     case connected(serverInfo: MCPImplementation, capabilities: MCPServerCapabilities)
     case failed(String)
 }
+
+// MARK: - Environment text
+
+/// The "KEY=value, one per line" text in the MCP server editors.
+nonisolated enum MCPEnvironmentText {
+    /// Reads the lines people paste from a `.env` file or a README: blank
+    /// lines and `#` comments are skipped, a leading `export` is dropped, and
+    /// surrounding quotes are removed. Quotes used to be passed to the server
+    /// as part of the value, so a pasted `API_KEY="…"` failed to authenticate,
+    /// and a `KEY=` line (an empty value) was dropped.
+    static func parse(_ raw: String) -> [String: String] {
+        var result: [String: String] = [:]
+        for rawLine in raw.split(whereSeparator: \.isNewline) {
+            var line = rawLine.trimmingCharacters(in: .whitespaces)
+            guard !line.isEmpty, !line.hasPrefix("#") else { continue }
+            if line.hasPrefix("export ") {
+                line = String(line.dropFirst("export ".count)).trimmingCharacters(in: .whitespaces)
+            }
+            guard let equals = line.firstIndex(of: "=") else { continue }
+            let key = line[..<equals].trimmingCharacters(in: .whitespaces)
+            guard !key.isEmpty else { continue }
+            var value = line[line.index(after: equals)...].trimmingCharacters(in: .whitespaces)
+            if value.count >= 2, let first = value.first, first == "\"" || first == "'", value.last == first {
+                value = String(value.dropFirst().dropLast())
+            }
+            result[key] = value
+        }
+        return result
+    }
+}
