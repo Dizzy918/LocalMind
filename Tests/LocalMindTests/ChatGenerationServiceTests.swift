@@ -963,6 +963,27 @@ extension ChatGenerationServiceTests {
         XCTAssertEqual(dataStore.conversations.count, before, "nothing should be saved for a rejected ask")
     }
 
+    func testCancelledAutomationStopsPromptly() async throws {
+        // A shortcut the user stops cancels the ask; it must end now, not
+        // spin until the model finishes on its own.
+        mock.chunks = Array(repeating: "word ", count: 100)
+        mock.chunkDelayNanos = 50_000_000 // about five seconds in all
+        let before = dataStore.conversations.count
+        let ask = Task { try await generationService.generateForAutomation(prompt: "hi", keepInHistory: false) }
+        try await Task.sleep(for: .milliseconds(300))
+        let cancelledAt = Date()
+        ask.cancel()
+        do {
+            _ = try await ask.value
+            XCTFail("a cancelled ask should throw")
+        } catch is CancellationError {
+        } catch {
+            XCTFail("unexpected error: \(error)")
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(cancelledAt), 2)
+        XCTAssertEqual(dataStore.conversations.count, before, "a stopped ask kept out of history leaves nothing behind")
+    }
+
     func testAutomationErrorFromANotice() {
         let error = ChatGenerationService.AutomationError.from(notice: "⚠️ Server Error: boom\n\n💡 Check the logs.")
         XCTAssertEqual(error.errorDescription, "Server Error: boom")

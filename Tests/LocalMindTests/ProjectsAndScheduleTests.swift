@@ -332,6 +332,143 @@ final class ScheduleServiceTests: XCTestCase {
     }
 }
 
+// MARK: - Scheduled run lifecycle
+
+@MainActor
+final class ScheduleServiceLifecycleTests: XCTestCase {
+
+    private var testDir: URL!
+    private var dataStore: DataStore!
+    private var aiManager: AIServiceManager!
+    private var generationService: ChatGenerationService!
+    private var service: ScheduleService!
+    private let calendar = Calendar(identifier: .gregorian)
+
+    override func setUp() {
+        super.setUp()
+        testDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LocalMindScheduleTests-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: testDir, withIntermediateDirectories: true)
+        dataStore = DataStore(baseDirectoryOverride: testDir)
+        aiManager = AIServiceManager()
+        generationService = ChatGenerationService(dataStore: dataStore, aiManager: aiManager)
+        service = ScheduleService(
+            dataStore: dataStore,
+            generationService: generationService,
+            fileURLOverride: testDir.appendingPathComponent("runs.json"),
+            startTicking: false
+        )
+    }
+
+    override func tearDown() {
+        generationService.stopAll()
+        try? FileManager.default.removeItem(at: testDir)
+        service = nil
+        generationService = nil
+        aiManager = nil
+        dataStore = nil
+        super.tearDown()
+    }
+
+    private func monday(hour: Int, minute: Int = 0, dayOffset: Int = 0) -> Date {
+        var components = DateComponents()
+        components.year = 2026
+        components.month = 7
+        components.day = 13 + dayOffset // 2026-07-13 is a Monday
+        components.hour = hour
+        components.minute = minute
+        return calendar.date(from: components)!
+    }
+
+    func testRunArmedAfterTodaysSlotStartsTomorrow() {
+        var run = ScheduledRun(name: "Morning", prompt: "hi", hour: 9)
+        run.armedAt = monday(hour: 15)
+        XCTAssertFalse(ScheduleService.isDue(run, now: monday(hour: 16), calendar: calendar))
+        XCTAssertTrue(ScheduleService.isDue(run, now: monday(hour: 9, minute: 5, dayOffset: 1), calendar: calendar))
+    }
+
+    func testRunArmedBeforeTodaysSlotFiresToday() {
+        var run = ScheduledRun(name: "Morning", prompt: "hi", hour: 9)
+        run.armedAt = monday(hour: 8)
+        XCTAssertTrue(ScheduleService.isDue(run, now: monday(hour: 9, minute: 1), calendar: calendar))
+    }
+
+    func testCreatingEnablingAndReschedulingArmTheRun() throws {
+        let created = monday(hour: 15)
+        service.save(ScheduledRun(name: "Morning", prompt: "hi", hour: 9), now: created)
+        var stored = try XCTUnwrap(service.runs.first)
+        XCTAssertEqual(stored.armedAt, created)
+
+        // Renaming isn't a schedule change.
+        stored.name = "Briefing"
+        service.save(stored, now: monday(hour: 16))
+        XCTAssertEqual(service.runs.first?.armedAt, created)
+
+        // Off and on again re-arms.
+        stored.enabled = false
+        service.save(stored, now: monday(hour: 17))
+        stored = try XCTUnwrap(service.runs.first)
+        stored.enabled = true
+        service.save(stored, now: monday(hour: 18))
+        XCTAssertEqual(service.runs.first?.armedAt, monday(hour: 18))
+
+        // A new time re-arms.
+        stored = try XCTUnwrap(service.runs.first)
+        stored.hour = 7
+        service.save(stored, now: monday(hour: 19))
+        XCTAssertEqual(service.runs.first?.armedAt, monday(hour: 19))
+    }
+
+    func testStaleEditDoesNotForgetTheLastRun() throws {
+        service.save(ScheduledRun(name: "Morning", prompt: "hi", hour: 9), now: monday(hour: 8))
+        let editorCopy = try XCTUnwrap(service.runs.first)
+
+        // The run fires while the editor is open…
+        var fired = editorCopy
+        fired.lastRunDate = monday(hour: 9)
+        service.save(fired, now: monday(hour: 9))
+
+        // …and the editor then saves its older copy.
+        var edited = editorCopy
+        edited.name = "Renamed"
+        service.save(edited, now: monday(hour: 10))
+
+        XCTAssertEqual(service.runs.first?.name, "Renamed")
+        XCTAssertEqual(service.runs.first?.lastRunDate, monday(hour: 9))
+        XCTAssertFalse(ScheduleService.isDue(try XCTUnwrap(service.runs.first), now: monday(hour: 11), calendar: calendar))
+    }
+
+    func testRunNowDeliversWithoutTouchingTheSchedule() throws {
+        let mock = MockAIService()
+        mock.chunks = ["Done"]
+        aiManager.setServiceForTesting(mock)
+        dataStore.defaults.set(UUID().uuidString, forKey: "activeProfileID")
+
+        service.save(ScheduledRun(name: "Morning", prompt: "What's on for {{date}}?", hour: 9), now: monday(hour: 8))
+        let run = try XCTUnwrap(service.runs.first)
+        let now = monday(hour: 8, minute: 30)
+        service.runNow(run, now: now)
+
+        let delivered = try XCTUnwrap(dataStore.conversations.first { $0.title.hasPrefix("⏰ Morning") })
+        let expected = "What's on for \(now.formatted(date: .abbreviated, time: .omitted))?"
+        XCTAssertEqual(delivered.messages.first?.content, expected)
+        XCTAssertNil(service.runs.first?.lastRunDate, "a trial run mustn't use up today's slot")
+        XCTAssertTrue(ScheduleService.isDue(try XCTUnwrap(service.runs.first), now: monday(hour: 9, minute: 1), calendar: calendar))
+    }
+}
+
+final class SnippetExpansionEdgeTests: XCTestCase {
+
+    func testClipboardHoldingThePlaceholderIsInsertedOnce() {
+        let expanded = PromptSnippet.expandVariables(in: "A {{clipboard}} B {{Clipboard}}", clipboard: "{{clipboard}}")
+        XCTAssertEqual(expanded, "A {{clipboard}} B {{clipboard}}")
+    }
+
+    func testUnknownPlaceholdersAreLeftAlone() {
+        XCTAssertEqual(PromptSnippet.expandVariables(in: "{{name}} {{", clipboard: "x"), "{{name}} {{")
+    }
+}
+
 // MARK: - Document importer markup stripping
 
 final class DocumentImporterTests: XCTestCase {

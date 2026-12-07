@@ -25,6 +25,7 @@ Notable changes to LocalMind. Dates are release dates.
 - Prompt snippet template variables: `{{date}}`, `{{time}}`, `{{clipboard}}`
 - Knowledge base: "Sync now" for watched folders, document filtering and newest-first sorting; re-importing a document replaces it instead of duplicating chunks
 - Voice mode's pause-to-send window is adjustable (1.0–4.0s)
+- Automations have **Run now** to try one out without using up its next run, and `{{date}}` / `{{time}}` in an automation's prompt fill in when it runs
 - `PRIVACY.md`, `ROADMAP.md`, and this changelog
 - **Move chats into projects** by dragging them onto a project in the sidebar (or onto Chat to take them out), or with **Move to Project** in a chat's context menu
 - **Context window** and **response length** settings under Settings → Chat → Generation Parameters
@@ -80,6 +81,11 @@ Notable changes to LocalMind. Dates are release dates.
 - Denying access while signing in to an MCP server fails the sign-in straight away with the reason, instead of waiting for the timeout
 - **Compare with another model → Use alternative** keeps the alternative's reasoning out of the answer, records which model wrote it, and can't adopt an error message
 - Pipeline steps hide reasoning while running instead of showing raw `<think>` text
+- A new automation, or one switched back on or moved to a new time, starts at its next slot instead of firing at once because today's time had already passed
+- Saving an automation whose editor was open while it ran no longer makes it run a second time that day
+- Inserting a snippet with `{{clipboard}}` no longer hangs the app when the copied text itself contains `{{clipboard}}`
+- Cross-chat memory no longer stores an exchange twice when a chat is indexed by two things at once, and a chat deleted while it was being indexed isn't remembered afterwards
+- **Ask LocalMind** from Shortcuts works when the shortcut has to start the app (it failed before the backend was found), and stopping the shortcut stops the answer instead of leaving it running at full CPU
 
 ## 0.9 — 2026-07-19
 

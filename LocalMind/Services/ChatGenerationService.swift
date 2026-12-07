@@ -283,6 +283,14 @@ final class ChatGenerationService {
 
         let deadline = Date().addingTimeInterval(timeout)
         while isStreaming(id) {
+            // The shortcut was stopped. Task.sleep returns at once in a
+            // cancelled task, so without this the loop spun flat out until
+            // the answer finished or the timeout passed.
+            if Task.isCancelled {
+                stop(conversationID: id)
+                if !keepInHistory { removeAutomationConversation(id) }
+                throw CancellationError()
+            }
             if Date() >= deadline {
                 stop(conversationID: id)
                 if !keepInHistory { removeAutomationConversation(id) }

@@ -118,6 +118,13 @@ struct AutomationsSettingsView: View {
 
             Spacer()
 
+            Button("Run now") { scheduleService.runNow(run) }
+            .buttonStyle(.plain)
+            .foregroundStyle(AppTheme.Colors.accentPrimary)
+            .disabled(!scheduleService.canRunNow)
+            .help(scheduleService.canRunNow
+                  ? "Run it once now — the answer arrives as an unread chat; the schedule is unchanged"
+                  : "Connect a model backend first")
             Button("Edit") { editingRun = run }
                 .buttonStyle(.plain)
                 .foregroundStyle(AppTheme.Colors.accentPrimary)
@@ -182,7 +189,7 @@ struct ScheduledRunEditorView: View {
                 TextField("Name (leave empty to name it after the prompt)", text: $name)
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Prompt to run")
+                    Text("Prompt to run — {{date}} and {{time}} fill in when it runs")
                         .font(AppTheme.Typography.caption)
                         .foregroundStyle(.secondary)
                     TextEditor(text: $prompt)

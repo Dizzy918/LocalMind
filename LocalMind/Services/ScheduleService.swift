@@ -38,6 +38,10 @@ nonisolated struct ScheduledRun: Identifiable, Codable, Sendable, Hashable {
     var weekday: Int?
     var enabled: Bool
     var lastRunDate: Date?
+    /// When the run was created, switched on or rescheduled. A slot earlier
+    /// than this is skipped, so a 9:00 automation made at 15:00 starts
+    /// tomorrow instead of firing on the spot. Optional so older runs decode.
+    var armedAt: Date?
 
     init(
         id: UUID = UUID(),
@@ -49,7 +53,8 @@ nonisolated struct ScheduledRun: Identifiable, Codable, Sendable, Hashable {
         frequency: Frequency = .daily,
         weekday: Int? = nil,
         enabled: Bool = true,
-        lastRunDate: Date? = nil
+        lastRunDate: Date? = nil,
+        armedAt: Date? = nil
     ) {
         self.id = id
         self.name = name
@@ -61,6 +66,13 @@ nonisolated struct ScheduledRun: Identifiable, Codable, Sendable, Hashable {
         self.weekday = weekday
         self.enabled = enabled
         self.lastRunDate = lastRunDate
+        self.armedAt = armedAt
+    }
+
+    /// Whether `other` fires at different times than this run.
+    func hasDifferentSchedule(from other: ScheduledRun) -> Bool {
+        hour != other.hour || minute != other.minute
+            || frequency != other.frequency || weekday != other.weekday
     }
 
     /// Row-friendly frequency text — includes the day for weekly runs
@@ -107,10 +119,21 @@ final class ScheduleService {
 
     // MARK: - CRUD
 
-    func save(_ run: ScheduledRun) {
+    func save(_ run: ScheduledRun, now: Date = Date()) {
+        var run = run
         if let index = runs.firstIndex(where: { $0.id == run.id }) {
+            let stored = runs[index]
+            // An editor opened before the run last fired carries the older
+            // date; keeping it would make the run fire a second time today.
+            if let fired = stored.lastRunDate, run.lastRunDate.map({ $0 < fired }) ?? true {
+                run.lastRunDate = fired
+            }
+            if run.enabled, !stored.enabled || run.hasDifferentSchedule(from: stored) {
+                run.armedAt = now
+            }
             runs[index] = run
         } else {
+            if run.enabled, run.armedAt == nil { run.armedAt = now }
             runs.append(run)
         }
         persist()
@@ -141,6 +164,7 @@ final class ScheduleService {
         }
         guard let scheduledToday = calendar.date(bySettingHour: run.hour, minute: run.minute, second: 0, of: now),
               now >= scheduledToday else { return false }
+        if let armed = run.armedAt, scheduledToday < armed { return false }
         if let last = run.lastRunDate, calendar.isDate(last, inSameDayAs: now) { return false }
         return true
     }
@@ -183,16 +207,34 @@ final class ScheduleService {
         }
     }
 
+    /// Whether "Run now" can deliver a result right now.
+    var canRunNow: Bool {
+        generationService.hasAvailableBackend && dataStore.defaults.string(forKey: "activeProfileID") != nil
+    }
+
+    /// Runs an automation immediately, to try it out. Its schedule is left
+    /// alone: running the 9:00 briefing at 8:00 doesn't skip the 9:00 run.
+    func runNow(_ run: ScheduledRun, now: Date = Date()) {
+        guard canRunNow else { return }
+        deliver(run, at: now)
+    }
+
     private func fire(_ run: ScheduledRun, at date: Date) {
         var updated = run
         updated.lastRunDate = date
-        save(updated)
+        save(updated, now: date)
+        deliver(run, at: date)
+    }
 
+    private func deliver(_ run: ScheduledRun, at date: Date) {
         // The result is a plain conversation — the unread dot delivers it.
+        // {{date}} and {{time}} fill in as they do in snippets; the clipboard
+        // isn't read for an unattended run.
         let stamp = date.formatted(date: .abbreviated, time: .omitted)
+        let prompt = PromptSnippet.expandVariables(in: run.prompt, date: date, clipboard: nil)
         let conversation = Conversation(
             title: "⏰ \(run.name) — \(stamp)",
-            messages: [ChatMessage(role: .user, content: run.prompt)],
+            messages: [ChatMessage(role: .user, content: prompt)],
             toolType: .chat,
             emoji: "⏰",
             agentID: run.agentID

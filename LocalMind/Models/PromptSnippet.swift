@@ -36,9 +36,18 @@ nonisolated struct PromptSnippet: Identifiable, Codable, Sendable, Hashable {
         ]
         var result = text
         for (pattern, value) in replacements {
-            while let range = result.range(of: pattern, options: .caseInsensitive) {
-                result.replaceSubrange(range, with: value)
+            // Copy across rather than replacing in place: a value that itself
+            // contains the placeholder (copied text reading "{{clipboard}}")
+            // would otherwise be matched again forever.
+            var output = ""
+            var rest = result[...]
+            while let range = rest.range(of: pattern, options: .caseInsensitive) {
+                output += rest[..<range.lowerBound]
+                output += value
+                rest = rest[range.upperBound...]
             }
+            output += rest
+            result = output
         }
         return result
     }

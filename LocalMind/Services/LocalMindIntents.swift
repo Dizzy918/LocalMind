@@ -61,6 +61,7 @@ struct AskLocalMindIntent: AppIntent {
         guard !trimmed.isEmpty else {
             throw AutomationIntentError.emptyPrompt
         }
+        await AppServices.waitUntilReady(needsBackend: true)
         guard AppServices.isReadyForAutomation, let generation = AppServices.generationService else {
             throw AutomationIntentError.notReady
         }
@@ -123,6 +124,7 @@ struct NewConversationIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
+        await AppServices.waitUntilReady(needsBackend: false)
         guard AppServices.isReadyForAutomation else { throw AutomationIntentError.notReady }
         NotificationCenter.default.post(name: .newConversation, object: nil)
         return .result()
