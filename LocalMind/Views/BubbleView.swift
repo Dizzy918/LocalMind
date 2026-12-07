@@ -129,9 +129,8 @@ struct BubbleView: View {
             // Answer / streaming area
             if isStreaming || latestAnswer != nil {
                 ScrollView {
-                    Text((isStreaming ? streamingContent : (latestAnswer ?? "")).strippingThinkBlocks)
-                        .font(AppTheme.Typography.body)
-                        .textSelection(.enabled)
+                    // Formatted like the chat; plain Text showed the markdown.
+                    MessageMarkdownView(text: (isStreaming ? streamingContent : (latestAnswer ?? "")).strippingThinkBlocks)
                         .padding(AppTheme.Spacing.md)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }

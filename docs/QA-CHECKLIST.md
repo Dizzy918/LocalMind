@@ -72,6 +72,9 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 - [ ] **Switch embedding model** (Apple ↔ Ollama, needs `nomic-embed-text`
       pulled) and rebuild. Your documents survive the switch — this used to
       require deleting them all.
+- [ ] **Collections menu.** Rename a collection an agent uses; the agent's
+      editor shows the new name ticked. Rename it to another collection's name:
+      the two merge. Ungroup one, then delete one with its documents.
 
 ## 4. Conversations & data (5 min)
 
@@ -84,6 +87,8 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 - [ ] Right-click a tag in the filter bar → delete it everywhere.
 - [ ] **Archive**, **pin**, and **merge** each behave.
 - [ ] Delete a conversation. It disappears and doesn't come back on relaunch.
+- [ ] Ask for a table, a nested list, a quote and an indented code snippet.
+      Each renders formatted in the chat, the quick panel and an HTML/PDF export.
 
 ## 5. Usage insights (2 min)
 
@@ -106,6 +111,9 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       (Without this the menu-bar app can end up running with no way in.)
 - [ ] Quit and relaunch with the tabbed layout on: tabs restore.
 - [ ] Switch profiles: the sidebar and tab strip show only that profile's chats.
+- [ ] Settings → General → Theme → **Match System**, then switch macOS between
+      Light and Dark: every window, the quick panel and the bubble follow. The
+      sidebar's sun/moon button then holds the other look.
 
 ## 8. Updates (2 min)
 

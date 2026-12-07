@@ -9,7 +9,7 @@ Notable changes to LocalMind. Dates are release dates.
 
 ### Added
 - **Knowledge base collection manager** — rename a collection (or merge it into another by giving it that name), ungroup it, or delete it with its documents, from the Collections menu. Agents and projects that retrieve from a renamed collection follow the new name
-- **Tables and lists in answers** — markdown tables render as tables with column alignment instead of rows of pipes and dashes, and bulleted, numbered and task lists get real bullets, nesting and hanging indents
+- **Tables and lists in answers** — markdown tables render as tables with column alignment instead of rows of pipes and dashes, bulleted, numbered and task lists get real bullets, nesting and hanging indents, and quotes get a quote bar
 - **Match System appearance** — Settings → General → Appearance now offers Match System, Light or Dark; with Match System the app follows macOS, including when it switches at sunset. The sidebar and menu-bar sun/moon buttons still flip to the other look
 - **Faster knowledge-base indexing with Ollama** — chunks are embedded 32 to a request through `/api/embed` instead of one request each (older Ollama falls back automatically)
 - **Add a remote MCP server by URL** — Add Custom Server now offers "A remote server (URL)" with optional headers, so servers that use sign-in can be added from the app (before, only a command could be entered)
@@ -39,6 +39,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- The menu-bar quick panel and the floating bubble showed answers as raw markdown; they're formatted like the chat now
+- HTML and PDF exports printed the raw markdown (`**`, `##`, pipes, fences); they now show formatted text, lists, tables, quotes and code like the chat
 - A watched folder's changed file went back to the folder's collection when it was re-indexed, even after it had been moved to another
 - Code blocks lost the first line's indentation, and code inside a numbered or bulleted list kept the list's indent on every line
 - Code blocks in the light theme had a mid-gray header with gray text on it

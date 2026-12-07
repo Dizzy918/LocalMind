@@ -142,6 +142,20 @@ final class MarkdownBlockParsingTests: XCTestCase {
         ])
     }
 
+    func testBlockQuotesAreLiftedOut() {
+        let blocks = MessageMarkdownView.parse("""
+        As the docs say:
+        > Keep the **model** loaded
+        >but not forever.
+        That's it.
+        """)
+        XCTAssertEqual(blocks, [
+            .text("As the docs say:"),
+            .quote("Keep the **model** loaded\nbut not forever."),
+            .text("That's it.")
+        ])
+    }
+
     func testTaskItemsBecomeCheckboxes() {
         let blocks = MessageMarkdownView.parse("- [ ] Write tests\n- [x] Ship")
         XCTAssertEqual(blocks, [.list([
@@ -195,5 +209,57 @@ final class MarkdownBlockParsingTests: XCTestCase {
     func testDelimiterWithTheWrongCellCountIsNotATable() {
         let blocks = MessageMarkdownView.parse("| a | b |\n|---|")
         XCTAssertEqual(blocks, [.text("| a | b |\n|---|")])
+    }
+}
+
+final class MarkdownHTMLTests: XCTestCase {
+
+    func testInlineMarkdownBecomesTagsAndTextIsEscaped() {
+        XCTAssertEqual(
+            MarkdownHTML.inline("**Bold**, *soft* and `a<b`"),
+            "<strong>Bold</strong>, <em>soft</em> and <code>a&lt;b</code>"
+        )
+    }
+
+    func testOnlyWebAndMailLinksStayLinks() {
+        XCTAssertEqual(
+            MarkdownHTML.inline("[docs](https://example.com/a?b=1&c=2)"),
+            #"<a href="https://example.com/a?b=1&amp;c=2">docs</a>"#
+        )
+        XCTAssertFalse(MarkdownHTML.inline("[click](javascript:alert(1))").contains("<a"))
+    }
+
+    func testRawHTMLInAMessageIsShownNotRun() {
+        let html = MarkdownHTML.html(from: "Try <script>alert(1)</script> here")
+        XCTAssertFalse(html.contains("<script"))
+    }
+
+    func testBlocksBecomeTheirElements() {
+        let html = MarkdownHTML.html(from: """
+        ## Plan
+        - first
+        - second
+
+        | Step | Time |
+        |------|-----:|
+        | Build | 2m |
+
+        > careful
+        ```sh
+        make <all>
+        ```
+        """)
+        XCTAssertTrue(html.contains("<h3>Plan</h3>"))
+        XCTAssertTrue(html.contains(#"<span class="marker">•</span><span>first</span>"#))
+        XCTAssertTrue(html.contains(#"<th style="text-align: right">Time</th>"#))
+        XCTAssertTrue(html.contains(#"<td style="text-align: left">Build</td>"#))
+        XCTAssertTrue(html.contains("<blockquote>careful</blockquote>"))
+        XCTAssertTrue(html.contains(#"<pre data-language="sh"><code>make &lt;all&gt;</code></pre>"#))
+    }
+
+    func testRemoteImagesAreLinkedNotLoaded() {
+        let html = MarkdownHTML.html(from: "![chart](https://example.com/c.png)")
+        XCTAssertFalse(html.contains("<img"))
+        XCTAssertTrue(html.contains(#"<a href="https://example.com/c.png">"#))
     }
 }

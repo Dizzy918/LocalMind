@@ -14,6 +14,7 @@ nonisolated enum MarkdownBlock: Hashable, Sendable {
     case rule
     case table(MarkdownTable)
     case list([MarkdownListItem])
+    case quote(String)
 }
 
 /// One item of a bulleted, numbered or task list.
@@ -93,9 +94,9 @@ struct MessageMarkdownView: View {
         return lines.joined(separator: "\n")
     }
 
-    /// Lifts ATX headings ("## Title"), thematic breaks ("---"), pipe tables
-    /// and lists out of a text run; everything else stays together as
-    /// inline-markdown text.
+    /// Lifts ATX headings ("## Title"), thematic breaks ("---"), pipe tables,
+    /// lists and block quotes out of a text run; everything else stays
+    /// together as inline-markdown text.
     nonisolated static func splitHeadingsAndRules(_ text: String) -> [MarkdownBlock] {
         var blocks: [MarkdownBlock] = []
         var buffer: [String] = []
@@ -113,6 +114,21 @@ struct MessageMarkdownView: View {
                 flush()
                 blocks.append(.table(found.0))
                 index = found.1
+                continue
+            }
+            if trimmed.hasPrefix(">") {
+                flush()
+                var quoted: [String] = []
+                while index < lines.count {
+                    let quoteLine = lines[index].trimmingCharacters(in: .whitespaces)
+                    guard quoteLine.hasPrefix(">") else { break }
+                    var content = quoteLine.dropFirst()
+                    if content.first == " " { content = content.dropFirst() }
+                    quoted.append(String(content))
+                    index += 1
+                }
+                let text = quoted.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+                if !text.isEmpty { blocks.append(.quote(text)) }
                 continue
             }
             if listMarker(in: line) != nil, !isRule(trimmed) {
@@ -348,6 +364,17 @@ struct MessageMarkdownView: View {
                     MarkdownTableView(table: table)
                 case .list(let items):
                     MarkdownListView(items: items)
+                case .quote(let quoted):
+                    HStack(alignment: .top, spacing: AppTheme.Spacing.sm) {
+                        RoundedRectangle(cornerRadius: 1.5)
+                            .fill(AppTheme.Colors.textTertiary)
+                            .frame(width: 3)
+                        Text(LocalizedStringKey(quoted))
+                            .font(AppTheme.Typography.body)
+                            .foregroundStyle(AppTheme.Colors.textSecondary)
+                            .textSelection(.enabled)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
