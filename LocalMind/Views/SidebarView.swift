@@ -909,6 +909,7 @@ struct SidebarView: View {
                 shortcutRow("↑ ↓", "Cycle previous prompts")
                 shortcutRow("Esc", "Exit search")
                 shortcutRow("⌘V", "Paste an image or text")
+                shortcutRow("⇧⌘F", "Focus Timer")
                 // Only advertise the global hotkey when it's actually armed —
                 // otherwise the row would lie. Shows the user's real binding.
                 if globalShortcutEnabled {

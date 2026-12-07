@@ -21,6 +21,9 @@ struct TabPickerView: View {
 
     @State private var query = ""
     @FocusState private var isSearchFocused: Bool
+    /// The row Return opens, moved with ↑/↓ — Return could only ever open
+    /// the top hit, so a chat a row or two down needed the mouse.
+    @State private var highlighted = 0
 
     /// Substring match over titles. The full-text index behind
     /// `DataStore.searchConversations` searches message bodies too, which is
@@ -38,23 +41,31 @@ struct TabPickerView: View {
 
             Divider().overlay(AppTheme.Colors.divider)
 
-            ScrollView {
-                LazyVStack(spacing: 2) {
-                    if results.isEmpty {
-                        Text(query.isEmpty ? "No conversations yet" : "No matches for \"\(query)\"")
-                            .font(AppTheme.Typography.captionSecondary)
-                            .foregroundStyle(AppTheme.Colors.textTertiary)
-                            .frame(maxWidth: .infinity)
-                            .padding(.top, AppTheme.Spacing.xxl)
-                    } else {
-                        ForEach(results) { conversation in
-                            row(for: conversation)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(spacing: 2) {
+                        if results.isEmpty {
+                            Text(query.isEmpty ? "No conversations yet" : "No matches for \"\(query)\"")
+                                .font(AppTheme.Typography.captionSecondary)
+                                .foregroundStyle(AppTheme.Colors.textTertiary)
+                                .frame(maxWidth: .infinity)
+                                .padding(.top, AppTheme.Spacing.xxl)
+                        } else {
+                            ForEach(Array(results.enumerated()), id: \.element.id) { index, conversation in
+                                row(for: conversation, isHighlighted: index == highlighted)
+                                    .id(conversation.id)
+                            }
                         }
                     }
+                    .padding(AppTheme.Spacing.sm)
                 }
-                .padding(AppTheme.Spacing.sm)
+                .onChange(of: highlighted) { _, index in
+                    guard results.indices.contains(index) else { return }
+                    proxy.scrollTo(results[index].id)
+                }
             }
         }
+        .onChange(of: query) { _, _ in highlighted = 0 }
         .frame(width: 460, height: 420)
         .background(AppTheme.Colors.backgroundPrimary)
         .onAppear { isSearchFocused = true }
@@ -76,9 +87,25 @@ struct TabPickerView: View {
                         onCancel()
                         return .handled
                     }
+                    .onKeyPress(.downArrow) {
+                        highlighted = min(highlighted + 1, max(results.count - 1, 0))
+                        return .handled
+                    }
+                    .onKeyPress(.upArrow) {
+                        highlighted = max(highlighted - 1, 0)
+                        return .handled
+                    }
                     .onSubmit {
-                        // Return opens the top hit — the whole point of typing.
-                        if let first = results.first { onPick(first.id) } else { onNewChat() }
+                        // Return opens the highlighted hit (the top one until
+                        // ↑/↓ moves it) — the whole point of typing.
+                        let hits = results
+                        if hits.indices.contains(highlighted) {
+                            onPick(hits[highlighted].id)
+                        } else if let first = hits.first {
+                            onPick(first.id)
+                        } else {
+                            onNewChat()
+                        }
                     }
             }
 
@@ -108,7 +135,7 @@ struct TabPickerView: View {
         .padding(AppTheme.Spacing.lg)
     }
 
-    private func row(for conversation: Conversation) -> some View {
+    private func row(for conversation: Conversation, isHighlighted: Bool) -> some View {
         let isOpen = openTabIDs.contains(conversation.id)
         return Button {
             onPick(conversation.id)
@@ -143,7 +170,9 @@ struct TabPickerView: View {
         .buttonStyle(.plain)
         .background {
             RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusSmall)
-                .fill(isOpen ? AppTheme.Colors.hoverSubtle : Color.clear)
+                .fill(isHighlighted
+                      ? AppTheme.Colors.accentPrimary.opacity(0.14)
+                      : (isOpen ? AppTheme.Colors.hoverSubtle : Color.clear))
         }
     }
 }

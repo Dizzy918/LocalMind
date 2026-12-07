@@ -46,7 +46,7 @@ struct NewWindowCommand: Commands {
             Button("Focus Timer") {
                 openWindow(id: "focus-timer")
             }
-            .keyboardShortcut("f", modifiers: [.command, .option])
+            .keyboardShortcut("f", modifiers: [.command, .shift])
             Divider()
         }
     }

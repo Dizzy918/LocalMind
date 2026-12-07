@@ -202,14 +202,23 @@ actor MCPClient: Sendable {
         state = .disconnected
     }
 
+    /// Every tool the server offers. A server with many tools returns them a
+    /// page at a time; only the first page used to be read.
     func listTools() async throws -> [MCPTool] {
-        let response = try await sendRequest(method: "tools/list", params: nil)
-        guard let result = response.result else {
-            throw MCPError.serverError("Empty tools/list response")
-        }
-        let data = try encoder.encode(result)
-        let listResponse = try decoder.decode(MCPListToolsResponse.self, from: data)
-        return listResponse.tools
+        var tools: [MCPTool] = []
+        var cursor: String?
+        var seenCursors = Set<String>()
+        repeat {
+            let params = cursor.map { ["cursor": AnyCodable($0)] }
+            let response = try await sendRequest(method: "tools/list", params: params)
+            let data = try encoder.encode(Self.result(of: response, method: "tools/list"))
+            let page = try decoder.decode(MCPListToolsResponse.self, from: data)
+            tools += page.tools
+            cursor = page.nextCursor
+            // A server that hands back a cursor it already gave would loop forever.
+            if let next = cursor, !seenCursors.insert(next).inserted { break }
+        } while cursor != nil && seenCursors.count < 50
+        return tools
     }
 
     func callTool(name: String, arguments: [String: Any]) async throws -> [MCPToolContent] {
@@ -219,12 +228,29 @@ actor MCPClient: Sendable {
         }
 
         let response = try await sendRequest(method: "tools/call", params: params)
-        guard let result = response.result else {
-            throw MCPError.serverError("Empty tools/call response")
-        }
-        let data = try encoder.encode(result)
+        let data = try encoder.encode(Self.result(of: response, method: "tools/call"))
         let callResponse = try decoder.decode(MCPCallToolResponse.self, from: data)
+        // The tool ran and failed. Its text says why; throwing marks the call
+        // as failed in the transcript and the audit log, where it used to
+        // count as a success.
+        if callResponse.isError == true {
+            let text = callResponse.content.compactMap(\.text).joined(separator: "\n")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            throw MCPError.serverError(text.isEmpty ? "The tool reported an error." : text)
+        }
         return callResponse.content
+    }
+
+    /// A response's result, or the server's own error when it sent one. The
+    /// error used to be dropped, so every failure read "Empty … response".
+    nonisolated static func result(of response: JSONRPCResponse, method: String) throws -> AnyCodable {
+        if let error = response.error {
+            throw MCPError.serverError(error.message)
+        }
+        guard let result = response.result else {
+            throw MCPError.serverError("Empty \(method) response")
+        }
+        return result
     }
 
     // MARK: - Private Methods
@@ -516,6 +542,9 @@ actor MCPClient: Sendable {
         // Enforced per-request inside `sendRequest`, which cleans up the
         // pending continuation on expiry (the old TaskGroup race leaked it).
         let response = try await sendRequest(method: "initialize", params: params, timeout: 90)
+        if let error = response.error {
+            throw MCPError.serverError(error.message)
+        }
         guard let result = response.result else {
             throw MCPError.serverError("Empty initialize response")
         }
