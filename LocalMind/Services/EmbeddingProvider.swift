@@ -21,9 +21,32 @@ protocol EmbeddingProvider: Sendable {
     func embed(_ text: String) async -> [Double]?
     /// Cheap check that the provider is usable at this moment.
     func probe() async -> Bool
+    /// Embeds several texts, in order; nil for any that couldn't be embedded.
+    func embed(batch texts: [String]) async -> [[Double]?]
 }
 
 extension EmbeddingProvider {
+    /// One at a time, for providers with no batch form.
+    func embed(batch texts: [String]) async -> [[Double]?] {
+        var vectors: [[Double]?] = []
+        for text in texts { vectors.append(await embed(text)) }
+        return vectors
+    }
+
+    /// Every piece paired with its vector, embedded in batches; pieces that
+    /// couldn't be embedded are left out.
+    func embedPieces(_ pieces: [String], batchSize: Int = 32) async -> [(text: String, vector: [Double])] {
+        var embedded: [(text: String, vector: [Double])] = []
+        for start in stride(from: 0, to: pieces.count, by: batchSize) {
+            let batch = Array(pieces[start..<min(start + batchSize, pieces.count)])
+            let vectors = await embed(batch: batch)
+            for (text, vector) in zip(batch, vectors) {
+                if let vector { embedded.append((text, vector)) }
+            }
+        }
+        return embedded
+    }
+
     /// Human-readable label for the UI.
     var label: String {
         if id.hasPrefix("ollama:") { return "Ollama (\(id.dropFirst("ollama:".count)))" }
@@ -73,4 +96,39 @@ struct OllamaEmbeddingProvider: EmbeddingProvider {
     /// Embedding a tiny string both checks reachability and that the model is
     /// actually pulled (Ollama errors otherwise).
     func probe() async -> Bool { await embed("ping") != nil }
+
+    /// Many texts in one request through /api/embed, which runs them
+    /// together; a document used to take one round trip per chunk. Ollama
+    /// before 0.3.4 lacks the endpoint, so a failed batch falls back to one
+    /// text at a time.
+    ///
+    /// /api/embed returns unit-length vectors where /api/embeddings doesn't;
+    /// retrieval compares by cosine, which ignores length, so vectors from
+    /// either endpoint sit together in one index.
+    func embed(batch texts: [String]) async -> [[Double]?] {
+        if texts.isEmpty { return [] }
+        if texts.count == 1 { return [await embed(texts[0])] }
+        var request = URLRequest(url: baseURL.appendingPathComponent("api/embed"))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.timeoutInterval = 120
+        request.httpBody = try? JSONSerialization.data(withJSONObject: ["model": model, "input": texts])
+
+        if let (data, response) = try? await URLSession.shared.data(for: request),
+           (response as? HTTPURLResponse)?.statusCode == 200,
+           let vectors = Self.batchVectors(from: data),
+           vectors.count == texts.count {
+            return vectors.map { $0.isEmpty ? nil : $0 }
+        }
+        var vectors: [[Double]?] = []
+        for text in texts { vectors.append(await embed(text)) }
+        return vectors
+    }
+
+    /// The `embeddings` array of an /api/embed reply.
+    nonisolated static func batchVectors(from data: Data) -> [[Double]]? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let raw = object["embeddings"] as? [[Any]] else { return nil }
+        return raw.map { row in row.compactMap { ($0 as? NSNumber)?.doubleValue } }
+    }
 }
