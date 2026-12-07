@@ -141,7 +141,7 @@ extension String {
     /// none) and everything outside them as `answer`. An unterminated
     /// `<think>` counts its tail as reasoning — that's the live-streaming
     /// state while the model is still thinking.
-    var separatingThinkBlocks: (reasoning: String?, answer: String) {
+    nonisolated var separatingThinkBlocks: (reasoning: String?, answer: String) {
         guard contains("<think>") else { return (nil, self) }
         var answer = ""
         var reasoningParts: [String] = []
@@ -165,7 +165,7 @@ extension String {
     }
 
     /// The visible answer with all reasoning blocks removed.
-    var strippingThinkBlocks: String {
+    nonisolated var strippingThinkBlocks: String {
         separatingThinkBlocks.answer
     }
 }

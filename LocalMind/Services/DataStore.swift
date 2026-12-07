@@ -292,6 +292,12 @@ final class DataStore {
                 try? fileManager.removeItem(at: file)
             }
         }
+
+        // As with a single delete, what memory remembers goes too. It used to
+        // survive, so wiped conversations kept being recalled into new chats.
+        Task { @MainActor in
+            ChatMemoryStore.shared.forgetEverything()
+        }
     }
 
     func conversationsForSelection(_ selection: SidebarSelection, includeArchived: Bool = false, tag: String? = nil) -> [Conversation] {

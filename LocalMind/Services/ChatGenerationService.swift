@@ -452,7 +452,12 @@ final class ChatGenerationService {
         // Cross-conversation memory: recall similar exchanges from other
         // chats (opt-in), so "as we discussed last week" actually works.
         if UserDefaults.standard.bool(forKey: "rememberPastChats"), !lastUserMessage.isEmpty {
-            let memories = await ChatMemoryStore.shared.recall(lastUserMessage, excluding: conversationID)
+            let visible = Set(dataStore.conversationsForActiveProfile(includeArchived: true).map(\.id))
+            let memories = await ChatMemoryStore.shared.recall(
+                lastUserMessage,
+                excluding: conversationID,
+                within: visible
+            )
             if !memories.isEmpty {
                 let lines = memories
                     .map { "- [\($0.title), \($0.date.formatted(date: .abbreviated, time: .omitted))] \($0.text)" }
