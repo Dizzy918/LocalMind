@@ -256,6 +256,10 @@ final class AIServiceManager {
             )
         }
 
+        /// Tools offered this round. Dropped to nil for one closing round once
+        /// the cap is reached, so the model has to answer in words.
+        var offeredTools = tools
+
         while true {
             var turnText = ""
             var pending: [AIToolCall] = []
@@ -265,7 +269,7 @@ final class AIServiceManager {
                 systemPrompt: systemPrompt,
                 modelOverride: modelOverride,
                 parameters: parameters,
-                tools: tools
+                tools: offeredTools
             ) {
                 if !shouldContinue() {
                     answerSegments.append(turnText)
@@ -297,13 +301,33 @@ final class AIServiceManager {
             // Drop malformed calls (empty names) defensively.
             pending = pending.filter { !$0.name.isEmpty }
 
-            // No tools available, none requested, or we've hit the safety cap:
-            // this turn is the final answer.
-            guard tools != nil, !pending.isEmpty, round < maxToolRounds else {
+            // No tools offered or none requested: this turn is the final answer.
+            guard offeredTools != nil, !pending.isEmpty else {
                 return answer()
             }
-            round += 1
             if !shouldContinue() { return answer() }
+
+            // Safety cap reached with the model still asking for tools.
+            // Stopping here used to return whatever text that tool-call turn
+            // had, which is usually nothing, so the user got an empty answer.
+            // Close the open calls as not run (backends expect every call to
+            // get a result) and ask once more with no tools offered.
+            if round >= maxToolRounds {
+                var assistantTurn = ChatMessage(role: .assistant, content: turnText)
+                assistantTurn.toolCalls = pending
+                working.append(assistantTurn)
+                for call in pending {
+                    var toolMessage = ChatMessage(
+                        role: .tool,
+                        content: "Not run: this answer reached its limit of \(maxToolRounds) tool rounds. Answer now with the information you already have."
+                    )
+                    toolMessage.toolCallID = call.id
+                    working.append(toolMessage)
+                }
+                offeredTools = nil
+                continue
+            }
+            round += 1
 
             // Record the assistant's tool-call turn so the follow-up round has
             // coherent context, and show a compact live marker of what ran.

@@ -435,8 +435,37 @@ final class ChatGenerationServiceTests: XCTestCase {
             onDelta: { _ in }
         )
 
-        // 5 tool rounds, then a 6th stream call whose calls are refused by the cap.
-        XCTAssertEqual(mock.streamCalls.count, 6)
+        // 5 tool rounds, a 6th stream call whose calls are refused by the
+        // cap, then one closing call with no tools offered.
+        XCTAssertEqual(mock.streamCalls.count, 7)
+        XCTAssertNil(mock.streamCalls.last?.toolNames ?? nil, "the closing round must offer no tools")
+        XCTAssertTrue(mock.streamCalls.last?.messageRoles.last == "tool",
+                      "the refused calls must still get a tool result")
+    }
+
+    func testToolLoopAnswersInWordsAfterHittingTheCap() async throws {
+        // A model that keeps asking for tools used to leave an empty answer
+        // when the cap cut it off. The closing round must produce the text.
+        mock.scriptedRounds = [
+            [.toolCalls([AIToolCall(id: "a", name: "spin", arguments: "{}")])],
+            [.toolCalls([AIToolCall(id: "b", name: "spin", arguments: "{}")])],
+            [.text("Here's what I have so far.")]
+        ]
+
+        let outcome = try await aiManager.streamChatWithTools(
+            service: mock,
+            messages: [ChatMessage(role: .user, content: "go")],
+            systemPrompt: "s",
+            modelOverride: nil,
+            parameters: .default,
+            tools: [tool("spin")],
+            maxToolRounds: 1,
+            onDelta: { _ in }
+        )
+
+        XCTAssertEqual(outcome.text, "Here's what I have so far.")
+        XCTAssertEqual(mock.streamCalls.count, 3)
+        XCTAssertEqual(outcome.toolRuns.count, 1, "only the call inside the cap actually runs")
     }
 
     func testNoToolsMeansSingleRound() async throws {
