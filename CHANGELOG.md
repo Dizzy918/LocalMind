@@ -97,6 +97,10 @@ Notable changes to LocalMind. Dates are release dates.
 - ↑ and ↓ recall earlier prompts only from an empty message box (or one still showing a recalled prompt); in a draft they move the cursor again instead of replacing the draft, and they no longer fire while editing a message
 - **Images from the web in an answer load only when you click them.** They were fetched as soon as the answer appeared, so a model — or a web page a tool pulled into the chat — could send conversation text to any server inside an image URL
 - Markdown headings and horizontal rules in answers are rendered instead of showing as `##` and `---`
+- A failed save (for example on a full disk) no longer deletes the previous copy of the conversation
+- Opening another main window (⇧⌘N) no longer starts a second copy of every MCP server or asks for Accessibility access again
+- The floating bubble's hotkey works after closing the bubble with its close button or ⌘W (the first press used to do nothing), and brings a bubble hidden behind other windows to the front instead of hiding it
+- Pinning, archiving, tagging or moving a chat from the sidebar while it is answering no longer rolls the answer back to what the row last showed
 - Dictation keeps the last words the recognizer delivers just after you press Stop, and Voice Mode no longer leaves everything you said piled up in the message box when you close it
 - Dictation and Voice Mode no longer pick up a late result from the previous recording — it could replace what you just said, stop the new recording, or make Voice Mode send the last sentence again
 - When an OpenAI-compatible server refuses the request, the message says whether the API token is missing or was rejected, and points to Settings → Providers → OpenAI-Compatible Server (it named a section that doesn't exist)
