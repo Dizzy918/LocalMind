@@ -312,7 +312,11 @@ final class KnowledgeBaseStore {
 
     private(set) var documents: [KnowledgeDocument] = []
     /// True while a document is being chunked + embedded.
-    private(set) var isIndexing = false
+    var isIndexing: Bool { indexingJobs > 0 }
+    /// Imports and rebuilds overlap (a watched folder can import during a
+    /// rebuild), so this counts them: a flag set by each and cleared by
+    /// whichever finished first re-enabled the buttons mid-rebuild.
+    private var indexingJobs = 0
     /// True while a watched-folder sync pass is running.
     private(set) var isSyncing = false
     /// Folders whose supported files are auto-indexed and kept in sync.
@@ -396,8 +400,8 @@ final class KnowledgeBaseStore {
     /// number of chunks indexed (0 if the text yielded no usable vectors).
     @discardableResult
     func addDocument(name: String, text: String, collection: String? = nil, sourcePath: String? = nil, fileModifiedAt: Date? = nil) async -> Int {
-        isIndexing = true
-        defer { isIndexing = false }
+        indexingJobs += 1
+        defer { indexingJobs -= 1 }
 
         guard let provider = await resolveProvider() else { return 0 }
 
@@ -482,49 +486,70 @@ final class KnowledgeBaseStore {
         guard !documents.isEmpty else { return ReindexSummary() }
 
         let targetID = providerID ?? embedderID
+        let switching = targetID != embedderID
         let target = provider(forID: targetID)
         guard await target.probe() else { return ReindexSummary() }
 
-        isIndexing = true
-        defer { isIndexing = false }
+        indexingJobs += 1
+        defer { indexingJobs -= 1 }
 
         var summary = ReindexSummary()
-        var rebuiltChunks: [KnowledgeChunk] = []
-        var rebuiltDocuments: [KnowledgeDocument] = []
+        var rebuilt: [UUID: [KnowledgeChunk]] = [:]
 
-        for document in documents {
-            guard let text = await sourceText(for: document) else {
-                // Keep what's already indexed rather than silently losing the
-                // document — unless we're changing embedder, where stale
-                // vectors would be incomparable with everything else.
-                if providerID == nil || providerID == embedderID {
-                    rebuiltDocuments.append(document)
-                    rebuiltChunks.append(contentsOf: chunks.filter { $0.documentID == document.id })
+        // Every await below lets the user (or a watched folder) import,
+        // delete, re-file or clear documents, so the rebuild works from IDs
+        // and reconciles with the live library at the end instead of
+        // overwriting it with a snapshot.
+        var visited = Set<UUID>()
+        var queue = documents
+        while !queue.isEmpty {
+            for document in queue {
+                visited.insert(document.id)
+                guard documents.contains(where: { $0.id == document.id }) else { continue } // deleted meanwhile
+                guard let text = await sourceText(for: document) else {
+                    summary.failed += 1
+                    continue
                 }
-                summary.failed += 1
-                continue
+                var produced: [KnowledgeChunk] = []
+                for piece in EmbeddingService.chunk(text) {
+                    guard let embedding = await target.embed(piece) else { continue }
+                    produced.append(KnowledgeChunk(id: UUID(), documentID: document.id, text: piece, embedding: embedding))
+                }
+                guard !produced.isEmpty else {
+                    summary.failed += 1
+                    continue
+                }
+                rebuilt[document.id] = produced
+                summary.rebuilt += 1
+                summary.chunks += produced.count
             }
-
-            var produced: [KnowledgeChunk] = []
-            for piece in EmbeddingService.chunk(text) {
-                guard let embedding = await target.embed(piece) else { continue }
-                produced.append(KnowledgeChunk(id: UUID(), documentID: document.id, text: piece, embedding: embedding))
-            }
-            guard !produced.isEmpty else {
-                summary.failed += 1
-                continue
-            }
-
-            var updated = document
-            updated.chunkCount = produced.count
-            rebuiltDocuments.append(updated)
-            rebuiltChunks.append(contentsOf: produced)
-            summary.rebuilt += 1
-            summary.chunks += produced.count
+            // While switching embedders, documents imported mid-rebuild were
+            // embedded with the old model and need the new one too. Otherwise
+            // they're already current and are kept as they are.
+            queue = switching ? documents.filter { !visited.contains($0.id) } : []
         }
 
-        documents = rebuiltDocuments
-        chunks = rebuiltChunks
+        // Commit against the library as it is now: documents deleted during
+        // the rebuild stay deleted, collection changes stay, and the order is
+        // the live one. A document that couldn't be rebuilt keeps its old
+        // vectors — unless the embedder changed, where they'd be
+        // incomparable with everything else.
+        var finalDocuments: [KnowledgeDocument] = []
+        var finalChunks: [KnowledgeChunk] = []
+        let existing = Dictionary(grouping: chunks, by: \.documentID)
+        for document in documents {
+            if let produced = rebuilt[document.id] {
+                var updated = document
+                updated.chunkCount = produced.count
+                finalDocuments.append(updated)
+                finalChunks.append(contentsOf: produced)
+            } else if !switching {
+                finalDocuments.append(document)
+                finalChunks.append(contentsOf: existing[document.id] ?? [])
+            }
+        }
+        documents = finalDocuments
+        chunks = finalChunks
         embedderID = targetID
         save()
         return summary

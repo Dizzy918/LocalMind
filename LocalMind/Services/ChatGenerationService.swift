@@ -710,8 +710,12 @@ final class ChatGenerationService {
             ) else { return }
 
             let summary = reply.strippingThinkBlocks
+            // The user may have edited or deleted one of the summarized
+            // messages while this ran; then the summary is already stale.
             guard !summary.isEmpty,
-                  var fresh = dataStore.conversations.first(where: { $0.id == conversationID }) else { return }
+                  var fresh = dataStore.conversations.first(where: { $0.id == conversationID }),
+                  Conversation.sharePrefix(conversation.messages, fresh.messages, count: excludedCount)
+            else { return }
             fresh.contextSummary = summary
             fresh.summarizedMessageCount = excludedCount
             dataStore.saveConversation(fresh)
