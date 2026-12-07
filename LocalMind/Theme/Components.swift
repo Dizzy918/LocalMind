@@ -872,6 +872,14 @@ struct StatusBadge: View {
                 if !shown { isPinned = false }
             }
             .help(isConnected ? "Connected — click for details" : "Not connected — click for details")
+            .accessibilityElement()
+            .accessibilityLabel("AI backend")
+            .accessibilityValue(isConnected ? "Connected" : "Not connected")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction {
+                isPinned.toggle()
+                showingDetails = isPinned
+            }
     }
 
     private var detailsPopover: some View {

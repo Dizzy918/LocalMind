@@ -53,6 +53,11 @@ struct VoiceModeView: View {
             orb
                 .onTapGesture(perform: advancePhaseManually)
                 .help(orbHelp)
+                .accessibilityElement()
+                .accessibilityLabel(phaseLabel)
+                .accessibilityHint(orbHelp)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { advancePhaseManually() }
 
             Text(phaseLabel)
                 .font(.system(size: 15, weight: .medium))

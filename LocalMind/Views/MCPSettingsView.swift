@@ -469,7 +469,7 @@ struct MCPServerFields: View {
                 .lineLimit(3...8)
         case .remote:
             TextField("URL", text: $url, prompt: Text("https://example.com/mcp"))
-                .help("The server's MCP endpoint (Streamable HTTP or SSE)")
+                .help("The server's MCP endpoint (Streamable HTTP), often ending in /mcp")
             TextField("Headers (Name: value, one per line)", text: $headers, axis: .vertical)
                 .lineLimit(2...6)
                 .help("Only if the server takes an API key in a header. Servers that use sign-in don't need one: choose Sign In… from the server's menu after adding it.")

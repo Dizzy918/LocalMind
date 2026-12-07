@@ -35,6 +35,9 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Tabs, the backend status dot and the Voice Mode orb work with VoiceOver: they were click-only views it couldn't press (a tab also offers Close Tab as an action)
+- A remote MCP server that restarts, or lets an idle session expire, no longer breaks every later tool call with "HTTP 404": LocalMind starts a new session and retries
+- Remote MCP errors say what to do: a wrong address points at the /mcp endpoint, and other failures show the server's own message instead of a bare status code
 - Deleting a chat, agent, pipeline, automation, custom tool or MCP server asks first — each was gone on one click, with no undo (an MCP server took its API keys with it)
 - Exporting agents or pipelines says when the file couldn't be saved, instead of failing silently
 - The MCP log view keeps following new output once the log is full
