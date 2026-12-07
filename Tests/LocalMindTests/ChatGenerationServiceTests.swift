@@ -925,6 +925,22 @@ extension ChatGenerationServiceTests {
         XCTAssertFalse(generationService.isStreaming(conversation.id))
     }
 
+    func testWaitUntilFinishedReturnsAfterTheAnswerIsSaved() async {
+        mock.chunks = Array(repeating: "word ", count: 10)
+        mock.chunkDelayNanos = 20_000_000
+
+        let conversation = makeConversation()
+        generationService.start(conversationID: conversation.id)
+        await generationService.waitUntilFinished(conversation.id)
+
+        XCTAssertFalse(generationService.isStreaming(conversation.id))
+        XCTAssertEqual(storedConversation(conversation.id)?.messages.last?.role, .assistant)
+    }
+
+    func testWaitUntilFinishedReturnsAtOnceWhenIdle() async {
+        await generationService.waitUntilFinished(UUID())
+    }
+
     func testAutomationReportsTheActualFailure() async {
         mock.errorToThrow = AIServiceError.serverError("model crashed")
         do {

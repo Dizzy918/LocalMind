@@ -308,3 +308,63 @@ final class VisionModelHeuristicTests: XCTestCase {
         }
     }
 }
+
+// MARK: - Model downloads
+
+extension OllamaStreamingTests {
+
+    private func drain(_ stream: AsyncThrowingStream<OllamaPullProgress, Error>) async throws -> [OllamaPullProgress] {
+        var progress: [OllamaPullProgress] = []
+        for try await step in stream { progress.append(step) }
+        return progress
+    }
+
+    func testCompletedPullFinishes() async throws {
+        let service = try startServer(lines: [
+            #"{"status":"pulling manifest"}"#,
+            #"{"status":"pulling abc","total":100,"completed":50}"#,
+            #"{"status":"success"}"#
+        ])
+        let progress = try await drain(service.pullModel("tiny"))
+        XCTAssertEqual(progress.last?.status, "success")
+    }
+
+    func testPullThatBreaksOffIsAnError() async throws {
+        let service = try startServer(lines: [
+            #"{"status":"pulling manifest"}"#,
+            #"{"status":"pulling abc","total":100,"completed":50}"#
+        ])
+        do {
+            _ = try await drain(service.pullModel("tiny"))
+            XCTFail("a download that never reported success must not look finished")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("stopped before it finished"), "\(error)")
+        }
+    }
+
+    func testPullReportsTheServersReason() async throws {
+        let service = try startServer(
+            lines: [#"{"error":"pull model manifest: file does not exist"}"#],
+            status: 500
+        )
+        do {
+            _ = try await drain(service.pullModel("no-such-model"))
+            XCTFail("expected an error")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("file does not exist"), "\(error)")
+        }
+    }
+
+    func testStreamedPullErrorIsReported() async throws {
+        let service = try startServer(lines: [
+            #"{"status":"pulling manifest"}"#,
+            #"{"error":"max retries exceeded"}"#
+        ])
+        do {
+            _ = try await drain(service.pullModel("tiny"))
+            XCTFail("expected an error")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("max retries exceeded"), "\(error)")
+        }
+    }
+}

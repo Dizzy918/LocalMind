@@ -6,6 +6,9 @@
 //
 
 import Foundation
+#if os(macOS)
+import AppKit
+#endif
 
 /// MainActor-isolated because all consumers (SwiftUI views, AIServiceManager
 /// from main actor) read its observable state on the main actor. The
@@ -50,6 +53,23 @@ final class MCPService {
     /// single slot would drop (and hang) all but the last.
     var pendingApproval: MCPToolApprovalRequest?
     private var approvalQueue: [MCPToolApprovalRequest] = []
+
+    /// How many chat views are on screen to show approval prompts. With none —
+    /// the main window closed while the quick panel, the bubble, Shortcuts or
+    /// an automation runs a tool — a request used to wait forever for an
+    /// alert nobody could see, so it's shown as a standalone alert instead.
+    var approvalPresenters = 0 {
+        didSet {
+            // The last window closed with a prompt still up: move it to a
+            // standalone alert rather than leave it waiting unseen.
+            if oldValue > 0, approvalPresenters == 0, let pending = pendingApproval {
+                presentStandaloneApproval(pending)
+            }
+        }
+    }
+    /// The request a standalone alert is showing, so withdrawing it can
+    /// close the alert too.
+    private var standaloneApprovalID: UUID?
 
     /// Exposed tool names the user chose to "always allow", persisted across
     /// launches. Revocable in one tap from MCP settings.
@@ -404,9 +424,11 @@ final class MCPService {
 
         // Gate on user approval before anything touches the user's machine.
         let approved = await requestApproval(toolName: name, serverName: route.serverName, arguments: arguments)
-        guard approved else {
-            recordAudit(toolName: name, serverName: route.serverName, arguments: arguments, status: .denied, detail: "Denied by user")
-            throw MCPError.serverError("Tool call denied by user")
+        guard approved, !Task.isCancelled else {
+            let stopped = Task.isCancelled
+            recordAudit(toolName: name, serverName: route.serverName, arguments: arguments, status: .denied,
+                        detail: stopped ? "Not run — the answer was stopped" : "Denied by user")
+            throw MCPError.serverError(stopped ? "Tool call cancelled" : "Tool call denied by user")
         }
 
         do {
@@ -427,39 +449,50 @@ final class MCPService {
     /// Returns true if the call may proceed. Auto-approves when the global
     /// setting is off or the user already chose "always allow" for this tool;
     /// otherwise publishes a `pendingApproval` and waits for the UI to answer.
-    private func requestApproval(toolName: String, serverName: String, arguments: [String: Any]) async -> Bool {
+    // Internal (not private) so unit tests can drive the prompt directly.
+    func requestApproval(toolName: String, serverName: String, arguments: [String: Any]) async -> Bool {
         let requireApproval = UserDefaults.standard.object(forKey: "mcpRequireApproval") as? Bool ?? true
         if !requireApproval { return true }
         if autoApprovedTools.contains(toolName) { return true }
 
+        // A stopped answer mustn't leave a prompt behind: approving it later
+        // would run the tool for a request nobody is waiting on any more.
+        if Task.isCancelled { return false }
+
         let preview = Self.previewArguments(arguments)
-        return await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
-            // Guard against a double-resume if both a button and the alert's
-            // dismissal fire — resuming a continuation twice traps.
-            var settled = false
-            let finish: (Bool) -> Void = { value in
-                guard !settled else { return }
-                settled = true
-                continuation.resume(returning: value)
-            }
-            let request = MCPToolApprovalRequest(
-                toolName: toolName,
-                serverName: serverName,
-                argumentsPreview: preview
-            ) { [weak self] decision in
-                switch decision {
-                case .allowOnce:
-                    finish(true)
-                case .allowAlways:
-                    self?.autoApprovedTools.insert(toolName)
-                    self?.saveAutoApprovedTools()
-                    finish(true)
-                case .deny:
-                    finish(false)
+        let requestID = UUID()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+                // Guard against a double-resume if both a button and the alert's
+                // dismissal fire — resuming a continuation twice traps.
+                var settled = false
+                let finish: (Bool) -> Void = { value in
+                    guard !settled else { return }
+                    settled = true
+                    continuation.resume(returning: value)
                 }
-                self?.showNextApproval()
+                let request = MCPToolApprovalRequest(
+                    id: requestID,
+                    toolName: toolName,
+                    serverName: serverName,
+                    argumentsPreview: preview
+                ) { [weak self] decision in
+                    switch decision {
+                    case .allowOnce:
+                        finish(true)
+                    case .allowAlways:
+                        self?.autoApprovedTools.insert(toolName)
+                        self?.saveAutoApprovedTools()
+                        finish(true)
+                    case .deny:
+                        finish(false)
+                    }
+                    self?.retireApproval(requestID)
+                }
+                enqueueApproval(request)
             }
-            enqueueApproval(request)
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.withdrawApproval(requestID) }
         }
     }
 
@@ -467,16 +500,86 @@ final class MCPService {
     /// concurrent tool calls prompt one at a time instead of clobbering.
     private func enqueueApproval(_ request: MCPToolApprovalRequest) {
         if pendingApproval == nil {
-            pendingApproval = request
+            show(request)
         } else {
             approvalQueue.append(request)
         }
     }
 
-    /// Advances to the next queued approval after the current one is answered.
-    private func showNextApproval() {
-        pendingApproval = approvalQueue.isEmpty ? nil : approvalQueue.removeFirst()
+    private func show(_ request: MCPToolApprovalRequest) {
+        pendingApproval = request
+        if approvalPresenters == 0 { presentStandaloneApproval(request) }
     }
+
+    /// Takes an answered request off screen (or out of the queue) and shows
+    /// the next one.
+    private func retireApproval(_ id: UUID) {
+        if pendingApproval?.id == id {
+            if approvalQueue.isEmpty {
+                pendingApproval = nil
+            } else {
+                show(approvalQueue.removeFirst())
+            }
+        } else {
+            approvalQueue.removeAll { $0.id == id }
+        }
+    }
+
+    /// The generation behind a request was stopped: answer it "deny" so the
+    /// tool can't run, and close its prompt.
+    private func withdrawApproval(_ id: UUID) {
+        let request = pendingApproval?.id == id ? pendingApproval : approvalQueue.first { $0.id == id }
+        #if os(macOS)
+        if standaloneApprovalID == id { NSApp.abortModal() }
+        #endif
+        request?.respond(.deny)
+    }
+
+    /// The approval prompt for when no chat view is on screen to show it.
+    private func presentStandaloneApproval(_ request: MCPToolApprovalRequest) {
+        #if os(macOS)
+        let requestID = request.id
+        // Run from the run loop rather than from a main-actor job. A modal
+        // alert started inside a job holds the main queue, stalling every
+        // other main-actor task — other chats' streams, and the withdraw that
+        // would close this alert — until it's dismissed.
+        RunLoop.main.perform(inModes: [.common]) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.runStandaloneApproval(requestID)
+            }
+        }
+        #endif
+    }
+
+    #if os(macOS)
+    private func runStandaloneApproval(_ id: UUID) {
+        // By now the request may have been answered in a window, withdrawn,
+        // or already be on screen.
+        guard let request = pendingApproval, request.id == id,
+              standaloneApprovalID == nil, approvalPresenters == 0 else { return }
+        standaloneApprovalID = id
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "Allow tool call?"
+        alert.informativeText = "\(request.serverName) wants to run “\(request.toolName)”.\n\n\(request.argumentsPreview)"
+        alert.addButton(withTitle: "Allow once")
+        alert.addButton(withTitle: "Always allow this tool")
+        alert.addButton(withTitle: "Deny")
+        let response = alert.runModal()
+        standaloneApprovalID = nil
+        switch response {
+        case .alertFirstButtonReturn: request.respond(.allowOnce)
+        case .alertSecondButtonReturn: request.respond(.allowAlways)
+        default: request.respond(.deny)
+        }
+        // A request that came up while this alert was open was turned away
+        // by the guard above; show it now.
+        if let next = pendingApproval, next.id != id, approvalPresenters == 0 {
+            presentStandaloneApproval(next)
+        }
+    }
+    #endif
 
     @discardableResult
     private func recordAudit(toolName: String, serverName: String, arguments: [String: Any],
@@ -582,9 +685,18 @@ struct MCPToolCallRecord: Identifiable, Sendable {
 struct MCPToolApprovalRequest: Identifiable {
     enum Decision { case allowOnce, allowAlways, deny }
 
-    let id = UUID()
+    let id: UUID
     let toolName: String
     let serverName: String
     let argumentsPreview: String
     let respond: (Decision) -> Void
+
+    init(id: UUID = UUID(), toolName: String, serverName: String, argumentsPreview: String,
+         respond: @escaping (Decision) -> Void) {
+        self.id = id
+        self.toolName = toolName
+        self.serverName = serverName
+        self.argumentsPreview = argumentsPreview
+        self.respond = respond
+    }
 }

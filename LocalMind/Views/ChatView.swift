@@ -200,10 +200,18 @@ struct ChatView: View {
             }
         }
         .onAppear {
+            // This view shows tool-approval prompts; while none is on screen
+            // the MCP service shows them as standalone alerts.
+            aiManager.mcpService?.approvalPresenters += 1
             restoreDraft()
             generationService.markSeen(conversation.id)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                 isInputFocused = true
+            }
+        }
+        .onDisappear {
+            if let mcp = aiManager.mcpService {
+                mcp.approvalPresenters = max(0, mcp.approvalPresenters - 1)
             }
         }
         .onChange(of: conversation.messages.count) { oldCount, newCount in
@@ -1353,14 +1361,22 @@ struct ChatView: View {
         clearDraft()
         
         dataStore.saveConversation(conversation)
-        
-        // Trigger a background task to guess the icon and title if this is the first message
-        if conversation.messages.filter({ $0.role == .user }).count == 1 {
-            generateEmojiIfNeeded()
-            generateTitleIfNeeded()
-        }
 
+        let isFirstMessage = conversation.messages.filter({ $0.role == .user }).count == 1
         generationService.start(conversationID: conversation.id)
+
+        // Name the chat once the first answer is in. Sent first, the title
+        // and emoji requests queued ahead of the answer on servers that run
+        // one request at a time (Ollama's default), so the first reply waited
+        // for two extra generations — long ones with a reasoning model.
+        if isFirstMessage {
+            let conversationID = conversation.id
+            Task {
+                await generationService.waitUntilFinished(conversationID)
+                generateEmojiIfNeeded()
+                generateTitleIfNeeded()
+            }
+        }
     }
     
     /// Asks the AI to generate a title for the conversation
@@ -1427,8 +1443,10 @@ struct ChatView: View {
               let service = aiManager.currentService else { return }
         
         Task { @MainActor in
+            // The topic is in the opening lines; a pasted document needn't be
+            // sent again in full just to pick an icon.
             let prompt = """
-            Pick ONE emoji that best represents this topic: "\(firstMessage.content)"
+            Pick ONE emoji that best represents this topic: "\(String(firstMessage.content.prefix(300)))"
             Reply with EXACTLY one emoji character. Nothing else.
             """
             
@@ -1687,19 +1705,17 @@ struct ChatView: View {
                 case .html: content = self.renderHTML()
                 case .pdf: return
                 }
-                try? content.write(to: url, atomically: true, encoding: .utf8)
+                do {
+                    try content.write(to: url, atomically: true, encoding: .utf8)
+                } catch {
+                    ChatExportFailure.show(error)
+                }
             }
         }
     }
 
     private func exportPDF(to url: URL) {
-        let html = renderHTML()
-        let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 800, height: 1100))
-        let coordinator = PDFExportCoordinator(targetURL: url)
-        webView.navigationDelegate = coordinator
-        // Retain the coordinator until the navigation completes
-        objc_setAssociatedObject(webView, &PDFExportCoordinator.associationKey, coordinator, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-        webView.loadHTMLString(html, baseURL: nil)
+        PDFExportCoordinator.export(html: renderHTML(), to: url)
     }
 
     private func renderMarkdown() -> String {
@@ -1892,23 +1908,61 @@ private func optimizeImageForAI(_ image: NSImage) -> Data? {
 
 #if os(macOS)
 final class PDFExportCoordinator: NSObject, WKNavigationDelegate {
-    static var associationKey: UInt8 = 0
-    let targetURL: URL
+    /// Exports in progress. Nothing else holds the off-screen web view, and
+    /// one that's freed mid-load never finishes — the export used to produce
+    /// no file at all. Each entry removes itself when it's done.
+    private static var inFlight: Set<PDFExportCoordinator> = []
 
-    init(targetURL: URL) {
+    let targetURL: URL
+    private let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 800, height: 1100))
+
+    static func export(html: String, to url: URL) {
+        let coordinator = PDFExportCoordinator(targetURL: url)
+        inFlight.insert(coordinator)
+        coordinator.webView.navigationDelegate = coordinator
+        coordinator.webView.loadHTMLString(html, baseURL: nil)
+    }
+
+    private init(targetURL: URL) {
         self.targetURL = targetURL
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        let config = WKPDFConfiguration()
-        webView.createPDF(configuration: config) { [targetURL] result in
+        webView.createPDF(configuration: WKPDFConfiguration()) { [self] result in
             switch result {
             case .success(let data):
-                try? data.write(to: targetURL)
+                do {
+                    try data.write(to: targetURL, options: .atomic)
+                } catch {
+                    ChatExportFailure.show(error)
+                }
             case .failure(let error):
-                print("PDF export failed: \(error.localizedDescription)")
+                ChatExportFailure.show(error)
             }
+            Self.inFlight.remove(self)
         }
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        ChatExportFailure.show(error)
+        Self.inFlight.remove(self)
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        ChatExportFailure.show(error)
+        Self.inFlight.remove(self)
+    }
+}
+
+/// Tells the user an export didn't happen. Write failures used to be
+/// swallowed, leaving them to find out when the file wasn't there.
+enum ChatExportFailure {
+    static func show(_ error: Error) {
+        let alert = NSAlert()
+        alert.messageText = "The chat couldn't be exported"
+        alert.informativeText = error.localizedDescription
+        alert.alertStyle = .warning
+        alert.runModal()
     }
 }
 #endif
