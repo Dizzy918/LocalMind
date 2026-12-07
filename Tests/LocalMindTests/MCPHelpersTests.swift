@@ -146,6 +146,19 @@ final class MCPResolveExecutableTests: XCTestCase {
         XCTAssertTrue(resolved.hasSuffix("/ls"), "expected an absolute path ending in /ls, got \(resolved)")
     }
 
+    func testShellPathIgnoresWhateverElseTheShellPrints() {
+        let output = """
+        Welcome back! 3 updates available.
+        nvm: using node 22
+        \(MCPClient.pathMarker)/Users/me/.nvm/bin:/opt/homebrew/bin::/usr/bin
+        """
+        XCTAssertEqual(MCPClient.parseShellPath(output), ["/Users/me/.nvm/bin", "/opt/homebrew/bin", "/usr/bin"])
+    }
+
+    func testShellPathWithoutTheMarkerIsEmpty() {
+        XCTAssertEqual(MCPClient.parseShellPath("/usr/bin:/bin\n"), [])
+    }
+
     func testBareNameThatDoesNotExistThrows() {
         XCTAssertThrowsError(try MCPClient.resolveExecutable("definitely-not-a-real-binary-xyz"))
     }
@@ -278,5 +291,52 @@ final class MCPMessageRoutingTests: XCTestCase {
         XCTAssertEqual(json["id"] as? Int, 7)
         XCTAssertEqual((json["error"] as? [String: Any])?["code"] as? Int, -32601)
         XCTAssertNil(json["result"])
+    }
+}
+
+// MARK: - Line splitting for stdio pipes
+
+final class LineBufferTests: XCTestCase {
+
+    func testLineSplitAcrossReadsComesOutWhole() {
+        let buffer = LineBuffer()
+        XCTAssertEqual(buffer.append(Data("{\"id\":".utf8)), [])
+        XCTAssertEqual(buffer.append(Data("1}\n{\"id\":2}\n".utf8)), ["{\"id\":1}", "{\"id\":2}"])
+        XCTAssertNil(buffer.remainder())
+    }
+
+    func testCRLFEndingsAreStripped() {
+        let buffer = LineBuffer()
+        XCTAssertEqual(buffer.append(Data("a\r\nb\n".utf8)), ["a", "b"])
+    }
+
+    func testBlankLinesAreKept() {
+        let buffer = LineBuffer()
+        XCTAssertEqual(buffer.append(Data("a\n\nb\n".utf8)), ["a", "", "b"])
+    }
+
+    func testCharacterSplitBetweenReadsIsDecodedWhole() {
+        let bytes = Array("é\n".utf8)  // 0xC3 0xA9 0x0A
+        let buffer = LineBuffer()
+        XCTAssertEqual(buffer.append(Data(bytes[..<1])), [])
+        XCTAssertEqual(buffer.append(Data(bytes[1...])), ["é"])
+    }
+
+    func testLastLineWithoutNewlineIsTheRemainder() {
+        let buffer = LineBuffer()
+        XCTAssertEqual(buffer.append(Data("a\ntail".utf8)), ["a"])
+        XCTAssertEqual(buffer.remainder(), "tail")
+        XCTAssertNil(buffer.remainder())
+    }
+
+    func testPipeStreamDeliversEveryLineAndEnds() async {
+        let pipe = Pipe()
+        let lines = PipeLines.stream(from: pipe.fileHandleForReading)
+        pipe.fileHandleForWriting.write(Data("one\ntw".utf8))
+        pipe.fileHandleForWriting.write(Data("o\nthree".utf8))
+        try? pipe.fileHandleForWriting.close()
+        var received: [String] = []
+        for await line in lines { received.append(line) }
+        XCTAssertEqual(received, ["one", "two", "three"])
     }
 }
