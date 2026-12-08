@@ -1848,7 +1848,7 @@ struct ChatView: View {
             .item { display: flex; gap: 6px; margin: 2px 0; }
             .marker { flex: none; min-width: 1em; color: #6e6e73; }
             hr { border: none; border-top: 1px solid #d2d2d7; margin: 12px 0; }
-            img { max-width: 100%; }
+            img { max-width: 100%; max-height: 900px; }
             .user img { max-width: 320px; border-radius: 8px; }
             .attachment { font-size: 13px; color: #515154; }
             @media print {
@@ -1971,7 +1971,9 @@ final class PDFExportCoordinator: NSObject, WKNavigationDelegate {
     private static var inFlight: Set<PDFExportCoordinator> = []
 
     let targetURL: URL
-    private let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 800, height: 1100))
+    /// As wide as the export's text column and its padding, so the page is
+    /// scaled to the paper's width with no empty band either side.
+    private let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 760, height: 1100))
 
     static func export(html: String, to url: URL) {
         let coordinator = PDFExportCoordinator(targetURL: url)
@@ -1985,6 +1987,45 @@ final class PDFExportCoordinator: NSObject, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        // Where the lines are, so page breaks can go between them.
+        webView.evaluateJavaScript(PDFPagination.layoutScript) { [self] json, _ in
+            let paperSize = NSPrintInfo.shared.paperSize
+            let pages = (json as? String)
+                .flatMap(PDFPagination.layout(fromJSON:))
+                .map { PDFPagination.pageRects(for: $0, paperSize: paperSize) } ?? []
+            if pages.isEmpty {
+                captureWhole()
+            } else {
+                capture(pages[...], paperSize: paperSize, into: [])
+            }
+        }
+    }
+
+    /// Captures each page's stretch of the chat in turn, then lays them out
+    /// on paper. createPDF on its own makes one page as tall as the chat,
+    /// which prints as a thin strip; a capture of just one stretch holds
+    /// only what's drawn there, so a page's text is only the text you see.
+    private func capture(_ pages: ArraySlice<CGRect>, paperSize: CGSize, into captures: [Data]) {
+        guard let page = pages.first else {
+            Self.write(captures, paperSize: paperSize, to: targetURL)
+            Self.inFlight.remove(self)
+            return
+        }
+        let configuration = WKPDFConfiguration()
+        configuration.rect = page
+        webView.createPDF(configuration: configuration) { [self] result in
+            switch result {
+            case .success(let data):
+                capture(pages.dropFirst(), paperSize: paperSize, into: captures + [data])
+            case .failure:
+                captureWhole()
+            }
+        }
+    }
+
+    /// The whole chat as createPDF draws it, for when it couldn't be
+    /// captured page by page.
+    private func captureWhole() {
         webView.createPDF(configuration: WKPDFConfiguration()) { [self] result in
             switch result {
             case .success(let data):
@@ -1997,6 +2038,19 @@ final class PDFExportCoordinator: NSObject, WKNavigationDelegate {
                 ChatExportFailure.show(error)
             }
             Self.inFlight.remove(self)
+        }
+    }
+
+    private static func write(_ captures: [Data], paperSize: CGSize, to url: URL) {
+        Task.detached(priority: .userInitiated) {
+            do {
+                guard let pdf = PDFPagination.compose(captures, paperSize: paperSize) else {
+                    throw CocoaError(.fileWriteUnknown)
+                }
+                try pdf.write(to: url, options: .atomic)
+            } catch {
+                await MainActor.run { ChatExportFailure.show(error) }
+            }
         }
     }
 
