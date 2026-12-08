@@ -28,6 +28,8 @@ struct ContentView: View {
     @State private var selectedSelection: SidebarSelection = .chat
     /// Bumped by ⌥⌘F; the sidebar opens its search field.
     @State private var sidebarSearchRequest = 0
+    /// ⌃Tab or ⇧⌃Tab without tabs: the sidebar selects the chat after or before.
+    @State private var adjacentChatRequest: AdjacentChatRequest?
     @Environment(\.controlActiveState) private var controlActiveState
     /// Identifies this window to `FrontWindow`.
     @State private var windowToken = UUID()
@@ -278,8 +280,13 @@ struct ContentView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .selectAdjacentTab)) { note in
-            guard isCommandTarget, layout == .tabbed, let step = note.object as? Int,
-                  let id = ChatTabBar.tab(after: selectedConversationID, in: openTabIDs, step: step) else { return }
+            guard isCommandTarget, let step = note.object as? Int else { return }
+            // Without tabs, the next or previous chat in the sidebar's list.
+            guard layout == .tabbed else {
+                DispatchQueue.main.async { adjacentChatRequest = AdjacentChatRequest(step: step) }
+                return
+            }
+            guard let id = ChatTabBar.tab(after: selectedConversationID, in: openTabIDs, step: step) else { return }
             DispatchQueue.main.async { select(id) }
         }
         .onReceive(NotificationCenter.default.publisher(for: .showTabPicker)) { _ in
@@ -361,7 +368,8 @@ struct ContentView: View {
             profileStore: profileStore,
             generationService: generationService,
             onNewConversation: startNewConversation,
-            searchRequest: sidebarSearchRequest
+            searchRequest: sidebarSearchRequest,
+            adjacentChatRequest: adjacentChatRequest
         )
     }
 
