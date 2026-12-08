@@ -22,7 +22,7 @@ nonisolated enum AgentRouter {
         Specialists:
         \(menu)
 
-        User message: "\(question.prefix(400))"
+        User message: "\(ChatGenerationService.retrievalQuery(from: question, limit: 400))"
 
         Reply with EXACTLY one specialist name from the list, nothing else.
         """

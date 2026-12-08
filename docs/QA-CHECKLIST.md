@@ -121,8 +121,8 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 - [ ] Drop a long PDF on a chat. It waits as a chip above the message box
       with its name and length; the box stays empty. Type a question, switch
       to another chat and back: the chip and the question are still there.
-      Send. Your message shows the question, then a folded row with the
-      file's name and line count; clicking it shows the text. The answer
+      Send. Your message shows a folded row with the file's name and line
+      count, then the question; clicking the row shows the text. The answer
       still uses the document. Drop a file again and click its ✕: it's gone.
 - [ ] Copy a long log (more than 10,000 characters) and paste it into the
       message box: it becomes a "Pasted text" chip. Right-click it → Put in

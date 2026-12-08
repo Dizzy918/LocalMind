@@ -1530,7 +1530,9 @@ struct ChatView: View {
               let service = aiManager.currentService else { return }
         
         Task { @MainActor in
-            let truncated = String(firstMessage.content.prefix(300))
+            // The question, then the start of any attached file: a message
+            // opens with its files, and the title is about the question.
+            let truncated = ChatGenerationService.retrievalQuery(from: firstMessage.content, limit: 300)
             let prompt = """
             Generate a short, specific title (3-6 words) for a conversation that starts with this message:
 
@@ -1577,7 +1579,7 @@ struct ChatView: View {
             // The topic is in the opening lines; a pasted document needn't be
             // sent again in full just to pick an icon.
             let prompt = """
-            Pick ONE emoji that best represents this topic: "\(String(firstMessage.content.prefix(300)))"
+            Pick ONE emoji that best represents this topic: "\(ChatGenerationService.retrievalQuery(from: firstMessage.content, limit: 300))"
             Reply with EXACTLY one emoji character. Nothing else.
             """
             
