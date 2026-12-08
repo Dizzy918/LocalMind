@@ -26,13 +26,13 @@ struct OnboardingView: View {
 
     @State private var step: Step = .welcome
 
-    // Model pull state (Ollama path)
-    @State private var isPulling = false
-    @State private var pullStatus = ""
-    @State private var pullFraction: Double?
-    @State private var pullError: String?
-    @State private var pullTask: Task<Void, Never>?
+    /// The model download (Ollama path). Shared with Settings and kept
+    /// outside this view, so finishing or skipping onboarding mid-download
+    /// doesn't cancel it — Settings → Providers shows it carrying on.
+    private let pull = ModelPullModel.shared
     @State private var isRechecking = false
+
+    private var isPulling: Bool { pull.isPulling }
 
     private let recommendation = ModelRecommender.recommendationForThisMac()
 
@@ -49,7 +49,6 @@ struct OnboardingView: View {
         }
         .frame(width: 520, height: 480)
         .background(AppTheme.Colors.backgroundPrimary)
-        .onDisappear { pullTask?.cancel() }
     }
 
     // MARK: - Step 1: Welcome
@@ -209,13 +208,13 @@ struct OnboardingView: View {
 
             if isPulling {
                 VStack(alignment: .leading, spacing: 4) {
-                    if let fraction = pullFraction {
+                    if let fraction = pull.fraction {
                         ProgressView(value: fraction)
                     } else {
                         ProgressView()
                             .controlSize(.small)
                     }
-                    Text(pullStatus)
+                    Text(pull.status.isEmpty ? "Starting download…" : pull.status)
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -231,7 +230,7 @@ struct OnboardingView: View {
                 }
             }
 
-            if let pullError {
+            if let pullError = pull.errorMessage {
                 Text(pullError)
                     .font(.system(size: 11))
                     .foregroundStyle(.red)
@@ -331,31 +330,8 @@ struct OnboardingView: View {
     }
 
     private func startRecommendedPull() {
-        guard !isPulling else { return }
-        isPulling = true
-        pullError = nil
-        pullStatus = "Starting download…"
-        pullFraction = nil
-
-        pullTask = Task {
-            do {
-                for try await progress in aiManager.pullOllamaModel(recommendation.modelID) {
-                    if Task.isCancelled { break }
-                    pullStatus = progress.status
-                    if let fraction = progress.fraction {
-                        pullFraction = fraction
-                    }
-                }
-                if !Task.isCancelled {
-                    await aiManager.refreshModelList()
-                    await aiManager.detectAndConnect()
-                }
-            } catch {
-                if !Task.isCancelled {
-                    pullError = error.localizedDescription
-                }
-            }
-            isPulling = false
+        pull.start(recommendation.modelID, aiManager: aiManager) {
+            Task { await aiManager.detectAndConnect() }
         }
     }
 

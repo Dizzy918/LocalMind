@@ -49,7 +49,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
-- A model download started in Settings → Providers keeps going when you switch tabs or close Settings, and its progress is there when you come back; leaving the pane used to cancel it
+- A model download started in Settings → Providers or onboarding keeps going when you switch tabs, close Settings or finish onboarding, and its progress is there in Settings; leaving used to cancel it
 - Saving a project or agent no longer keeps a knowledge collection that has since been deleted (a project limited to only that collection found nothing), and a project whose agent was deleted shows the default agent instead of a blank picker
 - The floating bubble's screenshot button hides the bubble while it captures, so the bubble no longer covers part of the screenshot
 - With more than one display, the floating bubble opens on the display the pointer is on
