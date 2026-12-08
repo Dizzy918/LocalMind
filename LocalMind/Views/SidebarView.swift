@@ -49,6 +49,8 @@ struct SidebarView: View {
     @State private var activeTag: String?
     /// Conversation awaiting a new tag name, and the name being typed.
     @State private var taggingConversation: Conversation?
+    @State private var renamingConversation: Conversation?
+    @State private var newTitle = ""
     @State private var newTagName = ""
     /// Project row a conversation is being dragged over, for its highlight.
     @State private var dropTargetProjectID: UUID?
@@ -185,6 +187,19 @@ struct SidebarView: View {
             }
         } message: {
             Text("Tags group loose chats without moving them into a project.")
+        }
+        .alert("Rename Chat", isPresented: Binding(
+            get: { renamingConversation != nil },
+            set: { if !$0 { renamingConversation = nil } }
+        )) {
+            TextField("Name", text: $newTitle)
+            Button("Rename") {
+                if let conversation = renamingConversation {
+                    dataStore.renameConversation(conversation, to: newTitle)
+                }
+                renamingConversation = nil
+            }
+            Button("Cancel", role: .cancel) { renamingConversation = nil }
         }
     }
 
@@ -585,6 +600,13 @@ struct SidebarView: View {
                             // Drag onto a project to move it there.
                             .draggable(ConversationDrag.payload(for: conversation.id))
                             .contextMenu {
+                                Button {
+                                    newTitle = conversation.title
+                                    renamingConversation = conversation
+                                } label: {
+                                    Label("Rename…", systemImage: "pencil")
+                                }
+
                                 Button {
                                     dataStore.togglePin(conversation)
                                 } label: {

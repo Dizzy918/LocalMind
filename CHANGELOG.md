@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- **Rename a chat** from its right-click menu in the sidebar. A name you give a chat stays; the generated title used to replace it
 - Installed models in Settings → Providers have a **Use** button that makes them the model chats use
 - The context window goes up to 64K and 128K tokens, for long-text models on Macs with the memory for them
 - **Syntax highlighting in code blocks** — keywords, strings, comments and numbers are coloured for Swift, Python, JavaScript and TypeScript, shell, Go, Rust, the C family (C, C++, Objective-C, Java, Kotlin, C#, Dart, PHP), SQL, JSON, YAML, HTML and XML, CSS, Ruby and Lua — in the chat, and in HTML and PDF exports and printouts

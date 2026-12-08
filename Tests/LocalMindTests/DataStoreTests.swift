@@ -246,6 +246,28 @@ final class DataStoreTests: XCTestCase {
         XCTAssertNotNil(stored.projectID)
     }
 
+    func testRenamingKeepsTheNameOnOneLineAndIgnoresBlanks() {
+        let rowCopy = savedConversation("Old name")
+        var fresh = rowCopy
+        fresh.messages.append(ChatMessage(role: .assistant, content: "the answer"))
+        dataStore.saveConversation(fresh)
+
+        dataStore.renameConversation(rowCopy, to: "  Tax\nquestions ")
+        var stored = dataStore.conversations.first { $0.id == rowCopy.id }!
+        XCTAssertEqual(stored.title, "Tax questions")
+        XCTAssertEqual(stored.messages.count, 2, "renaming an old copy keeps newer messages")
+
+        dataStore.renameConversation(rowCopy, to: " \n ")
+        stored = dataStore.conversations.first { $0.id == rowCopy.id }!
+        XCTAssertEqual(stored.title, "Tax questions")
+    }
+
+    func testOnlyAStandInTitleIsReplacedByAGeneratedOne() {
+        XCTAssertTrue(Conversation.isStandInTitle("New Conversation", firstMessage: "How do I sort?"))
+        XCTAssertTrue(Conversation.isStandInTitle("How do I sort?", firstMessage: "How do I sort?"))
+        XCTAssertFalse(Conversation.isStandInTitle("Sorting homework", firstMessage: "How do I sort?"))
+    }
+
     func testTagsSurviveAReload() {
         let convo = savedConversation("Persisted")
         dataStore.setTags(["keepme"], for: convo)
