@@ -318,6 +318,20 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertEqual(storedConversation(conversation.id)?.messages.last?.isFailureNotice, false)
     }
 
+    func testAStoppedAnswerGoesBackWithoutTheStopNote() async {
+        mock.chunks = ["Answer"]
+        var conversation = makeConversation(question: "First question")
+        conversation.messages.append(ChatMessage(role: .assistant, content: "Half an answer" + ChatMessage.stoppedMarker))
+        conversation.messages.append(ChatMessage(role: .user, content: "Go on"))
+        dataStore.saveConversation(conversation)
+        generationService.start(conversationID: conversation.id)
+        await waitForFinish(conversation.id)
+
+        XCTAssertEqual(mock.streamCalls.last?.messageContents, ["First question", "Half an answer", "Go on"])
+        XCTAssertTrue(storedConversation(conversation.id)?.messages[1].content.hasSuffix("*[Generation stopped]*") ?? false,
+                      "the chat still shows it was stopped")
+    }
+
     // MARK: Agents in the pipeline
 
     func testAgentPromptTemperatureAndAttribution() async {
