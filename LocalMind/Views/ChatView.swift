@@ -1127,21 +1127,26 @@ struct ChatView: View {
             VStack(spacing: AppTheme.Spacing.md) {
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: AppTheme.Spacing.sm) {
                     SuggestionChip(icon: "pencil.and.outline", text: "Help me write an email", color: .blue) {
-                        inputText = "Help me write a professional email about "
+                        startSuggestion("Help me write a professional email about ")
                     }
                     SuggestionChip(icon: "lightbulb", text: "Brainstorm ideas", color: .orange) {
-                        inputText = "Help me brainstorm ideas for "
+                        startSuggestion("Help me brainstorm ideas for ")
                     }
                     SuggestionChip(icon: "doc.text.magnifyingglass", text: "Summarize a document", color: .purple) {
-                        inputText = "Can you summarize this for me: "
+                        // The document is what's missing: ask for it first.
+                        if pickFile() {
+                            startSuggestion("Summarize this.")
+                        } else {
+                            startSuggestion("Can you summarize this for me: ")
+                        }
                     }
                     SuggestionChip(icon: "chevron.left.forwardslash.chevron.right", text: "Help me code", color: .green) {
-                        inputText = "Help me write code that "
+                        startSuggestion("Help me write code that ")
                     }
                 }
                 .frame(maxWidth: 600)
 
-                Text("Drop or paste (Cmd+V) an image to analyze it")
+                Text("Drop files, a folder, an image or a web link here, or paste them with ⌘V")
                     .font(AppTheme.Typography.captionSecondary)
                     .foregroundStyle(AppTheme.Colors.textTertiary)
             }
@@ -1299,8 +1304,8 @@ struct ChatView: View {
                         HoverIconButton(
                             systemName: "paperclip",
                             size: 16,
-                            helpText: "Attach file",
-                            action: pickFile
+                            helpText: "Attach files or a folder",
+                            action: { pickFile() }
                         )
 
                         HoverIconButton(
@@ -2200,7 +2205,15 @@ struct ChatView: View {
 
     // MARK: - File Attachment
     
-    private func pickFile() {
+    /// A suggestion's opening words in the message box, ready to finish.
+    private func startSuggestion(_ text: String) {
+        inputText = text
+        isInputFocused = true
+    }
+
+    /// Whether anything was picked.
+    @discardableResult
+    private func pickFile() -> Bool {
         let openPanel = NSOpenPanel()
         openPanel.allowedContentTypes = [.image, .folder]
             + DocumentImporter.supportedExtensions.compactMap { UTType(filenameExtension: $0) }
@@ -2209,8 +2222,9 @@ struct ChatView: View {
         openPanel.canCreateDirectories = false
         openPanel.title = "Select files or a folder to attach"
 
-        guard openPanel.runModal() == .OK else { return }
+        guard openPanel.runModal() == .OK, !openPanel.urls.isEmpty else { return false }
         for url in openPanel.urls { attachFile(at: url) }
+        return true
     }
 
     /// Attaches a picked or dropped file. Images go to the model's vision
