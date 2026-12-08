@@ -348,6 +348,22 @@ final class UsageInsightsTests: XCTestCase {
         XCTAssertEqual(insights.agents.first?.messages, 2)
     }
 
+    func testPipelineStepsCountTowardsTheirAgent() {
+        let insights = UsageInsights.compute(from: [
+            Conversation(title: "t", messages: [
+                assistant(model: "m", agent: "Writer (step 1)"),
+                assistant(model: "m", agent: "Critic (step 2)"),
+                assistant(model: "m", agent: "Writer (step 3)"),
+                assistant(model: "m", agent: "LocalMind (step 4)")   // default assistant
+            ])
+        ])
+        XCTAssertEqual(insights.agents.map(\.name), ["Writer", "Critic"])
+        XCTAssertEqual(insights.agents.first?.messages, 2)
+        XCTAssertEqual(UsageInsights.agentName(fromLabel: "Step (step) maker"), "Step (step) maker")
+        XCTAssertNil(UsageInsights.agentName(fromLabel: "  "))
+        XCTAssertNil(UsageInsights.agentName(fromLabel: "Assistant (step 2)"), "older pipeline runs")
+    }
+
     func testBusiestDayPicksTheHighestCount() throws {
         let calendar = Calendar(identifier: .gregorian)
         let day1 = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 3, day: 1, hour: 9)))

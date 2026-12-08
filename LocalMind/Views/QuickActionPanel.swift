@@ -414,7 +414,7 @@ struct QuickActionPanel: View {
                 }
                 var aiMessage = ChatMessage(role: .assistant, content: answer)
                 aiMessage.reasoning = reasoning
-                aiMessage.modelUsed = currentModelLabel(for: service.backend)
+                aiMessage.modelUsed = aiManager.defaultModelLabel(for: service.backend)
                 if !outcome.toolRuns.isEmpty { aiMessage.toolRuns = outcome.toolRuns }
                 aiMessage.promptTokens = outcome.usage?.promptTokens
                 aiMessage.completionTokens = outcome.usage?.completionTokens
@@ -450,7 +450,7 @@ struct QuickActionPanel: View {
         var partial = ChatMessage(role: .assistant, content: answer)
         partial.reasoning = reasoning
         if let backend = aiManager.currentService?.backend {
-            partial.modelUsed = currentModelLabel(for: backend)
+            partial.modelUsed = aiManager.defaultModelLabel(for: backend)
         }
         currentConversation?.messages.append(partial)
         currentConversation?.updatedAt = Date()
@@ -466,14 +466,6 @@ struct QuickActionPanel: View {
         currentConversation = dataStore.conversations.first { $0.id == id }
     }
 
-    private func currentModelLabel(for backend: AIBackend) -> String? {
-        switch backend {
-        case .ollama: return aiManager.selectedOllamaModel
-        case .openAICompatible: return aiManager.selectedOpenAIModel
-        case .appleFoundationModels: return "Apple Intelligence"
-        case .none: return nil
-        }
-    }
     
     private func openMainApp() {
         #if os(macOS)

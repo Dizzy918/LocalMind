@@ -412,6 +412,17 @@ final class AIServiceManager {
     /// team run mix backends). Falls back to the current service when the
     /// requested backend is unreachable, so a dead pin degrades gracefully
     /// instead of erroring.
+    /// The model a backend answers with when nothing pins one: what an
+    /// answer records as its model.
+    func defaultModelLabel(for backend: AIBackend) -> String? {
+        switch backend {
+        case .ollama: return selectedOllamaModel
+        case .openAICompatible: return selectedOpenAIModel
+        case .appleFoundationModels: return "Apple Intelligence"
+        case .none: return nil
+        }
+    }
+
     func service(matching backend: AIBackend?) async -> (any AIServiceProtocol)? {
         guard let backend, backend != currentBackend else { return currentService }
         switch backend {

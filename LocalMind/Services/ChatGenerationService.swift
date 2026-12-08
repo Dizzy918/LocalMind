@@ -606,7 +606,7 @@ final class ChatGenerationService {
                     }
                     assistantMessage.agentName = agent?.name
                     assistantMessage.agentEmoji = agent?.emoji
-                    assistantMessage.modelUsed = effectiveModel ?? defaultModelLabel(for: service.backend)
+                    assistantMessage.modelUsed = effectiveModel ?? aiManager.defaultModelLabel(for: service.backend)
                     if !outcome.toolRuns.isEmpty {
                         assistantMessage.toolRuns = outcome.toolRuns
                     }
@@ -790,12 +790,4 @@ final class ChatGenerationService {
 
     /// Human-readable default model for a backend, for message attribution
     /// when no explicit model was pinned.
-    private func defaultModelLabel(for backend: AIBackend) -> String? {
-        switch backend {
-        case .ollama: return aiManager.selectedOllamaModel
-        case .openAICompatible: return aiManager.selectedOpenAIModel
-        case .appleFoundationModels: return "Apple Intelligence"
-        case .none: return nil
-        }
-    }
 }
