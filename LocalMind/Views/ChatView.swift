@@ -33,9 +33,6 @@ struct ChatView: View {
         generationService.isStreaming(conversation.id)
     }
 
-    private var streamingContent: String {
-        generationService.streamingText(conversation.id)
-    }
     
     // Vision / Drop states
     @State private var attachedImageData: Data?
@@ -1007,27 +1004,14 @@ struct ChatView: View {
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                     }
 
-                    if isStreaming && !streamingContent.isEmpty {
-                        MessageBubble(
-                            message: streamingPreviewMessage,
-                            isStreaming: true,
-                            onPlay: { voiceManager.speak(text: streamingContent) }
+                    if isStreaming {
+                        StreamingAnswerView(
+                            generationService: generationService,
+                            conversationID: conversation.id,
+                            voiceManager: voiceManager,
+                            isFollowingLatest: isFollowingLatest,
+                            proxy: proxy
                         )
-                        .id("streaming")
-                    } else if isStreaming {
-                        HStack(spacing: AppTheme.Spacing.md) {
-                            Image(systemName: "sparkles")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(AppTheme.Colors.accentPrimary)
-                                .frame(width: 28, height: 28)
-                                .background {
-                                    Circle()
-                                        .fill(AppTheme.Colors.accentPrimary.opacity(0.12))
-                                }
-                            TypingIndicator()
-                            Spacer()
-                        }
-                        .id("typing")
                     }
                 }
                 .frame(maxWidth: 720)
@@ -1069,25 +1053,9 @@ struct ChatView: View {
                 if conversation.messages.last?.role == .user { isFollowingLatest = true }
                 if isFollowingLatest { scrollToBottom(proxy: proxy) }
             }
-            .onChange(of: streamingContent) { _, _ in
-                if isFollowingLatest { scrollToBottom(proxy: proxy) }
-            }
         }
     }
 
-    /// The in-progress answer as a message, carrying the answering agent's
-    /// attribution so the streaming bubble is labeled like the final one.
-    /// Reasoning is split out live, so while the model is still inside a
-    /// <think> block the bubble shows a "Thinking…" disclosure, not raw tags.
-    private var streamingPreviewMessage: ChatMessage {
-        let (reasoning, answer) = streamingContent.separatingThinkBlocks
-        var message = ChatMessage(role: .assistant, content: answer)
-        message.reasoning = reasoning
-        let attribution = generationService.liveAttribution(conversation.id)
-        message.agentName = attribution.name
-        message.agentEmoji = attribution.emoji
-        return message
-    }
     
     // MARK: - Welcome Layout (centered input like ChatGPT/Claude)
 
@@ -2828,6 +2796,65 @@ struct ModelCompareView: View {
             isGenerating = false
             didFinish = true
         }
+    }
+}
+
+/// The answer coming in, or the typing dots before its first word. A view
+/// of its own so that each new word redraws this alone: when the chat read
+/// the text itself, every word re-evaluated the whole conversation above it.
+private struct StreamingAnswerView: View {
+    let generationService: ChatGenerationService
+    let conversationID: UUID
+    let voiceManager: VoiceManager
+    let isFollowingLatest: Bool
+    let proxy: ScrollViewProxy
+
+    var body: some View {
+        let text = generationService.streamingText(conversationID)
+        Group {
+            if text.isEmpty {
+                HStack(spacing: AppTheme.Spacing.md) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(AppTheme.Colors.accentPrimary)
+                        .frame(width: 28, height: 28)
+                        .background {
+                            Circle()
+                                .fill(AppTheme.Colors.accentPrimary.opacity(0.12))
+                        }
+                    TypingIndicator()
+                    Spacer()
+                }
+                .id("typing")
+            } else {
+                MessageBubble(
+                    message: preview(of: text),
+                    isStreaming: true,
+                    onPlay: { voiceManager.speak(text: text) }
+                )
+                .id("streaming")
+            }
+        }
+        .onChange(of: text) { _, _ in
+            guard isFollowingLatest else { return }
+            withAnimation(AppTheme.Animations.quick) {
+                proxy.scrollTo("streaming", anchor: .bottom)
+            }
+        }
+    }
+
+    /// The in-progress answer as a message, carrying the answering agent's
+    /// attribution so the streaming bubble is labeled like the final one.
+    /// Reasoning is split out live, so while the model is still inside a
+    /// <think> block the bubble shows a "Thinking…" disclosure, not raw tags.
+    private func preview(of text: String) -> ChatMessage {
+        let (reasoning, answer) = text.separatingThinkBlocks
+        var message = ChatMessage(role: .assistant, content: answer)
+        message.reasoning = reasoning
+        let attribution = generationService.liveAttribution(conversationID)
+        message.agentName = attribution.name
+        message.agentEmoji = attribution.emoji
+        return message
     }
 }
 
