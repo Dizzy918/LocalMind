@@ -21,6 +21,9 @@ extension Notification.Name {
     static let closeCurrentTab = Notification.Name("LocalMind.closeCurrentTab")
     /// Posted by ⇧⌘T; ContentView reopens the most recently closed tab.
     static let reopenClosedTab = Notification.Name("LocalMind.reopenClosedTab")
+    /// Posted by ⌃Tab (object 1) and ⇧⌃Tab (object -1); ContentView shows
+    /// the next or previous tab.
+    static let selectAdjacentTab = Notification.Name("LocalMind.selectAdjacentTab")
     /// Posted by ⌘T; ContentView raises the searchable conversation picker.
     static let showTabPicker = Notification.Name("LocalMind.showTabPicker")
     /// Posted when the floating bubble is summoned, so its field takes focus.
@@ -407,6 +410,16 @@ struct LocalMindApp: App {
                         NotificationCenter.default.post(name: .reopenClosedTab, object: nil)
                     }
                     .keyboardShortcut("t", modifiers: [.command, .shift])
+
+                    Button("Show Next Tab") {
+                        NotificationCenter.default.post(name: .selectAdjacentTab, object: 1)
+                    }
+                    .keyboardShortcut(.tab, modifiers: .control)
+
+                    Button("Show Previous Tab") {
+                        NotificationCenter.default.post(name: .selectAdjacentTab, object: -1)
+                    }
+                    .keyboardShortcut(.tab, modifiers: [.control, .shift])
                 }
             }
 
