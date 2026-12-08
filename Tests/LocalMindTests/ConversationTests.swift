@@ -353,4 +353,12 @@ final class AppAppearanceTests: XCTestCase {
         let finished = stopped.editedAnswer("Half an answer, finished by hand")
         XCTAssertEqual(finished?.wasStopped, false)
     }
+
+    func testCopyingAStoppedAnswerLeavesOutItsNote() {
+        let stopped = ChatMessage(role: .assistant, content: "Half an answer" + ChatMessage.stoppedMarker)
+        XCTAssertEqual(ConversationExport.copiedText(of: stopped), "Half an answer")
+        XCTAssertEqual(ConversationExport.quote(of: stopped), "> Half an answer")
+        let question = ChatMessage(role: .user, content: "Why?")
+        XCTAssertEqual(ConversationExport.copiedText(of: question), "Why?")
+    }
 }

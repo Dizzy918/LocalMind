@@ -1014,7 +1014,7 @@ struct ChatView: View {
                         MessageBubble(
                             message: message,
                             isStreaming: false,
-                            onPlay: { voiceManager.speak(text: message.content) },
+                            onPlay: { voiceManager.speak(text: message.forModel.content) },
                             onDelete: { deleteMessage(message) },
                             onEdit: editAction(for: message),
                             onRegenerate: message.role == .assistant ? { regenerate(from: message) } : nil,
@@ -1900,7 +1900,7 @@ struct ChatView: View {
     private func copyLastAnswer() {
         guard let answer = conversation.messages.last(where: { $0.role == .assistant && !$0.isFailureNotice }) else { return }
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(ConversationExport.visibleText(of: answer), forType: .string)
+        NSPasteboard.general.setString(ConversationExport.copiedText(of: answer), forType: .string)
     }
 
     /// Switch which stored variant of an assistant turn is displayed.
