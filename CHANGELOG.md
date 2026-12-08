@@ -47,6 +47,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- A global shortcut on the A key (⌥A, ⌃A …) was saved but read back as ⌥ Space, and changing the shortcut after macOS refused one left it unregistered until relaunch. Settings now says when a shortcut is taken, and refuses combinations without ⌘, ⌥ or ⌃ (⇧A would have swallowed every capital A); a function key on its own is allowed
+- Turning on the global shortcut no longer asks for Accessibility access, which it never needed
 - Dictation no longer crashes the app when started again after the microphone failed to start or the input device changed (the audio tap was left installed), and a recording that macOS stops because the device changed now ends and says so instead of looking live while hearing nothing
 - With a tag filter that matched nothing, the sidebar said "No conversations yet"; it now names the tag and offers Show all
 - Deleting a document that came from a watched folder (or a collection holding some) only lasted until the next sync, which indexed the file again; it now stays out while the file is in the folder, and the folder's row offers to index such files again

@@ -253,8 +253,7 @@ struct LocalMindApp: App {
                     // Everything below is app-wide and runs once. ⇧⌘N opens
                     // another main window, and each one's onAppear used to
                     // start a second MCP service — a duplicate process for
-                    // every configured server — re-run the memory sync and ask
-                    // for Accessibility access again.
+                    // every configured server — and re-run the memory sync.
                     guard !AppLaunch.didRunSetup else { return }
                     AppLaunch.didRunSetup = true
 
@@ -318,7 +317,6 @@ struct LocalMindApp: App {
                     }
                     if enableGlobalShortcut {
                         HotkeyManager.shared.registerHotkey()
-                        HotkeyManager.shared.requestPermissions()
                     }
                 }
                 .onChange(of: appearance) { _, newValue in
@@ -327,7 +325,6 @@ struct LocalMindApp: App {
                 .onChange(of: enableGlobalShortcut) { _, isEnabled in
                     if isEnabled {
                         HotkeyManager.shared.registerHotkey()
-                        HotkeyManager.shared.requestPermissions()
                     } else {
                         HotkeyManager.shared.unregisterHotkey()
                     }

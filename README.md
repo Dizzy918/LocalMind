@@ -313,11 +313,16 @@ Config/
 
 | Shortcut | Action |
 |----------|--------|
-| `Cmd + Return` | Send message |
+| `Return` or `Cmd + Return` | Send message |
+| `Option + Return` | New line in the message |
+| `Cmd + N` | New conversation (new tab in the tabbed layout) |
+| `Cmd + Shift + N` | New window |
+| `Cmd + T` / `Cmd + Shift + T` | Open a conversation in a tab / reopen the closed tab (tabbed layout) |
 | `Cmd + F` | Find in conversation |
-| `Cmd + V` | Paste image from clipboard |
+| `Cmd + Shift + F` | Focus Timer |
+| `Cmd + V` | Paste an image or text |
 | `Up / Down` | Navigate prompt history |
-| `Ctrl + Space` | Toggle floating bubble (global) |
+| `Option + Space` | Toggle floating bubble (global; off by default, change it in Settings → General → Hotkeys) |
 
 ## Configuration
 

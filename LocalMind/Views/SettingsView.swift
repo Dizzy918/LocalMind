@@ -181,7 +181,7 @@ struct SettingsView: View {
             Section("Hotkeys") {
                 Toggle("Enable Global Shortcut", isOn: $enableGlobalShortcut)
                 HotkeyRecorderRow()
-                Text("Summons the LocalMind floating bubble from anywhere. Requires accessibility permissions.")
+                Text("Summons the LocalMind floating bubble from anywhere. Use ⌘, ⌥ or ⌃ in the shortcut, or a function key on its own.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -669,14 +669,26 @@ struct SettingsView: View {
 struct HotkeyRecorderRow: View {
     @State private var isRecording = false
     @State private var currentDescription: String = HotkeyManager.shared.currentShortcutDescription()
+    @State private var refused = HotkeyManager.shared.wasRefused
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            row
+            if refused {
+                Label("\(currentDescription) is taken by macOS or another app. Pick another shortcut.", systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
+        }
+    }
+
+    private var row: some View {
         HStack {
             Text("Global Shortcut")
             Spacer()
             if isRecording {
                 ShortcutRecorder { keyCode, modifiers in
-                    HotkeyManager.shared.updateHotkey(keyCode: keyCode, modifiers: modifiers)
+                    refused = !HotkeyManager.shared.updateHotkey(keyCode: keyCode, modifiers: modifiers)
                     currentDescription = HotkeyManager.shared.currentShortcutDescription()
                     isRecording = false
                 }
@@ -686,7 +698,7 @@ struct HotkeyRecorderRow: View {
                     .buttonStyle(.bordered)
             }
             Button("Reset") {
-                HotkeyManager.shared.resetHotkey()
+                refused = !HotkeyManager.shared.resetHotkey()
                 currentDescription = HotkeyManager.shared.currentShortcutDescription()
                 isRecording = false
             }
