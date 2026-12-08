@@ -534,7 +534,8 @@ final class ChatGenerationService {
             maxMessages: maxMessages,
             tokenBudget: tokenBudget
         )
-        let recentMessages = selection.included
+        // Failure notices are for the user, not part of the conversation.
+        let recentMessages = selection.included.filter { !$0.isFailureNotice }
 
         // When older turns fell out of the window, stand in for them with the
         // rolling summary (refreshed in the background after each answer).

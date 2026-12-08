@@ -128,6 +128,14 @@ nonisolated struct ChatMessage: Identifiable, Codable, Sendable {
     /// lets the UI avoid presenting a guess as though it were measured.
     var hasMeasuredTokens: Bool { completionTokens != nil }
 
+    /// A notice LocalMind wrote where an answer should be ("⚠️ Couldn't
+    /// reach Ollama…"). It's for the user: sent back to the model as one of
+    /// its own turns, the model would read that it had been offline, and
+    /// apologize for it. A model's own answer names its model.
+    var isFailureNotice: Bool {
+        role == .assistant && modelUsed == nil && content.hasPrefix("⚠️")
+    }
+
     init(id: UUID = UUID(), role: MessageRole, content: String, imageData: Data? = nil, attachedFileName: String? = nil, attachedFileContent: String? = nil, timestamp: Date = Date()) {
         self.id = id
         self.role = role

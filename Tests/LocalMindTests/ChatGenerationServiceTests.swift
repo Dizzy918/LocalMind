@@ -297,6 +297,27 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertFalse(generationService.isStreaming(conversation.id))
     }
 
+    func testAFailureNoticeIsntSentBackAsAnAnswer() async {
+        mock.errorToThrow = AIServiceError.serverError("boom")
+        var conversation = makeConversation(question: "First question")
+        generationService.start(conversationID: conversation.id)
+        await waitForFinish(conversation.id)
+        XCTAssertEqual(storedConversation(conversation.id)?.messages.last?.isFailureNotice, true)
+
+        mock.errorToThrow = nil
+        mock.chunks = ["Answer"]
+        conversation = storedConversation(conversation.id)!
+        conversation.messages.append(ChatMessage(role: .user, content: "Second question"))
+        dataStore.saveConversation(conversation)
+        generationService.start(conversationID: conversation.id)
+        await waitForFinish(conversation.id)
+
+        let sent = mock.streamCalls.last?.messageContents ?? []
+        XCTAssertEqual(sent.filter { $0.hasPrefix("⚠️") }, [])
+        XCTAssertEqual(sent.suffix(2), ["First question", "Second question"])
+        XCTAssertEqual(storedConversation(conversation.id)?.messages.last?.isFailureNotice, false)
+    }
+
     // MARK: Agents in the pipeline
 
     func testAgentPromptTemperatureAndAttribution() async {
