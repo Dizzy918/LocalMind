@@ -129,6 +129,11 @@ struct ChatView: View {
             Button("") { openChatSearch() }
                 .keyboardShortcut("f", modifiers: .command)
                 .opacity(0)
+
+            // ⌘. stops an answer, as it stops things across macOS.
+            Button("") { if isStreaming { stopStreaming() } }
+                .keyboardShortcut(".", modifiers: .command)
+                .opacity(0)
             
             VStack(spacing: 0) {
                 if conversation.messages.isEmpty && !isStreaming {
@@ -1284,6 +1289,12 @@ struct ChatView: View {
                             .lineLimit(1...8)
                             .opacity(isDictating && voiceManager.isRecording ? 0 : 1)
                             .focused($isInputFocused)
+                            // Esc in the message box stops an answer coming in.
+                            .onKeyPress(.escape) {
+                                guard isStreaming else { return .ignored }
+                                stopStreaming()
+                                return .handled
+                            }
                     }
                     .onChange(of: voiceManager.transcribedText) { _, newText in
                         guard isDictating, voiceManager.isRecording || inputText == dictatedInput else { return }
@@ -1316,7 +1327,7 @@ struct ChatView: View {
                     }
                     .buttonStyle(.plain)
                     .focusable(false)
-                    .help(isStreaming ? "Stop" : "Send (⌘↩)")
+                    .help(isStreaming ? "Stop (Esc)" : "Send (⌘↩)")
                     .accessibilityLabel(isStreaming ? "Stop" : "Send")
                     .disabled(!canSend && !isStreaming)
                     .keyboardShortcut(.return, modifiers: .command)
