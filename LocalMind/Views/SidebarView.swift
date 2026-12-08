@@ -958,6 +958,7 @@ struct SidebarView: View {
                 shortcutRow("↑ ↓", "Cycle previous prompts")
                 shortcutRow("⌘F", "Search this conversation")
                 shortcutRow("Esc", "Exit search")
+                shortcutRow("⌘P", "Print this conversation")
                 shortcutRow("⌘V", "Paste an image or text")
                 shortcutRow("⇧⌘F", "Focus Timer")
                 // Only advertise the global hotkey when it's actually armed —

@@ -103,6 +103,8 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       and the PDF shows the picture.
 - [ ] Export a long chat as PDF. It has several pages of your paper size, no
       line is cut in half at a page break, and links in it open.
+- [ ] Press ⌘P in a chat. The print panel previews the conversation on the
+      same pages as the PDF export, not the message field.
 
 ## 5. Usage insights (2 min)
 
