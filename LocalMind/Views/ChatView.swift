@@ -134,6 +134,15 @@ struct ChatView: View {
             Button("") { if isStreaming { stopStreaming() } }
                 .keyboardShortcut(".", modifiers: .command)
                 .opacity(0)
+
+            // ⌘R asks again for the last answer; ⇧⌘C copies it.
+            Button("") { regenerateLastAnswer() }
+                .keyboardShortcut("r", modifiers: .command)
+                .opacity(0)
+
+            Button("") { copyLastAnswer() }
+                .keyboardShortcut("c", modifiers: [.command, .shift])
+                .opacity(0)
             
             VStack(spacing: 0) {
                 if conversation.messages.isEmpty && !isStreaming {
@@ -1715,6 +1724,19 @@ struct ChatView: View {
         dataStore.saveConversation(conversation)
 
         generationService.start(conversationID: conversation.id, carryVariants: carryVariants)
+    }
+
+    /// ⌘R: another try at the answer the chat ends with.
+    private func regenerateLastAnswer() {
+        guard !isStreaming, let last = conversation.messages.last, last.role == .assistant else { return }
+        regenerate(from: last)
+    }
+
+    /// ⇧⌘C: the latest answer as it reads, on the clipboard.
+    private func copyLastAnswer() {
+        guard let answer = conversation.messages.last(where: { $0.role == .assistant && !$0.isFailureNotice }) else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(ConversationExport.visibleText(of: answer), forType: .string)
     }
 
     /// Switch which stored variant of an assistant turn is displayed.
