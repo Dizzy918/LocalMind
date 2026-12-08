@@ -206,6 +206,40 @@ nonisolated struct Conversation: Identifiable, Codable, Sendable {
 
     /// Whether `title` is one LocalMind put there (the default, or the start
     /// of the first message) rather than a name the user chose.
+    /// A new chat holding this one's messages — all of them, or those up to
+    /// and including `messageID` — with the same agent, model, prompt, tags
+    /// and project, so a conversation can go two ways without losing either.
+    /// Earlier versions kept from edits stay behind, and the copy isn't
+    /// pinned or archived. The rolling summary goes along only when every
+    /// message it stands in for does.
+    func copy(through messageID: UUID? = nil, now: Date = Date()) -> Conversation {
+        var kept = messages
+        if let messageID, let index = messages.firstIndex(where: { $0.id == messageID }) {
+            kept = Array(messages[...index])
+        }
+        var copy = Conversation(
+            title: title + " copy",
+            messages: kept,
+            toolType: toolType,
+            customToolID: customToolID,
+            emoji: emoji,
+            systemPromptOverride: systemPromptOverride,
+            modelOverride: modelOverride,
+            temperatureOverride: temperatureOverride,
+            agentID: agentID,
+            projectID: projectID,
+            profileID: profileID,
+            createdAt: now
+        )
+        copy.autoRouteAgent = autoRouteAgent
+        copy.tags = tags
+        if summarizedMessageCount > 0, summarizedMessageCount <= kept.count {
+            copy.contextSummary = contextSummary
+            copy.summarizedMessageCount = summarizedMessageCount
+        }
+        return copy
+    }
+
     static func isStandInTitle(_ title: String, firstMessage: String) -> Bool {
         title == "New Conversation" || title == provisionalTitle(from: firstMessage)
     }

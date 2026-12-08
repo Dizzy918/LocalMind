@@ -507,6 +507,15 @@ final class DataStore {
         }
     }
 
+    /// Saves a copy of a chat — all of it, or up to and including one
+    /// message — and returns it.
+    @discardableResult
+    func duplicateConversation(_ conversation: Conversation, through messageID: UUID? = nil) -> Conversation {
+        let copy = stored(conversation).copy(through: messageID)
+        saveConversation(copy)
+        return copy
+    }
+
     /// Gives a chat the name the user chose. A blank name changes nothing.
     func renameConversation(_ conversation: Conversation, to title: String) {
         guard let name = Conversation.chosenName(title) else { return }

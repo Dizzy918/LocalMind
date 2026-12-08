@@ -12,6 +12,17 @@ enum SidebarSelection: Hashable {
     case chat
     case customTool(String)
     case project(UUID)
+
+    /// The list a conversation is shown in.
+    init(for conversation: Conversation) {
+        if let projectID = conversation.projectID {
+            self = .project(projectID)
+        } else if let toolID = conversation.customToolID {
+            self = .customTool(toolID)
+        } else {
+            self = .chat
+        }
+    }
 }
 
 /// Main sidebar with tool navigation and conversation history
@@ -647,6 +658,12 @@ struct SidebarView: View {
                                     }
                                 } label: {
                                     Label("Tags", systemImage: "tag")
+                                }
+
+                                Button {
+                                    selectedConversationID = dataStore.duplicateConversation(conversation).id
+                                } label: {
+                                    Label("Duplicate", systemImage: "plus.square.on.square")
                                 }
 
                                 Button {

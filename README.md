@@ -65,7 +65,7 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **Per-Agent Tool Allowlists** — limit an agent to specific MCP tools, or disable tools for it entirely; pre-approved tools also work in team runs
 - **Per-Conversation Model & Temperature** — pin a specific model or creativity level for one chat without changing your global default
 - **Compare Models Side-by-Side** — regenerate any answer with another model and keep the one you prefer
-- **Conversation Branches** — editing or regenerating saves the previous version so you can restore it
+- **Conversation Branches** — editing or regenerating saves the previous version so you can restore it; **New Chat from Here** on an answer, or **Duplicate** on a chat, copies the conversation so you can take it another way
 - **Tool-Call Approval & Audit** — approve each MCP tool call before it runs and review a log of what the AI did
 - **Full-Text Search** — multi-word search across all conversation content, not just titles
 - **Find in Conversation** — ⌘F inside any chat jumps between matches with the active one spotlighted
