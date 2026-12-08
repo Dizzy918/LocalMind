@@ -48,6 +48,13 @@ nonisolated enum ConversationExport {
             if hasPicture(message) { output += "🖼️ Picture attached\n\n" }
             if let file = message.attachedFileName { output += "📎 \(file)\n\n" }
             output += "\(visibleText(of: message))\n\n"
+            let cited = citedSources(of: message).map { source -> String in
+                let name = source.documentName
+                    .replacingOccurrences(of: "[", with: "\\[")
+                    .replacingOccurrences(of: "]", with: "\\]")
+                return webLink(of: source).map { "[\(name)](<\($0)>)" } ?? name
+            }
+            if !cited.isEmpty { output += "Sources: \(cited.joined(separator: ", "))\n\n" }
         }
         return output
     }
@@ -58,9 +65,29 @@ nonisolated enum ConversationExport {
             output += "[\(speaker(for: message).uppercased())]\n"
             if hasPicture(message) { output += "Attached: a picture\n" }
             if let file = message.attachedFileName { output += "Attached: \(file)\n" }
-            output += "\(visibleText(of: message))\n\n"
+            output += "\(visibleText(of: message))\n"
+            let cited = citedSources(of: message).map { source in
+                webLink(of: source).map { "\(source.documentName) (\($0))" } ?? source.documentName
+            }
+            if !cited.isEmpty { output += "Sources: \(cited.joined(separator: ", "))\n" }
+            output += "\n"
         }
         return output
+    }
+
+    /// The documents an answer drew on, each once, in the order cited — so
+    /// an exported answer still says where it came from.
+    static func citedSources(of message: ChatMessage) -> [MessageSource] {
+        guard message.role == .assistant, let sources = message.sources else { return [] }
+        var seen = Set<String>()
+        return sources.filter { seen.insert($0.documentName).inserted }
+    }
+
+    /// A web page source's address, when it's one a reader can open.
+    private static func webLink(of source: MessageSource) -> String? {
+        guard let address = source.webAddress, let url = URL(string: address),
+              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return nil }
+        return address
     }
 
     private static func hasPicture(_ message: ChatMessage) -> Bool {
@@ -81,6 +108,13 @@ nonisolated enum ConversationExport {
                 content += "<p class=\"attachment\">📎 \(MarkdownHTML.escape(file))</p>\n"
             }
             content += MarkdownHTML.html(from: visibleText(of: message))
+            let cited = citedSources(of: message).map { source -> String in
+                let name = MarkdownHTML.escape(source.documentName)
+                return webLink(of: source).map { "<a href=\"\(MarkdownHTML.escape($0))\">\(name)</a>" } ?? name
+            }
+            if !cited.isEmpty {
+                content += "<p class=\"sources\">Sources: \(cited.joined(separator: ", "))</p>\n"
+            }
             body += """
             <div class="message \(role)">
               <div class="role">\(MarkdownHTML.escape(speaker(for: message)))</div>

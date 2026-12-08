@@ -1913,6 +1913,7 @@ struct ChatView: View {
             img { max-width: 100%; max-height: 900px; }
             .user img { max-width: 320px; border-radius: 8px; }
             .attachment { font-size: 13px; color: #515154; }
+            .sources { font-size: 12px; color: #6e6e73; }
             @media print {
               body { margin: 0; padding: 24px; }
               .message { page-break-inside: avoid; }
