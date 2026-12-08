@@ -1109,6 +1109,7 @@ struct SidebarView: View {
                     shortcutRow("⇧⌘T", "Reopen closed tab")
                 }
                 shortcutRow("⌃⇥ / ⇧⌃⇥", layout == .tabbed ? "Next / previous tab" : "Next / previous chat")
+                shortcutRow("⌃⌘S", "Toggle the sidebar")
                 shortcutRow("↩ or ⌘↩", "Send message")
                 shortcutRow("⌥↩", "New line in the message")
                 shortcutRow("Esc or ⌘.", "Stop the answer coming in")

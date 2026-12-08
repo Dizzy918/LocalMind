@@ -92,6 +92,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- View → Toggle Sidebar (⌃⌘S) did nothing; it now narrows the sidebar to icons and back, or opens and closes the sidebar in the tabbed layout
 - A chat title cut short in the sidebar shows in full when the pointer rests on it, as it does on a tab
 - An answer coming in no longer redraws the sidebar, the tab strip and every earlier message with each word — only the answer itself — which made long chats and long chat lists stutter while a model was typing
 - **Use alternative** in a model comparison adds the other model's answer as a new version, so the original is still there in ‹ ›; it used to be overwritten
