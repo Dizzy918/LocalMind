@@ -70,16 +70,24 @@ private struct KnowledgeArchive: Codable {
 nonisolated enum DocumentImporter {
     static let supportedExtensions: Set<String> = [
         // Plain text & data
-        "txt", "md", "markdown", "text", "csv", "tsv", "json", "log",
+        "txt", "md", "markdown", "mdx", "text", "csv", "tsv", "json", "log",
+        "rst", "org", "adoc", "asciidoc", "tex", "ini", "cfg", "conf",
+        // Subtitles and captions — transcripts of talks, lectures, meetings
+        "srt", "vtt",
         // Documents
-        "pdf", "rtf", "docx", "pptx", "odt", "odp", "epub", "html", "htm", "xml",
+        "pdf", "rtf", "docx", "pptx", "odt", "odp", "epub", "html", "htm", "xhtml", "xml",
+        // Jupyter notebooks
+        "ipynb",
         // Spreadsheets
         "xlsx", "xlsm", "ods",
         // Images (indexed via on-device OCR)
         "png", "jpg", "jpeg", "heic", "tiff", "webp", "bmp",
         // Source code
         "swift", "py", "js", "ts", "tsx", "jsx", "java", "c", "cpp", "h", "hpp",
-        "rb", "go", "rs", "kt", "sh", "zsh", "yaml", "yml", "toml", "css", "scss", "php", "sql"
+        "rb", "go", "rs", "kt", "kts", "sh", "zsh", "bash", "fish", "yaml", "yml", "toml",
+        "css", "scss", "php", "sql", "m", "mm", "cs", "dart", "lua", "r", "jl", "scala",
+        "vue", "svelte", "pl", "ps1", "groovy", "gradle", "hs", "ex", "exs", "clj", "zig",
+        "proto", "graphql"
     ]
 
     /// Flattens a selection of files and folders into supported document URLs.
@@ -228,7 +236,15 @@ nonisolated enum DocumentImporter {
                 .joined(separator: "\n\n")
             return text.isEmpty ? nil : text
 
-        case "html", "htm":
+        case "srt", "vtt":
+            guard let raw = readText(at: url) else { return nil }
+            return subtitleText(raw)
+
+        case "ipynb":
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            return notebookText(data)
+
+        case "html", "htm", "xhtml":
             guard let raw = readText(at: url) else { return nil }
             return strippingMarkup(raw, paragraphBreaks: ["</p>", "</P>", "<br/>", "<br>", "</div>", "</h1>", "</h2>", "</h3>", "</li>"])
 
@@ -465,6 +481,57 @@ nonisolated enum DocumentImporter {
     }
 
     /// `text` with every match of `pattern` replaced by `transform` of it.
+    /// What's said in a subtitle or caption file (.srt, .vtt): cue numbers,
+    /// timings, the WEBVTT header, NOTE and STYLE blocks and formatting tags
+    /// are dropped, and a line that rolling captions repeat is kept once.
+    static func subtitleText(_ raw: String) -> String? {
+        let lines = raw.replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+            .components(separatedBy: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+        var spoken: [String] = []
+        var skippingBlock = false
+        for (index, line) in lines.enumerated() {
+            if line.isEmpty {
+                skippingBlock = false
+                continue
+            }
+            if skippingBlock { continue }
+            if line.hasPrefix("WEBVTT") || line == "NOTE" || line.hasPrefix("NOTE ") || line == "STYLE" || line == "REGION" {
+                skippingBlock = true
+                continue
+            }
+            // A timing line, or the cue's number or name just above one.
+            if line.contains("-->") { continue }
+            if index + 1 < lines.count, lines[index + 1].contains("-->") { continue }
+            let text = SpreadsheetText.decodeEntities(line
+                .replacingOccurrences(of: #"<[^>]*>|\{[^}]*\}"#, with: "", options: .regularExpression))
+                .trimmingCharacters(in: .whitespaces)
+            guard !text.isEmpty, text != spoken.last else { continue }
+            spoken.append(text)
+        }
+        return spoken.isEmpty ? nil : spoken.joined(separator: "\n")
+    }
+
+    /// A Jupyter notebook's cells in order: markdown as written, code fenced
+    /// in the notebook's language. Outputs are left out — they're mostly
+    /// numbers, tracebacks and base64 pictures.
+    static func notebookText(_ data: Data) -> String? {
+        guard let notebook = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let cells = notebook["cells"] as? [[String: Any]] else { return nil }
+        let metadata = notebook["metadata"] as? [String: Any]
+        let language = ((metadata?["language_info"] as? [String: Any])?["name"] as? String)
+            ?? ((metadata?["kernelspec"] as? [String: Any])?["language"] as? String)
+            ?? "python"
+        let parts = cells.compactMap { cell -> String? in
+            let source = (cell["source"] as? [String])?.joined() ?? cell["source"] as? String ?? ""
+            let trimmed = source.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return nil }
+            return cell["cell_type"] as? String == "code" ? MarkdownFence.fenced(trimmed, language: language) : trimmed
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: "\n\n")
+    }
+
     private static func replacingMatches(of pattern: String, in text: String, with transform: (String) -> String) -> String {
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return text }
         let result = NSMutableString(string: text)
