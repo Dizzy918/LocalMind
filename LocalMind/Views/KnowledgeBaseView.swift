@@ -21,6 +21,9 @@ struct KnowledgeBaseView: View {
     @AppStorage("useKnowledgeBase") private var useKnowledgeBase = false
     @AppStorage("embeddingProvider") private var embeddingProvider = "apple"
     @State private var importError: String?
+    @State private var isAskingForWebPage = false
+    @State private var webPageAddress = ""
+    @State private var isFetchingWebPage = false
     @State private var isDropTargeted = false
     /// Outcome of the last rebuild, shown inline so a partial result is stated
     /// rather than looking like a clean success.
@@ -82,6 +85,13 @@ struct KnowledgeBaseView: View {
         }
         .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
             handleDrop(providers)
+        }
+        .alert("Add a Web Page", isPresented: $isAskingForWebPage) {
+            TextField("https://example.com/article", text: $webPageAddress)
+            Button("Cancel", role: .cancel) {}
+            Button("Add") { addWebPage(webPageAddress) }
+        } message: {
+            Text("LocalMind downloads the page once and keeps only its text, on this Mac.")
         }
         .alert("New Collection", isPresented: Binding(
             get: { collectionPromptDocument != nil },
@@ -257,7 +267,7 @@ struct KnowledgeBaseView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Your Documents")
                     .font(AppTheme.Typography.headline)
-                Text("Add documents — PDF, Word, PowerPoint, Excel, EPUB, text, code — or images; LocalMind pulls in the relevant parts when you chat. Everything is indexed and stored on-device.")
+                Text("Add documents — PDF, Word, PowerPoint, Excel, EPUB, text, code — images or web pages; LocalMind pulls in the relevant parts when you chat. Everything is indexed and stored on-device.")
                     .font(AppTheme.Typography.captionSecondary)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -286,16 +296,27 @@ struct KnowledgeBaseView: View {
 
             Spacer()
 
-            Button {
-                addDocuments()
+            Menu {
+                Button {
+                    webPageAddress = ""
+                    isAskingForWebPage = true
+                } label: {
+                    Label("Add web page…", systemImage: "globe")
+                }
             } label: {
-                if store.isIndexing {
+                if isFetchingWebPage {
+                    HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Downloading…") }
+                } else if store.isIndexing {
                     HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Indexing…") }
                 } else {
                     Label("Add documents…", systemImage: "plus")
                 }
+            } primaryAction: {
+                addDocuments()
             }
-            .disabled(store.isIndexing || !store.isAvailable)
+            .fixedSize()
+            .help("Add files or a folder; the arrow adds a web page")
+            .disabled(store.isIndexing || isFetchingWebPage || !store.isAvailable)
         }
     }
 
@@ -537,6 +558,30 @@ struct KnowledgeBaseView: View {
         guard panel.runModal() == .OK else { return }
         importURLs(panel.urls)
         #endif
+    }
+
+    /// Downloads a page the user typed in and indexes its text under the
+    /// page's title.
+    private func addWebPage(_ input: String) {
+        guard let url = WebPageImporter.webAddress(from: input) else {
+            importError = "That isn't a web address — try something like https://example.com/article."
+            return
+        }
+        importError = nil
+        isFetchingWebPage = true
+        Task {
+            defer { isFetchingWebPage = false }
+            do {
+                let page = try await WebPageImporter.fetch(url)
+                if await store.addDocument(name: page.name, text: page.text) > 0 {
+                    useKnowledgeBase = true
+                } else {
+                    importError = "Couldn't index \(page.name) — the embedding model isn't available right now."
+                }
+            } catch {
+                importError = error.localizedDescription
+            }
+        }
     }
 
     /// Imports a mix of files and folders. Folders are scanned recursively; each
