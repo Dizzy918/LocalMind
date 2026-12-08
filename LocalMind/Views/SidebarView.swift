@@ -945,6 +945,7 @@ struct SidebarView: View {
 
             VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
                 shortcutRow("⌘N", layout == .tabbed ? "New tab" : "New conversation")
+                shortcutRow("⇧⌘N", "New window")
                 // Only advertise the tab bindings where they exist — in the
                 // sidebar layout ⌘W still closes the window.
                 if layout == .tabbed {
@@ -955,6 +956,7 @@ struct SidebarView: View {
                 shortcutRow("↩ or ⌘↩", "Send message")
                 shortcutRow("⌥↩", "New line in the message")
                 shortcutRow("↑ ↓", "Cycle previous prompts")
+                shortcutRow("⌘F", "Search this conversation")
                 shortcutRow("Esc", "Exit search")
                 shortcutRow("⌘V", "Paste an image or text")
                 shortcutRow("⇧⌘F", "Focus Timer")
