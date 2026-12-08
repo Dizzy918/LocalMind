@@ -193,7 +193,7 @@ struct BubbleView: View {
             panel?.makeKey()
             inputIsFocused = true
             if let data {
-                attachedImageData = data
+                attachedImageData = ModelImage.jpegData(from: data) ?? data
             }
         }
     }

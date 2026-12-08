@@ -258,6 +258,7 @@ LocalMind/
 │   ├── ModelRecommender.swift  # First-model suggestion for this Mac
 │   ├── ModelPullModel.swift    # Model downloads that outlive Settings
 │   ├── TokenEstimator.swift    # Token counts for context budgeting
+│   ├── ModelImage.swift        # Images sized for vision models
 │   ├── KnowledgeBaseStore.swift # Documents, collections, OCR, watched folders
 │   ├── EmbeddingProvider.swift # Embedding backends (NaturalLanguage, Ollama)
 │   ├── EmbeddingService.swift  # On-device embeddings
