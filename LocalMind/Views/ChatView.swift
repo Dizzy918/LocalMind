@@ -62,6 +62,8 @@ struct ChatView: View {
 
     // System prompt editor
     @State private var showingSystemPromptEditor = false
+    @State private var isRenaming = false
+    @State private var renameText = ""
 
     // Per-conversation model & generation parameters
     @State private var showingModelSettings = false
@@ -449,6 +451,16 @@ struct ChatView: View {
                 .font(AppTheme.Typography.headline)
                 .foregroundStyle(AppTheme.Colors.textPrimary)
                 .lineLimit(1)
+                .onTapGesture(count: 2) { beginRenaming() }
+                .contextMenu {
+                    Button("Rename…") { beginRenaming() }
+                }
+                .help("Double-click to rename")
+                .alert("Rename Chat", isPresented: $isRenaming) {
+                    TextField("Name", text: $renameText)
+                    Button("Rename") { rename(to: renameText) }
+                    Button("Cancel", role: .cancel) {}
+                }
 
             if !conversation.messages.isEmpty {
                 Text(tokenCountLabel)
@@ -611,6 +623,21 @@ struct ChatView: View {
                 },
                 onCancel: { showingSystemPromptEditor = false }
             )
+        }
+    }
+
+    private func beginRenaming() {
+        renameText = conversation.title
+        isRenaming = true
+    }
+
+    /// A chat not yet sent stays unsaved; the name goes with it when it is.
+    private func rename(to input: String) {
+        guard let name = Conversation.chosenName(input) else { return }
+        if conversation.messages.isEmpty {
+            conversation.title = name
+        } else {
+            dataStore.renameConversation(conversation, to: name)
         }
     }
 

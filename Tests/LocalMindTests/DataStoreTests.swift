@@ -266,6 +266,8 @@ final class DataStoreTests: XCTestCase {
         XCTAssertTrue(Conversation.isStandInTitle("New Conversation", firstMessage: "How do I sort?"))
         XCTAssertTrue(Conversation.isStandInTitle("How do I sort?", firstMessage: "How do I sort?"))
         XCTAssertFalse(Conversation.isStandInTitle("Sorting homework", firstMessage: "How do I sort?"))
+        XCTAssertEqual(Conversation.chosenName(" Trip\r\nplans "), "Trip plans")
+        XCTAssertNil(Conversation.chosenName(" \n\t"))
     }
 
     func testTagsSurviveAReload() {

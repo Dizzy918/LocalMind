@@ -509,13 +509,9 @@ final class DataStore {
 
     /// Gives a chat the name the user chose. A blank name changes nothing.
     func renameConversation(_ conversation: Conversation, to title: String) {
-        let trimmed = title
-            .components(separatedBy: .newlines)
-            .joined(separator: " ")
-            .trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return }
+        guard let name = Conversation.chosenName(title) else { return }
         var updated = stored(conversation)
-        updated.title = trimmed
+        updated.title = name
         saveConversation(updated)
     }
 

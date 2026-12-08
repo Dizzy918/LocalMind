@@ -195,6 +195,15 @@ nonisolated struct Conversation: Identifiable, Codable, Sendable {
         title = provisional
     }
 
+    /// A name typed for a chat, on one line; nil if it's blank.
+    static func chosenName(_ input: String) -> String? {
+        let name = input
+            .components(separatedBy: .whitespacesAndNewlines)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+        return name.isEmpty ? nil : name
+    }
+
     /// Whether `title` is one LocalMind put there (the default, or the start
     /// of the first message) rather than a name the user chose.
     static func isStandInTitle(_ title: String, firstMessage: String) -> Bool {
