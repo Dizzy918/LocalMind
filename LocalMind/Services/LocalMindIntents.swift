@@ -111,6 +111,62 @@ struct SearchKnowledgeBaseIntent: AppIntent {
     }
 }
 
+// MARK: - Add a web page to the knowledge base
+
+struct AddWebPageIntent: AppIntent {
+    static var title: LocalizedStringResource = "Add Web Page to LocalMind"
+    static var description = IntentDescription(
+        "Download a web page once and add its text to your LocalMind documents, so chats can cite it.",
+        categoryName: "Knowledge"
+    )
+
+    static var openAppWhenRun: Bool = true
+
+    @Parameter(title: "Web Page", requestValueDialog: "Which page should I add?")
+    var address: URL
+
+    @Parameter(
+        title: "Collection",
+        description: "A collection to file the page in. Leave empty to add it ungrouped."
+    )
+    var collection: String?
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Add \(\.$address) to LocalMind documents") {
+            \.$collection
+        }
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ReturnsValue<String> {
+        guard let url = WebPageImporter.webAddress(from: address.absoluteString) else {
+            throw AutomationIntentError.notAWebAddress
+        }
+        await AppServices.waitUntilReady(needsBackend: false)
+        guard AppServices.isReadyForAutomation else { throw AutomationIntentError.notReady }
+
+        let page: WebPageImporter.Page
+        do {
+            page = try await WebPageImporter.fetch(url)
+        } catch {
+            throw AutomationIntentError.couldNotAdd(error.localizedDescription)
+        }
+        let trimmedCollection = collection?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let added = await KnowledgeBaseStore.shared.addDocument(
+            name: page.name,
+            text: page.text,
+            collection: trimmedCollection?.isEmpty == false ? trimmedCollection : nil,
+            webAddress: url.absoluteString
+        )
+        guard added > 0 else {
+            throw AutomationIntentError.couldNotAdd("The embedding model isn't available right now.")
+        }
+        // As adding one in the app does: documents are only useful switched on.
+        UserDefaults.standard.set(true, forKey: "useKnowledgeBase")
+        return .result(value: page.name)
+    }
+}
+
 // MARK: - Start a new conversation
 
 struct NewConversationIntent: AppIntent {
@@ -136,6 +192,8 @@ struct NewConversationIntent: AppIntent {
 enum AutomationIntentError: Error, CustomLocalizedStringResourceConvertible {
     case notReady
     case emptyPrompt
+    case notAWebAddress
+    case couldNotAdd(String)
 
     var localizedStringResource: LocalizedStringResource {
         switch self {
@@ -143,6 +201,10 @@ enum AutomationIntentError: Error, CustomLocalizedStringResourceConvertible {
             return "LocalMind isn't ready yet — open it and sign in, then try again."
         case .emptyPrompt:
             return "The prompt was empty."
+        case .notAWebAddress:
+            return "That isn't a web page address. Give it an http or https link."
+        case .couldNotAdd(let reason):
+            return "The page couldn't be added. \(reason)"
         }
     }
 }
@@ -172,6 +234,15 @@ struct LocalMindShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Search Documents",
             systemImageName: "doc.text.magnifyingglass"
+        )
+        AppShortcut(
+            intent: AddWebPageIntent(),
+            phrases: [
+                "Add a web page to \(.applicationName)",
+                "Save this page to \(.applicationName)"
+            ],
+            shortTitle: "Add Web Page",
+            systemImageName: "globe"
         )
         AppShortcut(
             intent: NewConversationIntent(),

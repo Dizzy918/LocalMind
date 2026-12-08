@@ -170,6 +170,19 @@ final class AppIntentExecutionTests: XCTestCase {
         XCTAssertTrue(passages.allSatisfy { $0.contains("PolicyNotes.txt:") })
     }
 
+    func testAddWebPageIntentRefusesAnythingButAWebAddress() async throws {
+        let intent = AddWebPageIntent()
+        intent.address = URL(string: "file:///etc/hosts")!
+        do {
+            _ = try await intent.perform()
+            XCTFail("only http and https pages can be added")
+        } catch {
+            guard case .notAWebAddress? = error as? AutomationIntentError else {
+                return XCTFail("unexpected error: \(error)")
+            }
+        }
+    }
+
     func testSearchIntentRejectsAnEmptyQuery() async throws {
         let intent = SearchKnowledgeBaseIntent()
         intent.query = ""
