@@ -278,6 +278,22 @@ final class DocumentFormatTests: XCTestCase {
         XCTAssertEqual(DocumentImporter.extractText(from: url), "## Table: expenses\nItem | Cost\nRent | 1.200,50")
     }
 
+    func testASavedWebPageKeepsItsArticleInItsOwnCharset() throws {
+        let url = workDir.appendingPathComponent("Saved Page.html")
+        var data = Data(#"<html><head><meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1"><title>T</title></head><body><nav>Home | About</nav><article><H2>Cr"#.utf8)
+        data.append(0xE8) // è in Latin-1
+        data += Data("me br&ucirc;l&eacute;e</H2><P>Torch the sugar.</P></article><footer>© 2026</footer></body></html>".utf8)
+        try data.write(to: url)
+        XCTAssertEqual(DocumentImporter.extractText(from: url), "Crème brûlée\nTorch the sugar.")
+    }
+
+    func testNamedEntitiesAreDecodedOnceAndUnknownOnesKept() {
+        XCTAssertEqual(
+            DocumentImporter.decodingNamedEntities("na&iuml;ve &Uuml;ber &euro;5 &amp;eacute; &madeup; &eacute"),
+            "naïve Über €5 &amp;eacute; &madeup; &eacute"
+        )
+    }
+
     func testMarkupLosesCommentsAndDecodesEveryEntity() {
         let html = "<p>Don&#8217;t write &amp;lt; or stop&hellip;</p><!-- a > b --><p>&#x41;&nbsp;B</p>"
         XCTAssertEqual(

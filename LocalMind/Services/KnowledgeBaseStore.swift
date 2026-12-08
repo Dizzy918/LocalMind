@@ -266,8 +266,11 @@ nonisolated enum DocumentImporter {
             return EmailText.text(from: data)
 
         case "html", "htm", "xhtml":
-            guard let raw = readText(at: url) else { return nil }
-            return strippingMarkup(raw, paragraphBreaks: ["</p>", "</P>", "<br/>", "<br>", "</div>", "</h1>", "</h2>", "</h3>", "</li>"])
+            // Often a page saved from a browser: read as a downloaded page
+            // is, in the charset it declares and without the site's menus,
+            // sidebars and footer.
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            return WebPageImporter.pageText(html: WebPageImporter.decodedText(data, declaredEncoding: nil)).text
 
         case "rtf":
             guard let data = try? Data(contentsOf: url),
@@ -579,6 +582,71 @@ nonisolated enum DocumentImporter {
         return strippingMarkup(text, paragraphBreaks: ["</text:p>", "</text:h>"], tagsSeparateWords: false)
     }
 
+    /// HTML's named characters ("&eacute;", "&mdash;", "&nbsp;") in one pass.
+    /// The XML five are left for `SpreadsheetText.decodeEntities`, so that
+    /// nothing decoded here makes a new "&" for it to read again.
+    static func decodingNamedEntities(_ text: String) -> String {
+        guard text.contains("&"),
+              let regex = try? NSRegularExpression(pattern: "&([A-Za-z][A-Za-z0-9]{1,8});") else { return text }
+        var result = ""
+        var last = text.startIndex
+        for match in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+            guard let whole = Range(match.range, in: text),
+                  let name = Range(match.range(at: 1), in: text),
+                  let replacement = htmlNamedEntities[String(text[name])] else { continue }
+            result += text[last..<whole.lowerBound]
+            result += replacement
+            last = whole.upperBound
+        }
+        result += text[last...]
+        return result
+    }
+
+    /// HTML 4's named characters, but for the XML five. Spaces of every
+    /// width read as a plain space, and invisible joiners and marks as nothing.
+    static let htmlNamedEntities: [String: String] = [
+        "nbsp": " ", "iexcl": "¡", "cent": "¢", "pound": "£", "curren": "¤", "yen": "¥",
+        "brvbar": "¦", "sect": "§", "uml": "¨", "copy": "©", "ordf": "ª", "laquo": "«", "not": "¬",
+        "shy": "", "reg": "®", "macr": "¯", "deg": "°", "plusmn": "±", "sup2": "²", "sup3": "³",
+        "acute": "´", "micro": "µ", "para": "¶", "middot": "·", "cedil": "¸", "sup1": "¹",
+        "ordm": "º", "raquo": "»", "frac14": "¼", "frac12": "½", "frac34": "¾", "iquest": "¿",
+        "Agrave": "À", "Aacute": "Á", "Acirc": "Â", "Atilde": "Ã", "Auml": "Ä", "Aring": "Å",
+        "AElig": "Æ", "Ccedil": "Ç", "Egrave": "È", "Eacute": "É", "Ecirc": "Ê", "Euml": "Ë",
+        "Igrave": "Ì", "Iacute": "Í", "Icirc": "Î", "Iuml": "Ï", "ETH": "Ð", "Ntilde": "Ñ",
+        "Ograve": "Ò", "Oacute": "Ó", "Ocirc": "Ô", "Otilde": "Õ", "Ouml": "Ö", "times": "×",
+        "Oslash": "Ø", "Ugrave": "Ù", "Uacute": "Ú", "Ucirc": "Û", "Uuml": "Ü", "Yacute": "Ý",
+        "THORN": "Þ", "szlig": "ß", "agrave": "à", "aacute": "á", "acirc": "â", "atilde": "ã",
+        "auml": "ä", "aring": "å", "aelig": "æ", "ccedil": "ç", "egrave": "è", "eacute": "é",
+        "ecirc": "ê", "euml": "ë", "igrave": "ì", "iacute": "í", "icirc": "î", "iuml": "ï",
+        "eth": "ð", "ntilde": "ñ", "ograve": "ò", "oacute": "ó", "ocirc": "ô", "otilde": "õ",
+        "ouml": "ö", "divide": "÷", "oslash": "ø", "ugrave": "ù", "uacute": "ú", "ucirc": "û",
+        "uuml": "ü", "yacute": "ý", "thorn": "þ", "yuml": "ÿ", "OElig": "Œ", "oelig": "œ",
+        "Scaron": "Š", "scaron": "š", "Yuml": "Ÿ", "fnof": "ƒ", "circ": "ˆ", "tilde": "˜",
+        "Alpha": "Α", "Beta": "Β", "Gamma": "Γ", "Delta": "Δ", "Epsilon": "Ε", "Zeta": "Ζ",
+        "Eta": "Η", "Theta": "Θ", "Iota": "Ι", "Kappa": "Κ", "Lambda": "Λ", "Mu": "Μ", "Nu": "Ν",
+        "Xi": "Ξ", "Omicron": "Ο", "Pi": "Π", "Rho": "Ρ", "Sigma": "Σ", "Tau": "Τ", "Upsilon": "Υ",
+        "Phi": "Φ", "Chi": "Χ", "Psi": "Ψ", "Omega": "Ω", "alpha": "α", "beta": "β", "gamma": "γ",
+        "delta": "δ", "epsilon": "ε", "zeta": "ζ", "eta": "η", "theta": "θ", "iota": "ι",
+        "kappa": "κ", "lambda": "λ", "mu": "μ", "nu": "ν", "xi": "ξ", "omicron": "ο", "pi": "π",
+        "rho": "ρ", "sigmaf": "ς", "sigma": "σ", "tau": "τ", "upsilon": "υ", "phi": "φ",
+        "chi": "χ", "psi": "ψ", "omega": "ω", "thetasym": "ϑ", "upsih": "ϒ", "piv": "ϖ",
+        "ensp": " ", "emsp": " ", "thinsp": " ", "zwnj": "", "zwj": "", "lrm": "", "rlm": "",
+        "ndash": "–", "mdash": "—", "lsquo": "‘", "rsquo": "’", "sbquo": "‚", "ldquo": "“",
+        "rdquo": "”", "bdquo": "„", "dagger": "†", "Dagger": "‡", "bull": "•", "hellip": "…",
+        "permil": "‰", "prime": "′", "Prime": "″", "lsaquo": "‹", "rsaquo": "›", "oline": "‾",
+        "frasl": "⁄", "euro": "€", "image": "ℑ", "weierp": "℘", "real": "ℜ", "trade": "™",
+        "alefsym": "ℵ", "larr": "←", "uarr": "↑", "rarr": "→", "darr": "↓", "harr": "↔",
+        "crarr": "↵", "lArr": "⇐", "uArr": "⇑", "rArr": "⇒", "dArr": "⇓", "hArr": "⇔",
+        "forall": "∀", "part": "∂", "exist": "∃", "empty": "∅", "nabla": "∇", "isin": "∈",
+        "notin": "∉", "ni": "∋", "prod": "∏", "sum": "∑", "minus": "−", "lowast": "∗",
+        "radic": "√", "prop": "∝", "infin": "∞", "ang": "∠", "and": "∧", "or": "∨", "cap": "∩",
+        "cup": "∪", "int": "∫", "there4": "∴", "sim": "∼", "cong": "≅", "asymp": "≈", "ne": "≠",
+        "equiv": "≡", "le": "≤", "ge": "≥", "sub": "⊂", "sup": "⊃", "nsub": "⊄", "sube": "⊆",
+        "supe": "⊇", "oplus": "⊕", "otimes": "⊗", "perp": "⊥", "sdot": "⋅", "lceil": "⌈",
+        "rceil": "⌉", "lfloor": "⌊", "rfloor": "⌋", "lang": "〈", "rang": "〉", "loz": "◊",
+        "spades": "♠", "clubs": "♣", "hearts": "♥", "diams": "♦"
+    ]
+
     /// Strips XML/HTML markup down to readable text: paragraph-ish closing
     /// tags become newlines, remaining tags are dropped, entities decoded,
     /// and whitespace collapsed. In HTML a tag can stand between two words
@@ -600,16 +668,7 @@ nonisolated enum DocumentImporter {
         // Common HTML names first (none of them makes an "&"), then the XML
         // five and numeric references ("&#8217;", the apostrophe in most
         // e-books) in one pass, so "&amp;lt;" stays "&lt;".
-        let htmlEntities = [
-            "&nbsp;": " ", "&mdash;": "—", "&ndash;": "–", "&hellip;": "…",
-            "&lsquo;": "‘", "&rsquo;": "’", "&ldquo;": "“", "&rdquo;": "”",
-            "&laquo;": "«", "&raquo;": "»", "&bull;": "•", "&middot;": "·",
-            "&copy;": "©", "&reg;": "®", "&trade;": "™", "&euro;": "€",
-            "&pound;": "£", "&deg;": "°", "&times;": "×", "&shy;": ""
-        ]
-        for (entity, replacement) in htmlEntities {
-            text = text.replacingOccurrences(of: entity, with: replacement)
-        }
+        text = decodingNamedEntities(text)
         text = SpreadsheetText.decodeEntities(text)
         text = text.replacingOccurrences(of: "[ \\t]{2,}", with: " ", options: .regularExpression)
         text = text.replacingOccurrences(of: "\\s*\\n\\s*", with: "\n", options: .regularExpression)
