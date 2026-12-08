@@ -83,7 +83,7 @@ struct KnowledgeBaseView: View {
                     .padding(4)
             }
         }
-        .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
+        .onDrop(of: [.fileURL, .url], isTargeted: $isDropTargeted) { providers in
             handleDrop(providers)
         }
         .alert("Add a Web Page", isPresented: $isAskingForWebPage) {
@@ -567,20 +567,31 @@ struct KnowledgeBaseView: View {
             importError = "That isn't a web address — try something like https://example.com/article."
             return
         }
+        addWebPages([url])
+    }
+
+    /// Downloads and indexes pages one after another — typed in, or links
+    /// dragged in from a browser.
+    private func addWebPages(_ urls: [URL]) {
+        guard !urls.isEmpty, !isFetchingWebPage else { return }
         importError = nil
         isFetchingWebPage = true
         Task {
             defer { isFetchingWebPage = false }
-            do {
-                let page = try await WebPageImporter.fetch(url)
-                if await store.addDocument(name: page.name, text: page.text) > 0 {
-                    useKnowledgeBase = true
-                } else {
-                    importError = "Couldn't index \(page.name) — the embedding model isn't available right now."
+            var problems: [String] = []
+            for url in urls {
+                do {
+                    let page = try await WebPageImporter.fetch(url)
+                    if await store.addDocument(name: page.name, text: page.text) > 0 {
+                        useKnowledgeBase = true
+                    } else {
+                        problems.append("Couldn't index \(page.name) — the embedding model isn't available right now.")
+                    }
+                } catch {
+                    problems.append(urls.count == 1 ? error.localizedDescription : "\(url.host ?? url.absoluteString): \(error.localizedDescription)")
                 }
-            } catch {
-                importError = error.localizedDescription
             }
+            importError = problems.isEmpty ? nil : problems.joined(separator: "\n")
         }
     }
 
@@ -619,7 +630,24 @@ struct KnowledgeBaseView: View {
         let group = DispatchGroup()
         let lock = NSLock()
         var collected: [URL] = []
+        var links: [URL] = []
         for provider in providers {
+            // A link dragged from a browser: added as a web page. Files are
+            // URLs too, so they're told apart first.
+            if !provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier),
+               provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
+                group.enter()
+                provider.loadItem(forTypeIdentifier: UTType.url.identifier, options: nil) { item, _ in
+                    var url: URL?
+                    if let data = item as? Data { url = URL(dataRepresentation: data, relativeTo: nil) }
+                    else if let direct = item as? URL { url = direct }
+                    if let url, url.scheme == "http" || url.scheme == "https" {
+                        lock.lock(); links.append(url); lock.unlock()
+                    }
+                    group.leave()
+                }
+                continue
+            }
             group.enter()
             provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
                 var url: URL?
@@ -631,6 +659,7 @@ struct KnowledgeBaseView: View {
         }
         group.notify(queue: .main) {
             if !collected.isEmpty { importURLs(collected) }
+            addWebPages(links)
         }
         return true
     }
