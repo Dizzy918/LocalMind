@@ -39,6 +39,8 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       run the tool, not hang or produce a fake answer.
 - [ ] **Quick panel** (menu bar / global hotkey). Ask the same question.
       Tools should work here too.
+- [ ] When the answer is in, **Open in Chat** shows the same exchange in the
+      main window — also with every main window closed first.
 - [ ] **Pipeline.** Build a two-step pipeline where step one uses an agent with
       tools enabled. Run it. Step one should actually call the tool, and the
       step should show what it ran. Each step shows its time; "What this step
