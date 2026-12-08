@@ -529,4 +529,13 @@ final class RollingSummaryInvalidationTests: XCTestCase {
         XCTAssertFalse(Conversation.sharePrefix([a, b], [a], count: 2))
         XCTAssertFalse(Conversation.sharePrefix([a, b], [b, a], count: 1))
     }
+
+    func testTheTokenCountWarnsOnceTheChatOutgrowsTheContextWindow() {
+        XCTAssertNil(TokenEstimator.contextNote(tokens: 3_000, window: 4_096))
+        XCTAssertNil(TokenEstimator.contextNote(tokens: 4_096, window: 4_096))
+        let note = TokenEstimator.contextNote(tokens: 9_000, window: 8_192)
+        XCTAssertNotNil(note)
+        XCTAssertTrue(note?.contains("8K") == true, note ?? "")
+        XCTAssertNil(TokenEstimator.contextNote(tokens: 9_000, window: 0))
+    }
 }

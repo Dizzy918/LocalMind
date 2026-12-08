@@ -502,16 +502,20 @@ struct ChatView: View {
                 }
 
             if !conversation.messages.isEmpty {
+                let contextNote = TokenEstimator.contextNote(
+                    tokens: tokenCounter.tokens(in: conversation.messages),
+                    window: aiManager.aiParameters.contextLength ?? 4096
+                )
                 Text(tokenCountLabel)
                     .font(AppTheme.Typography.captionSecondary)
-                    .foregroundStyle(AppTheme.Colors.textTertiary)
+                    .foregroundStyle(contextNote == nil ? AppTheme.Colors.textTertiary : Color.orange)
                     .padding(.horizontal, AppTheme.Spacing.sm)
                     .padding(.vertical, 2)
                     .background {
                         Capsule()
-                            .fill(AppTheme.Colors.backgroundTertiary.opacity(0.6))
+                            .fill(contextNote == nil ? AppTheme.Colors.backgroundTertiary.opacity(0.6) : Color.orange.opacity(0.12))
                     }
-                    .help("Approximate token count for this conversation")
+                    .help(contextNote ?? "Approximate token count for this conversation")
             }
 
             Spacer()
