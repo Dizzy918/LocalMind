@@ -43,7 +43,7 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **Chat with Your Documents** — add PDFs, Word/EPUB/HTML/RTF, source code, and images to a local knowledge base; relevant passages are retrieved, **cited**, and grounded into answers. Scanned PDFs and images are read with on-device OCR (Vision). Embeds on-device via Apple's NaturalLanguage by default, or via Ollama's `nomic-embed-text` for higher-quality retrieval — nothing is uploaded
 - **Agents** — create reusable AI personas, each with its own instructions, pinned backend & model, creativity level, and tool/knowledge-base access; assign one per conversation. Ships with starter agents (Researcher, Coder, Writer, Critic)
 - **Projects** — group conversations into workspaces that carry defaults: a project picks the agent, knowledge collections, and standing context every chat inside inherits
-- **Agent Pipelines** — chain agents into reusable workflows (Writer drafts → Critic reviews → Writer revises); each step transforms the previous step's output, and the run saves as a conversation
+- **Agent Pipelines** — chain agents into reusable workflows (Writer drafts → Critic reviews → Writer revises); each step transforms the previous step's output, shows what it was sent and how long it took, and the run saves as a conversation
 - **Automations** — schedule a prompt to run daily or on weekdays; the answer arrives as an unread conversation ("every morning, summarize what's new in my documents")
 - **Agent Team** — send one prompt to up to 4 agents at once and watch them answer in parallel, side by side — even across different backends (Ollama next to Apple Intelligence); then synthesize their answers into one, or continue any answer as a normal chat
 - **Auto-Routing** — flip a conversation to "Auto" and each message is classified and routed to the best-fitting agent; every answer is labeled with the agent and model that produced it
@@ -239,6 +239,9 @@ LocalMind/
 │   ├── Agent.swift             # AI personas (prompt + backend/model + capabilities)
 │   ├── Project.swift           # Workspaces with inherited defaults
 │   ├── AgentPipeline.swift     # Chained multi-agent workflows
+│   ├── AppAppearance.swift     # Match System / Light / Dark
+│   ├── ConversationExport.swift # Markdown, text and HTML exports
+│   ├── MarkdownHTML.swift      # Message markdown as HTML (exports, PDF)
 │   ├── PromptSnippet.swift     # Saved reusable prompts
 │   ├── CustomTool.swift        # User-defined AI tools
 │   ├── FocusSession.swift      # Focus timer sessions
