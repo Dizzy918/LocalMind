@@ -47,6 +47,12 @@ final class ConversationTests: XCTestCase {
         XCTAssertEqual(conversation.title, "Fix this: let x = 1")
     }
 
+    func testAFileOnlyMessageIsTitledAfterTheFile() {
+        let files = [ComposerAttachment(name: "Q3 report.pdf", fullText: "Revenue"), ComposerAttachment(name: "notes.txt", fullText: "x")]
+        XCTAssertEqual(Conversation.provisionalTitle(from: ComposerAttachment.message(text: "", attachments: files)), "Q3 report.pdf, notes.txt")
+        XCTAssertEqual(Conversation.provisionalTitle(from: ComposerAttachment.message(text: "Sum up", attachments: files)), "Sum up")
+    }
+
     func testUpdateTitleIfNeededIgnoresAlreadyTitled() {
         var conversation = Conversation(title: "Custom Title")
         conversation.messages.append(ChatMessage(role: .user, content: "Other content"))

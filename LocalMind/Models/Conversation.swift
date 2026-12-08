@@ -198,9 +198,14 @@ nonisolated struct Conversation: Identifiable, Codable, Sendable {
     /// A title to show until a better one is generated: the start of the
     /// first message, on one line — a message that opened with a blank line
     /// or spanned several made a title that started empty or broke across
-    /// lines. nil when there's no text.
+    /// lines. nil when there's no text. A message that's only attached
+    /// files is named after them, not after "📄" and a fence of their text.
     static func provisionalTitle(from text: String) -> String? {
-        let flattened = text
+        let parts = ComposerAttachment.split(text)
+        let source = parts.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? parts.attachments.map(\.name).joined(separator: ", ")
+            : parts.text
+        let flattened = source
             .components(separatedBy: .whitespacesAndNewlines)
             .filter { !$0.isEmpty }
             .joined(separator: " ")
