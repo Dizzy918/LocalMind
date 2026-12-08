@@ -94,6 +94,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Copying, quoting or reading aloud an answer you stopped no longer includes the "[Generation stopped]" note
 - View → Toggle Sidebar (⌃⌘S) did nothing; it now narrows the sidebar to icons and back, or opens and closes the sidebar in the tabbed layout
 - A chat title cut short in the sidebar shows in full when the pointer rests on it, as it does on a tab
 - An answer coming in no longer redraws the sidebar, the tab strip and every earlier message with each word — only the answer itself — which made long chats and long chat lists stutter while a model was typing

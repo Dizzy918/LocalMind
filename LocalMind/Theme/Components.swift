@@ -503,7 +503,7 @@ struct MessageBubble: View {
                     HStack(spacing: AppTheme.Spacing.xs) {
                         MessageActionButton(icon: showCopied ? "checkmark" : "doc.on.doc", label: showCopied ? "Copied" : "Copy") {
                             NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(ConversationExport.visibleText(of: message), forType: .string)
+                            NSPasteboard.general.setString(ConversationExport.copiedText(of: message), forType: .string)
                             showCopied = true
                             Task {
                                 try? await Task.sleep(for: .seconds(2))
@@ -556,7 +556,7 @@ struct MessageBubble: View {
         .contextMenu {
             Button {
                 NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(ConversationExport.visibleText(of: message), forType: .string)
+                NSPasteboard.general.setString(ConversationExport.copiedText(of: message), forType: .string)
             } label: {
                 Label("Copy", systemImage: "doc.on.doc")
             }

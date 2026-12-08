@@ -17,10 +17,16 @@ nonisolated enum ConversationExport {
         messages.filter { $0.role == .user || $0.role == .assistant }
     }
 
+    /// What Copy puts on the clipboard: the message as the chat shows it,
+    /// without the note a stopped answer ends with.
+    static func copiedText(of message: ChatMessage) -> String {
+        visibleText(of: message.forModel)
+    }
+
     /// A message as a Markdown quote, for replying to it: each line behind
-    /// "> ", without thinking or attached files' text.
+    /// "> ", without thinking, attached files' text or a stopped answer's note.
     static func quote(of message: ChatMessage) -> String {
-        let shown = ComposerAttachment.split(visibleText(of: message).strippingThinkBlocks).text
+        let shown = ComposerAttachment.split(copiedText(of: message).strippingThinkBlocks).text
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return shown
             .components(separatedBy: "\n")
