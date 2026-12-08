@@ -29,6 +29,7 @@ struct SettingsView: View {
     // New AppStorage bindings
     @AppStorage(AppAppearance.darkModeKey) private var isDarkMode: Bool = true
     @AppStorage(AppAppearance.matchSystemKey) private var matchSystemAppearance: Bool = false
+    @AppStorage(MessageTextSize.storageKey) private var messageTextSize = MessageTextSize.standard
     @AppStorage(AppLayout.storageKey) private var layoutRaw: String = AppLayout.classic.rawValue
     @AppStorage("bubbleWindowAlwaysOnTop") private var bubbleWindowAlwaysOnTop: Bool = false
     @AppStorage("autoReadResponses") private var autoReadResponses: Bool = false
@@ -154,6 +155,14 @@ struct SettingsView: View {
                     }
                 }
                 .pickerStyle(.segmented)
+
+                Picker("Text size", selection: $messageTextSize) {
+                    ForEach(MessageTextSize.steps, id: \.self) { size in
+                        Text(size == MessageTextSize.standard ? "\(Int(size)) pt (standard)" : "\(Int(size)) pt")
+                            .tag(size)
+                    }
+                }
+                .help("The size of the text in conversations. View → Bigger Text (⌘+) and Smaller Text (⌘−) change it too.")
 
                 Picker("Layout", selection: $layoutRaw) {
                     ForEach(AppLayout.allCases) { option in

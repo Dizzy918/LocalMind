@@ -123,6 +123,7 @@ struct LocalMindApp: App {
     // Drives the File menu's labels — ⌘W closes a tab or the window depending
     // on the layout, and the menu should say which.
     @AppStorage(AppLayout.storageKey) private var layoutRaw: String = AppLayout.classic.rawValue
+    @AppStorage(MessageTextSize.storageKey) private var messageTextSize = MessageTextSize.standard
     private var layout: AppLayout { AppLayout(rawValue: layoutRaw) ?? .classic }
 
     init() {
@@ -273,6 +274,7 @@ struct LocalMindApp: App {
                 .frame(minWidth: AppTheme.Dimensions.minWindowWidth, minHeight: AppTheme.Dimensions.minWindowHeight)
                 .background(AppTheme.Colors.backgroundPrimary)
                 .preferredColorScheme(appearance.colorScheme)
+                .environment(\.messageTextSize, MessageTextSize.clamped(messageTextSize))
                 .onOpenURL { url in
                     handleIncomingURL(url)
                 }
@@ -459,6 +461,30 @@ struct LocalMindApp: App {
                 .keyboardShortcut("p", modifiers: .command)
             }
 
+            // The size of the text in conversations. macOS has no setting that
+            // scales an app's own fonts, so this is the way to read larger.
+            CommandGroup(after: .toolbar) {
+                Button("Bigger Text") {
+                    messageTextSize = MessageTextSize.bigger(than: messageTextSize)
+                }
+                .keyboardShortcut("+", modifiers: .command)
+                .disabled(messageTextSize >= MessageTextSize.largest)
+
+                Button("Smaller Text") {
+                    messageTextSize = MessageTextSize.smaller(than: messageTextSize)
+                }
+                .keyboardShortcut("-", modifiers: .command)
+                .disabled(messageTextSize <= MessageTextSize.smallest)
+
+                Button("Actual Size") {
+                    messageTextSize = MessageTextSize.standard
+                }
+                .keyboardShortcut("0", modifiers: .command)
+                .disabled(messageTextSize == MessageTextSize.standard)
+
+                Divider()
+            }
+
             CommandGroup(after: .appInfo) {
                 Button("Check for Updates…") {
                     UpdaterService.shared.checkForUpdates()
@@ -490,6 +516,7 @@ struct LocalMindApp: App {
         MenuBarExtra {
             QuickActionPanel(aiManager: sharedAIManager, dataStore: sharedDataStore)
                 .preferredColorScheme(appearance.colorScheme)
+                .environment(\.messageTextSize, MessageTextSize.clamped(messageTextSize))
         } label: {
             // We build a real NSImage (rather than `Image(systemName:)`) so we
             // can flip `isTemplate = false`. Template images get inverted by
