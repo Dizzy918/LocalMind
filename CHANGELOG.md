@@ -18,7 +18,7 @@ Notable changes to LocalMind. Dates are release dates.
 - **Duplicate** a chat from its right-click menu in the sidebar, or right-click an answer → **New Chat from Here** for a copy that ends at that answer, to take the conversation another way without losing the first. The copy keeps the chat's agent, model, prompt, tags and project
 - **Summarize with LocalMind** in the Services menu: select text in any app and it opens as a chat asking for a summary, with the text folded like an attached file
 - Each message shows when it was sent while the pointer is over it — the time today, the date before that — with the full date in its tooltip
-- **Esc** in the message box, or **⌘.**, stops an answer that's coming in
+- **Esc** in the message box, or **⌘.**, stops an answer that's coming in, and a stopped answer has a **Continue** button to pick it up again
 - **⌘R** regenerates the last answer and **⇧⌘C** copies it
 - **Rename a chat** from its right-click menu in the sidebar, or by double-clicking its title above the conversation. A name you give a chat stays; the generated title used to replace it
 - Installed models in Settings → Providers have a **Use** button that makes them the model chats use

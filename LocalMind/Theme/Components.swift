@@ -456,6 +456,15 @@ struct MessageBubble: View {
                     }
                 }
 
+                // Stopped by hand: carrying on is a click, as at the limit.
+                if !isUser, message.wasStopped, message.stoppedAtLengthLimit != true, let onContinue {
+                    Button(action: onContinue) {
+                        Label("Continue", systemImage: "arrow.forward")
+                    }
+                    .controlSize(.small)
+                    .help("Ask the model to carry on from where it stopped")
+                }
+
                 if !isUser, let onRetry {
                     Button(action: onRetry) {
                         Label("Try Again", systemImage: "arrow.clockwise")

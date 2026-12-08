@@ -138,7 +138,8 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       Parameters) and ask for a 2,000-word essay. The answer says it was cut off and
       has a **Continue** button; pressing it gets the rest. Set the length back.
 - [ ] Ask for a long essay and press **Esc** while it's coming in: it stops
-      and keeps what arrived. Do it again with **⌘.**.
+      and keeps what arrived, with a **Continue** button that carries on from
+      there. Do it again with **⌘.**.
 - [ ] Ask for a long essay and scroll up while it comes in: the chat stays
       where you put it and an ↓ button appears; clicking it goes back to the
       end and follows the answer again. Open a long older chat: it shows the

@@ -1596,7 +1596,7 @@ struct ChatView: View {
     }
 
     private func continueAction(for message: ChatMessage) -> (() -> Void)? {
-        guard message.stoppedAtLengthLimit == true,
+        guard message.stoppedAtLengthLimit == true || message.wasStopped,
               message.id == conversation.messages.last?.id,
               !isStreaming, aiManager.currentService != nil else { return nil }
         return { continueAnswer() }
