@@ -276,4 +276,10 @@ final class AppAppearanceTests: XCTestCase {
         XCTAssertNil(swapped.completionTokens, "the counts were the first answer's")
         XCTAssertEqual(swapped.addingVersion("Third", reasoning: nil, model: nil).variants, ["First take", "Second take", "Third"])
     }
+
+    func testAStoppedAnswerKnowsItWasStopped() {
+        XCTAssertTrue(ChatMessage(role: .assistant, content: "Half" + ChatMessage.stoppedMarker).wasStopped)
+        XCTAssertFalse(ChatMessage(role: .assistant, content: "Whole").wasStopped)
+        XCTAssertFalse(ChatMessage(role: .user, content: "Quoting" + ChatMessage.stoppedMarker).wasStopped)
+    }
 }

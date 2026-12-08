@@ -139,6 +139,9 @@ nonisolated struct ChatMessage: Identifiable, Codable, Sendable {
     /// Ends an answer the user stopped, so the chat shows it was cut short.
     static let stoppedMarker = "\n\n*[Generation stopped]*"
 
+    /// An answer the user stopped before it finished.
+    var wasStopped: Bool { role == .assistant && content.hasSuffix(Self.stoppedMarker) }
+
     /// This answer with `answer` added as its newest version and shown; the
     /// earlier ones stay a click away in the ‹ › navigator. The stats and
     /// model were the replaced answer's.
