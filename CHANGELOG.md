@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Installed models in Settings → Providers have a **Use** button that makes them the model chats use
 - The context window goes up to 64K and 128K tokens, for long-text models on Macs with the memory for them
 - **Syntax highlighting in code blocks** — keywords, strings, comments and numbers are coloured for Swift, Python, JavaScript and TypeScript, shell, Go, Rust, the C family (C, C++, Objective-C, Java, Kotlin, C#, Dart, PHP), SQL, JSON, YAML, HTML and XML, CSS, Ruby and Lua — in the chat, and in HTML and PDF exports and printouts
 - The knowledge base and chat attachments read **Excel (.xlsx, .xlsm)** and **OpenDocument spreadsheets (.ods)**: each sheet under its name, a row per line, with dates as dates rather than Excel's day numbers and percentages as percentages (15%, not 0.15). CSV and TSV files are read as tables too (quoted fields, and the semicolons Excel uses in many countries). A long sheet or file repeats its name and header row every few dozen rows, so a passage found deep in it still says what its columns are
