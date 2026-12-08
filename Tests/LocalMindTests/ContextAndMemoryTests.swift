@@ -52,6 +52,17 @@ final class ContextSelectionTests: XCTestCase {
         XCTAssertEqual(result.excludedCount, 0)
     }
 
+    func testPicturesCountAgainstTheBudget() {
+        let messages = [
+            ChatMessage(role: .user, content: "what is this?", imageData: Data([1, 2, 3])),
+            ChatMessage(role: .assistant, content: "a cat"),
+            ChatMessage(role: .user, content: "and this?", imageData: Data([4, 5, 6]))
+        ]
+        let result = ChatGenerationService.selectContext(messages: messages, maxMessages: 10, tokenBudget: 1000)
+        XCTAssertEqual(result.included.map(\.content), ["a cat", "and this?"])
+        XCTAssertEqual(result.excludedCount, 1)
+    }
+
     func testEverythingFitsNothingExcluded() {
         let messages = (0..<4).map { ChatMessage(role: .user, content: "msg \($0)") }
         let result = ChatGenerationService.selectContext(messages: messages, maxMessages: 10, tokenBudget: 1000)
