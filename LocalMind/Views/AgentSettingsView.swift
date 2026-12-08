@@ -113,6 +113,7 @@ struct AgentSettingsView: View {
                 agent: nil,
                 aiManager: aiManager,
                 mcpToolNames: aiManager.getAvailableTools().map(\.name),
+                otherAgentNames: dataStore.agents.map(\.name),
                 onSave: { agent in
                     dataStore.saveAgent(agent)
                     isCreating = false
@@ -125,6 +126,7 @@ struct AgentSettingsView: View {
                 agent: agent,
                 aiManager: aiManager,
                 mcpToolNames: aiManager.getAvailableTools().map(\.name),
+                otherAgentNames: dataStore.agents.filter { $0.id != agent.id }.map(\.name),
                 onSave: { updated in
                     dataStore.saveAgent(updated)
                     editingAgent = nil
@@ -413,6 +415,8 @@ struct AgentEditorView: View {
     let aiManager: AIServiceManager
     /// Names of the MCP tools currently connected (for the allowlist).
     let mcpToolNames: [String]
+    /// The other agents' names, to warn about a duplicate.
+    var otherAgentNames: [String] = []
     let onSave: (Agent) -> Void
     let onCancel: () -> Void
 
@@ -443,12 +447,14 @@ struct AgentEditorView: View {
         agent: Agent?,
         aiManager: AIServiceManager,
         mcpToolNames: [String],
+        otherAgentNames: [String] = [],
         onSave: @escaping (Agent) -> Void,
         onCancel: @escaping () -> Void
     ) {
         self.existing = agent
         self.aiManager = aiManager
         self.mcpToolNames = mcpToolNames
+        self.otherAgentNames = otherAgentNames
         self.onSave = onSave
         self.onCancel = onCancel
         _name = State(initialValue: agent?.name ?? "")
@@ -494,6 +500,11 @@ struct AgentEditorView: View {
                             .frame(width: 60)
                             .help("One emoji used as this agent's face")
                         TextField("Name", text: $name)
+                    }
+                    if Agent.isName(name, takenAmong: otherAgentNames) {
+                        Label("Another agent has this name. Auto-routing and links that name an agent can't tell them apart.", systemImage: "exclamationmark.triangle")
+                            .font(AppTheme.Typography.captionSecondary)
+                            .foregroundStyle(AppTheme.Colors.accentOrange)
                     }
 
                     TextField("Tagline (shown in pickers)", text: $tagline)

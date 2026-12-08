@@ -101,6 +101,21 @@ nonisolated struct Agent: Identifiable, Codable, Sendable, Hashable {
     }
 }
 
+// MARK: - Names
+
+extension Agent {
+    /// Whether `name` is already another agent's, ignoring case and outer
+    /// spaces. Auto-routing and `localmind://ask?agent=` pick agents by name,
+    /// so two of the same name can't be told apart.
+    nonisolated static func isName(_ name: String, takenAmong others: [String]) -> Bool {
+        let wanted = name.trimmingCharacters(in: .whitespaces)
+        guard !wanted.isEmpty else { return false }
+        return others.contains {
+            $0.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(wanted) == .orderedSame
+        }
+    }
+}
+
 // MARK: - Starter Templates
 
 extension Agent {

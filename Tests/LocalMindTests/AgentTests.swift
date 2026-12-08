@@ -11,6 +11,14 @@ import XCTest
 
 final class AgentTests: XCTestCase {
 
+    func testDuplicateNamesAreSpottedIgnoringCaseAndSpaces() {
+        let others = ["Researcher", " Writer "]
+        XCTAssertTrue(Agent.isName("researcher", takenAmong: others))
+        XCTAssertTrue(Agent.isName("Writer", takenAmong: others))
+        XCTAssertFalse(Agent.isName("Critic", takenAmong: others))
+        XCTAssertFalse(Agent.isName("   ", takenAmong: ["   "]))
+    }
+
     var dataStore: DataStore!
     var testDir: URL!
 
