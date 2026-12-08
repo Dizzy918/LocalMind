@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Right-click a tab for **Close Other Tabs** and **Close Tabs to the Right**
 - A chat opened from the sidebar's search results opens **Find in Conversation** on the words you searched for, at the first place they appear
 - An answer that failed — the model server down, say — has a **Try Again** button
 - **Duplicate** a chat from its right-click menu in the sidebar, or right-click an answer → **New Chat from Here** for a copy that ends at that answer, to take the conversation another way without losing the first. The copy keeps the chat's agent, model, prompt, tags and project

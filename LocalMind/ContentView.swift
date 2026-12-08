@@ -293,7 +293,13 @@ struct ContentView: View {
                 onSelect: { select($0) },
                 onClose: closeTab,
                 onNewTab: startNewConversation,
-                onBrowseAll: { showingTabPicker = true }
+                onBrowseAll: { showingTabPicker = true },
+                onCloseTabs: { keeping, closing in
+                    // The kept tab first, so focus doesn't pass through tabs
+                    // about to close.
+                    select(keeping)
+                    closing.forEach(closeTab)
+                }
             )
 
             Divider()
