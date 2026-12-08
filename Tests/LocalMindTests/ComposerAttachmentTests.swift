@@ -34,6 +34,14 @@ final class ComposerAttachmentTests: XCTestCase {
         XCTAssertEqual(ComposerAttachment(name: "s.txt", fullText: "short").text, "short")
     }
 
+    func testFindingAWordInAFileOpensIt() {
+        XCTAssertTrue(AttachmentBlockView.contains("Revenue rose in Q3", "revenue"))
+        XCTAssertTrue(AttachmentBlockView.contains("Café menu", "cafe"))
+        XCTAssertFalse(AttachmentBlockView.contains("Revenue", "profit"))
+        XCTAssertFalse(AttachmentBlockView.contains("Revenue", ""))
+        XCTAssertFalse(AttachmentBlockView.contains("Revenue", nil))
+    }
+
     func testWaitingFilesSurviveAsADraft() throws {
         let files = [ComposerAttachment(name: "a.txt", fullText: "one"), ComposerAttachment(name: "b.txt", fullText: "two")]
         let decoded = try JSONDecoder().decode([ComposerAttachment].self, from: JSONEncoder().encode(files))

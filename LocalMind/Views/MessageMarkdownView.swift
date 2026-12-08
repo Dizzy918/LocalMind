@@ -569,11 +569,25 @@ struct InlineImageView: View {
 
 /// An attached file's text, folded to a row that names it; expanding shows
 /// the text as it was sent.
+/// Find in Conversation's text, set on the message holding the current
+/// match, so a folded attachment that contains it opens to show it.
+private nonisolated struct RevealedTextKey: EnvironmentKey {
+    static let defaultValue: String? = nil
+}
+
+extension EnvironmentValues {
+    nonisolated var revealedText: String? {
+        get { self[RevealedTextKey.self] }
+        set { self[RevealedTextKey.self] = newValue }
+    }
+}
+
 struct AttachmentBlockView: View {
     let name: String
     let text: String
 
     @State private var isExpanded = false
+    @Environment(\.revealedText) private var revealedText
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
@@ -612,6 +626,20 @@ struct AttachmentBlockView: View {
             RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusSmall)
                 .fill(AppTheme.Colors.backgroundSecondary.opacity(0.6))
         )
+        .onAppear(perform: revealIfFound)
+        .onChange(of: revealedText) { _, _ in revealIfFound() }
+    }
+
+    /// Opens when the search's current match is in this file's text: the
+    /// chat scrolled to the message, but the word was folded out of sight.
+    private func revealIfFound() {
+        guard !isExpanded, Self.contains(text, revealedText) else { return }
+        isExpanded = true
+    }
+
+    nonisolated static func contains(_ text: String, _ query: String?) -> Bool {
+        guard let query, !query.isEmpty else { return false }
+        return text.localizedStandardContains(query)
     }
 
     /// "12 lines", or the characters of a one-line text.
