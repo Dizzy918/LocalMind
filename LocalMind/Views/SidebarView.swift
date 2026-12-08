@@ -586,7 +586,25 @@ struct SidebarView: View {
                             .padding(.top, AppTheme.Spacing.xl)
                         }
                     } else {
-                        ForEach(conversations) { conversation in
+                        // Headed by when each was last active; search results
+                        // aren't pinned first, so they're grouped by date alone.
+                        let now = Date()
+                        let groups = conversations.map {
+                            Conversation.listGroup(lastActive: $0.updatedAt,
+                                                   isPinned: searchQuery.isEmpty && $0.isPinned, now: now)
+                        }
+                        ForEach(Array(conversations.enumerated()), id: \.element.id) { index, conversation in
+                            if !isCompact, index == 0 || groups[index] != groups[index - 1] {
+                                Text(groups[index].uppercased())
+                                    .font(AppTheme.Typography.captionSecondary)
+                                    .foregroundStyle(AppTheme.Colors.textTertiary)
+                                    .tracking(1.2)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, AppTheme.Spacing.lg)
+                                    .padding(.top, index == 0 ? AppTheme.Spacing.xs : AppTheme.Spacing.md)
+                                    .padding(.bottom, AppTheme.Spacing.xxs)
+                                    .accessibilityAddTraits(.isHeader)
+                            }
                             VStack(alignment: .leading, spacing: 2) {
                                 ConversationRow(
                                     conversation: conversation,

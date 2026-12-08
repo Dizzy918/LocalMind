@@ -101,6 +101,9 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       **New Chat from Here**: a copy ending at that answer opens; the original
       keeps all its messages. In a project, the copy stays in the project.
 - [ ] Send a message in a new chat; it gets a title and emoji shortly after.
+- [ ] The sidebar heads chats PINNED, TODAY, YESTERDAY, PREVIOUS 7 DAYS… with
+      each chat under the day it was last active. Pin one: it moves under
+      PINNED. The headings hide when the sidebar is collapsed to icons.
 - [ ] Search the sidebar. Results appear as you type, with no lag.
 - [ ] Click a search result whose match is deep in a long chat: it opens with
       Find showing the same words, scrolled to the first match. Click the

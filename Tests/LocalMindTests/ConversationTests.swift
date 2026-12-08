@@ -242,4 +242,25 @@ final class AppAppearanceTests: XCTestCase {
         XCTAssertNil(ConversationExport.findText(for: "secret", in: messages), "a tool turn isn't shown, so there's nothing to find")
         XCTAssertNil(ConversationExport.findText(for: "  ", in: messages))
     }
+
+    func testTheSidebarGroupsChatsByWhenTheyWereLastActive() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        calendar.locale = Locale(identifier: "en_US")
+        let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 8, hour: 9))!
+        func group(daysAgo: Int, hour: Int = 9, pinned: Bool = false) -> String {
+            let day = calendar.date(byAdding: .day, value: -daysAgo, to: now)!
+            let date = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day)!
+            return Conversation.listGroup(lastActive: date, isPinned: pinned, now: now, calendar: calendar)
+        }
+        XCTAssertEqual(group(daysAgo: 0, hour: 0), "Today")
+        XCTAssertEqual(group(daysAgo: 1, hour: 23), "Yesterday", "by calendar day, not 24 hours")
+        XCTAssertEqual(group(daysAgo: 6), "Previous 7 Days")
+        XCTAssertEqual(group(daysAgo: 7), "Previous 30 Days")
+        XCTAssertEqual(group(daysAgo: 29), "Previous 30 Days")
+        XCTAssertEqual(group(daysAgo: 60), "October")
+        XCTAssertEqual(group(daysAgo: 400), "2025")
+        XCTAssertEqual(group(daysAgo: 400, pinned: true), "Pinned")
+        XCTAssertEqual(group(daysAgo: -1), "Today", "a clock set back still lists it first")
+    }
 }
