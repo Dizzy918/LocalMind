@@ -63,6 +63,21 @@ final class ImportedMemoryTests: XCTestCase {
         XCTAssertEqual(memory.facts, ["uses Figma"])
     }
 
+    func testMissingNullAndMisshapenFieldsDontFailTheImport() throws {
+        let raw = """
+        { "name": "Dana", "role": null, "facts": "runs marathons", "preferences": ["short answers", " "],
+          "communication_style": ["warm", "brief"] }
+        """
+        let memory = try ImportedMemory.parse(raw)
+        XCTAssertEqual(memory.name, "Dana")
+        XCTAssertEqual(memory.role, "")
+        XCTAssertEqual(memory.facts, ["runs marathons"])
+        XCTAssertEqual(memory.preferences, ["short answers"])
+        XCTAssertEqual(memory.communication_style, "warm; brief")
+        XCTAssertEqual(memory.ongoing_projects, [])
+        XCTAssertEqual(memory.do_not, [])
+    }
+
     func testThrowsWhenNoJSONFound() {
         XCTAssertThrowsError(try ImportedMemory.parse("I don't know anything about you yet."))
     }
