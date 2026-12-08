@@ -2015,6 +2015,9 @@ struct ChatView: View {
                     .accessibilityLabel("Remove \(attachment.name)")
                 }
                 .contextMenu {
+                    if attachment.source != nil {
+                        Button("Add to Knowledge Base Instead") { addToKnowledgeBase(attachment) }
+                    }
                     Button("Put in Message Box") { moveToMessageBox(attachment) }
                     Button("Remove", role: .destructive) {
                         pendingAttachments.removeAll { $0.id == attachment.id }
@@ -2026,10 +2029,21 @@ struct ChatView: View {
                 contextLength: aiManager.aiParameters.contextLength ?? 4096,
                 backend: aiManager.currentBackend
             ) {
-                Label(warning, systemImage: "exclamationmark.triangle")
-                    .font(AppTheme.Typography.captionSecondary)
-                    .foregroundStyle(AppTheme.Colors.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
+                    Label(warning, systemImage: "exclamationmark.triangle")
+                        .font(AppTheme.Typography.captionSecondary)
+                        .foregroundStyle(AppTheme.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if pendingAttachments.contains(where: { $0.source != nil }) {
+                        Button("Add to Knowledge Base Instead") {
+                            for attachment in pendingAttachments where attachment.source != nil {
+                                addToKnowledgeBase(attachment)
+                            }
+                        }
+                        .buttonStyle(.link)
+                        .font(AppTheme.Typography.captionSecondary)
+                    }
+                }
             }
         }
         .padding(.horizontal, AppTheme.Spacing.md)
@@ -2083,7 +2097,7 @@ struct ChatView: View {
                 ChatAttachmentFailure.show(fileName: name)
                 return
             }
-            appendAttachment(named: name, text: text)
+            appendAttachment(named: name, text: text, source: url)
         }
     }
 
@@ -2095,7 +2109,7 @@ struct ChatView: View {
             defer { if readingAttachmentName == name { readingAttachmentName = nil } }
             do {
                 let page = try await WebPageImporter.fetch(url)
-                appendAttachment(named: page.name, text: page.text)
+                appendAttachment(named: page.name, text: page.text, source: url)
             } catch {
                 ChatAttachmentFailure.show(fileName: url.absoluteString, reason: error.localizedDescription)
             }
@@ -2111,8 +2125,42 @@ struct ChatView: View {
     }
 
     /// Puts an attachment's text with the message being written, as a chip.
-    private func appendAttachment(named name: String, text: String) {
-        pendingAttachments.append(ComposerAttachment(name: name, fullText: text))
+    private func appendAttachment(named name: String, text: String, source: URL? = nil) {
+        pendingAttachments.append(ComposerAttachment(name: name, fullText: text, source: source))
+    }
+
+    /// Puts a chip's file or page, all of it, into the knowledge base and
+    /// turns the knowledge base on, so a question gets the passages that
+    /// matter instead of as much of the file as fits.
+    private func addToKnowledgeBase(_ attachment: ComposerAttachment) {
+        guard let source = attachment.source else { return }
+        pendingAttachments.removeAll { $0.id == attachment.id }
+        let name = attachment.name
+        readingAttachmentName = name
+        Task { @MainActor in
+            defer { if readingAttachmentName == name { readingAttachmentName = nil } }
+            var added = false
+            if source.isFileURL {
+                if let text = await DocumentImporter.extractTextInBackground(from: source),
+                   !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    added = await KnowledgeBaseStore.shared.addDocument(name: name, text: text) > 0
+                }
+            } else if let page = try? await WebPageImporter.fetch(source) {
+                added = await KnowledgeBaseStore.shared.addDocument(
+                    name: page.name, text: page.text, webAddress: source.absoluteString
+                ) > 0
+            }
+            if added {
+                useKnowledgeBase = true
+            } else {
+                pendingAttachments.append(attachment)
+                ChatAttachmentFailure.show(
+                    fileName: name,
+                    reason: "The embedding model may not be available right now, or the file or page can't be read any more. It's still attached to your message.",
+                    headline: "“\(name)” couldn't be added to the knowledge base"
+                )
+            }
+        }
     }
 }
 
@@ -2265,9 +2313,9 @@ final class PDFExportCoordinator: NSObject, WKNavigationDelegate {
 /// Tells the user an export didn't happen. Write failures used to be
 /// swallowed, leaving them to find out when the file wasn't there.
 enum ChatAttachmentFailure {
-    static func show(fileName: String, reason: String? = nil) {
+    static func show(fileName: String, reason: String? = nil, headline: String? = nil) {
         let alert = NSAlert()
-        alert.messageText = "“\(fileName)” couldn't be attached"
+        alert.messageText = headline ?? "“\(fileName)” couldn't be attached"
         alert.informativeText = reason ?? "LocalMind couldn't find any text in it. It reads PDFs (scans included), Word, PowerPoint, Excel, CSV, OpenDocument, EPUB, HTML, RTF, emails, subtitles, Jupyter notebooks, code and plain-text files, and images."
         alert.alertStyle = .warning
         alert.runModal()

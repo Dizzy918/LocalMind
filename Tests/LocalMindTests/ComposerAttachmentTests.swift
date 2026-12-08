@@ -111,10 +111,21 @@ final class ComposerAttachmentTests: XCTestCase {
     }
 
     func testWaitingFilesSurviveAsADraft() throws {
-        let files = [ComposerAttachment(name: "a.txt", fullText: "one"), ComposerAttachment(name: "b.txt", fullText: "two")]
+        let files = [
+            ComposerAttachment(name: "a.txt", fullText: "one", source: URL(fileURLWithPath: "/tmp/a.txt")),
+            ComposerAttachment(name: "Post — example.com", fullText: "two", source: URL(string: "https://example.com/post")),
+            ComposerAttachment(name: ComposerAttachment.pastedTextName, fullText: "three")
+        ]
         let decoded = try JSONDecoder().decode([ComposerAttachment].self, from: JSONEncoder().encode(files))
         XCTAssertEqual(decoded, files)
         XCTAssertEqual(decoded.map(\.tokenEstimate), files.map(\.tokenEstimate))
+        XCTAssertEqual(decoded.map(\.source?.absoluteString), ["file:///tmp/a.txt", "https://example.com/post", nil])
+
+        // Saved before files remembered where they came from.
+        let older = #"[{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","name":"a.txt","text":"one"}]"#
+        let restored = try JSONDecoder().decode([ComposerAttachment].self, from: Data(older.utf8))
+        XCTAssertEqual(restored.first?.text, "one")
+        XCTAssertNil(restored.first?.source)
         let id = UUID()
         XCTAssertNotEqual(DataStore.draftAttachmentsKey(for: id), DataStore.draftKey(for: id))
     }

@@ -17,14 +17,18 @@ nonisolated struct ComposerAttachment: Identifiable, Equatable, Codable, Sendabl
     /// Roughly what the text costs a model. Worked out once: the chips are
     /// redrawn with every keystroke in the message box.
     let tokenEstimate: Int
+    /// The file or web page the text came from, so the whole of it can go
+    /// into the knowledge base instead; nil for pasted text.
+    var source: URL?
 
-    private enum CodingKeys: String, CodingKey { case id, name, text }
+    private enum CodingKeys: String, CodingKey { case id, name, text, source }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
         name = try container.decode(String.self, forKey: .name)
         text = try container.decode(String.self, forKey: .text)
+        source = try container.decodeIfPresent(URL.self, forKey: .source)
         tokenEstimate = TokenEstimator.estimate(text)
     }
 
@@ -32,8 +36,9 @@ nonisolated struct ComposerAttachment: Identifiable, Equatable, Codable, Sendabl
     /// model's context; the knowledge base is the place for those.
     static let characterLimit = 100_000
 
-    init(name: String, fullText: String) {
+    init(name: String, fullText: String, source: URL? = nil) {
         self.name = name
+        self.source = source
         if fullText.count > Self.characterLimit {
             text = String(fullText.prefix(Self.characterLimit))
                 + "\n[… \(fullText.count - Self.characterLimit) more characters not included]"

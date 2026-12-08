@@ -130,7 +130,10 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       goes straight into the box as before.
 - [ ] On Ollama with the context window at 4K tokens, drop a PDF of 20–30
       pages on a chat: a note under the chip says it's longer than the model
-      reads at once. Set the window to 32K: the note goes away.
+      reads at once. Click **Add to Knowledge Base Instead**: the chip goes,
+      the PDF appears in the knowledge base, and the books button is on.
+      Ask about a late page: the answer cites it. Drop the PDF again and set
+      the window to 32K: the note goes away.
 - [ ] Drag a link from Safari onto a chat. "Reading …" shows, then the page
       waits as a chip under the page's title.
 
