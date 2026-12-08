@@ -42,6 +42,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Usage statistics counted each pipeline step as its own agent ("Writer (step 1)", "Writer (step 3)") and pipeline answers under an "Unknown" model; steps now count towards their agent and record the model that ran them
 - The menu-bar quick panel and the floating bubble showed answers as raw markdown; they're formatted like the chat now
 - HTML and PDF exports printed the raw markdown (`**`, `##`, pipes, fences); they now show formatted text, lists, tables, quotes and code like the chat
 - Exports called every answer "LocalMind"; they now name the agent that answered, as the chat does, note attached files, and HTML/PDF exports include attached pictures

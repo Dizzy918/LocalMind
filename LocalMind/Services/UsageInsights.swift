@@ -90,7 +90,7 @@ nonisolated struct UsageInsights: Sendable {
                 }
                 modelTotals[model] = entry
 
-                if let agentName = message.agentName {
+                if let agentName = agentName(fromLabel: message.agentName) {
                     var agent = agentTotals[agentName] ?? (message.agentEmoji, 0)
                     agent.messages += 1
                     if agent.emoji == nil { agent.emoji = message.agentEmoji }
@@ -125,5 +125,18 @@ nonisolated struct UsageInsights: Sendable {
         }
 
         return insights
+    }
+
+    /// The agent behind an answer's label. A pipeline labels each step
+    /// ("Writer (step 2)"), which counts as the agent itself; the default
+    /// assistant ("LocalMind") isn't an agent.
+    static func agentName(fromLabel label: String?) -> String? {
+        guard var name = label?.trimmingCharacters(in: .whitespaces), !name.isEmpty else { return nil }
+        if let step = name.range(of: #" \(step \d+\)$"#, options: .regularExpression) {
+            name = String(name[..<step.lowerBound])
+            // Pipelines used to call the default assistant "Assistant".
+            if name == "Assistant" { return nil }
+        }
+        return name.isEmpty || name == "LocalMind" ? nil : name
     }
 }

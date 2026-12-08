@@ -210,6 +210,7 @@ struct PipelineRunnerView: View {
     @State private var stepInputs: [String] = []
     @State private var stepSeconds: [Double?] = []
     @State private var stepReasoning: [String?] = []
+    @State private var stepModels: [String?] = []
     @State private var expandedInputs: Set<Int> = []
     @State private var currentStep = -1
     @State private var isRunning = false
@@ -422,6 +423,7 @@ struct PipelineRunnerView: View {
         stepInputs = Array(repeating: "", count: pipeline.steps.count)
         stepSeconds = Array(repeating: nil, count: pipeline.steps.count)
         stepReasoning = Array(repeating: nil, count: pipeline.steps.count)
+        stepModels = Array(repeating: nil, count: pipeline.steps.count)
         expandedInputs = []
         isRunning = true
         let request = input.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -497,6 +499,7 @@ struct PipelineRunnerView: View {
                     stepReasoning[index] = parts.reasoning
                     stepToolRuns[index] = outcome.toolRuns
                     stepSeconds[index] = Date().timeIntervalSince(started)
+                    stepModels[index] = model ?? aiManager.defaultModelLabel(for: service.backend)
                 } catch {
                     if !Task.isCancelled, activeRunID == runID {
                         runError = error.localizedDescription
@@ -535,10 +538,12 @@ struct PipelineRunnerView: View {
         for (index, step) in pipeline.steps.enumerated() where index < stepOutputs.count && !stepOutputs[index].isEmpty {
             let agent = dataStore.agent(withID: step.agentID)
             var message = ChatMessage(role: .assistant, content: stepOutputs[index])
-            message.agentName = "\(agent?.name ?? "Assistant") (step \(index + 1))"
+            // "LocalMind" for the default assistant, as the chat names it.
+            message.agentName = "\(agent?.name ?? "LocalMind") (step \(index + 1))"
             message.agentEmoji = agent?.emoji
             if index < stepReasoning.count { message.reasoning = stepReasoning[index] }
             if index < stepSeconds.count { message.generationSeconds = stepSeconds[index] }
+            if index < stepModels.count { message.modelUsed = stepModels[index] }
             // Keep what each step ran, so the saved chat shows the tools too.
             if index < stepToolRuns.count, !stepToolRuns[index].isEmpty {
                 message.toolRuns = stepToolRuns[index]
