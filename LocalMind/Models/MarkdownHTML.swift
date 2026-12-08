@@ -93,6 +93,12 @@ nonisolated enum MarkdownHTML {
         return allowed.contains(scheme) ? url : nil
     }
 
+    /// Whether a link in an answer may be opened: web and mail links only.
+    static func isOpenableLink(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased() else { return false }
+        return ["http", "https", "mailto"].contains(scheme)
+    }
+
     private static func tableHTML(_ table: MarkdownTable) -> String {
         func align(_ column: Int) -> String {
             let alignment = column < table.alignments.count ? table.alignments[column] : .leading

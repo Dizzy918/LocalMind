@@ -378,6 +378,12 @@ struct MessageMarkdownView: View {
                 }
             }
         }
+        // Answers can be steered by a document or web page the model read,
+        // so only web and mail links open. A localmind:// link would start a
+        // new request with its prompt, and file or app links run things.
+        .environment(\.openURL, OpenURLAction { url in
+            MarkdownHTML.isOpenableLink(url) ? .systemAction : .discarded
+        })
     }
 }
 
