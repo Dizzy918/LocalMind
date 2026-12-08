@@ -2117,7 +2117,6 @@ struct ChatView: View {
                     UTType(filenameExtension: $0.pathExtension)?.conforms(to: .image) != true
                 }
             }.value
-            let folderPath = url.standardizedFileURL.path
             var files: [(path: String, text: String)] = []
             var characters = 0
             var read = 0
@@ -2126,11 +2125,7 @@ struct ChatView: View {
                 read += 1
                 guard let text = await DocumentImporter.extractTextInBackground(from: file)?
                     .trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { continue }
-                let filePath = file.standardizedFileURL.path
-                let path = filePath.hasPrefix(folderPath + "/")
-                    ? String(filePath.dropFirst(folderPath.count + 1))
-                    : file.lastPathComponent
-                files.append((path, text))
+                files.append((ComposerAttachment.relativePath(of: file, in: url), text))
                 characters += text.count
             }
             guard !files.isEmpty else {
@@ -2184,10 +2179,14 @@ struct ChatView: View {
                 let files = await Task.detached(priority: .userInitiated) {
                     DocumentImporter.collectSupportedFiles(from: [source])
                 }.value
+                // Named by path, so two README.md files don't replace each
+                // other.
+                let folderName = source.lastPathComponent
                 for file in files {
+                    let documentName = folderName + "/" + ComposerAttachment.relativePath(of: file, in: source)
                     if let text = await DocumentImporter.extractTextInBackground(from: file),
                        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                       await KnowledgeBaseStore.shared.addDocument(name: file.lastPathComponent, text: text) > 0 {
+                       await KnowledgeBaseStore.shared.addDocument(name: documentName, text: text) > 0 {
                         added = true
                     }
                 }

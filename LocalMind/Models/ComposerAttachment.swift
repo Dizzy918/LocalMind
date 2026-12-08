@@ -64,6 +64,15 @@ nonisolated struct ComposerAttachment: Identifiable, Equatable, Codable, Sendabl
         return ComposerAttachment(name: "\(name) (\(count))", fullText: text, source: source)
     }
 
+    /// Where `file` sits in `folder` ("Sources/main.swift"), or its name
+    /// if it isn't inside it.
+    static func relativePath(of file: URL, in folder: URL) -> String {
+        let folderPath = folder.standardizedFileURL.path
+        let filePath = file.standardizedFileURL.path
+        guard filePath.hasPrefix(folderPath + "/") else { return file.lastPathComponent }
+        return String(filePath.dropFirst(folderPath.count + 1))
+    }
+
     /// One already cut to size: a sent message's attachment, taken back.
     private init(name: String, sentText: String) {
         self.name = name
