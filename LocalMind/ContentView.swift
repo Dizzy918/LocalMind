@@ -344,6 +344,12 @@ struct ContentView: View {
                     // about to close.
                     select(keeping)
                     closing.forEach(closeTab)
+                },
+                onDropTab: { dragged, target in
+                    withAnimation(AppTheme.Animations.tab) {
+                        openTabIDs = ChatTabBar.moving(dragged, onto: target, in: openTabIDs)
+                    }
+                    select(dragged)
                 }
             )
 
