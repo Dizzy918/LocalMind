@@ -985,7 +985,7 @@ struct ChatView: View {
                             onSelectVariant: message.role == .assistant ? { index in selectVariant(for: message, index: index) } : nil,
                             onContinue: continueAction(for: message),
                             onRetry: retryAction(for: message),
-                            onNewChatFromHere: message.role == .assistant ? { newChat(from: message) } : nil
+                            onNewChatFromHere: newChatAction(for: message)
                         )
                         .id(message.id)
                         .environment(\.revealedText, revealedText(in: message.id, spotlightID: spotlightID))
@@ -1860,6 +1860,11 @@ struct ChatView: View {
     /// Opens the side-by-side compare sheet for an assistant message, capturing
     /// the same prior context that produced it so a different model answers the
     /// identical prompt. The result is non-destructive until the user chooses.
+    private func newChatAction(for message: ChatMessage) -> (() -> Void)? {
+        guard message.role == .assistant else { return nil }
+        return { newChat(from: message) }
+    }
+
     /// A new chat with this one's messages up to and including `message`,
     /// opened in its place, to take the conversation another way from there.
     private func newChat(from message: ChatMessage) {
