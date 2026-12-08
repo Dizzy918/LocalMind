@@ -306,4 +306,14 @@ final class AppAppearanceTests: XCTestCase {
         XCTAssertTrue(Conversation.dayDividers(in: [old, oldAnswer], now: now, calendar: calendar).isEmpty,
                       "a chat from one day needs no dividers")
     }
+
+    func testFindMarksEachPlaceItsWordsAppear() throws {
+        let marked = try XCTUnwrap(MessageMarkdownView.marked("The **Café** and the cafe", term: "cafe"))
+        let hits = marked.runs.filter { $0.backgroundColor != nil }.map { String(marked[$0.range].characters) }
+        XCTAssertEqual(hits, ["Café", "cafe"], "bold and accented both count")
+        XCTAssertEqual(String(marked.characters), "The Café and the cafe", "the markdown is still formatted")
+        XCTAssertNil(MessageMarkdownView.marked("Nothing here", term: "cafe"))
+        XCTAssertNil(MessageMarkdownView.marked("Anything", term: " "))
+        XCTAssertNil(MessageMarkdownView.marked("Anything", term: nil))
+    }
 }
