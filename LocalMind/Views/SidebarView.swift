@@ -52,6 +52,8 @@ struct SidebarView: View {
     @State private var mergeSource: Conversation?
     /// A chat waiting on "Delete?" — deleting can't be undone.
     @State private var conversationPendingDeletion: Conversation?
+    /// Whether the archived chats under the list are showing.
+    @State private var showsArchived = false
     @State private var showingProfileMenu = false
     @State private var showingHelp = false
     @State private var editingProject: Project?
@@ -726,6 +728,57 @@ struct SidebarView: View {
                                     conversationPendingDeletion = conversation
                                 } label: {
                                     Label("Delete", systemImage: "trash")
+                                }
+                            }
+                        }
+                    }
+
+                    // Archived chats stay out of the list but within reach;
+                    // archiving used to leave search as the only way back.
+                    let archived = searchQuery.isEmpty && !isCompact && activeTag == nil
+                        ? dataStore.archivedConversations(for: selectedSelection) : []
+                    if !archived.isEmpty {
+                        Button {
+                            withAnimation(AppTheme.Animations.quick) { showsArchived.toggle() }
+                        } label: {
+                            HStack(spacing: AppTheme.Spacing.xs) {
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .rotationEffect(.degrees(showsArchived ? 90 : 0))
+                                Text("ARCHIVED (\(archived.count))")
+                                    .tracking(1.2)
+                                Spacer()
+                            }
+                            .font(AppTheme.Typography.captionSecondary)
+                            .foregroundStyle(AppTheme.Colors.textTertiary)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, AppTheme.Spacing.lg)
+                        .padding(.top, AppTheme.Spacing.md)
+                        .accessibilityLabel(showsArchived ? "Hide archived chats" : "Show \(archived.count) archived chats")
+
+                        if showsArchived {
+                            ForEach(archived) { conversation in
+                                ConversationRow(
+                                    conversation: conversation,
+                                    isSelected: selectedConversationID == conversation.id
+                                ) {
+                                    selectedConversationID = conversation.id
+                                }
+                                .padding(.horizontal, AppTheme.Spacing.sm)
+                                .contextMenu {
+                                    Button {
+                                        dataStore.toggleArchive(conversation)
+                                    } label: {
+                                        Label("Unarchive", systemImage: "tray.and.arrow.up")
+                                    }
+                                    Divider()
+                                    Button(role: .destructive) {
+                                        conversationPendingDeletion = conversation
+                                    } label: {
+                                        Label("Delete", systemImage: "trash")
+                                    }
                                 }
                             }
                         }
