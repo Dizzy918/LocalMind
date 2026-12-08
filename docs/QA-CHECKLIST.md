@@ -59,6 +59,9 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       the sidebar.
 - [ ] Run **Ask LocalMind** with an agent name that exists. The answer should
       carry that agent's persona.
+- [ ] Settings → Providers → Ollama → Keep in memory: **5 minutes**. Ask
+      something, then run `ollama ps`: the model's UNTIL column says about 5
+      minutes from now. Set it back to 1 hour.
 - [ ] Stop Ollama and run it again: you get a readable error, not a hang and
       not `⚠️ …` returned as if it were the answer.
 - [ ] **Spotlight**: type "Ask LocalMind" — the action is offered.

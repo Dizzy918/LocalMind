@@ -114,8 +114,11 @@ actor OllamaService: AIServiceProtocol {
                         "model": actualModel,
                         "messages": ollamaMessages,
                         "stream": true,
-                        // SPEED HACK: Keep the model loaded in RAM for 1 hour so follow-up chats are instantaneous
-                        "keep_alive": "1h"
+                        // Keeps the model in memory so the next answer starts at
+                        // once; how long is a setting (an hour unless changed).
+                        "keep_alive": OllamaKeepAlive.value(
+                            from: UserDefaults.standard.string(forKey: OllamaKeepAlive.storageKey)
+                        )
                     ]
 
                     // Add tools if provided (Ollama supports tools via the "tools" parameter)
@@ -337,6 +340,39 @@ actor OllamaService: AIServiceProtocol {
         // answer alone. With a thinking model such as the default qwen3, a
         // title used to come back as "<think>".
         return result.strippingThinkBlocks
+    }
+}
+
+// MARK: - Keep Alive
+
+/// How long Ollama keeps a model in memory after a request, so the next one
+/// starts without loading it again: Settings → Providers → Ollama. Each
+/// request sets it afresh, so it counts from the last answer. A big model
+/// held for an hour is memory other apps can't have; a short time frees it.
+nonisolated enum OllamaKeepAlive {
+    static let storageKey = "ollamaKeepAlive"
+    static let standard = "1h"
+
+    nonisolated struct Option: Hashable, Sendable {
+        let value: String
+        let label: String
+    }
+
+    /// Ollama's own durations. A negative one keeps the model loaded until
+    /// Ollama quits.
+    static let options: [Option] = [
+        Option(value: "5m", label: "5 minutes"),
+        Option(value: "30m", label: "30 minutes"),
+        Option(value: "1h", label: "1 hour"),
+        Option(value: "4h", label: "4 hours"),
+        Option(value: "-1m", label: "Until Ollama quits")
+    ]
+
+    /// The stored choice, or an hour when there's none or it isn't one of
+    /// the options.
+    static func value(from stored: String?) -> String {
+        guard let stored, options.contains(where: { $0.value == stored }) else { return standard }
+        return stored
     }
 }
 

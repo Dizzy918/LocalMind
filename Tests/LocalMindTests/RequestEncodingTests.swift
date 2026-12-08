@@ -229,4 +229,13 @@ final class MCPProcessRegistryTests: XCTestCase {
         registry.terminateAll()
         XCTAssertEqual(registry.count, 0)
     }
+
+    func testOllamaKeepAliveComesFromTheSetting() {
+        XCTAssertEqual(OllamaKeepAlive.value(from: nil), "1h")
+        XCTAssertEqual(OllamaKeepAlive.value(from: "5m"), "5m")
+        XCTAssertEqual(OllamaKeepAlive.value(from: "-1m"), "-1m")
+        XCTAssertEqual(OllamaKeepAlive.value(from: "-1"), "1h", "Ollama can't read a duration without a unit")
+        XCTAssertEqual(OllamaKeepAlive.value(from: "forever"), "1h")
+        XCTAssertTrue(OllamaKeepAlive.options.contains { $0.value == OllamaKeepAlive.standard })
+    }
 }
