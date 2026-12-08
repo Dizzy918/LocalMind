@@ -333,6 +333,7 @@ Config/
 | `Cmd + R` | Regenerate the last answer |
 | `Cmd + Shift + C` | Copy the last answer |
 | `Cmd + F` | Find in conversation |
+| `Cmd + Option + F` | Search all chats in the sidebar |
 | `Cmd + Shift + F` | Focus Timer |
 | `Cmd + P` / `Cmd + Shift + P` | Print the conversation / Page Setup |
 | `Cmd + V` | Paste an image or text |
