@@ -42,6 +42,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Continuing an agent team answer as a chat labelled that first answer "LocalMind" instead of the agent that wrote it
 - Answers from the menu-bar quick panel recorded no timing, so they showed no speed and were left out of time spent generating in usage statistics
 - Exporting a chat whose title has a colon, a line break or a leading dot suggested a file name the save panel rejects or hides; names are now cleaned up, shortened and never empty
 - Links in answers open only if they are web or mail links. A `localmind://` link in an answer — which could come from a document or page the model read — would have started a new request with its prompt on one click, and file or app links could launch things
