@@ -2041,7 +2041,7 @@ struct ChatView: View {
                         .font(AppTheme.Typography.caption)
                         .foregroundStyle(AppTheme.Colors.textPrimary)
                         .lineLimit(1)
-                    Text(AttachmentBlockView.size(of: attachment.text))
+                    Text(attachment.sizeLabel)
                         .font(AppTheme.Typography.captionSecondary)
                         .foregroundStyle(.secondary)
                     Spacer()
