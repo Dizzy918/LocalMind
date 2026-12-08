@@ -195,6 +195,12 @@ nonisolated struct Conversation: Identifiable, Codable, Sendable {
         title = provisional
     }
 
+    /// Whether `title` is one LocalMind put there (the default, or the start
+    /// of the first message) rather than a name the user chose.
+    static func isStandInTitle(_ title: String, firstMessage: String) -> Bool {
+        title == "New Conversation" || title == provisionalTitle(from: firstMessage)
+    }
+
     /// A title to show until a better one is generated: the start of the
     /// first message, on one line — a message that opened with a blank line
     /// or spanned several made a title that started empty or broke across

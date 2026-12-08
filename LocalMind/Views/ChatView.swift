@@ -1526,7 +1526,11 @@ struct ChatView: View {
     private func generateTitleIfNeeded() {
         guard let firstMessage = conversation.messages.first(where: { $0.role == .user }),
               let service = aiManager.currentService else { return }
-        
+        // A name the user gave the chat (renamed before or while it was
+        // answered) stays; only the stand-in title is replaced.
+        let titleAtStart = conversation.title
+        guard Conversation.isStandInTitle(titleAtStart, firstMessage: firstMessage.content) else { return }
+
         Task { @MainActor in
             // The question, then the start of any attached file: a message
             // opens with its files, and the title is about the question.
@@ -1556,10 +1560,12 @@ struct ChatView: View {
                 let title = Self.cleanedTitle(from: response)
                     ?? Conversation.provisionalTitle(from: firstMessage.content)
                     ?? conversation.title
+                guard conversation.title == titleAtStart else { return }
                 conversation.title = title
                 dataStore.saveConversation(conversation)
             } catch {
-                if let fallback = Conversation.provisionalTitle(from: firstMessage.content) {
+                if conversation.title == titleAtStart,
+                   let fallback = Conversation.provisionalTitle(from: firstMessage.content) {
                     conversation.title = fallback
                     dataStore.saveConversation(conversation)
                 }
