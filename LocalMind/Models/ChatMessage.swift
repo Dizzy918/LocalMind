@@ -136,6 +136,19 @@ nonisolated struct ChatMessage: Identifiable, Codable, Sendable {
         role == .assistant && modelUsed == nil && content.hasPrefix("⚠️")
     }
 
+    /// Ends an answer the user stopped, so the chat shows it was cut short.
+    static let stoppedMarker = "\n\n*[Generation stopped]*"
+
+    /// The message as it's sent to the model again: a stopped answer without
+    /// the note, which a model would otherwise take as its own words, and
+    /// copy.
+    var forModel: ChatMessage {
+        guard role == .assistant, content.hasSuffix(Self.stoppedMarker) else { return self }
+        var copy = self
+        copy.content = String(content.dropLast(Self.stoppedMarker.count))
+        return copy
+    }
+
     init(id: UUID = UUID(), role: MessageRole, content: String, imageData: Data? = nil, attachedFileName: String? = nil, attachedFileContent: String? = nil, timestamp: Date = Date()) {
         self.id = id
         self.role = role

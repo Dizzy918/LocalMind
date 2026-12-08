@@ -196,7 +196,7 @@ final class ChatGenerationService {
         if let state = live[conversationID],
            case let split = state.text.separatingThinkBlocks, !split.answer.isEmpty,
            var conversation = dataStore.conversations.first(where: { $0.id == conversationID }) {
-            var partial = ChatMessage(role: .assistant, content: split.answer + "\n\n*[Generation stopped]*")
+            var partial = ChatMessage(role: .assistant, content: split.answer + ChatMessage.stoppedMarker)
             partial.reasoning = split.reasoning
             partial.agentName = state.agentName
             partial.agentEmoji = state.agentEmoji
@@ -535,7 +535,7 @@ final class ChatGenerationService {
             tokenBudget: tokenBudget
         )
         // Failure notices are for the user, not part of the conversation.
-        let recentMessages = selection.included.filter { !$0.isFailureNotice }
+        let recentMessages = selection.included.filter { !$0.isFailureNotice }.map(\.forModel)
 
         // When older turns fell out of the window, stand in for them with the
         // rolling summary (refreshed in the background after each answer).
