@@ -60,10 +60,19 @@ actor MCPClient: Sendable {
     /// (or a transport failure) arrives.
     private var pendingTimeouts: [JSONRPCID: Task<Void, Never>] = [:]
     private var requestIDCounter: Int = 0
+    /// Timeout for ordinary requests (tools/list, tools/call). Settable so
+    /// tests can exercise expiry in seconds rather than minutes.
+    private var requestTimeout: Double = 60
+    /// Timeout for the initialize handshake. See `sendInitialize`.
+    private var initializeTimeout: Double = 90
+
+    func setRequestTimeout(_ seconds: Double) { requestTimeout = seconds }
+    func setInitializeTimeout(_ seconds: Double) { initializeTimeout = seconds }
     private var process: Process?
     private var stdinPipe: Pipe?
     private var stdoutPipe: Pipe?
     private var readerTask: Task<Void, Never>?
+    private var stderrTask: Task<Void, Never>?
     private let decoder = JSONDecoder()
     private let encoder = JSONEncoder()
 
@@ -110,6 +119,7 @@ actor MCPClient: Sendable {
     /// rest of the session.
     deinit {
         readerTask?.cancel()
+        stderrTask?.cancel()
         if let process {
             MCPProcessRegistry.shared.unregister(process)
             process.terminate()
@@ -150,6 +160,8 @@ actor MCPClient: Sendable {
     private func teardownProcess() async {
         readerTask?.cancel()
         readerTask = nil
+        stderrTask?.cancel()
+        stderrTask = nil
         if let process {
             MCPProcessRegistry.shared.unregister(process)
             process.terminate()
@@ -171,6 +183,8 @@ actor MCPClient: Sendable {
     func disconnect() async {
         readerTask?.cancel()
         readerTask = nil
+        stderrTask?.cancel()
+        stderrTask = nil
 
         if let process = process {
             MCPProcessRegistry.shared.unregister(process)
@@ -349,17 +363,13 @@ actor MCPClient: Sendable {
         // Capture server stderr into the per-client ring buffer so the UI
         // can show it on demand. Also mirrors to Xcode console for the
         // developer-debug case.
-        Task.detached(priority: .utility) { [weak self] in
-            let handle = pipe.fileHandleForReading
-            do {
-                for try await line in handle.bytes.lines {
-                    if Task.isCancelled { break }
-                    await self?.appendLog(.init(timestamp: Date(), source: .stderr, text: line))
-                    let serverName = await self?.config.name ?? "?"
-                    print("[MCP \(serverName) stderr] \(line)")
-                }
-            } catch {
-                // Pipe closed when the process exits — expected.
+        let lines = PipeLineReader.lines(from: pipe.fileHandleForReading)
+        let serverName = config.name
+        stderrTask = Task.detached(priority: .utility) { [weak self] in
+            for await line in lines {
+                if Task.isCancelled { break }
+                await self?.appendLog(.init(timestamp: Date(), source: .stderr, text: line))
+                print("[MCP \(serverName) stderr] \(line)")
             }
         }
     }
@@ -391,33 +401,68 @@ actor MCPClient: Sendable {
     }
 
     private func startReadingStdout(_ pipe: Pipe) {
+        // Not `FileHandle.bytes`: its iterators share one process-wide serial
+        // queue and block in read(2) on it. A server that goes quiet on
+        // stderr — which is nearly all of them, right after startup — parked
+        // that queue, and every stdout reader in the app (every server's)
+        // waited behind it: replies sat unread in the pipe while requests
+        // timed out, until some server happened to write to stderr. Measured
+        // as a filesystem-server handshake taking 15 minutes.
+        let lines = PipeLineReader.lines(from: pipe.fileHandleForReading)
         readerTask = Task { [weak self] in
-            guard let self = self else { return }
-            let fileHandle = pipe.fileHandleForReading
-            do {
-                for try await line in fileHandle.bytes.lines {
-                    if Task.isCancelled { break }
-                    await self.handleIncomingLine(line)
-                }
-            } catch {
-                print("MCPClient: Reader task error: \(error)")
+            for await line in lines {
+                if Task.isCancelled { break }
+                await self?.handleIncomingLine(line)
             }
         }
+    }
+
+    /// Test seam: feeds a line through the same path the transport uses.
+    func handleIncomingLineForTesting(_ line: String) async {
+        await handleIncomingLine(line)
     }
 
     private func handleIncomingLine(_ line: String) async {
         guard let data = line.data(using: .utf8) else { return }
 
-        do {
-            // Try to decode as response first
-            if let response = try? decoder.decode(JSONRPCResponse.self, from: data) {
-                await handleResponse(response)
+        // A message carrying both `method` and `id` is a request *from the
+        // server*, and it must be answered. These used to decode as a
+        // response (result and error are both optional), match no pending
+        // request, and vanish — so a server waiting on one (the filesystem
+        // server asks for roots) stalled until its own timeout.
+        if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let method = object["method"] as? String {
+            if let id = object["id"], !(id is NSNull) {
+                await answerServerRequest(id: id, method: method)
             } else if let notification = try? decoder.decode(JSONRPCNotification.self, from: data) {
                 await handleNotification(notification)
             }
-        } catch {
-            print("MCPClient: Failed to decode message: \(error)")
+            return
         }
+
+        if let response = try? decoder.decode(JSONRPCResponse.self, from: data) {
+            await handleResponse(response)
+        }
+    }
+
+    /// Replies to a server-initiated request. LocalMind implements `ping`;
+    /// `roots/list` gets an empty list in case a server asks without the
+    /// capability being advertised; anything else is "method not found",
+    /// which is still an answer — silence is what stalls a server.
+    private func answerServerRequest(id: Any, method: String) async {
+        var reply: [String: Any] = ["jsonrpc": "2.0", "id": id]
+        switch method {
+        case "ping":
+            reply["result"] = [String: Any]()
+        case "roots/list":
+            reply["result"] = ["roots": [Any]()]
+        default:
+            reply["error"] = ["code": -32601, "message": "Method not found: \(method)"]
+        }
+        guard JSONSerialization.isValidJSONObject(reply),
+              let data = try? JSONSerialization.data(withJSONObject: reply),
+              let line = String(data: data, encoding: .utf8) else { return }
+        try? await writeToTransport(line + "\n")
     }
 
     private func handleResponse(_ response: JSONRPCResponse) async {
@@ -443,6 +488,8 @@ actor MCPClient: Sendable {
         }
         readerTask?.cancel()
         readerTask = nil
+        stderrTask?.cancel()
+        stderrTask = nil
         if case .connected = state {
             let failureMsg = "Server process exited unexpectedly (status \(exitCode))."
             state = .failed(failureMsg)
@@ -458,13 +505,16 @@ actor MCPClient: Sendable {
     private func sendInitialize() async throws -> MCPInitializeResponse {
         let request = MCPInitializeRequest(
             protocolVersion: "2024-11-05",
-            capabilities: MCPClientCapabilities(roots: MCPRootsCapability(listChanged: true), sampling: nil),
+            capabilities: MCPClientCapabilities(roots: nil, sampling: nil),
             clientInfo: MCPImplementation(name: "LocalMind", version: "1.0.0")
         )
 
         let params: [String: AnyCodable] = [
             "protocolVersion": AnyCodable(request.protocolVersion),
-            "capabilities": AnyCodable(["roots": ["listChanged": true]]),
+            // No roots: LocalMind has no notion of workspace roots, and
+            // claiming them made the filesystem server ask for a list and
+            // stall waiting for it.
+            "capabilities": AnyCodable([String: Any]()),
             "clientInfo": AnyCodable(["name": request.clientInfo.name, "version": request.clientInfo.version])
         ]
 
@@ -478,7 +528,7 @@ actor MCPClient: Sendable {
         //
         // Enforced per-request inside `sendRequest`, which cleans up the
         // pending continuation on expiry (the old TaskGroup race leaked it).
-        let response = try await sendRequest(method: "initialize", params: params, timeout: 90)
+        let response = try await sendRequest(method: "initialize", params: params, timeout: initializeTimeout)
         guard let result = response.result else {
             throw MCPError.serverError("Empty initialize response")
         }
@@ -491,7 +541,8 @@ actor MCPClient: Sendable {
     /// because a connected-but-silent server (process alive, so the
     /// termination handler never fires) would otherwise wedge `tools/call`
     /// and `tools/list` indefinitely.
-    private func sendRequest(method: String, params: [String: AnyCodable]?, timeout: Double = 60) async throws -> JSONRPCResponse {
+    private func sendRequest(method: String, params: [String: AnyCodable]?, timeout: Double? = nil) async throws -> JSONRPCResponse {
+        let timeout = timeout ?? requestTimeout
         let id = nextRequestID()
         let request = JSONRPCRequest(id: id, method: method, params: params)
         let data = try encoder.encode(request)
@@ -642,5 +693,62 @@ enum MCPError: Error, LocalizedError, Sendable {
         case .decodeError(let msg): return "Decode error: \(msg)"
         case .serverError(let msg): return "Server error: \(msg)"
         }
+    }
+}
+
+// MARK: - Pipe reading
+
+/// Reads newline-delimited text from a pipe using a dispatch-driven
+/// `readabilityHandler`, one per handle — so a pipe with nothing to say never
+/// holds up any other. See `startReadingStdout` for why not `FileHandle.bytes`.
+nonisolated enum PipeLineReader {
+    static func lines(from handle: FileHandle) -> AsyncStream<String> {
+        AsyncStream { continuation in
+            let splitter = LineSplitter()
+            handle.readabilityHandler = { readable in
+                let data = readable.availableData
+                if data.isEmpty {
+                    // EOF: the writer closed (the server exited).
+                    readable.readabilityHandler = nil
+                    if let tail = splitter.flush() { continuation.yield(tail) }
+                    continuation.finish()
+                    return
+                }
+                for line in splitter.append(data) { continuation.yield(line) }
+            }
+            continuation.onTermination = { _ in
+                handle.readabilityHandler = nil
+            }
+        }
+    }
+}
+
+/// Accumulates bytes and hands back complete lines. Splits on the byte
+/// level, so a multi-byte character spanning two reads is never cut in half.
+nonisolated final class LineSplitter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var buffer = Data()
+
+    init() {}
+
+    func append(_ data: Data) -> [String] {
+        lock.lock(); defer { lock.unlock() }
+        buffer.append(data)
+        var lines: [String] = []
+        while let newline = buffer.firstIndex(of: 0x0A) {
+            var lineData = buffer[buffer.startIndex..<newline]
+            if lineData.last == 0x0D { lineData = lineData.dropLast() }
+            lines.append(String(decoding: lineData, as: UTF8.self))
+            buffer.removeSubrange(buffer.startIndex...newline)
+        }
+        return lines
+    }
+
+    /// Whatever followed the last newline, at end of stream.
+    func flush() -> String? {
+        lock.lock(); defer { lock.unlock() }
+        guard !buffer.isEmpty else { return nil }
+        defer { buffer.removeAll() }
+        return String(decoding: buffer, as: UTF8.self)
     }
 }
