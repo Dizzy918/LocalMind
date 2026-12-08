@@ -332,15 +332,18 @@ struct AgentTeamView: View {
                 }
             }
 
+            // A reasoning model streams its thinking in <think> tags first;
+            // that showed up raw in the column until the answer finished.
+            let visible = run.text.strippingThinkBlocks
             ScrollView {
-                if run.text.isEmpty && run.isStreaming {
+                if visible.isEmpty && run.isStreaming {
                     HStack(spacing: AppTheme.Spacing.sm) {
                         ProgressView().controlSize(.small)
                         Text("Thinking…").foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
-                    MessageMarkdownView(text: run.error.map { run.text + "\n\n⚠️ \($0)" } ?? run.text)
+                    MessageMarkdownView(text: run.error.map { visible + "\n\n⚠️ \($0)" } ?? visible)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
@@ -438,7 +441,8 @@ struct AgentTeamView: View {
                 .disabled(text.isEmpty || isWorking)
             }
             ScrollView {
-                MessageMarkdownView(text: text.isEmpty ? "Working…" : text)
+                let visible = text.strippingThinkBlocks
+                MessageMarkdownView(text: visible.isEmpty ? "Working…" : visible)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(maxHeight: 160)
