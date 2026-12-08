@@ -127,6 +127,12 @@ final class AIServiceManager {
     // MARK: - Private Services
 
     private let ollamaService = OllamaService()
+
+    /// Frees the memory Ollama holds for the models chats used — when macOS
+    /// runs critically low on it. The next message loads its model again.
+    func unloadOllamaModels() async {
+        await ollamaService.unloadModelsInUse()
+    }
     private var openAIService: OpenAICompatibleService?
     private var appleService: (any AIServiceProtocol)?
 

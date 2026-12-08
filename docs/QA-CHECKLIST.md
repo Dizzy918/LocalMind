@@ -62,6 +62,10 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 - [ ] Settings → Providers → Ollama → Keep in memory: **5 minutes**. Ask
       something, then run `ollama ps`: the model's UNTIL column says about 5
       minutes from now. Set it back to 1 hour.
+- [ ] With a chat answered, run `sudo memory_pressure -S -l critical` in Terminal
+      to simulate it. A "High Memory Usage" notification says Ollama was asked
+      to free the model, and `ollama ps` no longer lists it. The next message
+      loads it again.
 - [ ] Stop Ollama and run it again: you get a readable error, not a hang and
       not `⚠️ …` returned as if it were the answer.
 - [ ] **Spotlight**: type "Ask LocalMind" — the action is offered.
