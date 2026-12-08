@@ -113,6 +113,8 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 - [ ] Set the response length to 512 tokens (Settings → Chat → Generation
       Parameters) and ask for a 2,000-word essay. The answer says it was cut off and
       has a **Continue** button; pressing it gets the rest. Set the length back.
+- [ ] Drag a link from Safari onto a chat. "Reading …" shows, then the page's
+      text appears in the message field under the page's title.
 
 ## 5. Usage insights (2 min)
 
