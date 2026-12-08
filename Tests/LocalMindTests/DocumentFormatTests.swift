@@ -225,6 +225,14 @@ final class DocumentFormatTests: XCTestCase {
         XCTAssertEqual(DocumentImporter.extractText(from: url), "## Table: expenses\nItem | Cost\nRent | 1.200,50")
     }
 
+    func testMarkupLosesCommentsAndDecodesEveryEntity() {
+        let html = "<p>Don&#8217;t write &amp;lt; or stop&hellip;</p><!-- a > b --><p>&#x41;&nbsp;B</p>"
+        XCTAssertEqual(
+            DocumentImporter.strippingMarkup(html, paragraphBreaks: ["</p>"]),
+            "Don’t write &lt; or stop…\nA B"
+        )
+    }
+
     func testTheNewFormatsAreOfferedForImport() {
         for ext in ["pptx", "odt", "odp", "xlsx", "xlsm", "ods"] {
             XCTAssertTrue(DocumentImporter.supportedExtensions.contains(ext), ext)
