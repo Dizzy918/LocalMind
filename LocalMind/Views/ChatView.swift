@@ -472,6 +472,13 @@ struct ChatView: View {
                 .onTapGesture(count: 2) { beginRenaming() }
                 .contextMenu {
                     Button("Rename…") { beginRenaming() }
+                    Button("Duplicate") {
+                        let copy = dataStore.duplicateConversation(conversation)
+                        NotificationCenter.default.post(name: .openConversation, object: copy.id)
+                    }
+                    Button(conversation.isPinned ? "Unpin" : "Pin to Top") {
+                        dataStore.togglePin(conversation)
+                    }
                 }
                 .help("Double-click to rename")
                 .alert("Rename Chat", isPresented: $isRenaming) {
