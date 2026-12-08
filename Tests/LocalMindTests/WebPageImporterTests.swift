@@ -40,6 +40,11 @@ final class WebPageImporterTests: XCTestCase {
         XCTAssertEqual(page.text, "Hello world")
     }
 
+    func testParagraphsWithoutClosingTagsStayApart() {
+        let page = WebPageImporter.pageText(html: "<body><p>One<p>Two<ul><li>Three<li>Four</ul></body>")
+        XCTAssertEqual(page.text, "One\nTwo\nThree\nFour")
+    }
+
     func testHTMLResponseIsNamedAfterItsTitleAndSite() throws {
         let url = URL(string: "https://www.example.com/recipes/bread")!
         let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "text/html; charset=windows-1252"])!

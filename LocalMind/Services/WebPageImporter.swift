@@ -217,10 +217,11 @@ nonisolated enum WebPageImporter {
             )
         }
         body = body.replacingOccurrences(of: #"(?is)<footer\b[^>]*>.*?</footer\s*>"#, with: " ", options: .regularExpression)
-        // Block elements end lines; everything else is inline.
+        // Block elements start and end lines; everything else is inline.
+        // Both ends count: HTML lets a page leave out </p> and </li>.
         body = body.replacingOccurrences(of: #"(?i)<(br|hr)\b[^>]*>"#, with: "\n", options: .regularExpression)
         body = body.replacingOccurrences(
-            of: #"(?i)</(p|div|h[1-6]|li|tr|section|article|blockquote|pre|table|ul|ol|dl|dd|dt|figure|figcaption|header|details|summary)\s*>"#,
+            of: #"(?i)</?(p|div|h[1-6]|li|tr|section|article|blockquote|pre|table|ul|ol|dl|dd|dt|figure|figcaption|header|details|summary)\b[^>]*>"#,
             with: "\n",
             options: .regularExpression
         )
