@@ -77,6 +77,39 @@ final class DocumentFormatTests: XCTestCase {
         XCTAssertEqual(text.components(separatedBy: .newlines), ["Quarterly plan", "Ship the importer & tests."])
     }
 
+    func testWordJoinsSplitRunsAndSkipsDeletionsAndFieldCodes() throws {
+        let document = """
+        <w:document><w:body>\
+        <w:p><w:r><w:t>Hel</w:t></w:r><w:proofErr w:type="spellStart"/><w:r><w:t>lo</w:t></w:r>\
+        <w:r><w:t xml:space="preserve"> world</w:t></w:r></w:p>\
+        <w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="720"/></w:tabs></w:pPr>\
+        <w:r><w:t>Name</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>Value</w:t></w:r></w:p>\
+        <w:p><w:del w:id="1"><w:r><w:delText>removed </w:delText></w:r></w:del><w:r><w:t>kept</w:t></w:r></w:p>\
+        <w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>\
+        <w:r><w:fldChar w:fldCharType="end"/></w:r><w:r><w:t>3</w:t></w:r></w:p>\
+        </w:body></w:document>
+        """
+        let url = try archive(named: "letter.docx", [
+            "word/document.xml": document,
+            "word/styles.xml": "<w:styles>Not content</w:styles>",
+        ])
+
+        let text = try XCTUnwrap(DocumentImporter.extractText(from: url))
+        XCTAssertEqual(text.components(separatedBy: .newlines), ["Hello world", "Name Value", "kept", "3"])
+    }
+
+    func testOpenDocumentJoinsSpansAndSkipsComments() throws {
+        let content = """
+        <office:document-content><office:body><office:text>\
+        <text:p>Split<text:span text:style-name="T1">word</text:span><text:s/>here\
+        <office:annotation><text:p>A reviewer's comment</text:p></office:annotation></text:p>\
+        </office:text></office:body></office:document-content>
+        """
+        let url = try archive(named: "draft.odt", ["content.xml": content])
+
+        XCTAssertEqual(DocumentImporter.extractText(from: url), "Splitword here")
+    }
+
     func testExcelSheetsComeOutInTabOrderWithDatesAsDates() throws {
         let workbook = """
         <workbook xmlns:r="urn:r"><workbookPr/><sheets>\
