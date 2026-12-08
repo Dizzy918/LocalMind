@@ -110,7 +110,9 @@ struct ChatView: View {
     @AppStorage("hasSeenWelcomeHint") private var hasSeenWelcomeHint = false
 
     @FocusState private var isInputFocused: Bool
-    
+    @AppStorage(MessageTextSize.storageKey) private var storedTextSize = MessageTextSize.standard
+    @Environment(\.messageTextSize) private var textSize
+
     var body: some View {
         ZStack {
             // Invisible background buttons for Up / Down prompt history
@@ -144,6 +146,12 @@ struct ChatView: View {
 
             Button("") { copyLastAnswer() }
                 .keyboardShortcut("c", modifiers: [.command, .shift])
+                .opacity(0)
+
+            // View → Bigger Text is ⌘+, which takes Shift on most keyboards;
+            // ⌘= does the same, as in Safari and TextEdit.
+            Button("") { storedTextSize = MessageTextSize.bigger(than: storedTextSize) }
+                .keyboardShortcut("=", modifiers: .command)
                 .opacity(0)
             
             VStack(spacing: 0) {
@@ -1327,14 +1335,14 @@ struct ChatView: View {
                             let prefix = preDictationText.trimmingCharacters(in: .whitespaces)
                             let space = prefix.isEmpty || voiceManager.transcribedText.isEmpty ? "" : " "
                             Text(dictationAttributedString(prefix: prefix, space: space, dictated: voiceManager.transcribedText))
-                                .font(AppTheme.Typography.body)
+                                .font(MessageMarkdownView.bodyFont(textSize))
                                 .multilineTextAlignment(.leading)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
 
                         TextField("Message LocalMind...", text: $inputText, axis: .vertical)
                             .textFieldStyle(.plain)
-                            .font(AppTheme.Typography.body)
+                            .font(MessageMarkdownView.bodyFont(textSize))
                             .foregroundStyle(AppTheme.Colors.textPrimary)
                             .lineLimit(1...8)
                             .opacity(isDictating && voiceManager.isRecording ? 0 : 1)

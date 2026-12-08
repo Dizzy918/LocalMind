@@ -43,6 +43,7 @@ struct MessageMarkdownView: View {
     let text: String
     /// The words Find in Conversation is on, marked where they appear.
     @Environment(\.revealedText) private var revealedText
+    @Environment(\.messageTextSize) private var textSize
 
     private var blocks: [MarkdownBlock] { Self.parse(text) }
 
@@ -363,7 +364,7 @@ struct MessageMarkdownView: View {
                 switch block {
                 case .text(let t):
                     Self.inline(t, marking: revealedText)
-                        .font(AppTheme.Typography.body)
+                        .font(Self.bodyFont(textSize))
                         .foregroundStyle(AppTheme.Colors.textPrimary)
                         .textSelection(.enabled)
                 case .code(let lang, let code):
@@ -374,7 +375,7 @@ struct MessageMarkdownView: View {
                     InlineImageView(source: source)
                 case .heading(let level, let title):
                     Self.inline(title, marking: revealedText)
-                        .font(Self.headingFont(level))
+                        .font(Self.headingFont(level, textSize: textSize))
                         .foregroundStyle(AppTheme.Colors.textPrimary)
                         .textSelection(.enabled)
                         .padding(.top, level <= 2 ? AppTheme.Spacing.xs : 0)
@@ -390,7 +391,7 @@ struct MessageMarkdownView: View {
                             .fill(AppTheme.Colors.textTertiary)
                             .frame(width: 3)
                         Self.inline(quoted, marking: revealedText)
-                            .font(AppTheme.Typography.body)
+                            .font(Self.bodyFont(textSize))
                             .foregroundStyle(AppTheme.Colors.textSecondary)
                             .textSelection(.enabled)
                     }
@@ -434,12 +435,16 @@ extension MessageMarkdownView {
         return found ? attributed : nil
     }
 
-    static func headingFont(_ level: Int) -> Font {
+    static func bodyFont(_ textSize: Double) -> Font {
+        .system(size: MessageTextSize.scaled(14, to: textSize))
+    }
+
+    static func headingFont(_ level: Int, textSize: Double = MessageTextSize.standard) -> Font {
         switch level {
-        case 1: return .system(size: 20, weight: .bold)
-        case 2: return .system(size: 17, weight: .bold)
-        case 3: return .system(size: 15, weight: .semibold)
-        default: return .system(size: 14, weight: .semibold)
+        case 1: return .system(size: MessageTextSize.scaled(20, to: textSize), weight: .bold)
+        case 2: return .system(size: MessageTextSize.scaled(17, to: textSize), weight: .bold)
+        case 3: return .system(size: MessageTextSize.scaled(15, to: textSize), weight: .semibold)
+        default: return .system(size: MessageTextSize.scaled(14, to: textSize), weight: .semibold)
         }
     }
 }
@@ -447,6 +452,7 @@ extension MessageMarkdownView {
 struct MarkdownListView: View {
     let items: [MarkdownListItem]
     @Environment(\.revealedText) private var revealedText
+    @Environment(\.messageTextSize) private var textSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -455,10 +461,10 @@ struct MarkdownListView: View {
                 // up with the text rather than running under the bullet.
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(item.marker)
-                        .font(AppTheme.Typography.body.monospacedDigit())
+                        .font(MessageMarkdownView.bodyFont(textSize).monospacedDigit())
                         .foregroundStyle(AppTheme.Colors.textSecondary)
                     MessageMarkdownView.inline(item.text, marking: revealedText)
-                        .font(AppTheme.Typography.body)
+                        .font(MessageMarkdownView.bodyFont(textSize))
                         .foregroundStyle(AppTheme.Colors.textPrimary)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
@@ -471,6 +477,7 @@ struct MarkdownListView: View {
 
 struct MarkdownTableView: View {
     let table: MarkdownTable
+    @Environment(\.messageTextSize) private var textSize
 
     var body: some View {
         Grid(alignment: .topLeading, horizontalSpacing: 0, verticalSpacing: 0) {
@@ -499,7 +506,7 @@ struct MarkdownTableView: View {
     private func cell(_ text: String, column: Int, isHeader: Bool) -> some View {
         let alignment = column < table.alignments.count ? table.alignments[column] : .leading
         return Text(LocalizedStringKey(text))
-            .font(.system(size: 13, weight: isHeader ? .semibold : .regular))
+            .font(.system(size: MessageTextSize.scaled(13, to: textSize), weight: isHeader ? .semibold : .regular))
             .foregroundStyle(AppTheme.Colors.textPrimary)
             .multilineTextAlignment(Self.textAlignment(alignment))
             .padding(.horizontal, AppTheme.Spacing.sm)
@@ -685,6 +692,7 @@ struct CodeBlockView: View {
     @State private var didCopy = false
     @State private var isHovering = false
     @State private var isHoveringSave = false
+    @Environment(\.messageTextSize) private var textSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -725,7 +733,7 @@ struct CodeBlockView: View {
             .background(AppTheme.Colors.codeHeader)
 
             Text(Self.highlighted(code, language: language))
-                .font(.system(size: 12, design: .monospaced))
+                .font(.system(size: MessageTextSize.scaled(12, to: textSize), design: .monospaced))
                 .foregroundStyle(AppTheme.Colors.textPrimary)
                 .padding(AppTheme.Spacing.md)
                 .textSelection(.enabled)

@@ -335,6 +335,7 @@ Config/
 | `Cmd + F` | Find in conversation |
 | `Cmd + Option + F` | Search all chats in the sidebar |
 | `Cmd + Shift + F` | Focus Timer |
+| `Cmd + +` / `Cmd + -` / `Cmd + 0` | Bigger / smaller / standard text in conversations |
 | `Cmd + P` / `Cmd + Shift + P` | Print the conversation / Page Setup |
 | `Cmd + V` | Paste an image or text |
 | `Up / Down` | Navigate prompt history |

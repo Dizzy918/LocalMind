@@ -267,6 +267,7 @@ struct MessageBubble: View {
     /// where they were pages of fenced text to scroll past.
     @State private var editingAttachments: [ComposerAttachment] = []
     @State private var showDeleteConfirmation = false
+    @Environment(\.messageTextSize) private var textSize
 
     var body: some View {
         HStack(alignment: .top, spacing: AppTheme.Spacing.md) {
@@ -385,7 +386,7 @@ struct MessageBubble: View {
                         VStack(alignment: .trailing, spacing: AppTheme.Spacing.sm) {
                             TextField("Edit message", text: $editingText, axis: .vertical)
                                 .textFieldStyle(.plain)
-                                .font(AppTheme.Typography.body)
+                                .font(MessageMarkdownView.bodyFont(textSize))
                                 .foregroundStyle(AppTheme.Colors.textPrimary)
                                 .lineLimit(1...10)
                                 .padding(AppTheme.Spacing.sm)

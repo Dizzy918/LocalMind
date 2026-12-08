@@ -211,6 +211,10 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 - [ ] Settings → General → Theme → **Match System**, then switch macOS between
       Light and Dark: every window, the quick panel and the bubble follow. The
       sidebar's sun/moon button then holds the other look.
+- [ ] Press ⌘= a few times in a chat with a heading, a list, a table and a
+      code block: all of them grow together, and View → Bigger Text greys out
+      at 24 pt. ⌘− shrinks them, ⌘0 puts them back, and Settings → General →
+      Text size shows the size each time. It holds after relaunch.
 - [ ] Settings → Automations: add a weekday run for a minute or two from now.
       Its row says "next today HH:MM"; when the time passes an unread chat
       arrives and the row moves on to the next weekday. Make another for a time
