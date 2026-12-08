@@ -462,4 +462,16 @@ final class DataStoreTests: XCTestCase {
         XCTAssertNotNil(newerIndex)
         XCTAssertLessThan(newerIndex!, olderIndex!, "Newer conversations should sort first")
     }
+
+    func testDiskUsageCountsEveryFileInTheFolder() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let nested = folder.appendingPathComponent("conversations", isDirectory: true)
+        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        XCTAssertEqual(DataStore.diskUsage(of: folder), 0)
+        try Data(repeating: 1, count: 10_000).write(to: folder.appendingPathComponent("a.json"))
+        try Data(repeating: 2, count: 20_000).write(to: nested.appendingPathComponent("b.json"))
+        XCTAssertGreaterThanOrEqual(DataStore.diskUsage(of: folder), 30_000, "files in subfolders count too")
+        XCTAssertEqual(DataStore.diskUsage(of: folder.appendingPathComponent("missing")), 0)
+    }
 }

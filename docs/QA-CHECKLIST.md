@@ -105,6 +105,9 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 
 ## 4. Conversations & data (5 min)
 
+- [ ] Settings → Data → Storage shows the data folder's size within a moment
+      of opening; **Show in Finder** opens Application Support with LocalMind
+      selected.
 - [ ] Right-click a chat in the sidebar → **Duplicate**: "<title> copy" opens
       with every message. Right-click the first answer of a longer chat →
       **New Chat from Here**: a copy ending at that answer opens; the original
