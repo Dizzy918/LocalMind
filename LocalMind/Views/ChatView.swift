@@ -42,6 +42,7 @@ struct ChatView: View {
     /// Files' text waiting to go with the next message, shown as chips.
     @State private var pendingAttachments: [ComposerAttachment] = []
     @State private var tokenCounter = ConversationTokenCounter()
+    @State private var dayDividerCache = ChatDayDividers()
     @State private var isTargetedByDrop = false
     @State private var isProcessingImage = false
     /// Name of a dropped or picked document being read into the message.
@@ -964,7 +965,15 @@ struct ChatView: View {
                     // Worked out once, not per message: each lookup filters
                     // the whole conversation.
                     let spotlightID = isChatSearching ? currentMatchID : nil
+                    let dayDividers = dayDividerCache.dividers(in: conversation.messages)
                     ForEach(conversation.messages) { message in
+                        if let day = dayDividers[message.id] {
+                            Text(day)
+                                .font(AppTheme.Typography.captionSecondary)
+                                .foregroundStyle(AppTheme.Colors.textTertiary)
+                                .frame(maxWidth: .infinity)
+                                .accessibilityAddTraits(.isHeader)
+                        }
                         MessageBubble(
                             message: message,
                             isStreaming: false,
@@ -2387,6 +2396,27 @@ struct ChatView: View {
 /// The header's token count, kept until the messages change. It tokenizes
 /// every message, and worked out in the view's body it ran again with each
 /// keystroke in the message box: a chat holding a long file made typing lag.
+/// The day headings in a chat, worked out again only when its messages
+/// change or the day turns, not on every keystroke.
+final class ChatDayDividers {
+    private var key: Int?
+    private var cached: [UUID: String] = [:]
+
+    func dividers(in messages: [ChatMessage]) -> [UUID: String] {
+        var hasher = Hasher()
+        hasher.combine(messages.count)
+        hasher.combine(messages.first?.id)
+        hasher.combine(messages.last?.id)
+        hasher.combine(Calendar.current.startOfDay(for: Date()))
+        let key = hasher.finalize()
+        if key != self.key {
+            self.key = key
+            cached = Conversation.dayDividers(in: messages)
+        }
+        return cached
+    }
+}
+
 final class ConversationTokenCounter {
     private var key: Int?
     private var cachedTokens = 0

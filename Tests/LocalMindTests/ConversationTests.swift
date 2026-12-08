@@ -282,4 +282,28 @@ final class AppAppearanceTests: XCTestCase {
         XCTAssertFalse(ChatMessage(role: .assistant, content: "Whole").wasStopped)
         XCTAssertFalse(ChatMessage(role: .user, content: "Quoting" + ChatMessage.stoppedMarker).wasStopped)
     }
+
+    func testAChatSpanningDaysIsDividedByDay() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        calendar.locale = Locale(identifier: "en_US")
+        let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 8, hour: 12))!
+        func at(daysAgo: Int, hour: Int) -> Date {
+            calendar.date(bySettingHour: hour, minute: 0, second: 0,
+                          of: calendar.date(byAdding: .day, value: -daysAgo, to: now)!)!
+        }
+        let old = ChatMessage(role: .user, content: "a", timestamp: at(daysAgo: 30, hour: 9))
+        let oldAnswer = ChatMessage(role: .assistant, content: "b", timestamp: at(daysAgo: 30, hour: 10))
+        let yesterday = ChatMessage(role: .user, content: "c", timestamp: at(daysAgo: 1, hour: 23))
+        let today = ChatMessage(role: .assistant, content: "d", timestamp: at(daysAgo: 0, hour: 1))
+        let dividers = Conversation.dayDividers(in: [old, oldAnswer, yesterday, today], now: now, calendar: calendar)
+        XCTAssertEqual(dividers.count, 3)
+        XCTAssertNil(dividers[oldAnswer.id], "same day as the message before it")
+        XCTAssertEqual(dividers[yesterday.id], "Yesterday")
+        XCTAssertEqual(dividers[today.id], "Today")
+        XCTAssertTrue(dividers[old.id]?.contains("November") == true, dividers[old.id] ?? "")
+        XCTAssertEqual(Conversation.dayHeading(for: at(daysAgo: 3, hour: 9), now: now, calendar: calendar), "Saturday")
+        XCTAssertTrue(Conversation.dayDividers(in: [old, oldAnswer], now: now, calendar: calendar).isEmpty,
+                      "a chat from one day needs no dividers")
+    }
 }

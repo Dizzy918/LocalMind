@@ -240,6 +240,34 @@ nonisolated struct Conversation: Identifiable, Codable, Sendable {
         return copy
     }
 
+    /// The messages that open a new day in a chat that spans several, each
+    /// with that day's heading — Today, Yesterday, a weekday this past week,
+    /// else the date. None when the whole chat is from one day.
+    static func dayDividers(in messages: [ChatMessage], now: Date = Date(), calendar: Calendar = .current) -> [UUID: String] {
+        var dividers: [UUID: String] = [:]
+        var previousDay: Date?
+        for message in messages where message.role == .user || message.role == .assistant {
+            let day = calendar.startOfDay(for: message.timestamp)
+            guard day != previousDay else { continue }
+            previousDay = day
+            dividers[message.id] = dayHeading(for: message.timestamp, now: now, calendar: calendar)
+        }
+        return dividers.count > 1 ? dividers : [:]
+    }
+
+    static func dayHeading(for date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date),
+                                           to: calendar.startOfDay(for: now)).day ?? 0
+        if days <= 0 { return "Today" }
+        if days == 1 { return "Yesterday" }
+        let style = Date.FormatStyle(locale: calendar.locale ?? .current, calendar: calendar, timeZone: calendar.timeZone)
+        if days < 7 { return date.formatted(style.weekday(.wide)) }
+        if calendar.isDate(date, equalTo: now, toGranularity: .year) {
+            return date.formatted(style.weekday(.wide).day().month(.wide))
+        }
+        return date.formatted(style.weekday(.wide).day().month(.wide).year())
+    }
+
     /// The heading a chat is listed under in the sidebar: Pinned, then by
     /// when it was last active — Today, Yesterday, Previous 7 Days, Previous
     /// 30 Days, then its month this year and its year before that.

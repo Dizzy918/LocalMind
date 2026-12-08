@@ -150,6 +150,9 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 - [ ] Press **⌘R**: the last answer is asked for again and the old one is
       kept as ‹ 1/2 ›. Press **⇧⌘C** and paste into TextEdit: the answer's
       text, without its thinking.
+- [ ] Continue a chat from an earlier day: a "Today" heading separates the
+      new messages from the old, which are headed by their day. A chat from
+      today alone has no headings.
 - [ ] Hover over a message: the time it was sent shows beside its name;
       hovering the time shows the full date.
 - [ ] Drop a long PDF on a chat. It waits as a chip above the message box
