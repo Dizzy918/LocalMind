@@ -13,6 +13,10 @@ final class HotkeyManager {
 
     private var hotKeyRef: EventHotKeyRef?
     private var eventHandler: EventHandlerRef?
+    /// Whether the shortcut should be live. Tracked apart from `hotKeyRef`,
+    /// which stays nil when macOS refused the combination: changing the
+    /// shortcut after a refusal used to leave it unregistered for good.
+    private var isEnabled = false
 
     private static let keyCodeDefaultsKey = "hotkey.keyCode"
     private static let modifiersDefaultsKey = "hotkey.modifiers"
@@ -21,36 +25,48 @@ final class HotkeyManager {
 
     private init() {}
 
+    // A stored 0 is a real value — key code 0 is A, and an F-key needs no
+    // modifiers — so absence, not zero, means "use the default". ⌥A used to
+    // be saved and then read back as ⌥ Space.
     var currentKeyCode: UInt32 {
-        let stored = UserDefaults.standard.integer(forKey: Self.keyCodeDefaultsKey)
-        return stored == 0 ? Self.defaultKeyCode : UInt32(stored)
+        (UserDefaults.standard.object(forKey: Self.keyCodeDefaultsKey) as? Int).map(UInt32.init) ?? Self.defaultKeyCode
     }
 
     var currentModifiers: UInt32 {
-        let stored = UserDefaults.standard.integer(forKey: Self.modifiersDefaultsKey)
-        return stored == 0 ? Self.defaultModifiers : UInt32(stored)
+        (UserDefaults.standard.object(forKey: Self.modifiersDefaultsKey) as? Int).map(UInt32.init) ?? Self.defaultModifiers
     }
 
-    func updateHotkey(keyCode: UInt32, modifiers: UInt32) {
+    /// Saves a new shortcut. Returns false when it's live but macOS wouldn't
+    /// register it (another app or the system already uses it).
+    @discardableResult
+    func updateHotkey(keyCode: UInt32, modifiers: UInt32) -> Bool {
         UserDefaults.standard.set(Int(keyCode), forKey: Self.keyCodeDefaultsKey)
         UserDefaults.standard.set(Int(modifiers), forKey: Self.modifiersDefaultsKey)
-        if hotKeyRef != nil { registerHotkey() }
+        return isEnabled ? registerHotkey() : true
     }
 
-    func resetHotkey() {
+    @discardableResult
+    func resetHotkey() -> Bool {
         UserDefaults.standard.removeObject(forKey: Self.keyCodeDefaultsKey)
         UserDefaults.standard.removeObject(forKey: Self.modifiersDefaultsKey)
-        if hotKeyRef != nil { registerHotkey() }
+        return isEnabled ? registerHotkey() : true
     }
 
     func unregisterHotkey() {
+        isEnabled = false
         if let existing = hotKeyRef {
             UnregisterEventHotKey(existing)
             hotKeyRef = nil
         }
     }
 
-    func registerHotkey() {
+    /// Whether the shortcut is meant to be live but macOS refused it.
+    var wasRefused: Bool { isEnabled && hotKeyRef == nil }
+
+    /// Registers the shortcut. Returns false if macOS refused it.
+    @discardableResult
+    func registerHotkey() -> Bool {
+        isEnabled = true
         if let existing = hotKeyRef {
             UnregisterEventHotKey(existing)
             hotKeyRef = nil
@@ -72,20 +88,27 @@ final class HotkeyManager {
             }, 1, &eventType, ptr, &eventHandler)
         }
 
-        RegisterEventHotKey(currentKeyCode, currentModifiers, hotKeyID, GetApplicationEventTarget(), 0, &hotKeyRef)
+        let status = RegisterEventHotKey(currentKeyCode, currentModifiers, hotKeyID, GetApplicationEventTarget(), 0, &hotKeyRef)
+        if status != noErr { hotKeyRef = nil }
+        return status == noErr
     }
 
-    func requestPermissions() {
-        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]
-        _ = AXIsProcessTrustedWithOptions(options as CFDictionary)
+    /// Whether a captured combination is fit to be a global shortcut. Without
+    /// ⌘, ⌥ or ⌃ it would swallow ordinary typing in every app (⇧A is just a
+    /// capital A), so only the function keys may go without one.
+    nonisolated static func isUsableShortcut(keyCode: UInt32, modifiers: UInt32) -> Bool {
+        let commandLike = UInt32(cmdKey) | UInt32(optionKey) | UInt32(controlKey)
+        return modifiers & commandLike != 0 || functionKeyCodes.contains(Int(keyCode))
     }
+
+    private nonisolated static let functionKeyCodes: Set<Int> = [122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111]
 
     /// Human-readable description of the current shortcut, e.g. "⌥ Space".
     func currentShortcutDescription() -> String {
         Self.describe(keyCode: currentKeyCode, modifiers: currentModifiers)
     }
 
-    static func describe(keyCode: UInt32, modifiers: UInt32) -> String {
+    nonisolated static func describe(keyCode: UInt32, modifiers: UInt32) -> String {
         var parts: [String] = []
         if modifiers & UInt32(controlKey) != 0 { parts.append("⌃") }
         if modifiers & UInt32(optionKey) != 0  { parts.append("⌥") }
@@ -95,7 +118,7 @@ final class HotkeyManager {
         return parts.joined(separator: " ")
     }
 
-    static func keyName(for keyCode: UInt32) -> String {
+    nonisolated static func keyName(for keyCode: UInt32) -> String {
         switch Int(keyCode) {
         case 49: return "Space"
         case 36: return "Return"
@@ -124,7 +147,7 @@ final class HotkeyManager {
         }
     }
 
-    private static func letterOrDigit(for keyCode: UInt32) -> String? {
+    private nonisolated static func letterOrDigit(for keyCode: UInt32) -> String? {
         let map: [Int: String] = [
             0: "A", 11: "B", 8: "C", 2: "D", 14: "E", 3: "F", 5: "G", 4: "H",
             34: "I", 38: "J", 40: "K", 37: "L", 46: "M", 45: "N", 31: "O", 35: "P",
@@ -149,7 +172,7 @@ final class ShortcutRecorderView: NSView {
     override func keyDown(with event: NSEvent) {
         let modifiers = event.modifierFlags.carbonFlags
         let keyCode = UInt32(event.keyCode)
-        guard modifiers != 0 else {
+        guard HotkeyManager.isUsableShortcut(keyCode: keyCode, modifiers: modifiers) else {
             NSSound.beep()
             return
         }
