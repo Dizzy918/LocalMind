@@ -126,8 +126,20 @@ struct QuickActionPanel: View {
                     .frame(maxHeight: 300)
                     
                     if !resultText.isEmpty && !isGenerating {
-                        HStack {
+                        HStack(spacing: AppTheme.Spacing.lg) {
                             Spacer()
+                            if currentConversation != nil {
+                                Button(action: openInChat) {
+                                    HStack(spacing: AppTheme.Spacing.xs) {
+                                        Image(systemName: "bubble.left.and.bubble.right")
+                                        Text("Open in Chat")
+                                    }
+                                    .font(AppTheme.Typography.caption)
+                                    .foregroundStyle(AppTheme.Colors.textSecondary)
+                                }
+                                .buttonStyle(.plain)
+                                .help("Carry on with this chat in the main window")
+                            }
                             Button {
                                 #if os(macOS)
                                 NSPasteboard.general.clearContents()
@@ -487,6 +499,22 @@ struct QuickActionPanel: View {
     }
 
     
+    /// Shows the panel's chat in the main window, to carry on there.
+    private func openInChat() {
+        guard let id = currentConversation?.id else { return }
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        if FrontWindow.token != nil {
+            NotificationCenter.default.post(name: .openConversation, object: id)
+        } else {
+            // No main window to show it in: open one, then show it there
+            // once it's ready to hear about it.
+            openWindow(id: "main")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                NotificationCenter.default.post(name: .openConversation, object: id)
+            }
+        }
+    }
+
     private func openMainApp() {
         #if os(macOS)
         NSApplication.shared.activate(ignoringOtherApps: true)
