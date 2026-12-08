@@ -543,6 +543,14 @@ struct ChatView: View {
                 } label: {
                     Label("PDF (.pdf)", systemImage: "doc.richtext")
                 }
+                Divider()
+                Button {
+                    // For pasting into notes or an email without a file.
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(renderMarkdown(), forType: .string)
+                } label: {
+                    Label("Copy as Markdown", systemImage: "doc.on.doc")
+                }
             } label: {
                 Image(systemName: "square.and.arrow.up")
                     .font(.system(size: 14))
