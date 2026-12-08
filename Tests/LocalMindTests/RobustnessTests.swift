@@ -344,6 +344,16 @@ final class MessageRobustnessTests: XCTestCase {
         XCTAssertEqual(selection.excludedCount, 0)
     }
 
+    func testTokenEstimatorCountsChineseJapaneseAndKoreanByCharacter() {
+        // About a token a character; counted by word length these came out
+        // at half that and history trimming let the context overflow.
+        XCTAssertGreaterThanOrEqual(TokenEstimator.estimate("我今天去商店买了很多水果和蔬菜"), 15)
+        XCTAssertGreaterThanOrEqual(TokenEstimator.estimate("東京タワーに行きました"), 11)
+        XCTAssertGreaterThanOrEqual(TokenEstimator.estimate("오늘 날씨가 정말 좋네요"), 10)
+        // English is unchanged.
+        XCTAssertEqual(TokenEstimator.estimate("The cat sat on the mat"), 6)
+    }
+
     func testTokenEstimatorHandlesExtremes() {
         XCTAssertEqual(TokenEstimator.estimate(""), 0)
         XCTAssertGreaterThan(TokenEstimator.estimate("🚀🚀🚀"), 0)

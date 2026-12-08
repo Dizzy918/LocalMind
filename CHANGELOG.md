@@ -55,6 +55,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Long chats in Chinese, Japanese or Korean no longer overflow the model's context window: their length was estimated at about half the real token count, so too much history was kept
 - Imported HTML and EPUB text decodes numeric character references ("don&#8217;t" now reads "don’t") and common named ones, and leaves out HTML comments.
 - Word, PowerPoint and OpenDocument imports no longer split words that the file stores in pieces ("Hel lo" for "Hello", common around spelling marks and revisions), and leave out tracked deletions, field codes and comments. A table row in Word, PowerPoint or OpenDocument comes out as one line, its cells separated by bars, instead of one cell per line.
 - Importing memory from another AI no longer fails as "Invalid JSON" when its answer leaves a field out, writes `null`, or gives one string where a list belongs.
