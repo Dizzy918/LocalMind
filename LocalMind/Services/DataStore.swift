@@ -564,10 +564,10 @@ final class DataStore {
         for message in conversation.messages {
             let content = message.content
             // Found in the text itself, the way `matches` compares (localized,
-            // ignoring case and accents). Offsets measured in a lowercased copy
-            // were applied to the original, and lowercasing can change a
-            // string's length — enough to step past its end and crash.
-            guard let range = content.range(of: firstTerm, options: [.caseInsensitive, .diacriticInsensitive],
+            // case-insensitive). Offsets measured in a lowercased copy were
+            // applied to the original, and lowercasing can change a string's
+            // length — enough to step past its end and crash.
+            guard let range = content.range(of: firstTerm, options: .caseInsensitive,
                                             range: nil, locale: .current) else { continue }
             let radius = 40
             let start = content.index(range.lowerBound, offsetBy: -radius, limitedBy: content.startIndex)
@@ -600,12 +600,13 @@ final class DataStore {
     /// Diacritic insensitivity is deliberately not used: it costs that 16×
     /// and the app never had it — the lowercased index didn't fold accents
     /// either, so "cafe" never matched "café" and still doesn't.
-    /// Every term somewhere in the title or the messages, ignoring case and
-    /// accents ("resume" finds "Résumé"), as the ⌘T picker matches.
+    /// Every term somewhere in the title or the messages, ignoring case.
+    /// Accents count: folding them costs about 16 times as much per message,
+    /// on every keystroke (see DataStoreTests).
     nonisolated private static func matches(_ conversation: Conversation, terms: [String]) -> Bool {
         terms.allSatisfy { term in
-            if conversation.title.localizedStandardContains(term) { return true }
-            return conversation.messages.contains { $0.content.localizedStandardContains(term) }
+            if conversation.title.localizedCaseInsensitiveContains(term) { return true }
+            return conversation.messages.contains { $0.content.localizedCaseInsensitiveContains(term) }
         }
     }
 
