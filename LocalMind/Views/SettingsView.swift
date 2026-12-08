@@ -30,6 +30,7 @@ struct SettingsView: View {
     @AppStorage(AppAppearance.darkModeKey) private var isDarkMode: Bool = true
     @AppStorage(AppAppearance.matchSystemKey) private var matchSystemAppearance: Bool = false
     @AppStorage(MessageTextSize.storageKey) private var messageTextSize = MessageTextSize.standard
+    @AppStorage(OllamaKeepAlive.storageKey) private var ollamaKeepAlive = OllamaKeepAlive.standard
     @AppStorage(AppLayout.storageKey) private var layoutRaw: String = AppLayout.classic.rawValue
     @AppStorage("bubbleWindowAlwaysOnTop") private var bubbleWindowAlwaysOnTop: Bool = false
     @AppStorage("autoReadResponses") private var autoReadResponses: Bool = false
@@ -341,6 +342,15 @@ struct SettingsView: View {
                                 }
                                 .disabled(true)
                             }
+
+                            Picker("Keep in memory:", selection: $ollamaKeepAlive) {
+                                ForEach(OllamaKeepAlive.options, id: \.value) { option in
+                                    Text(option.label).tag(option.value)
+                                }
+                            }
+                            Text("How long a model stays loaded after an answer, so the next one starts at once. A shorter time gives the memory back to other apps sooner.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                         }
                         .padding(AppTheme.Spacing.sm)
                     }
