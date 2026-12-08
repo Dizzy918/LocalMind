@@ -37,8 +37,14 @@ class BubbleWindowController: NSWindowController {
         super.init(window: window)
     }
 
+    /// Opens on the display the pointer is on, like Spotlight. `NSScreen.main`
+    /// isn't necessarily the display in use when the hotkey is pressed from
+    /// another app, so the bubble could appear on the other monitor.
     private func positionAtBottom() {
-        guard let window = window, let screen = NSScreen.main else { return }
+        let pointer = NSEvent.mouseLocation
+        guard let window = window,
+              let screen = NSScreen.screens.first(where: { NSMouseInRect(pointer, $0.frame, false) }) ?? NSScreen.main
+        else { return }
         let screenRect = screen.visibleFrame
         let x = screenRect.midX - (window.frame.width / 2)
         let y = screenRect.minY + 80
