@@ -297,6 +297,19 @@ final class UsageInsightsTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(insights.models.first?.averageTokensPerSecond), 30, accuracy: 0.001)
     }
 
+    func testOverallThroughputWeighsEveryAnswerAlike() throws {
+        // Three answers from the model in daily use and one quick try of a
+        // fast one: the overall figure is about the daily model.
+        let convo = Conversation(title: "t", messages: [
+            assistant(model: "daily", tps: 10),
+            assistant(model: "daily", tps: 10),
+            assistant(model: "daily", tps: 10),
+            assistant(model: "tried", tps: 90)
+        ])
+        let insights = UsageInsights.compute(from: [convo])
+        XCTAssertEqual(try XCTUnwrap(insights.averageTokensPerSecond), 30, accuracy: 0.001)
+    }
+
     func testEqualCountsAreOrderedByName() {
         let convo = Conversation(title: "t", messages: [
             assistant(model: "mistral"), assistant(model: "llama"), assistant(model: "qwen"),

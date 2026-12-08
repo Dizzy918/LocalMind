@@ -47,13 +47,11 @@ nonisolated struct UsageInsights: Sendable {
     /// Most active day, by message count.
     var busiestDay: (day: Date, messages: Int)?
 
-    /// Mean tokens/sec weighted by nothing — a plain average of the per-answer
-    /// figures, which is what a user reading "how fast is my setup" expects.
-    var averageTokensPerSecond: Double? {
-        let rates = models.compactMap(\.averageTokensPerSecond)
-        guard !rates.isEmpty else { return nil }
-        return rates.reduce(0, +) / Double(rates.count)
-    }
+    /// Mean tokens/sec over every answer that reported one — what a user
+    /// reading "how fast is my setup" expects. It used to average the models'
+    /// averages, so one quick try of a fast model counted as much as hundreds
+    /// of answers from the one in daily use.
+    var averageTokensPerSecond: Double?
 
     /// Whether any of the token figures came from a backend rather than the
     /// estimator, so the UI can avoid overclaiming precision.
@@ -68,6 +66,7 @@ nonisolated struct UsageInsights: Sendable {
         var modelTotals: [String: (messages: Int, rates: [Double], tokens: Int?)] = [:]
         var agentTotals: [String: (emoji: String?, messages: Int)] = [:]
         var perDay: [Date: Int] = [:]
+        var allRates: [Double] = []
 
         for conversation in conversations {
             insights.totalMessages += conversation.messages.count
@@ -83,7 +82,10 @@ nonisolated struct UsageInsights: Sendable {
                 let model = message.modelUsed ?? "Unknown"
                 var entry = modelTotals[model] ?? (0, [], nil)
                 entry.messages += 1
-                if let rate = message.tokensPerSecond { entry.rates.append(rate) }
+                if let rate = message.tokensPerSecond {
+                    entry.rates.append(rate)
+                    allRates.append(rate)
+                }
                 if let completion = message.completionTokens {
                     entry.tokens = (entry.tokens ?? 0) + completion
                     insights.measuredCompletionTokens = (insights.measuredCompletionTokens ?? 0) + completion
@@ -97,6 +99,10 @@ nonisolated struct UsageInsights: Sendable {
                     agentTotals[agentName] = agent
                 }
             }
+        }
+
+        if !allRates.isEmpty {
+            insights.averageTokensPerSecond = allRates.reduce(0, +) / Double(allRates.count)
         }
 
         insights.models = modelTotals

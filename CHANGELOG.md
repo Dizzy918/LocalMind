@@ -58,6 +58,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Usage statistics' overall tokens per second averages every answer alike; it averaged the models' averages, so one quick try of a fast model counted as much as hundreds of answers from the one in daily use
 - Pictures count toward the context window when older messages are trimmed — a vision model spends hundreds of tokens on each, and a chat with a few of them used to overflow a small window
 - Long chats in Chinese, Japanese or Korean no longer overflow the model's context window: their length was estimated at about half the real token count, so too much history was kept
 - Imported HTML and EPUB text decodes numeric character references ("don&#8217;t" now reads "don’t") and common named ones, and leaves out HTML comments.
