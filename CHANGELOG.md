@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- **Esc** in the message box, or **⌘.**, stops an answer that's coming in
 - **Rename a chat** from its right-click menu in the sidebar, or by double-clicking its title above the conversation. A name you give a chat stays; the generated title used to replace it
 - Installed models in Settings → Providers have a **Use** button that makes them the model chats use
 - The context window goes up to 64K and 128K tokens, for long-text models on Macs with the memory for them
