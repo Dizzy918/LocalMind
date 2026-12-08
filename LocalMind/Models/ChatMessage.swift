@@ -65,11 +65,14 @@ nonisolated struct MessageSource: Codable, Identifiable, Sendable {
     let id: UUID
     let documentName: String
     let snippet: String
+    /// The page a web document came from, so the citation can open it.
+    var webAddress: String?
 
-    init(id: UUID = UUID(), documentName: String, snippet: String) {
+    init(id: UUID = UUID(), documentName: String, snippet: String, webAddress: String? = nil) {
         self.id = id
         self.documentName = documentName
         self.snippet = snippet
+        self.webAddress = webAddress
     }
 }
 

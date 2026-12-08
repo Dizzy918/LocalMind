@@ -480,7 +480,7 @@ final class ChatGenerationService {
                 \(systemPrompt)
                 """
                 retrievedSources = hits.map {
-                    MessageSource(documentName: $0.documentName, snippet: String($0.text.prefix(180)))
+                    MessageSource(documentName: $0.documentName, snippet: String($0.text.prefix(180)), webAddress: $0.webAddress)
                 }
             }
         }
