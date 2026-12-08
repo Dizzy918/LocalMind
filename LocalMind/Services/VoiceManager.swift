@@ -137,7 +137,15 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
     /// blocks are skipped, links are read by their text, and reasoning stays
     /// silent.
     nonisolated static func speakableText(from markdown: String) -> String {
-        var text = markdown.strippingThinkBlocks
+        // Code blocks are skipped, found as the chat finds them.
+        var text = MarkdownFence.segments(of: markdown.strippingThinkBlocks)
+            .map { segment -> String in
+                switch segment {
+                case .prose(let lines): return lines.joined(separator: "\n")
+                case .code: return "\nCode omitted.\n"
+                }
+            }
+            .joined(separator: "\n")
         func replace(_ pattern: String, with template: String, lines: Bool = false) {
             guard let regex = try? NSRegularExpression(
                 pattern: pattern,
@@ -149,7 +157,6 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
                 withTemplate: template
             )
         }
-        replace("```[\\s\\S]*?(```|$)", with: "\nCode omitted.\n")           // fenced code
         replace("!\\[([^\\]]*)\\]\\([^)]*\\)", with: "$1")                    // images → alt text
         replace("\\[([^\\]]+)\\]\\([^)]*\\)", with: "$1")                     // links → their text
         replace("`([^`\\n]*)`", with: "$1")                                    // inline code

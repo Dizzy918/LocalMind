@@ -67,6 +67,68 @@ final class SpeakableTextTests: XCTestCase {
 
 final class MarkdownBlockParsingTests: XCTestCase {
 
+    func testALongerFenceHoldsShorterOnes() {
+        let blocks = MessageMarkdownView.parse("""
+        Here's the README:
+        ````markdown
+        # Tool
+        ```sh
+        make
+        ```
+        ````
+        That's it.
+        """)
+        XCTAssertEqual(blocks, [
+            .text("Here's the README:"),
+            .code(language: "markdown", code: "# Tool\n```sh\nmake\n```"),
+            .text("That's it.")
+        ])
+    }
+
+    func testTildeFencesAreCode() {
+        XCTAssertEqual(MessageMarkdownView.parse("~~~python\nprint(1)\n~~~"), [.code(language: "python", code: "print(1)")])
+    }
+
+    func testTripleBackticksInsideALineStayText() {
+        XCTAssertEqual(MessageMarkdownView.parse("Use ```x``` here"), [.text("Use ```x``` here")])
+    }
+
+    func testAFenceAtTheEndOfTheLastCodeLineClosesTheBlock() {
+        XCTAssertEqual(
+            MessageMarkdownView.parse("```python\nprint(1)```\nDone."),
+            [.code(language: "python", code: "print(1)"), .text("Done.")]
+        )
+    }
+
+    func testAnUnclosedFenceRunsToTheEnd() {
+        XCTAssertEqual(MessageMarkdownView.parse("```swift\nlet a = 1"), [.code(language: "swift", code: "let a = 1")])
+    }
+
+    func testWindowsLineEndingsStillCloseTheFence() {
+        XCTAssertEqual(
+            MessageMarkdownView.parse("```sh\r\nls\r\n```\r\nDone."),
+            [.code(language: "sh", code: "ls"), .text("Done.")]
+        )
+    }
+
+    func testAnAttachedFileKeepsItsOwnFences() {
+        let file = "Notes\n```sh\nmake\n```\nEnd"
+        let fenced = MarkdownFence.fenced(file)
+        XCTAssertTrue(fenced.hasPrefix("````\n"))
+        XCTAssertEqual(MessageMarkdownView.parse("📄 notes.md:\n" + fenced), [
+            .text("📄 notes.md:"),
+            .code(language: "", code: file)
+        ])
+        XCTAssertTrue(MarkdownFence.fenced("plain").hasPrefix("```\n"))
+    }
+
+    func testReadingAloudSkipsTheWholeOuterBlock() {
+        let spoken = VoiceManager.speakableText(from: "See:\n````md\n```sh\nrm -rf build\n```\n````\nDone.")
+        XCTAssertFalse(spoken.contains("rm"))
+        XCTAssertTrue(spoken.contains("Code omitted."))
+        XCTAssertTrue(spoken.hasSuffix("Done."))
+    }
+
     func testHeadingsAndRulesAreLiftedOut() {
         let blocks = MessageMarkdownView.parse("""
         ## Setup

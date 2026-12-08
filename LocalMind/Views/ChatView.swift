@@ -1935,7 +1935,9 @@ struct ChatView: View {
                 body += "\n[… \(text.count - Self.attachmentCharacterLimit) more characters not included]"
             }
             if !inputText.isEmpty { inputText += "\n\n" }
-            inputText += "📄 \(name):\n```\n\(body)\n```\n"
+            // A fence longer than any inside the file, so a Markdown
+            // document's own code blocks don't end the attachment early.
+            inputText += "📄 \(name):\n\(MarkdownFence.fenced(body))\n"
         }
     }
 }
