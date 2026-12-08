@@ -35,7 +35,11 @@ struct ProjectEditorView: View {
         self.onCancel = onCancel
         _name = State(initialValue: project?.name ?? "")
         _emoji = State(initialValue: project?.emoji ?? "📁")
-        _agentID = State(initialValue: project?.agentID)
+        // An agent that has since been deleted would leave the picker with
+        // a selection it can't show; the project falls back to the default.
+        _agentID = State(initialValue: project?.agentID.flatMap { id in
+            dataStore.agents.contains { $0.id == id } ? id : nil
+        })
         _systemPrompt = State(initialValue: project?.systemPrompt ?? "")
         _restrictCollections = State(initialValue: project?.knowledgeCollections != nil)
         _selectedCollections = State(initialValue: Set(project?.knowledgeCollections ?? []))
@@ -121,13 +125,18 @@ struct ProjectEditorView: View {
     private func save() {
         var project = existing ?? Project(name: name)
         project.name = name.trimmingCharacters(in: .whitespaces)
-        project.emoji = emoji.isEmpty ? "📁" : String(emoji.prefix(2))
+        let trimmedEmoji = emoji.trimmingCharacters(in: .whitespacesAndNewlines)
+        project.emoji = trimmedEmoji.isEmpty ? "📁" : String(trimmedEmoji.prefix(2))
         project.agentID = agentID
         let trimmedPrompt = systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
         project.systemPrompt = trimmedPrompt.isEmpty ? nil : trimmedPrompt
         // An empty restriction would read as "no filter" downstream — the
         // opposite of what the toggle promises — so it falls back to nil (all).
-        let collections = Array(selectedCollections).sorted()
+        // Only collections that still exist: one deleted since was still
+        // saved, though no toggle showed it, and a project left limited to
+        // nothing but it found nothing at all.
+        let existingCollections = Set(KnowledgeBaseStore.shared.collections)
+        let collections = selectedCollections.intersection(existingCollections).sorted()
         project.knowledgeCollections = (restrictCollections && !collections.isEmpty) ? collections : nil
         onSave(project)
     }

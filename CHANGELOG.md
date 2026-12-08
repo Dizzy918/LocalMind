@@ -49,6 +49,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Saving a project or agent no longer keeps a knowledge collection that has since been deleted (a project limited to only that collection found nothing), and a project whose agent was deleted shows the default agent instead of a blank picker
 - The floating bubble's screenshot button hides the bubble while it captures, so the bubble no longer covers part of the screenshot
 - With more than one display, the floating bubble opens on the display the pointer is on
 - A global shortcut on the A key (⌥A, ⌃A …) was saved but read back as ⌥ Space, and changing the shortcut after macOS refused one left it unregistered until relaunch. Settings now says when a shortcut is taken, and refuses combinations without ⌘, ⌥ or ⌃ (⇧A would have swallowed every capital A); a function key on its own is allowed
