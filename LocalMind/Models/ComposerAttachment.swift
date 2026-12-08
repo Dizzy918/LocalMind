@@ -64,6 +64,19 @@ nonisolated struct ComposerAttachment: Identifiable, Equatable, Codable, Sendabl
         return ComposerAttachment(name: "\(name) (\(count))", fullText: text, source: source)
     }
 
+    /// `attachment` added to the waiting ones. The same file or page dropped
+    /// again takes the earlier one's place, read afresh, instead of going
+    /// twice.
+    static func adding(_ attachment: ComposerAttachment, to waiting: [ComposerAttachment]) -> [ComposerAttachment] {
+        guard let source = attachment.source,
+              let index = waiting.firstIndex(where: { $0.source == source }) else {
+            return waiting + [attachment]
+        }
+        var updated = waiting
+        updated[index] = attachment
+        return updated
+    }
+
     /// Where `file` sits in `folder` ("Sources/main.swift"), or its name
     /// if it isn't inside it.
     static func relativePath(of file: URL, in folder: URL) -> String {

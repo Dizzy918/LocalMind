@@ -119,6 +119,19 @@ final class ComposerAttachmentTests: XCTestCase {
         XCTAssertFalse(ComposerAttachment.folder(named: "notes", files: [("a.txt", "x")], skipped: 1).text.contains("files not"))
     }
 
+    func testTheSameFileDroppedAgainReplacesItself() {
+        let url = URL(fileURLWithPath: "/tmp/notes.txt")
+        let first = ComposerAttachment(name: "notes.txt", fullText: "old", source: url)
+        let other = ComposerAttachment(name: "plan.txt", fullText: "plan", source: URL(fileURLWithPath: "/tmp/plan.txt"))
+        let again = ComposerAttachment(name: "notes.txt", fullText: "new", source: url)
+        let waiting = ComposerAttachment.adding(again, to: [first, other])
+        XCTAssertEqual(waiting.map(\.text), ["new", "plan"])
+
+        // Pasted text has no source: each paste is its own.
+        let paste = ComposerAttachment(name: ComposerAttachment.pastedTextName, fullText: "log")
+        XCTAssertEqual(ComposerAttachment.adding(paste, to: [paste]).count, 2)
+    }
+
     func testFindingAWordInAFileOpensIt() {
         XCTAssertTrue(AttachmentBlockView.contains("Revenue rose in Q3", "revenue"))
         XCTAssertTrue(AttachmentBlockView.contains("Café menu", "cafe"))
