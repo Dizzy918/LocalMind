@@ -642,6 +642,18 @@ struct SettingsView: View {
     }
     
     // MARK: - About Tab
+
+    /// "Version 1.2 (45)", from the app bundle; the tab used to say 1.0
+    /// whatever was installed.
+    private static var versionText: String {
+        let info = Bundle.main.infoDictionary ?? [:]
+        let version = info["CFBundleShortVersionString"] as? String ?? "1.0"
+        guard let build = info["CFBundleVersion"] as? String, !build.isEmpty, build != version else {
+            return "Version \(version)"
+        }
+        return "Version \(version) (\(build))"
+    }
+
     private var aboutTab: some View {
         VStack(spacing: AppTheme.Spacing.xl) {
             Spacer()
@@ -651,8 +663,9 @@ struct SettingsView: View {
             VStack(spacing: AppTheme.Spacing.sm) {
                 Text("LocalMind")
                     .font(.system(size: 28, weight: .bold, design: .serif))
-                Text("Version 1.0")
+                Text(Self.versionText)
                     .font(.callout)
+                    .textSelection(.enabled)
                     .foregroundStyle(.secondary)
                 Text("Your private, local AI productivity assistant.\nAll processing happens on your Mac — nothing leaves your device.")
                     .font(.body)
