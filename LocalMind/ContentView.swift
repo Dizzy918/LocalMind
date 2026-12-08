@@ -246,7 +246,10 @@ struct ContentView: View {
             // to show it so the user can keep talking to that agent.
             guard isCommandTarget, let id = note.object as? UUID else { return }
             DispatchQueue.main.async {
-                selectedSelection = .chat
+                // The list the chat is in — a copy of a project chat stays
+                // in the project.
+                selectedSelection = dataStore.conversations.first { $0.id == id }
+                    .map(SidebarSelection.init(for:)) ?? .chat
                 select(id)
             }
         }

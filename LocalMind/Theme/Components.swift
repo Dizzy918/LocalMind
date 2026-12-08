@@ -216,6 +216,8 @@ struct MessageBubble: View {
     var onSelectVariant: ((Int) -> Void)? = nil
     /// Asks the model to pick up an answer cut off at the length limit.
     var onContinue: (() -> Void)? = nil
+    /// Opens a new chat holding the conversation up to this answer.
+    var onNewChatFromHere: (() -> Void)? = nil
 
     init(
         message: ChatMessage,
@@ -226,7 +228,8 @@ struct MessageBubble: View {
         onRegenerate: (() -> Void)? = nil,
         onCompare: (() -> Void)? = nil,
         onSelectVariant: ((Int) -> Void)? = nil,
-        onContinue: (() -> Void)? = nil
+        onContinue: (() -> Void)? = nil,
+        onNewChatFromHere: (() -> Void)? = nil
     ) {
         self.message = message
         self.isStreaming = isStreaming
@@ -237,6 +240,7 @@ struct MessageBubble: View {
         self.onCompare = onCompare
         self.onSelectVariant = onSelectVariant
         self.onContinue = onContinue
+        self.onNewChatFromHere = onNewChatFromHere
     }
 
     private var isUser: Bool { message.role == .user }
@@ -552,6 +556,12 @@ struct MessageBubble: View {
             if !isUser, let onPlay {
                 Button(action: onPlay) {
                     Label("Read aloud", systemImage: "speaker.wave.2")
+                }
+            }
+
+            if !isUser, let onNewChatFromHere {
+                Button(action: onNewChatFromHere) {
+                    Label("New Chat from Here", systemImage: "arrow.triangle.branch")
                 }
             }
 

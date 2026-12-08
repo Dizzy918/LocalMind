@@ -262,6 +262,38 @@ final class DataStoreTests: XCTestCase {
         XCTAssertEqual(stored.title, "Tax questions")
     }
 
+    func testDuplicatingAChatKeepsItsSettingsAndCanStopPartWay() {
+        var convo = Conversation(title: "Trip", agentID: UUID(), projectID: UUID())
+        let answer = ChatMessage(role: .assistant, content: "Lisbon")
+        convo.messages = [
+            ChatMessage(role: .user, content: "Where to?"), answer,
+            ChatMessage(role: .user, content: "When?"), ChatMessage(role: .assistant, content: "May")
+        ]
+        convo.isPinned = true
+        convo.tags = ["travel"]
+        convo.contextSummary = "Planning a trip"
+        convo.summarizedMessageCount = 3
+        dataStore.saveConversation(convo)
+
+        let whole = dataStore.duplicateConversation(convo)
+        XCTAssertNotEqual(whole.id, convo.id)
+        XCTAssertEqual(whole.title, "Trip copy")
+        XCTAssertEqual(whole.messages.map(\.content), ["Where to?", "Lisbon", "When?", "May"])
+        XCTAssertEqual(whole.agentID, convo.agentID)
+        XCTAssertEqual(whole.tags, ["travel"])
+        XCTAssertFalse(whole.isPinned)
+        XCTAssertEqual(whole.contextSummary, "Planning a trip")
+        XCTAssertEqual(SidebarSelection(for: whole), .project(convo.projectID!), "a copy of a project chat stays in the project")
+        XCTAssertEqual(SidebarSelection(for: Conversation()), .chat)
+
+        let part = dataStore.duplicateConversation(convo, through: answer.id)
+        XCTAssertEqual(part.messages.map(\.content), ["Where to?", "Lisbon"])
+        XCTAssertNil(part.contextSummary, "the summary stands in for messages the copy doesn't have")
+        XCTAssertEqual(part.summarizedMessageCount, 0)
+        XCTAssertEqual(dataStore.conversations.filter { $0.title == "Trip copy" }.count, 2)
+        XCTAssertEqual(dataStore.conversations.first { $0.id == convo.id }?.messages.count, 4, "the original is untouched")
+    }
+
     func testOnlyAStandInTitleIsReplacedByAGeneratedOne() {
         XCTAssertTrue(Conversation.isStandInTitle("New Conversation", firstMessage: "How do I sort?"))
         XCTAssertTrue(Conversation.isStandInTitle("How do I sort?", firstMessage: "How do I sort?"))

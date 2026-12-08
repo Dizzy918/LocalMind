@@ -950,7 +950,8 @@ struct ChatView: View {
                             onRegenerate: message.role == .assistant ? { regenerate(from: message) } : nil,
                             onCompare: message.role == .assistant ? { startComparison(for: message) } : nil,
                             onSelectVariant: message.role == .assistant ? { index in selectVariant(for: message, index: index) } : nil,
-                            onContinue: continueAction(for: message)
+                            onContinue: continueAction(for: message),
+                            onNewChatFromHere: message.role == .assistant ? { newChat(from: message) } : nil
                         )
                         .id(message.id)
                         .environment(\.revealedText, revealedText(in: message.id, spotlightID: spotlightID))
@@ -1765,6 +1766,13 @@ struct ChatView: View {
     /// Opens the side-by-side compare sheet for an assistant message, capturing
     /// the same prior context that produced it so a different model answers the
     /// identical prompt. The result is non-destructive until the user chooses.
+    /// A new chat with this one's messages up to and including `message`,
+    /// opened in its place, to take the conversation another way from there.
+    private func newChat(from message: ChatMessage) {
+        let copy = dataStore.duplicateConversation(conversation, through: message.id)
+        NotificationCenter.default.post(name: .openConversation, object: copy.id)
+    }
+
     private func startComparison(for message: ChatMessage) {
         guard let index = conversation.messages.firstIndex(where: { $0.id == message.id }) else { return }
         let contextLimit = UserDefaults.standard.integer(forKey: "contextMessageLimit")

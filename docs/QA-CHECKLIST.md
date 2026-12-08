@@ -96,6 +96,10 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 
 ## 4. Conversations & data (5 min)
 
+- [ ] Right-click a chat in the sidebar → **Duplicate**: "<title> copy" opens
+      with every message. Right-click the first answer of a longer chat →
+      **New Chat from Here**: a copy ending at that answer opens; the original
+      keeps all its messages. In a project, the copy stays in the project.
 - [ ] Send a message in a new chat; it gets a title and emoji shortly after.
 - [ ] Search the sidebar. Results appear as you type, with no lag.
 - [ ] Edit an old message and regenerate. The variant navigator (‹ 1/2 › ) works.
