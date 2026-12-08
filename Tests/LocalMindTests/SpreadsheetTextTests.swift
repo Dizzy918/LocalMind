@@ -88,6 +88,21 @@ final class SpreadsheetTextTests: XCTestCase {
         XCTAssertNil(SpreadsheetText.section(named: "Blank", rows: [["", ""], []]))
     }
 
+    func testCSVFieldsKeepQuotedSeparatorsQuotesAndLineBreaks() {
+        let rows = SpreadsheetText.delimitedRows(
+            "name,note\r\n\"Smith, J\",\"said \"\"hi\"\"\nthen left\"\nLee,\n",
+            separator: ","
+        )
+        XCTAssertEqual(rows, [["name", "note"], ["Smith, J", "said \"hi\"\nthen left"], ["Lee", ""]])
+    }
+
+    func testCSVSeparatorIsSniffedFromTheFirstLine() {
+        XCTAssertEqual(SpreadsheetText.separator(for: "a,b,c\n1;2", fileExtension: "csv"), ",")
+        XCTAssertEqual(SpreadsheetText.separator(for: "Item;Cost\nRent;1,5", fileExtension: "csv"), ";")
+        XCTAssertEqual(SpreadsheetText.separator(for: "a\tb\n", fileExtension: "csv"), "\t")
+        XCTAssertEqual(SpreadsheetText.separator(for: "a,b", fileExtension: "tsv"), "\t")
+    }
+
     func testSharedStringsKeepEmptyEntriesAndDropPhoneticGuides() {
         let xml = """
         <sst><si><t>One</t></si><si/><si><t/></si>\

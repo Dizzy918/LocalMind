@@ -162,6 +162,12 @@ final class DocumentFormatTests: XCTestCase {
         """)
     }
 
+    func testCSVBecomesATableNamedAfterTheFile() throws {
+        let url = workDir.appendingPathComponent("expenses.csv")
+        try "Item;Cost\nRent;\"1.200,50\"\n".write(to: url, atomically: true, encoding: .utf8)
+        XCTAssertEqual(DocumentImporter.extractText(from: url), "## Table: expenses\nItem | Cost\nRent | 1.200,50")
+    }
+
     func testTheNewFormatsAreOfferedForImport() {
         for ext in ["pptx", "odt", "odp", "xlsx", "xlsm", "ods"] {
             XCTAssertTrue(DocumentImporter.supportedExtensions.contains(ext), ext)
