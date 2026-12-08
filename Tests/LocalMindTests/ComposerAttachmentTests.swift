@@ -45,6 +45,30 @@ final class ComposerAttachmentTests: XCTestCase {
         XCTAssertLessThan(ComposerAttachment.pasteThreshold, ComposerAttachment.characterLimit)
     }
 
+    func testASentMessageComesApartAgain() {
+        let files = [ComposerAttachment(name: "a.txt", fullText: "first"), ComposerAttachment(name: "b.md", fullText: "```sh\nmake\n```\n\n")]
+        let sent = ComposerAttachment.message(text: "Compare\n\nthese", attachments: files)
+        let parts = ComposerAttachment.split(sent)
+        XCTAssertEqual(parts.text, "Compare\n\nthese")
+        XCTAssertEqual(parts.attachments.map(\.name), ["a.txt", "b.md"])
+        XCTAssertEqual(parts.attachments.map(\.text), ["first", "```sh\nmake\n```\n\n"])
+        XCTAssertEqual(ComposerAttachment.message(text: parts.text, attachments: parts.attachments), sent)
+
+        let alone = ComposerAttachment.split(ComposerAttachment.message(text: "", attachments: [files[0]]))
+        XCTAssertEqual(alone.text, "")
+        XCTAssertEqual(alone.attachments.map(\.text), ["first"])
+
+        // A file cut to size comes back as it was sent, not cut again.
+        let long = ComposerAttachment(name: "book.txt", fullText: String(repeating: "a", count: ComposerAttachment.characterLimit + 5))
+        XCTAssertEqual(ComposerAttachment.split(ComposerAttachment.message(text: "", attachments: [long])).attachments.first?.text, long.text)
+
+        // Something written after a quoted file keeps it all as text.
+        let typed = "See\n\n📄 notes.txt:\n```\nhi\n```\nand tell me"
+        XCTAssertEqual(ComposerAttachment.split(typed).text, typed)
+        XCTAssertTrue(ComposerAttachment.split(typed).attachments.isEmpty)
+        XCTAssertEqual(ComposerAttachment.split("Just a question").text, "Just a question")
+    }
+
     func testFindingAWordInAFileOpensIt() {
         XCTAssertTrue(AttachmentBlockView.contains("Revenue rose in Q3", "revenue"))
         XCTAssertTrue(AttachmentBlockView.contains("Café menu", "cafe"))

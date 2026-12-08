@@ -29,6 +29,12 @@ nonisolated struct ComposerAttachment: Identifiable, Equatable, Codable, Sendabl
         }
     }
 
+    /// One already cut to size: a sent message's attachment, taken back.
+    private init(name: String, sentText: String) {
+        self.name = name
+        text = sentText
+    }
+
     /// A paste at least this long into the message box waits as a chip
     /// instead: pages of a log or an article made the box itself crawl and
     /// buried what you were asking.
@@ -50,5 +56,40 @@ nonisolated struct ComposerAttachment: Identifiable, Equatable, Codable, Sendabl
         let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return ([typed].filter { !$0.isEmpty } + attachments.map(\.messageText))
             .joined(separator: "\n\n")
+    }
+
+    /// A sent message taken apart again, the reverse of `message`, so a
+    /// recalled prompt's files come back as chips rather than as pages of
+    /// fenced text. A message that doesn't end in attachments is all text.
+    static func split(_ content: String) -> (text: String, attachments: [ComposerAttachment]) {
+        let lines = content.components(separatedBy: "\n")
+        for start in lines.indices where start == 0 || lines[start - 1].isEmpty {
+            guard let attachments = attachments(in: lines[start...]) else { continue }
+            let typed = start == 0 ? "" : lines[..<(start - 1)].joined(separator: "\n")
+            return (typed, attachments)
+        }
+        return (content, [])
+    }
+
+    /// The attachments `lines` consist of, one after another with a blank
+    /// line between; nil if anything else is there.
+    private static func attachments(in lines: ArraySlice<String>) -> [ComposerAttachment]? {
+        var found: [ComposerAttachment] = []
+        var index = lines.startIndex
+        while index < lines.endIndex {
+            guard let name = MessageMarkdownView.attachmentName(in: lines[index]),
+                  lines[index].hasPrefix("📄 "),
+                  index + 1 < lines.endIndex else { return nil }
+            let fence = lines[index + 1]
+            guard fence.count >= 3, fence.allSatisfy({ $0 == "`" }),
+                  let close = lines[(index + 2)...].firstIndex(of: fence) else { return nil }
+            found.append(ComposerAttachment(name: name, sentText: lines[(index + 2)..<close].joined(separator: "\n")))
+            index = close + 1
+            if index < lines.endIndex {
+                guard lines[index].isEmpty, index + 1 < lines.endIndex else { return nil }
+                index += 1
+            }
+        }
+        return found.isEmpty ? nil : found
     }
 }

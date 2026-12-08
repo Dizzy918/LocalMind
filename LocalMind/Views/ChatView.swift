@@ -1750,8 +1750,11 @@ struct ChatView: View {
         let userMessages = conversation.messages.filter { $0.role == .user }
         let showingRecalled = historyOffset > 0
             && historyOffset <= userMessages.count
-            && inputText == userMessages[userMessages.count - historyOffset].content
-        guard isInputFocused, !userMessages.isEmpty, inputText.isEmpty || showingRecalled else {
+            && ComposerAttachment.message(text: inputText, attachments: pendingAttachments)
+                == userMessages[userMessages.count - historyOffset].content
+        // Files waiting as chips count as a draft: recalling would drop them.
+        let isEmpty = inputText.isEmpty && pendingAttachments.isEmpty
+        guard isInputFocused, !userMessages.isEmpty, isEmpty || showingRecalled else {
             #if os(macOS)
             let movement = up ? #selector(NSResponder.moveUp(_:)) : #selector(NSResponder.moveDown(_:))
             NSApp.sendAction(movement, to: nil, from: nil)
@@ -1764,17 +1767,25 @@ struct ChatView: View {
         if up {
             if historyOffset < userMessages.count {
                 historyOffset += 1
-                inputText = userMessages[userMessages.count - historyOffset].content
+                recall(userMessages[userMessages.count - historyOffset].content)
             }
         } else {
             if historyOffset > 1 {
                 historyOffset -= 1
-                inputText = userMessages[userMessages.count - historyOffset].content
+                recall(userMessages[userMessages.count - historyOffset].content)
             } else if historyOffset == 1 {
                 historyOffset = 0
                 inputText = ""
+                pendingAttachments = []
             }
         }
+    }
+
+    /// A sent prompt back in the message box, its files back as chips.
+    private func recall(_ content: String) {
+        let parts = ComposerAttachment.split(content)
+        inputText = parts.text
+        pendingAttachments = parts.attachments
     }
     
     /// ⌘V. Files copied in Finder are attached as if dropped, and a bare
