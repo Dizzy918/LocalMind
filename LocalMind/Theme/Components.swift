@@ -852,6 +852,7 @@ private struct ToolRunChip: View {
 
 /// Collapsed view of a thinking model's reasoning (<think> content).
 struct ReasoningDisclosure: View {
+    @Environment(\.messageTextSize) private var textSize
     let reasoning: String
     let isThinking: Bool
 
@@ -881,7 +882,7 @@ struct ReasoningDisclosure: View {
             if isExpanded {
                 ScrollView {
                     Text(reasoning)
-                        .font(AppTheme.Typography.captionSecondary)
+                        .font(.system(size: MessageTextSize.scaled(11, to: textSize)))
                         .foregroundStyle(AppTheme.Colors.textSecondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .textSelection(.enabled)
