@@ -66,7 +66,6 @@ nonisolated enum AgentRouter {
 final class ChatGenerationService {
     /// Streaming state for one conversation's in-flight generation.
     struct LiveGeneration {
-        var text = ""
         var isStreaming = true
         /// Attribution for the streaming bubble (set when an agent answers).
         var agentName: String?
@@ -75,6 +74,11 @@ final class ChatGenerationService {
 
     /// In-flight generations by conversation ID. Empty entry = nothing running.
     private(set) var live: [UUID: LiveGeneration] = [:]
+    /// The text of each answer coming in, kept apart from `live` so that a
+    /// new word redraws only what shows the text. The sidebar and tab strip,
+    /// which only ask whether a chat is answering, were drawn again with
+    /// every word of every answer.
+    private(set) var liveText: [UUID: String] = [:]
 
     /// Conversations whose generation finished while the user was elsewhere.
     /// The sidebar shows these with an unread dot; ChatView clears its own
@@ -117,19 +121,24 @@ final class ChatGenerationService {
         tasks[conversationID]?.cancel()
         tasks[conversationID] = nil
         runIDs[conversationID] = nil
-        live[conversationID] = nil
+        endLive(conversationID)
         pendingVariants[conversationID] = nil
         unseenFinished.remove(conversationID)
     }
 
     // MARK: - View-facing State
 
+    private func endLive(_ conversationID: UUID) {
+        live[conversationID] = nil
+        liveText[conversationID] = nil
+    }
+
     func isStreaming(_ conversationID: UUID) -> Bool {
         live[conversationID]?.isStreaming ?? false
     }
 
     func streamingText(_ conversationID: UUID) -> String {
-        live[conversationID]?.text ?? ""
+        liveText[conversationID] ?? ""
     }
 
     func liveAttribution(_ conversationID: UUID) -> (name: String?, emoji: String?) {
@@ -175,6 +184,7 @@ final class ChatGenerationService {
             pendingVariants[conversationID] = carryVariants
         }
         live[conversationID] = LiveGeneration()
+        liveText[conversationID] = ""
         let runID = UUID()
         runIDs[conversationID] = runID
         tasks[conversationID] = Task {
@@ -200,7 +210,7 @@ final class ChatGenerationService {
         runIDs[conversationID] = nil
 
         if let state = live[conversationID],
-           case let split = state.text.separatingThinkBlocks, !split.answer.isEmpty,
+           case let split = (liveText[conversationID] ?? "").separatingThinkBlocks, !split.answer.isEmpty,
            var conversation = dataStore.conversations.first(where: { $0.id == conversationID }) {
             var partial = ChatMessage(role: .assistant, content: split.answer + ChatMessage.stoppedMarker)
             partial.reasoning = split.reasoning
@@ -228,7 +238,7 @@ final class ChatGenerationService {
             dataStore.saveConversation(conversation)
         }
         pendingVariants[conversationID] = nil
-        live[conversationID] = nil
+        endLive(conversationID)
     }
 
     // MARK: - Automation
@@ -403,14 +413,14 @@ final class ChatGenerationService {
 
     private func run(conversationID: UUID, oneShotModel: String?) async {
         guard var conversation = dataStore.conversations.first(where: { $0.id == conversationID }) else {
-            live[conversationID] = nil
+            endLive(conversationID)
             return
         }
 
         func appendFailure(_ text: String, reasoning: String? = nil, toolRuns: [ToolRun] = []) {
             // Deleted while it ran: there's nothing to report the failure in.
             guard dataStore.conversations.contains(where: { $0.id == conversationID }) else {
-                live[conversationID] = nil
+                endLive(conversationID)
                 pendingVariants[conversationID] = nil
                 return
             }
@@ -429,7 +439,7 @@ final class ChatGenerationService {
             conversation.messages.append(failure)
             conversation.updatedAt = Date()
             dataStore.saveConversation(conversation)
-            live[conversationID] = nil
+            endLive(conversationID)
             pendingVariants[conversationID] = nil
         }
 
@@ -596,7 +606,9 @@ final class ChatGenerationService {
                 tools: tools,
                 shouldContinue: { !Task.isCancelled },
                 onDelta: { delta in
-                    self.live[conversationID]?.text += delta
+                    if self.live[conversationID] != nil {
+                        self.liveText[conversationID, default: ""] += delta
+                    }
                 }
             )
             // The persisted answer excludes the live tool markers — the
@@ -677,7 +689,7 @@ final class ChatGenerationService {
                     )
                 }
                 pendingVariants[conversationID] = nil
-                live[conversationID] = nil
+                endLive(conversationID)
             }
         } catch {
             if !Task.isCancelled {
