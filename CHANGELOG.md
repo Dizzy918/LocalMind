@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Each message shows when it was sent while the pointer is over it — the time today, the date before that — with the full date in its tooltip
 - **Esc** in the message box, or **⌘.**, stops an answer that's coming in
 - **Rename a chat** from its right-click menu in the sidebar, or by double-clicking its title above the conversation. A name you give a chat stays; the generated title used to replace it
 - Installed models in Settings → Providers have a **Use** button that makes them the model chats use

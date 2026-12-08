@@ -53,6 +53,19 @@ final class ConversationTests: XCTestCase {
         XCTAssertEqual(Conversation.provisionalTitle(from: ComposerAttachment.message(text: "Sum up", attachments: files)), "Sum up")
     }
 
+    func testMessageTimesNameTheDayOnlyWhenItIsntToday() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 8, hour: 15))!
+        let earlierToday = calendar.date(from: DateComponents(year: 2026, month: 12, day: 8, hour: 9, minute: 5))!
+        let spring = calendar.date(from: DateComponents(year: 2026, month: 3, day: 3, hour: 9))!
+        let longAgo = calendar.date(from: DateComponents(year: 2020, month: 3, day: 3, hour: 9))!
+        XCTAssertEqual(MessageBubble.timeLabel(for: earlierToday, now: now, calendar: calendar),
+                       earlierToday.formatted(date: .omitted, time: .shortened))
+        XCTAssertFalse(MessageBubble.timeLabel(for: spring, now: now, calendar: calendar).contains("2026"))
+        XCTAssertTrue(MessageBubble.timeLabel(for: longAgo, now: now, calendar: calendar).contains("2020"))
+    }
+
     func testUpdateTitleIfNeededIgnoresAlreadyTitled() {
         var conversation = Conversation(title: "Custom Title")
         conversation.messages.append(ChatMessage(role: .user, content: "Other content"))
