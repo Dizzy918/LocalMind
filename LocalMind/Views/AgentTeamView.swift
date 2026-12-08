@@ -587,7 +587,10 @@ struct AgentTeamView: View {
             // Ground knowledge-base agents in their documents (respecting
             // their collection subscriptions), same as normal chats.
             if agent.useKnowledgeBase {
-                let hits = await KnowledgeBaseStore.shared.retrieve(userContent, collections: agent.knowledgeCollections)
+                let hits = await KnowledgeBaseStore.shared.retrieve(
+                    ChatGenerationService.retrievalQuery(from: userContent),
+                    collections: agent.knowledgeCollections
+                )
                 if !hits.isEmpty {
                     let excerpts = hits.enumerated()
                         .map { "[\($0.offset + 1)] (\($0.element.documentName)) \($0.element.text)" }

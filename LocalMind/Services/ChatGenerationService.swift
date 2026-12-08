@@ -461,9 +461,10 @@ final class ChatGenerationService {
         let knowledgeEnabled = UserDefaults.standard.bool(forKey: "useKnowledgeBase")
             || (agent?.useKnowledgeBase ?? false)
             || project?.knowledgeCollections?.isEmpty == false
-        if knowledgeEnabled, !lastUserMessage.isEmpty {
+        let searchQuery = Self.retrievalQuery(from: lastUserMessage)
+        if knowledgeEnabled, !searchQuery.isEmpty {
             let hits = await KnowledgeBaseStore.shared.retrieve(
-                lastUserMessage,
+                searchQuery,
                 collections: agent?.knowledgeCollections ?? project?.knowledgeCollections
             )
             if !hits.isEmpty {
@@ -488,10 +489,10 @@ final class ChatGenerationService {
 
         // Cross-conversation memory: recall similar exchanges from other
         // chats (opt-in), so "as we discussed last week" actually works.
-        if UserDefaults.standard.bool(forKey: "rememberPastChats"), !lastUserMessage.isEmpty {
+        if UserDefaults.standard.bool(forKey: "rememberPastChats"), !searchQuery.isEmpty {
             let visible = Set(dataStore.conversationsForActiveProfile(includeArchived: true).map(\.id))
             let memories = await ChatMemoryStore.shared.recall(
-                lastUserMessage,
+                searchQuery,
                 excluding: conversationID,
                 within: visible
             )
@@ -713,6 +714,17 @@ final class ChatGenerationService {
     /// What a picture costs a vision model, roughly: 256 to about 1,600
     /// tokens depending on the model. Counted as nothing, a few pictures in a
     /// chat overflowed a small context window.
+    /// What the knowledge base and past chats are searched with: the typed
+    /// question first, then the start of any attached file. A whole attached
+    /// book used to be embedded on every send: slow on this Mac, and past an
+    /// Ollama embedding model's context.
+    nonisolated static func retrievalQuery(from message: String, limit: Int = 2_000) -> String {
+        let parts = ComposerAttachment.split(message)
+        let pieces = [parts.text.trimmingCharacters(in: .whitespacesAndNewlines)]
+            + parts.attachments.map { "\($0.name)\n\($0.text)" }
+        return String(pieces.filter { !$0.isEmpty }.joined(separator: "\n\n").prefix(limit))
+    }
+
     nonisolated static let imageTokenCost = 768
 
     /// Picks the newest messages that fit both the message cap and the token
