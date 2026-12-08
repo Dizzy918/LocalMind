@@ -1756,13 +1756,9 @@ struct ChatView: View {
     }
 
     private func exportChat(as format: ExportFormat) {
-        let safeTitle = conversation.title
-            .replacingOccurrences(of: "/", with: "_")
-            .replacingOccurrences(of: " ", with: "_")
-
         let savePanel = NSSavePanel()
         savePanel.allowedContentTypes = [format.utType]
-        savePanel.nameFieldStringValue = "\(safeTitle).\(format.fileExtension)"
+        savePanel.nameFieldStringValue = "\(ConversationExport.fileName(for: conversation.title)).\(format.fileExtension)"
 
         savePanel.begin { response in
             guard response == .OK, let url = savePanel.url else { return }
