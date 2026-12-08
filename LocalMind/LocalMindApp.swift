@@ -26,6 +26,9 @@ extension Notification.Name {
     /// Posted by ⌃Tab (object 1) and ⇧⌃Tab (object -1); ContentView shows
     /// the next or previous tab.
     static let selectAdjacentTab = Notification.Name("LocalMind.selectAdjacentTab")
+    /// View → Toggle Sidebar: widens or narrows the sidebar, or opens or
+    /// closes the tabbed layout's drawer.
+    static let toggleAppSidebar = Notification.Name("LocalMind.toggleAppSidebar")
     /// Posted by ⌘T; ContentView raises the searchable conversation picker.
     static let showTabPicker = Notification.Name("LocalMind.showTabPicker")
     /// Posted when the floating bubble is summoned, so its field takes focus.
@@ -396,7 +399,14 @@ struct LocalMindApp: App {
                 }
         }
         .commands {
-            SidebarCommands()
+            // AppKit's own Toggle Sidebar works on a split view, which this
+            // layout isn't, so the item did nothing.
+            CommandGroup(replacing: .sidebar) {
+                Button("Toggle Sidebar") {
+                    NotificationCenter.default.post(name: .toggleAppSidebar, object: nil)
+                }
+                .keyboardShortcut("s", modifiers: [.control, .command])
+            }
             // Replace the default "New Window" (⌘N) with "New Conversation",
             // matching ChatGPT/Claude desktop and what the in-app help claims.
             // The window can't call into ContentView's @State directly, so we

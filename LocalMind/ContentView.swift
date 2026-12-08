@@ -288,6 +288,16 @@ struct ContentView: View {
                 sidebarSearchRequest += 1
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .toggleAppSidebar)) { _ in
+            guard isCommandTarget else { return }
+            DispatchQueue.main.async {
+                if layout == .tabbed {
+                    withAnimation(AppTheme.Animations.drawer) { isTabbedSidebarVisible.toggle() }
+                } else {
+                    isSidebarCompact.wrappedValue = !isSidebarCompact.wrappedValue
+                }
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .selectAdjacentTab)) { note in
             guard isCommandTarget, let step = note.object as? Int else { return }
             // Without tabs, the next or previous chat in the sidebar's list.

@@ -232,6 +232,8 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       only it remains. ⇧⌘T brings the closed ones back one at a time.
 - [ ] With three tabs, ⌃Tab steps right and wraps from the last to the
       first; ⇧⌃Tab steps left. Both work while typing in the message box.
+- [ ] ⌃⌘S (View → Toggle Sidebar) narrows the Classic sidebar to icons and
+      widens it again; in the tabbed layout it opens and closes the drawer.
 - [ ] In the Classic layout, ⌃Tab opens the chat below the current one in the
       sidebar and ⇧⌃Tab the one above, scrolling the list to keep it in view.
       With a search or a tag filter on, they step through what's listed.
