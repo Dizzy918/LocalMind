@@ -900,6 +900,9 @@ struct ChatView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: AppTheme.Spacing.xl) {
+                    // Worked out once, not per message: each lookup filters
+                    // the whole conversation.
+                    let spotlightID = isChatSearching ? currentMatchID : nil
                     ForEach(conversation.messages) { message in
                         MessageBubble(
                             message: message,
@@ -913,9 +916,10 @@ struct ChatView: View {
                             onContinue: continueAction(for: message)
                         )
                         .id(message.id)
+                        .environment(\.revealedText, spotlightID == message.id ? chatSearchQuery.trimmingCharacters(in: .whitespaces) : nil)
                         .background {
                             // Spotlight the active search match.
-                            if isChatSearching, currentMatchID == message.id {
+                            if spotlightID == message.id {
                                 RoundedRectangle(cornerRadius: 10)
                                     .fill(AppTheme.Colors.accentPrimary.opacity(0.08))
                                     .padding(-6)

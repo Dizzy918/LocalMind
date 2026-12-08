@@ -23,7 +23,7 @@ Notable changes to LocalMind. Dates are release dates.
 - Pipeline steps can be moved up and down in the editor
 - Knowledge base documents synced from a watched folder have **Show in Finder** in their context menu, and the folder badge shows the file's path
 - Web pages saved from a browser (.html) are read like downloaded ones: the article without the site's menus and footer, in the character set the page declares, with every HTML named character (&eacute;, &uuml;, &euro; …) decoded — only a dozen were
-- A file attached to a message shows as a folded row with its name and length instead of its whole text; click it to read the text. Exports and printouts fold it the same way
+- A file attached to a message shows as a folded row with its name and length instead of its whole text; click it to read the text. Exports and printouts fold it the same way, and Find in Conversation opens a file whose text holds the match
 - A file dropped on a chat or picked with the paperclip waits as a chip above the message box, with its name, its length and a button to take it off, instead of filling the box with its text. It goes after what you type, and stays with the chat's draft if you switch chats or quit
 - Exported and copied chats list each answer's sources under it, with web pages linked
 - **Copy as Markdown** in a chat's export menu puts the whole conversation on the clipboard
