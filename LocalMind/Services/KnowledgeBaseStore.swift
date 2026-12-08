@@ -12,6 +12,7 @@
 //
 
 import Foundation
+import CoreFoundation
 import CoreServices
 #if os(macOS)
 import PDFKit
@@ -83,6 +84,8 @@ nonisolated enum DocumentImporter {
         "pdf", "rtf", "docx", "pptx", "odt", "odp", "epub", "html", "htm", "xhtml", "xml",
         // Jupyter notebooks
         "ipynb",
+        // Emails saved from Mail (drag a message to the Finder)
+        "eml",
         // Spreadsheets
         "xlsx", "xlsm", "ods",
         // Images (indexed via on-device OCR)
@@ -151,6 +154,15 @@ nonisolated enum DocumentImporter {
     static func readText(at url: URL) -> String? {
         guard let data = try? Data(contentsOf: url) else { return nil }
         return decodeText(data)
+    }
+
+    /// The encoding an IANA character-set name ("utf-8", "windows-1252",
+    /// "Shift_JIS") stands for, as web pages and emails declare them.
+    static func encoding(named name: String) -> String.Encoding? {
+        let trimmed = name.trimmingCharacters(in: CharacterSet(charactersIn: "\"' "))
+        let cfEncoding = CFStringConvertIANACharSetNameToEncoding(trimmed as CFString)
+        guard cfEncoding != kCFStringEncodingInvalidId else { return nil }
+        return String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(cfEncoding))
     }
 
     static func decodeText(_ data: Data) -> String? {
@@ -248,6 +260,10 @@ nonisolated enum DocumentImporter {
         case "ipynb":
             guard let data = try? Data(contentsOf: url) else { return nil }
             return notebookText(data)
+
+        case "eml":
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            return EmailText.text(from: data)
 
         case "html", "htm", "xhtml":
             guard let raw = readText(at: url) else { return nil }
