@@ -203,7 +203,7 @@ struct OnboardingView: View {
         setupCard(icon: "square.and.arrow.down.fill", iconColor: AppTheme.Colors.accentPrimary) {
             Text("Ollama is running — now it needs a model")
                 .font(.system(size: 15, weight: .semibold))
-            Text("For this Mac (\(ModelRecommender.installedMemoryGB) GB memory), we recommend **\(recommendation.modelID)** (\(recommendation.downloadSize)). \(recommendation.reason)")
+            Text("For this Mac (\(ModelRecommender.thisMacDescription)), we recommend **\(recommendation.modelID)** (\(recommendation.downloadSize)). \(recommendation.reason)")
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
 

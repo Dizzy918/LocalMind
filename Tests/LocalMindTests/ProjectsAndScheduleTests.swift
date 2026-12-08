@@ -246,6 +246,41 @@ final class ModelRecommenderTests: XCTestCase {
     func testReasonMentionsInstalledMemory() {
         XCTAssertTrue(ModelRecommender.recommendation(forMemoryGB: 16).reason.contains("16"))
     }
+
+    func testProcessorIsReadFromTheBrandString() {
+        XCTAssertEqual(ModelRecommender.processor(fromBrand: "Apple M1", isAppleSilicon: true), .appleSiliconBase)
+        XCTAssertEqual(ModelRecommender.processor(fromBrand: "Apple M2 Pro", isAppleSilicon: true), .appleSiliconPro)
+        XCTAssertEqual(ModelRecommender.processor(fromBrand: "Apple M3 Max", isAppleSilicon: true), .appleSiliconPro)
+        XCTAssertEqual(ModelRecommender.processor(fromBrand: "Apple M1 Ultra", isAppleSilicon: true), .appleSiliconPro)
+        // "Pro" inside another word doesn't count.
+        XCTAssertEqual(ModelRecommender.processor(fromBrand: "Apple Processor X", isAppleSilicon: true), .appleSiliconBase)
+        XCTAssertEqual(
+            ModelRecommender.processor(fromBrand: "Intel(R) Core(TM) i7-8850H CPU @ 2.60GHz", isAppleSilicon: false),
+            .intel
+        )
+    }
+
+    func testChipNamesAreTidied() {
+        XCTAssertEqual(ModelRecommender.displayName(forBrand: "Apple M2 Pro"), "Apple M2 Pro")
+        XCTAssertEqual(
+            ModelRecommender.displayName(forBrand: "Intel(R) Core(TM) i7-8850H CPU @ 2.60GHz"),
+            "Intel Core i7-8850H"
+        )
+        XCTAssertEqual(ModelRecommender.displayName(forBrand: "Intel(R) Xeon(R) W-3245 @ 3.20GHz"), "Intel Xeon W-3245")
+    }
+
+    func testTheProcessorCapsTheModel() {
+        // Intel runs on the CPU: small, whatever the memory.
+        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 64, processor: .intel).modelID, "qwen3:4b")
+        // A base chip with room for more still gets the quick model.
+        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 24, processor: .appleSiliconBase).modelID, "qwen3:8b")
+        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 32, processor: .appleSiliconBase).modelID, "qwen3:8b")
+        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 8, processor: .appleSiliconBase).modelID, "qwen3:4b")
+        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 16, processor: .appleSiliconBase).modelID, "qwen3:8b")
+        // Pro and up follow memory.
+        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 32, processor: .appleSiliconPro).modelID, "qwen3:14b")
+        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 64, processor: .appleSiliconPro).modelID, "qwen3:32b")
+    }
 }
 
 // MARK: - Prompt snippet variables

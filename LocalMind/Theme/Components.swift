@@ -547,21 +547,12 @@ struct MessageBubble: View {
 
     /// "LocalMind" by default; "🔎 Researcher" when an agent answered.
     private var assistantLabel: String {
-        guard let name = message.agentName else { return "LocalMind" }
-        if let emoji = message.agentEmoji {
-            return "\(emoji) \(name)"
-        }
-        return name
+        ConversationExport.speaker(for: message)
     }
 
     private func displayContent(for message: ChatMessage) -> String {
-        guard message.attachedFileName != nil else { return message.content }
-        if let range = message.content.range(of: "\n\n📄 Attached file:") {
-            let userText = String(message.content[message.content.startIndex..<range.lowerBound])
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            return userText.isEmpty ? "Analyze this file" : userText
-        }
-        return message.content
+        let text = ConversationExport.visibleText(of: message)
+        return text.isEmpty && message.attachedFileName != nil ? "Analyze this file" : text
     }
 
     /// ‹ i/n › navigator to flip between alternative generations of this turn.

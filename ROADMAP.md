@@ -12,6 +12,7 @@ What's planned for LocalMind, roughly in order. This is a living document — it
 
 ## Shipped
 
+- **Chip-aware model recommendation** — onboarding weighs the processor (Intel, base M-series, Pro/Max/Ultra) as well as memory
 - **Pipeline step transcripts** — each step shows what it was sent, how long it took, and its output, ready to copy
 - **Knowledge base collection manager** — rename, merge, ungroup or delete collections; agents and projects follow a rename
 - **Signed & notarized releases**, **Sparkle auto-updates**, **first-run onboarding**, and the **community agent & pipeline gallery**
@@ -27,7 +28,6 @@ What's planned for LocalMind, roughly in order. This is a living document — it
 
 - **Split DataStore internals** — faster cold launch with very large histories
 - **Localization** — starting with the languages contributors bring
-- **Model recommendation refinements** — smarter suggestions by chip generation, not just RAM
 - **Local network sync** — move your data between your own Macs without any cloud (research stage)
 
 ## Explicit non-goals

@@ -365,6 +365,7 @@ struct PipelineRunnerView: View {
                     }
                     .buttonStyle(.borderless)
                     .help("Copy this step's output")
+                    .accessibilityLabel("Copy step \(index + 1) output")
                 }
             }
             if index < stepInputs.count, !stepInputs[index].isEmpty {

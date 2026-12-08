@@ -10,6 +10,7 @@ Notable changes to LocalMind. Dates are release dates.
 ### Added
 - **Pipeline step transcripts** — each step of a pipeline run shows what it was sent, how long it took, and a button to copy its output; a run saved as a chat keeps each step's reasoning and timing
 - Pipeline steps can be moved up and down in the editor
+- Onboarding's model suggestion considers the chip as well as memory: Intel Macs get a small model, since Ollama runs them on the CPU, and base M-series chips stay at 8B, where larger models fit but answer slowly. The card names the chip
 - **Knowledge base collection manager** — rename a collection (or merge it into another by giving it that name), ungroup it, or delete it with its documents, from the Collections menu. Agents and projects that retrieve from a renamed collection follow the new name
 - **Tables and lists in answers** — markdown tables render as tables with column alignment instead of rows of pipes and dashes, bulleted, numbered and task lists get real bullets, nesting and hanging indents, and quotes get a quote bar
 - **Match System appearance** — Settings → General → Appearance now offers Match System, Light or Dark; with Match System the app follows macOS, including when it switches at sunset. The sidebar and menu-bar sun/moon buttons still flip to the other look
