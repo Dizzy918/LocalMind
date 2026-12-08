@@ -71,7 +71,7 @@ final class AppIntentExecutionTests: XCTestCase {
     func testAskIntentReturnsAnAnswer() async throws {
         try await requireLiveBackend()
 
-        var intent = AskLocalMindIntent()
+        let intent = AskLocalMindIntent()
         intent.prompt = "Reply with a single short sentence saying hello."
         intent.keepInHistory = true
 
@@ -90,14 +90,14 @@ final class AppIntentExecutionTests: XCTestCase {
 
         let before = dataStore.conversations.count
 
-        var keep = AskLocalMindIntent()
+        let keep = AskLocalMindIntent()
         keep.prompt = "Say the word: kept"
         keep.keepInHistory = true
         _ = try await keep.perform()
         XCTAssertEqual(dataStore.conversations.count, before + 1, "saved asks appear in history")
 
 
-        var discard = AskLocalMindIntent()
+        let discard = AskLocalMindIntent()
         discard.prompt = "Say the word: discarded"
         discard.keepInHistory = false
         _ = try await discard.perform()
@@ -115,7 +115,7 @@ final class AppIntentExecutionTests: XCTestCase {
         )
         dataStore.saveAgent(agent)
 
-        var intent = AskLocalMindIntent()
+        let intent = AskLocalMindIntent()
         intent.prompt = "Greet me."
         intent.agentName = "pirate"   // case-insensitive lookup
         intent.keepInHistory = true
@@ -127,7 +127,7 @@ final class AppIntentExecutionTests: XCTestCase {
     }
 
     func testAskIntentRejectsAnEmptyPrompt() async throws {
-        var intent = AskLocalMindIntent()
+        let intent = AskLocalMindIntent()
         intent.prompt = "   \n "
         intent.keepInHistory = false
 
@@ -159,7 +159,7 @@ final class AppIntentExecutionTests: XCTestCase {
             }
         }
 
-        var intent = SearchKnowledgeBaseIntent()
+        let intent = SearchKnowledgeBaseIntent()
         intent.query = "how much for meals"
         intent.limit = 3
 
@@ -171,7 +171,7 @@ final class AppIntentExecutionTests: XCTestCase {
     }
 
     func testSearchIntentRejectsAnEmptyQuery() async throws {
-        var intent = SearchKnowledgeBaseIntent()
+        let intent = SearchKnowledgeBaseIntent()
         intent.query = ""
         do {
             _ = try await intent.perform()

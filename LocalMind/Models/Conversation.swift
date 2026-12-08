@@ -7,7 +7,7 @@
 
 import Foundation
 
-enum ToolType: String, Codable, Sendable, CaseIterable {
+nonisolated enum ToolType: String, Codable, Sendable, CaseIterable {
     // The core default tool
     case chat = "Chat"
 
@@ -38,7 +38,7 @@ enum ToolType: String, Codable, Sendable, CaseIterable {
 /// A saved-off version of a conversation's message list, captured the moment
 /// the user forked it (by editing a message or regenerating). Lets them get
 /// back a path that would otherwise have been discarded.
-struct ConversationBranch: Identifiable, Codable, Sendable {
+nonisolated struct ConversationBranch: Identifiable, Codable, Sendable {
     let id: UUID
     let createdAt: Date
     var label: String
@@ -52,7 +52,7 @@ struct ConversationBranch: Identifiable, Codable, Sendable {
     }
 }
 
-struct Conversation: Identifiable, Codable, Sendable {
+nonisolated struct Conversation: Identifiable, Codable, Sendable {
     let id: UUID
     var title: String
     var messages: [ChatMessage]
