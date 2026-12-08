@@ -67,6 +67,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- A "couldn't reach the model" notice in a chat is no longer sent back to the model as one of its own answers, which had it apologizing for being offline once it was back
 - A folder added to the knowledge base keeps each file under its path in the folder ("notes/2024/plan.md"); by name alone, a second README.md replaced the first
 - Typing no longer lags in a long chat: the token count beside the title was worked out again over every message with each keystroke
 - Usage statistics' overall tokens per second averages every answer alike; it averaged the models' averages, so one quick try of a fast model counted as much as hundreds of answers from the one in daily use
