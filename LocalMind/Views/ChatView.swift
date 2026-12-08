@@ -1799,6 +1799,9 @@ struct ChatView: View {
                 self.attachedImageData = optimizedData
                 self.isProcessingImage = false
             }
+        } else if isInputFocused, let string = pasteboard.string(forType: .string),
+                  string.count >= ComposerAttachment.pasteThreshold {
+            pendingAttachments.append(ComposerAttachment(name: ComposerAttachment.pastedTextName, fullText: string))
         } else if !NSApp.sendAction(#selector(NSText.paste(_:)), to: nil, from: nil),
                   let string = pasteboard.string(forType: .string) {
             // No text field has focus: the message box is the obvious target.
@@ -1991,6 +1994,12 @@ struct ChatView: View {
                     .help("Remove \(attachment.name)")
                     .accessibilityLabel("Remove \(attachment.name)")
                 }
+                .contextMenu {
+                    Button("Put in Message Box") { moveToMessageBox(attachment) }
+                    Button("Remove", role: .destructive) {
+                        pendingAttachments.removeAll { $0.id == attachment.id }
+                    }
+                }
             }
         }
         .padding(.horizontal, AppTheme.Spacing.md)
@@ -2061,6 +2070,14 @@ struct ChatView: View {
                 ChatAttachmentFailure.show(fileName: url.absoluteString, reason: error.localizedDescription)
             }
         }
+    }
+
+    /// Turns a chip back into text in the message box, to edit it.
+    private func moveToMessageBox(_ attachment: ComposerAttachment) {
+        pendingAttachments.removeAll { $0.id == attachment.id }
+        if !inputText.isEmpty, !inputText.hasSuffix("\n") { inputText += "\n\n" }
+        inputText += attachment.editableText
+        isInputFocused = true
     }
 
     /// Puts an attachment's text with the message being written, as a chip.

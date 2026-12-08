@@ -124,6 +124,10 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       Send. Your message shows the question, then a folded row with the
       file's name and line count; clicking it shows the text. The answer
       still uses the document. Drop a file again and click its ✕: it's gone.
+- [ ] Copy a long log (more than 10,000 characters) and paste it into the
+      message box: it becomes a "Pasted text" chip. Right-click it → Put in
+      Message Box: the text is back in the box, editable. A short paste
+      goes straight into the box as before.
 - [ ] Drag a link from Safari onto a chat. "Reading …" shows, then the page
       waits as a chip under the page's title.
 
