@@ -740,11 +740,16 @@ struct AgentTeamView: View {
     /// asks the main window to open it so the user can keep talking.
     private func continueAsChat(agent: Agent, answer: String) {
         let question = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Labelled with the agent, like the answers that follow; it used to
+        // read "LocalMind" above the agent's own words.
+        var reply = ChatMessage(role: .assistant, content: answer)
+        reply.agentName = agent.name
+        reply.agentEmoji = agent.emoji
         var conversation = Conversation(
             title: Conversation.provisionalTitle(from: question) ?? "New Conversation",
             messages: [
                 ChatMessage(role: .user, content: question),
-                ChatMessage(role: .assistant, content: answer)
+                reply
             ],
             toolType: .chat,
             emoji: agent.emoji,
