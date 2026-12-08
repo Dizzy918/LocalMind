@@ -239,3 +239,45 @@ extension AIServiceProtocol {
         try await generateOnce(prompt: prompt, systemPrompt: systemPrompt, modelOverride: nil, parameters: nil, tools: nil)
     }
 }
+
+// MARK: - Reasoning passthrough
+
+/// Folds a backend's separate reasoning stream into inline `<think>` blocks.
+///
+/// Servers report a thinking model's reasoning in different places: inline
+/// `<think>` tags in the content (older Ollama), or a field of its own —
+/// `reasoning_content` (LM Studio, llama.cpp, vLLM), `reasoning`, or Ollama's
+/// `thinking`. The rest of the app already understands inline blocks — it
+/// shows them collapsed while streaming and stores them as the message's
+/// reasoning — so the field form is converted to that rather than taught to
+/// every view. Dropping the field, as the services did, left the chat blank
+/// for the whole thinking phase and lost the reasoning.
+nonisolated struct ReasoningTagger: Sendable {
+    private var isOpen = false
+
+    init() {}
+
+    /// Text to emit for a reasoning fragment.
+    mutating func reasoning(_ fragment: String) -> String {
+        guard !fragment.isEmpty else { return "" }
+        if isOpen { return fragment }
+        isOpen = true
+        return "<think>" + fragment
+    }
+
+    /// Text to emit for an answer fragment.
+    mutating func content(_ fragment: String) -> String {
+        guard !fragment.isEmpty else { return "" }
+        guard isOpen else { return fragment }
+        isOpen = false
+        return "</think>" + fragment
+    }
+
+    /// Closes an open block at the end of a turn (a turn that ends in tool
+    /// calls has reasoning but no answer text).
+    mutating func finish() -> String? {
+        guard isOpen else { return nil }
+        isOpen = false
+        return "</think>"
+    }
+}

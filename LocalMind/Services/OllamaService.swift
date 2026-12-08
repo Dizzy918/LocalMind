@@ -21,9 +21,15 @@ actor OllamaService: AIServiceProtocol {
     }
 
     func checkAvailability() async -> Bool {
-        let url = baseURL.appendingPathComponent("api/tags")
+        // A short, explicit timeout: this is a liveness probe against a local
+        // server, and URLSession's 60-second default meant a hung (rather than
+        // stopped) server held detection — and the "Checking…" status — for a
+        // full minute. Busy-but-alive servers are covered by the manager's
+        // two-strike rule and by pausing probes during generation.
+        var request = URLRequest(url: baseURL.appendingPathComponent("api/tags"))
+        request.timeoutInterval = 5
         do {
-            let (_, response) = try await URLSession.shared.data(from: url)
+            let (_, response) = try await URLSession.shared.data(for: request)
             return (response as? HTTPURLResponse)?.statusCode == 200
         } catch {
             return false
@@ -163,6 +169,7 @@ actor OllamaService: AIServiceProtocol {
                         throw AIServiceError.serverError("Ollama returned HTTP \(httpResponse.statusCode): \(errorBody)")
                     }
 
+                    var tagger = ReasoningTagger()
                     for try await line in bytes.lines {
                         if Task.isCancelled { break }
 
@@ -184,12 +191,18 @@ actor OllamaService: AIServiceProtocol {
                                 }
                             }
 
+                            if let thought = message.thinking, !thought.isEmpty {
+                                continuation.yield(.text(tagger.reasoning(thought)))
+                            }
                             if let content = message.content, !content.isEmpty {
-                                continuation.yield(.text(content))
+                                continuation.yield(.text(tagger.content(content)))
                             }
                         }
 
                         if chunk.done {
+                            if let close = tagger.finish() {
+                                continuation.yield(.text(close))
+                            }
                             if let usage = chunk.usage {
                                 continuation.yield(.usage(usage))
                             }
@@ -277,7 +290,8 @@ actor OllamaService: AIServiceProtocol {
                 result += text
             }
         }
-        return result
+        // Answer only — see OpenAICompatibleService.generateOnce.
+        return result.strippingThinkBlocks
     }
 }
 
@@ -314,9 +328,12 @@ nonisolated struct OllamaChatChunk: Decodable, Sendable {
         let role: String?
         let content: String?
         let toolCalls: [OllamaToolCall]?
+        /// Reasoning, when the server separates it from the answer rather
+        /// than inlining `<think>` tags.
+        let thinking: String?
 
         enum CodingKeys: String, CodingKey {
-            case role, content, toolCalls = "tool_calls"
+            case role, content, toolCalls = "tool_calls", thinking
         }
     }
 
@@ -375,8 +392,34 @@ nonisolated struct OllamaModel: Identifiable, Decodable, Sendable {
     let name: String
     let size: Int64?
     let digest: String?
+    /// Architecture info from `/api/tags`. Optional: older servers and
+    /// OpenAI-style proxies omit it.
+    var details: Details? = nil
+
+    struct Details: Decodable, Sendable {
+        let family: String?
+        let families: [String]?
+    }
 
     var id: String { name }
+
+    /// Whether this model accepts images. Ollama lists a vision encoder as an
+    /// extra architecture family (`clip` for LLaVA-style models, `mllama` for
+    /// Llama 3.2 Vision); names cover servers that don't report families.
+    var supportsVision: Bool {
+        let families = Set(((details?.families ?? []) + [details?.family].compactMap { $0 }).map { $0.lowercased() })
+        if !families.isDisjoint(with: Self.visionFamilies) { return true }
+        return Self.nameLooksVisionCapable(name)
+    }
+
+    private static let visionFamilies: Set<String> = ["clip", "mllama", "qwen25vl", "qwen2vl", "gemma3", "llama4", "mistral3"]
+
+    /// Name-based fallback, used when no family info is available.
+    static func nameLooksVisionCapable(_ name: String) -> Bool {
+        let lower = name.lowercased()
+        let markers = ["llava", "vision", "-vl", "vl:", "moondream", "minicpm-v", "bakllava", "gemma3", "llama4", "qwen2.5vl", "qwen3-vl", "mistral-small3"]
+        return markers.contains { lower.contains($0) }
+    }
 
     var formattedSize: String {
         guard let size else { return "Unknown" }

@@ -1069,8 +1069,8 @@ struct ChatView: View {
                                 .font(AppTheme.Typography.caption)
                                 .foregroundStyle(AppTheme.Colors.textPrimary)
 
-                            if !aiManager.selectedOllamaModel.lowercased().contains("llava") {
-                                Text("Requires llava model for vision")
+                            if !isVisionCompatible {
+                                Text("This model can't read images — pick a vision model (e.g. llava, llama3.2-vision)")
                                     .font(AppTheme.Typography.captionSecondary)
                                     .foregroundStyle(AppTheme.Colors.accentOrange)
                             }
@@ -1311,10 +1311,9 @@ struct ChatView: View {
     // MARK: - Actions
 
     private var isVisionCompatible: Bool {
-        if aiManager.currentBackend == .ollama {
-            return aiManager.selectedOllamaModel.lowercased().contains("llava")
-        }
-        return true
+        // The model this conversation will actually use — its own pin wins
+        // over the global selection.
+        aiManager.supportsVision(model: conversation.modelOverride)
     }
     
     private var canSend: Bool {
@@ -1382,6 +1381,8 @@ struct ChatView: View {
             - Reply with ONLY the title
             """
 
+            aiManager.beginRequest()
+            defer { aiManager.endRequest() }
             do {
                 let response = try await service.generateOnce(
                     prompt: prompt,
@@ -1431,6 +1432,8 @@ struct ChatView: View {
             Reply with EXACTLY one emoji character. Nothing else.
             """
             
+            aiManager.beginRequest()
+            defer { aiManager.endRequest() }
             do {
                 let response = try await service.generateOnce(
                     prompt: prompt,
@@ -2089,6 +2092,8 @@ struct ModelCompareView: View {
                 isGenerating = false
                 return
             }
+            aiManager.beginRequest()
+            defer { aiManager.endRequest() }
             do {
                 for try await chunk in service.streamChat(
                     messages: request.contextMessages,

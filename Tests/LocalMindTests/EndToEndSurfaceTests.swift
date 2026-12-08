@@ -61,9 +61,11 @@ final class AppIntentExecutionTests: XCTestCase {
     }
 
     private func requireLiveBackend() async throws {
-        _ = try await LiveEnvironment.requireOllama(LiveEnvironment.chatModel)
-        let ollama = OllamaService(baseURL: LiveEnvironment.ollamaURL, model: LiveEnvironment.chatModel)
-        aiManager.setServiceForTesting(ollama)
+        let backend = try await LiveEnvironment.requireChatBackend()
+        aiManager.setServiceForTesting(backend.service)
+        // The pipeline answers with the backend's selected model; pin it so
+        // an OpenAI-compatible server doesn't get the literal "default".
+        await (backend.service as? OpenAICompatibleService)?.setModel(backend.model)
         try XCTSkipUnless(AppServices.isReadyForAutomation,
                           "automation needs a signed-in profile — skipping")
     }
@@ -348,11 +350,14 @@ final class MultiAgentLiveTests: XCTestCase {
         super.tearDown()
     }
 
-    private func liveService() async throws -> OllamaService {
-        _ = try await LiveEnvironment.requireOllama(LiveEnvironment.chatModel)
-        let ollama = OllamaService(baseURL: LiveEnvironment.ollamaURL, model: LiveEnvironment.chatModel)
-        aiManager.setServiceForTesting(ollama)
-        return ollama
+    /// The live model, set by `liveService()`.
+    private var liveModel = LiveEnvironment.chatModel
+
+    private func liveService() async throws -> any AIServiceProtocol {
+        let backend = try await LiveEnvironment.requireChatBackend()
+        aiManager.setServiceForTesting(backend.service)
+        liveModel = backend.model
+        return backend.service
     }
 
     func testAgentPersonaChangesTheAnswer() async throws {
@@ -365,7 +370,7 @@ final class MultiAgentLiveTests: XCTestCase {
                 service: service,
                 messages: [ChatMessage(role: .user, content: "Describe the sea in one sentence.")],
                 systemPrompt: systemPrompt,
-                modelOverride: LiveEnvironment.chatModel,
+                modelOverride: liveModel,
                 parameters: AIParameters(temperature: 0),
                 tools: nil,
                 onDelta: { _ in }
@@ -390,7 +395,7 @@ final class MultiAgentLiveTests: XCTestCase {
             service: service,
             messages: [ChatMessage(role: .user, content: "List exactly three fruits, comma separated. No other words.")],
             systemPrompt: "You follow formatting instructions exactly.",
-            modelOverride: LiveEnvironment.chatModel,
+            modelOverride: liveModel,
             parameters: AIParameters(temperature: 0),
             tools: nil,
             onDelta: { _ in }
@@ -407,7 +412,7 @@ final class MultiAgentLiveTests: XCTestCase {
             Your task: count how many items the previous step listed. Reply with just the number.
             """)],
             systemPrompt: "You are one stage of a multi-step workflow.",
-            modelOverride: LiveEnvironment.chatModel,
+            modelOverride: liveModel,
             parameters: AIParameters(temperature: 0),
             tools: nil,
             onDelta: { _ in }
@@ -428,14 +433,14 @@ final class MultiAgentLiveTests: XCTestCase {
             service: service,
             messages: [ChatMessage(role: .user, content: "Reply with exactly: ALPHA")],
             systemPrompt: "Reply with the single word requested.",
-            modelOverride: LiveEnvironment.chatModel,
+            modelOverride: liveModel,
             parameters: AIParameters(temperature: 0), tools: nil, onDelta: { _ in }
         )
         async let beta = aiManager.streamChatWithTools(
             service: service,
             messages: [ChatMessage(role: .user, content: "Reply with exactly: BETA")],
             systemPrompt: "Reply with the single word requested.",
-            modelOverride: LiveEnvironment.chatModel,
+            modelOverride: liveModel,
             parameters: AIParameters(temperature: 0), tools: nil, onDelta: { _ in }
         )
 
@@ -458,47 +463,59 @@ final class MultiAgentLiveTests: XCTestCase {
 @MainActor
 final class BackendHealthTests: XCTestCase {
 
-    func testConnectionSurvivesBackToBackGenerations() async throws {
-        _ = try await LiveEnvironment.requireOllama(LiveEnvironment.chatModel)
+    // These drive the poll's tick (`performSilentCheck`) directly against a
+    // real, loaded server. The earlier versions slept across poll intervals
+    // after `setServiceForTesting` — which stops the poll — so they passed
+    // whether or not the poll was broken.
 
-        let manager = AIServiceManager()
-        let ollama = OllamaService(baseURL: LiveEnvironment.ollamaURL, model: LiveEnvironment.chatModel)
-        manager.setServiceForTesting(ollama)
+    private func connectedManager() async throws -> (AIServiceManager, LiveEnvironment.ChatBackend) {
+        let backend = try await LiveEnvironment.requireChatBackend()
+        // Isolated settings: with no preferred backend recorded, the poll's
+        // only job is to keep the live connection — a developer preference
+        // for some other backend would otherwise move it.
+        let defaults = UserDefaults(suiteName: "LocalMindLiveHealth-\(UUID().uuidString)")!
+        let manager = AIServiceManager(defaults: defaults)
+        manager.setServiceForTesting(backend.service)
+        return (manager, backend)
+    }
 
-        // Three short generations spanning well past the 3-second poll
-        // interval, which is when the old code lost the backend.
+    private func stillOn(_ manager: AIServiceManager, _ backend: LiveEnvironment.ChatBackend) -> Bool {
+        (manager.currentService as AnyObject?) === (backend.service as AnyObject)
+    }
+
+    func testConnectionSurvivesBackToBackGenerationsWithPollTicks() async throws {
+        let (manager, backend) = try await connectedManager()
+
         for index in 1...3 {
-            XCTAssertTrue(manager.currentService != nil,
-                          "backend disappeared before generation \(index)")
+            // A poll tick fires while the generation is in flight…
+            async let tick: Void = {
+                try? await Task.sleep(for: .milliseconds(300))
+                await manager.performSilentCheck()
+            }()
             let outcome = try await manager.streamChatWithTools(
-                service: ollama,
+                service: backend.service,
                 messages: [ChatMessage(role: .user, content: "Reply with the number \(index).")],
                 systemPrompt: "Answer with one word.",
-                modelOverride: LiveEnvironment.chatModel,
+                modelOverride: backend.model,
                 parameters: AIParameters(temperature: 0),
                 tools: nil,
                 onDelta: { _ in }
             )
+            await tick
             XCTAssertFalse(outcome.text.strippingThinkBlocks.isEmpty)
-            try? await Task.sleep(for: .milliseconds(1_500))
+            // …and more fire between generations.
+            await manager.performSilentCheck()
+            await manager.performSilentCheck()
+            XCTAssertTrue(stillOn(manager, backend), "backend replaced or dropped after generation \(index)")
         }
-
-        XCTAssertNotNil(manager.currentService,
-                        "the backend must still be connected after several generations")
-        XCTAssertNotEqual(manager.currentBackend, AIBackend.none)
+        XCTAssertFalse(manager.hasActiveRequests)
     }
 
-    func testIdleConnectionIsNotDroppedByASinglePoll() async throws {
-        _ = try await LiveEnvironment.requireOllama(LiveEnvironment.chatModel)
-
-        let manager = AIServiceManager()
-        manager.setServiceForTesting(
-            OllamaService(baseURL: LiveEnvironment.ollamaURL, model: LiveEnvironment.chatModel)
-        )
-
-        // Sit idle across several poll intervals with nothing in flight.
-        try? await Task.sleep(for: .seconds(8))
-
-        XCTAssertNotNil(manager.currentService, "an idle, healthy backend must stay connected")
+    func testIdleHealthyBackendSurvivesManyTicks() async throws {
+        let (manager, backend) = try await connectedManager()
+        for _ in 0..<10 {
+            await manager.performSilentCheck()
+        }
+        XCTAssertTrue(stillOn(manager, backend), "an idle, healthy backend must stay connected")
     }
 }

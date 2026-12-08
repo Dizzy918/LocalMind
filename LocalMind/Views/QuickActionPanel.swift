@@ -31,7 +31,6 @@ struct QuickActionPanel: View {
     @FocusState private var isInputFocused: Bool
     
     // Binds directly to UserDefaults so it syncs with AIServiceManager
-    @AppStorage("selectedOllamaModel") private var selectedOllamaModel: String = "qwen3:8b"
     
     @AppStorage("isDarkMode") private var isDarkMode: Bool = true
     
@@ -211,7 +210,18 @@ struct QuickActionPanel: View {
                 .fixedSize()
                 
                 if aiManager.currentBackend == .ollama && !aiManager.availableModels.isEmpty {
-                    Picker("", selection: $selectedOllamaModel) {
+                    // Bound to the manager, not to @AppStorage: the manager
+                    // keeps its own copy of the selection, so writing the
+                    // defaults key directly left it stale and the reconnect
+                    // below re-applied the old model — the picker changed and
+                    // the answers didn't.
+                    Picker("", selection: Binding(
+                        get: { aiManager.selectedOllamaModel },
+                        set: { newValue in
+                            aiManager.selectedOllamaModel = newValue
+                            Task { await aiManager.detectAndConnect() }
+                        }
+                    )) {
                         ForEach(aiManager.availableModels, id: \.name) { model in
                             Text(model.name).tag(model.name)
                         }
@@ -220,11 +230,6 @@ struct QuickActionPanel: View {
                     .pickerStyle(.menu)
                     .controlSize(.small)
                     .frame(maxWidth: 160)
-                    .onChange(of: selectedOllamaModel) { _, _ in
-                        Task {
-                            await aiManager.detectAndConnect()
-                        }
-                    }
                 } else {
                     Text(aiManager.statusMessage)
                         .font(AppTheme.Typography.caption)

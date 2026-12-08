@@ -590,6 +590,12 @@ final class ChatGenerationServiceTests: XCTestCase {
             XCTFail("expected a throw, got: \(answer)")
         } catch {
             XCTAssertTrue(error is ChatGenerationService.AutomationError)
+            // The backend's own reason has to reach the Shortcut. Every
+            // failure used to come back as "No AI backend is connected",
+            // which sent people restarting a server that was running fine.
+            XCTAssertTrue(error.localizedDescription.contains("backend exploded"),
+                          "got: \(error.localizedDescription)")
+            XCTAssertFalse(error.localizedDescription.contains("No AI backend"))
         }
     }
 

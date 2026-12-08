@@ -30,6 +30,15 @@ actor OpenAICompatibleService: AIServiceProtocol {
         case unavailable
     }
 
+    /// Whether to ask for token counts on the final stream chunk
+    /// (`stream_options.include_usage`). LM Studio only reports usage when
+    /// asked; a server that rejects the field gets one retry without it, and
+    /// is never asked again.
+    private var requestsStreamUsage = true
+
+    private func streamUsageEnabled() -> Bool { requestsStreamUsage }
+    private func disableStreamUsage() { requestsStreamUsage = false }
+
     init(
         baseURL: URL = URL(string: "http://localhost:1234")!,
         model: String = "default",
@@ -57,7 +66,13 @@ actor OpenAICompatibleService: AIServiceProtocol {
     }
 
     func probe() async -> ProbeResult {
-        let request = Self.request("v1/models", baseURL: baseURL, apiKey: apiKey)
+        // A short, explicit timeout: this is a liveness probe against a local
+        // server, and URLSession's 60-second default meant a hung (rather than
+        // stopped) server held detection — and the "Checking…" status — for a
+        // full minute. Busy-but-alive servers are covered by the manager's
+        // two-strike rule and by pausing probes during generation.
+        var request = Self.request("v1/models", baseURL: baseURL, apiKey: apiKey)
+        request.timeoutInterval = 5
         do {
             let (_, response) = try await URLSession.shared.data(for: request)
             switch (response as? HTTPURLResponse)?.statusCode {
@@ -89,6 +104,44 @@ actor OpenAICompatibleService: AIServiceProtocol {
 
     func setModel(_ model: String) {
         selectedModel = model
+    }
+
+    /// The chat model to default to, from LM Studio's native listing — the
+    /// OpenAI-style `/v1/models` lists every *downloaded* model in no useful
+    /// order, embedding and helper models included, with no load state. nil
+    /// on servers that don't offer the native endpoint.
+    func preferredLoadedChatModel() async -> String? {
+        var request = URLRequest(url: baseURL.appendingPathComponent("api/v0/models"))
+        request.timeoutInterval = 3
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let listing = try? JSONDecoder().decode(LMStudioModelsResponse.self, from: data) else { return nil }
+        return Self.preferredChatModel(from: listing.data)
+    }
+
+    /// Loaded chat models first, tool-capable ones before those (the app's
+    /// tools only work with them). Never an embedding model.
+    nonisolated static func preferredChatModel(from models: [LMStudioModel]) -> String? {
+        let chat = models.filter { $0.type == "llm" || $0.type == "vlm" }
+        let loaded = chat.filter { $0.state == "loaded" }
+        if let tools = loaded.first(where: { $0.capabilities?.contains("tool_use") == true }) { return tools.id }
+        return loaded.first?.id
+    }
+
+    /// The human-readable part of an error response: OpenAI-style
+    /// `{"error":{"message":…}}`, a plain `{"error":"…"}`, or the raw text.
+    nonisolated static func errorMessage(fromBody body: String) -> String {
+        let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let data = trimmed.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return String(trimmed.prefix(300))
+        }
+        if let error = json["error"] as? [String: Any], let message = error["message"] as? String {
+            return message
+        }
+        if let message = json["error"] as? String { return message }
+        if let message = json["message"] as? String { return message }
+        return String(trimmed.prefix(300))
     }
 
     func getModel() -> String {
@@ -197,17 +250,43 @@ actor OpenAICompatibleService: AIServiceProtocol {
                         }
                     }
 
+                    var askedForUsage = await self.streamUsageEnabled()
+                    if askedForUsage {
+                        body["stream_options"] = ["include_usage": true]
+                    }
                     request.httpBody = try encodeChatRequestBody(body)
 
-                    let (bytes, response) = try await URLSession.shared.bytes(for: request)
+                    var (bytes, response) = try await URLSession.shared.bytes(for: request)
+                    var status = (response as? HTTPURLResponse)?.statusCode ?? 0
 
-                    guard let httpResponse = response as? HTTPURLResponse,
-                          httpResponse.statusCode == 200
-                    else {
-                        if let status = (response as? HTTPURLResponse)?.statusCode, status == 401 || status == 403 {
+                    // A strict server may reject the usage request outright.
+                    // Retry once without it rather than failing the message.
+                    if askedForUsage, status == 400 || status == 422 {
+                        await self.disableStreamUsage()
+                        askedForUsage = false
+                        body.removeValue(forKey: "stream_options")
+                        request.httpBody = try encodeChatRequestBody(body)
+                        (bytes, response) = try await URLSession.shared.bytes(for: request)
+                        status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                    }
+
+                    guard status == 200 else {
+                        if status == 401 || status == 403 {
                             throw AIServiceError.serverError("\(backendName) needs an API token. Add it in Settings → OpenAI-Compatible Server.")
                         }
-                        throw AIServiceError.serverError("OpenAI-compatible server returned non-200 status")
+                        // Keep the server's own explanation — "context length
+                        // exceeded", "model not loaded" — instead of a bare
+                        // status the user can't act on.
+                        var errorBody = ""
+                        for try await line in bytes.lines {
+                            errorBody += line
+                            if errorBody.count > 600 { break }
+                        }
+                        let detail = Self.errorMessage(fromBody: errorBody)
+                        if status == 404 {
+                            throw AIServiceError.modelNotFound("Model '\(actualModel)' wasn't found on the server. \(detail)")
+                        }
+                        throw AIServiceError.serverError("Server returned HTTP \(status)\(detail.isEmpty ? "" : ": \(detail)")")
                     }
 
                     // OpenAI streams tool calls as deltas keyed by `index`: the
@@ -217,6 +296,7 @@ actor OpenAICompatibleService: AIServiceProtocol {
                     // raw fragment (as the old code did) produced calls with
                     // empty names and truncated JSON.
                     var assembler = OpenAIToolCallAssembler()
+                    var tagger = ReasoningTagger()
 
                     for try await line in bytes.lines {
                         if Task.isCancelled { break }
@@ -246,9 +326,17 @@ actor OpenAICompatibleService: AIServiceProtocol {
                             assembler.ingest(toolCalls)
                         }
 
-                        if let content = chunk.choices?.first?.delta.content, !content.isEmpty {
-                            continuation.yield(.text(content))
+                        if let delta = chunk.choices?.first?.delta {
+                            if let thought = delta.reasoningContent ?? delta.reasoning, !thought.isEmpty {
+                                continuation.yield(.text(tagger.reasoning(thought)))
+                            }
+                            if let content = delta.content, !content.isEmpty {
+                                continuation.yield(.text(tagger.content(content)))
+                            }
                         }
+                    }
+                    if let close = tagger.finish() {
+                        continuation.yield(.text(close))
                     }
 
                     // Flush the reassembled tool calls, in index order.
@@ -277,7 +365,10 @@ actor OpenAICompatibleService: AIServiceProtocol {
                 result += text
             }
         }
-        return result
+        // One-shot callers (titles, emoji, summaries, routing) want the
+        // answer only. A thinking model's reasoning came back too, and a
+        // title taken from the first line of that read "<think>".
+        return result.strippingThinkBlocks
     }
 }
 
@@ -372,9 +463,15 @@ nonisolated struct OpenAIStreamChunk: Decodable, Sendable {
         let role: String?
         let content: String?
         let toolCalls: [OpenAIToolCall]?
+        /// A thinking model's reasoning, streamed apart from the answer.
+        /// `reasoning_content` is LM Studio / llama.cpp / vLLM; `reasoning`
+        /// is the newer spelling some servers use.
+        let reasoningContent: String?
+        let reasoning: String?
 
         enum CodingKeys: String, CodingKey {
             case role, content, toolCalls = "tool_calls"
+            case reasoningContent = "reasoning_content", reasoning
         }
     }
 
@@ -405,6 +502,18 @@ nonisolated struct OpenAIModel: Identifiable, Decodable, Sendable {
 
 nonisolated struct OpenAIModelsResponse: Decodable, Sendable {
     let data: [OpenAIModel]
+}
+
+/// One entry of LM Studio's native `/api/v0/models` listing.
+nonisolated struct LMStudioModel: Decodable, Sendable {
+    let id: String
+    let type: String?
+    let state: String?
+    let capabilities: [String]?
+}
+
+nonisolated struct LMStudioModelsResponse: Decodable, Sendable {
+    let data: [LMStudioModel]
 }
 
 // MARK: - Local AI Server Presets

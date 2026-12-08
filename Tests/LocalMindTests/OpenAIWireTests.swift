@@ -283,6 +283,129 @@ final class OpenAIWireTests: XCTestCase {
         }
     }
 
+    func testServerErrorTextReachesTheUser() async throws {
+        let service = try startServer { _ in
+            ScriptedHTTPServer.json(#"{"error":{"message":"Context length of 4096 exceeded"}}"#, status: 400)
+        }
+        do {
+            _ = try await collect(service.streamChat(
+                messages: [ChatMessage(role: .user, content: "hi")],
+                systemPrompt: nil, modelOverride: nil, parameters: nil, tools: nil
+            ))
+            XCTFail("a 400 should surface as an error")
+        } catch {
+            // Was "OpenAI-compatible server returned non-200 status" — true,
+            // and useless to someone deciding what to change.
+            XCTAssertTrue(error.localizedDescription.contains("Context length of 4096 exceeded"),
+                          "got: \(error.localizedDescription)")
+        }
+    }
+
+    func testUsageIsRequestedSoLMStudioReportsIt() async throws {
+        // LM Studio only sends a usage chunk when asked; without this every
+        // tokens/sec figure for its users was an estimate.
+        let service = try startServer { _ in ScriptedHTTPServer.sse([#"{"choices":[{"delta":{"content":"ok"}}]}"#]) }
+        _ = try await collect(service.streamChat(
+            messages: [ChatMessage(role: .user, content: "hi")],
+            systemPrompt: nil, modelOverride: nil, parameters: nil, tools: nil
+        ))
+        let body = try XCTUnwrap(server.receivedBodies.first)
+        XCTAssertTrue(body.contains("include_usage"), "got: \(body.prefix(300))")
+    }
+
+    func testStrictServerThatRejectsUsageGetsARetryWithoutIt() async throws {
+        let counter = Counter()
+        let service = try startServer { _ in
+            // First request (with stream_options) is refused, as a strict
+            // server would; everything after succeeds.
+            counter.increment() == 1
+                ? ScriptedHTTPServer.json(#"{"error":{"message":"Unrecognized request argument: stream_options"}}"#, status: 400)
+                : ScriptedHTTPServer.sse([#"{"choices":[{"delta":{"content":"fine"}}]}"#])
+        }
+        let first = try await collect(service.streamChat(
+            messages: [ChatMessage(role: .user, content: "hi")],
+            systemPrompt: nil, modelOverride: nil, parameters: nil, tools: nil
+        ))
+        XCTAssertEqual(first.text, "fine", "the message must still be answered")
+
+        _ = try await collect(service.streamChat(
+            messages: [ChatMessage(role: .user, content: "again")],
+            systemPrompt: nil, modelOverride: nil, parameters: nil, tools: nil
+        ))
+        let bodies = server.receivedBodies
+        XCTAssertEqual(bodies.count, 3, "one refused request, its retry, then the next message")
+        XCTAssertTrue(bodies[0].contains("stream_options"))
+        XCTAssertFalse(bodies[1].contains("stream_options"), "the retry drops the field")
+        XCTAssertFalse(bodies[2].contains("stream_options"), "and it isn't asked for again")
+    }
+
+    func testSeparateReasoningFieldBecomesAThinkBlock() async throws {
+        // LM Studio's shape for a thinking model: reasoning_content first,
+        // then the answer in content.
+        let service = try startServer { _ in ScriptedHTTPServer.sse([
+            #"{"choices":[{"delta":{"role":"assistant"}}]}"#,
+            #"{"choices":[{"delta":{"reasoning_content":"17 times 3"}}]}"#,
+            #"{"choices":[{"delta":{"reasoning_content":" is 51."}}]}"#,
+            #"{"choices":[{"delta":{"content":"51"}}]}"#
+        ]) }
+        let result = try await collect(service.streamChat(
+            messages: [ChatMessage(role: .user, content: "17*3?")],
+            systemPrompt: nil, modelOverride: nil, parameters: nil, tools: nil
+        ))
+        XCTAssertEqual(result.text, "<think>17 times 3 is 51.</think>51",
+                       "reasoning must reach the chat (it was dropped, leaving it blank while the model thought)")
+        let split = result.text.separatingThinkBlocks
+        XCTAssertEqual(split.reasoning, "17 times 3 is 51.")
+        XCTAssertEqual(split.answer, "51")
+    }
+
+    func testReasoningBeforeAToolCallIsClosed() async throws {
+        let service = try startServer { _ in ScriptedHTTPServer.sse([
+            #"{"choices":[{"delta":{"reasoning":"I should look it up."}}]}"#,
+            #"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","type":"function","function":{"name":"lookup","arguments":"{}"}}]}}]}"#
+        ]) }
+        let result = try await collect(service.streamChat(
+            messages: [ChatMessage(role: .user, content: "go")],
+            systemPrompt: nil, modelOverride: nil, parameters: nil, tools: nil
+        ))
+        XCTAssertEqual(result.text, "<think>I should look it up.</think>")
+        XCTAssertEqual(result.calls.map(\.name), ["lookup"])
+    }
+
+    func testOneShotGenerationReturnsTheAnswerOnly() async throws {
+        // Titles are taken from the first line of a one-shot reply; with the
+        // reasoning included that line was "<think>".
+        let service = try startServer { _ in ScriptedHTTPServer.sse([
+            #"{"choices":[{"delta":{"reasoning_content":"The user asks about sorting."}}]}"#,
+            #"{"choices":[{"delta":{"content":"Python Sorting Help"}}]}"#
+        ]) }
+        let reply = try await service.generateOnce(
+            prompt: "title?", systemPrompt: nil, modelOverride: nil, parameters: nil, tools: nil
+        )
+        XCTAssertEqual(reply, "Python Sorting Help")
+    }
+
+    func testReasoningTaggerOnlyWrapsReasoning() {
+        var plain = ReasoningTagger()
+        XCTAssertEqual(plain.content("hello"), "hello")
+        XCTAssertNil(plain.finish(), "a turn with no reasoning gets no tags at all")
+
+        var tagger = ReasoningTagger()
+        XCTAssertEqual(tagger.reasoning(""), "", "empty fragments don't open a block")
+        XCTAssertEqual(tagger.reasoning("a"), "<think>a")
+        XCTAssertEqual(tagger.reasoning("b"), "b")
+        XCTAssertEqual(tagger.content("c"), "</think>c")
+        XCTAssertEqual(tagger.content("d"), "d")
+        XCTAssertNil(tagger.finish())
+    }
+
+    func testErrorMessageExtraction() {
+        XCTAssertEqual(OpenAICompatibleService.errorMessage(fromBody: #"{"error":{"message":"boom"}}"#), "boom")
+        XCTAssertEqual(OpenAICompatibleService.errorMessage(fromBody: #"{"error":"plain"}"#), "plain")
+        XCTAssertEqual(OpenAICompatibleService.errorMessage(fromBody: "Bad Gateway"), "Bad Gateway")
+        XCTAssertEqual(OpenAICompatibleService.errorMessage(fromBody: ""), "")
+    }
+
     func testEmptyStreamCompletesInsteadOfHanging() async throws {
         let service = try startServer { _ in ScriptedHTTPServer.sse([]) }
         let result = try await collect(service.streamChat(
@@ -429,5 +552,17 @@ final class OpenAIWireTests: XCTestCase {
         XCTAssertTrue(AIServiceManager.sameServer(lmStudio, URL(string: "http://127.0.0.1:1234/")!))
         XCTAssertFalse(AIServiceManager.sameServer(lmStudio, URL(string: "http://localhost:8080")!))
         XCTAssertFalse(AIServiceManager.sameServer(lmStudio, URL(string: "http://192.168.1.5:1234")!))
+    }
+}
+
+
+/// Thread-safe request counter for scripted servers.
+final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = 0
+    func increment() -> Int {
+        lock.lock(); defer { lock.unlock() }
+        value += 1
+        return value
     }
 }

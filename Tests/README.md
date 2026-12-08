@@ -26,6 +26,7 @@ xcodebuild test \
 | `ImportedMemoryTests.swift` | Cross-AI memory import parser tolerates markdown fences, leading prose, and other messy shapes |
 | `MCPHelpersTests.swift` | Pure-function MCP plumbing — slug formatter, saved-config migrator, executable resolver, SSE event splitter |
 | `EmbeddingTests.swift` | Retrieval math — cosine similarity edge cases and the document chunker (paragraph packing, hard-splitting) |
+| `StressTests.swift` | Races and load without a live model — health-poll ticks driven directly, 60 concurrent generations, cancelled MCP approvals, failed-write durability, vision and model-selection detection |
 
 ## Adding New Tests
 

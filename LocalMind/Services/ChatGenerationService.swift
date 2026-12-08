@@ -183,12 +183,18 @@ final class ChatGenerationService {
         case noBackend
         case timedOut
         case empty
+        /// The pipeline ran and the backend reported an error (unknown model,
+        /// server error, …). Carries the backend's own message — reporting
+        /// every failure as "no backend" sent people restarting a server that
+        /// was running fine.
+        case failed(String)
 
         var errorDescription: String? {
             switch self {
             case .noBackend: return "No AI backend is connected. Start Ollama or another local server and try again."
             case .timedOut: return "The model took too long to answer."
             case .empty: return "The model didn't return an answer."
+            case .failed(let message): return message
             }
         }
     }
@@ -211,6 +217,13 @@ final class ChatGenerationService {
         keepInHistory: Bool = true,
         timeout: TimeInterval = 180
     ) async throws -> String {
+        // A Shortcut that launches LocalMind cold runs before backend
+        // detection has finished — the first probe is still in flight, or
+        // hasn't started (the window that kicks it off may never open). Give
+        // detection one real chance before reporting there's no backend.
+        if !hasAvailableBackend {
+            await aiManager.detectAndConnect()
+        }
         guard hasAvailableBackend else { throw AutomationError.noBackend }
 
         var conversation = Conversation(
@@ -247,7 +260,8 @@ final class ChatGenerationService {
         // instead of receiving "⚠️ …" as if it were an answer.
         if answer.hasPrefix("⚠️") {
             if !keepInHistory { removeAutomationConversation(id) }
-            throw AutomationError.noBackend
+            let message = answer.dropFirst().trimmingCharacters(in: .whitespacesAndNewlines)
+            throw message.isEmpty ? AutomationError.noBackend : AutomationError.failed(message)
         }
 
         if !keepInHistory { removeAutomationConversation(id) }
@@ -621,6 +635,8 @@ final class ChatGenerationService {
 
             \(String(source.prefix(8000)))
             """
+            aiManager.beginRequest()
+            defer { aiManager.endRequest() }
             guard let reply = try? await service.generateOnce(
                 prompt: prompt,
                 systemPrompt: "You maintain a compact running summary of a conversation.",
@@ -646,6 +662,8 @@ final class ChatGenerationService {
         if agents.count == 1 { return agents[0] }
 
         let prompt = AgentRouter.routingPrompt(question: question, agents: agents)
+        aiManager.beginRequest()
+        defer { aiManager.endRequest() }
         guard let reply = try? await service.generateOnce(
             prompt: prompt,
             systemPrompt: "You are a router. Output only one name from the list, nothing else.",

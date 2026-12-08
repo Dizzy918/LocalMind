@@ -234,11 +234,20 @@ final class MCPService {
 
         do {
             try await client.connect()
+            // Another connect for this server (a retry, the user's Reconnect,
+            // a toggle) may have replaced this client while it was handshaking.
+            // The newer attempt owns the server's state now.
+            guard clients[config.name] === client else { return }
             connectionStates[config.name] = await client.connectionState
             // Success — drop any backoff state so the next failure starts fresh.
             retryAttempts.removeValue(forKey: config.name)
             retryTasks.removeValue(forKey: config.name)?.cancel()
         } catch {
+            // A superseded attempt fails *because* the newer one tore it down.
+            // Recording that as a failure overwrote the live attempt's state,
+            // and scheduling a retry restarted a healthy server five seconds
+            // later — which then superseded the next one.
+            guard clients[config.name] === client else { return }
             connectionStates[config.name] = .failed(error.localizedDescription)
             scheduleRetry(for: config)
         }
@@ -334,8 +343,13 @@ final class MCPService {
     }
 
     /// Number of tools currently exposed by a given server.
+    ///
+    /// Counted through the route map rather than by name prefix: exposed
+    /// names are `slug(server)__tool`, so matching on the raw server name
+    /// reported 0 for any server with a capital letter or a space in its name
+    /// ("GitHub", "Brave Search") — most of the catalog.
     func toolCount(for serverName: String) -> Int {
-        availableTools.filter { $0.name.hasPrefix("\(serverName)_") }.count
+        availableTools.filter { toolRoute[$0.name]?.serverName == serverName }.count
     }
 
     func removeServer(_ config: MCPServerConfig) async {
@@ -427,39 +441,79 @@ final class MCPService {
     /// Returns true if the call may proceed. Auto-approves when the global
     /// setting is off or the user already chose "always allow" for this tool;
     /// otherwise publishes a `pendingApproval` and waits for the UI to answer.
-    private func requestApproval(toolName: String, serverName: String, arguments: [String: Any]) async -> Bool {
+    // Internal (not private) so tests can drive the approval queue directly.
+    func requestApproval(toolName: String, serverName: String, arguments: [String: Any]) async -> Bool {
         let requireApproval = UserDefaults.standard.object(forKey: "mcpRequireApproval") as? Bool ?? true
         if !requireApproval { return true }
         if autoApprovedTools.contains(toolName) { return true }
 
         let preview = Self.previewArguments(arguments)
-        return await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
-            // Guard against a double-resume if both a button and the alert's
-            // dismissal fire — resuming a continuation twice traps.
-            var settled = false
-            let finish: (Bool) -> Void = { value in
-                guard !settled else { return }
-                settled = true
-                continuation.resume(returning: value)
-            }
-            let request = MCPToolApprovalRequest(
-                toolName: toolName,
-                serverName: serverName,
-                argumentsPreview: preview
-            ) { [weak self] decision in
-                switch decision {
-                case .allowOnce:
-                    finish(true)
-                case .allowAlways:
-                    self?.autoApprovedTools.insert(toolName)
-                    self?.saveAutoApprovedTools()
-                    finish(true)
-                case .deny:
-                    finish(false)
+        let requestID = UUID()
+        // The prompt must not outlive the request that raised it. When the
+        // user stops a generation, or an automation times out, the task
+        // waiting here is cancelled — but a plain continuation ignores that,
+        // so the dialog stayed up and clicking Allow afterwards ran the tool
+        // for an answer nobody was waiting for any more.
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+                // Guard against a double-resume if both a button and the alert's
+                // dismissal fire — resuming a continuation twice traps.
+                var settled = false
+                let finish: (Bool) -> Void = { value in
+                    guard !settled else { return }
+                    settled = true
+                    continuation.resume(returning: value)
                 }
-                self?.showNextApproval()
+                let request = MCPToolApprovalRequest(
+                    id: requestID,
+                    toolName: toolName,
+                    serverName: serverName,
+                    argumentsPreview: preview
+                ) { [weak self] decision in
+                    switch decision {
+                    case .allowOnce:
+                        finish(true)
+                    case .allowAlways:
+                        self?.autoApprovedTools.insert(toolName)
+                        self?.saveAutoApprovedTools()
+                        finish(true)
+                    case .deny:
+                        finish(false)
+                    }
+                    self?.retireApproval(id: requestID)
+                }
+                // Cancelled before the prompt was even raised.
+                if Task.isCancelled {
+                    finish(false)
+                    return
+                }
+                enqueueApproval(request)
             }
-            enqueueApproval(request)
+        } onCancel: {
+            Task { @MainActor [weak self] in
+                self?.cancelApproval(id: requestID)
+            }
+        }
+    }
+
+    /// Withdraws a pending or queued approval whose request was cancelled,
+    /// answering it as a denial so the waiting call unwinds.
+    private func cancelApproval(id: UUID) {
+        if let current = pendingApproval, current.id == id {
+            current.respond(.deny)
+        } else if let queued = approvalQueue.first(where: { $0.id == id }) {
+            queued.respond(.deny)
+        }
+    }
+
+    /// Removes an answered request: advances to the next prompt if it was the
+    /// one on screen, otherwise just drops it from the queue so the prompt
+    /// the user is looking at stays put.
+    private func retireApproval(id: UUID) {
+        if pendingApproval?.id == id {
+            showNextApproval()
+        } else {
+            approvalQueue.removeAll { $0.id == id }
         }
     }
 
@@ -582,9 +636,23 @@ struct MCPToolCallRecord: Identifiable, Sendable {
 struct MCPToolApprovalRequest: Identifiable {
     enum Decision { case allowOnce, allowAlways, deny }
 
-    let id = UUID()
+    let id: UUID
     let toolName: String
     let serverName: String
     let argumentsPreview: String
     let respond: (Decision) -> Void
+
+    init(
+        id: UUID = UUID(),
+        toolName: String,
+        serverName: String,
+        argumentsPreview: String,
+        respond: @escaping (Decision) -> Void
+    ) {
+        self.id = id
+        self.toolName = toolName
+        self.serverName = serverName
+        self.argumentsPreview = argumentsPreview
+        self.respond = respond
+    }
 }

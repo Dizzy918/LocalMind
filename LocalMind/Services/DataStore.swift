@@ -160,25 +160,32 @@ final class DataStore {
     }
 
     /// Writes with atomic semantics and logs failures instead of dropping them.
-    private func writeOrLog(_ data: Data, to url: URL) {
+    @discardableResult
+    private func writeOrLog(_ data: Data, to url: URL) -> Bool {
         do {
             try data.write(to: url, options: .atomic)
+            return true
         } catch {
             Self.logger.error("Failed to write \(url.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            return false
         }
     }
 
+    /// Writes a conversation as `.json` or, past the threshold, `.json.gz`,
+    /// removing the other form — but only once the new one is safely on
+    /// disk. Removing it unconditionally meant a failed write (disk full,
+    /// permissions) deleted the previous good copy too, so saving a
+    /// conversation could destroy it.
     private func writeWithCompression(_ data: Data, to url: URL) {
+        let compressedURL = url.deletingPathExtension().appendingPathExtension("json.gz")
         if data.count > Self.compressionThreshold, let compressed = compressData(data) {
-            let compressedURL = url.deletingPathExtension().appendingPathExtension("json.gz")
-            writeOrLog(compressed, to: compressedURL)
-            // Remove uncompressed version if it exists
-            try? fileManager.removeItem(at: url)
+            if writeOrLog(compressed, to: compressedURL) {
+                try? fileManager.removeItem(at: url)
+            }
         } else {
-            writeOrLog(data, to: url)
-            // Remove compressed version if it exists
-            let compressedURL = url.deletingPathExtension().appendingPathExtension("json.gz")
-            try? fileManager.removeItem(at: compressedURL)
+            if writeOrLog(data, to: url) {
+                try? fileManager.removeItem(at: compressedURL)
+            }
         }
     }
 

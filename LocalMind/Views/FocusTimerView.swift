@@ -379,6 +379,8 @@ struct FocusTimerView: View {
         aiGoal = ""
         
         Task {
+            aiManager.beginRequest()
+            defer { aiManager.endRequest() }
             let prompt = """
             Suggest a specific, actionable focus goal for a \(customMinutes)-minute focus session.
             \(goalContext.isEmpty ? "" : "Context: \(goalContext)")
