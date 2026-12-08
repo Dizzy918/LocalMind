@@ -1187,7 +1187,8 @@ struct ConversationRow: View {
                             : (isHovered ? AppTheme.Colors.hoverSubtle : Color.clear)
                     )
             }
-            .help(isCompact ? conversation.title : "")
+            // The whole title, which a narrow sidebar cuts short, as tabs show it.
+            .help(conversation.title)
             // Make the whole row — including the empty space to the right of
             // the title — a single tap target, not just the text/emoji glyphs.
             .contentShape(Rectangle())
