@@ -84,6 +84,15 @@ final class EmbeddingTests: XCTestCase {
         }
     }
 
+    func testRowsWithoutSentenceEndsSplitBetweenRows() {
+        let rows = (1...30).map { day in
+            "Item \(day) | 2024-01-\(day < 10 ? "0\(day)" : "\(day)") | \(day * 10)"
+        }
+        let pieces = EmbeddingService.hardSplit(rows.joined(separator: "\n"), maxChars: 100)
+        XCTAssertGreaterThan(pieces.count, 1)
+        XCTAssertEqual(pieces.flatMap { $0.components(separatedBy: "\n") }, rows, "every row stays whole")
+    }
+
     func testJapaneseSplitsAfterFullStops() {
         let text = String(repeating: "東京タワーは高い。ラーメンは美味しい。日本は広い。", count: 3)
         let pieces = EmbeddingService.hardSplit(text, maxChars: 20)

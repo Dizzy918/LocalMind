@@ -184,7 +184,8 @@ nonisolated enum EmbeddingService {
     }
 
     /// Cuts an over-long paragraph into pieces of at most `maxChars`, ending
-    /// each at the last sentence end in its back part, else the last space,
+    /// each at the last sentence end in its back part, else the last line
+    /// break, else the last space,
     /// and only failing those mid-word. Exact `maxChars` slices used to cut
     /// words and sentences in half — and PDF text often has no blank lines,
     /// so that was most of a document.
@@ -201,7 +202,10 @@ nonisolated enum EmbeddingService {
             }
             // Only look back over the last 40%, so pieces stay a useful size.
             let earliest = rest.index(rest.startIndex, offsetBy: maxChars * 6 / 10)
+            // Then a line break: rows of a spreadsheet or CSV and lines of
+            // code have no sentence ends, and cutting at a space split them.
             let cut = sentenceBoundary(in: rest, from: earliest, to: limit)
+                ?? rest[earliest..<limit].lastIndex(where: \.isNewline).map { rest.index(after: $0) }
                 ?? rest[earliest..<limit].lastIndex(where: \.isWhitespace).map { rest.index(after: $0) }
                 ?? limit
             let piece = rest[..<cut].trimmingCharacters(in: .whitespacesAndNewlines)
