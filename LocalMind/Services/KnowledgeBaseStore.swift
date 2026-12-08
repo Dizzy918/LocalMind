@@ -61,8 +61,8 @@ private struct KnowledgeArchive: Codable {
 
 /// File collection + text extraction shared by manual imports and
 /// watched-folder syncing. Handles plain text, PDFs (with on-device OCR
-/// fallback for scans), Word/EPUB archives, HTML, RTF, images (OCR), and
-/// common source-code files.
+/// fallback for scans), Word, PowerPoint, OpenDocument and EPUB archives,
+/// HTML, RTF, images (OCR), and common source-code files.
 ///
 /// `nonisolated` opts out of the module's MainActor default so extraction can
 /// run on a background thread — OCRing a 50-page scan or waiting on `unzip`
@@ -72,7 +72,7 @@ nonisolated enum DocumentImporter {
         // Plain text & data
         "txt", "md", "markdown", "text", "csv", "tsv", "json", "log",
         // Documents
-        "pdf", "rtf", "docx", "epub", "html", "htm", "xml",
+        "pdf", "rtf", "docx", "pptx", "odt", "odp", "epub", "html", "htm", "xml",
         // Images (indexed via on-device OCR)
         "png", "jpg", "jpeg", "heic", "tiff", "webp", "bmp",
         // Source code
@@ -181,6 +181,23 @@ nonisolated enum DocumentImporter {
             guard let xml = unzippedContents(of: url, matching: { $0.hasSuffix("word/document.xml") })?.first else { return nil }
             return strippingMarkup(xml, paragraphBreaks: ["</w:p>"])
 
+        case "pptx":
+            // A .pptx is a zip with one XML file per slide; the words are in
+            // <a:t> runs, a paragraph per <a:p>.
+            let slides = unzippedContents(of: url, matching: { path in
+                path.contains("ppt/slides/slide") && path.hasSuffix(".xml")
+            }) ?? []
+            let text = slides
+                .compactMap { strippingMarkup($0, paragraphBreaks: ["</a:p>"]) }
+                .joined(separator: "\n\n")
+            return text.isEmpty ? nil : text
+
+        case "odt", "odp":
+            // OpenDocument (Pages, LibreOffice and Keynote exports): the
+            // text is in content.xml.
+            guard let xml = unzippedContents(of: url, matching: { $0.hasSuffix("/content.xml") })?.first else { return nil }
+            return strippingMarkup(xml, paragraphBreaks: ["</text:p>", "</text:h>"])
+
         case "epub":
             // .epub is a zip of (x)html chapters.
             let chapters = unzippedContents(of: url, matching: {
@@ -241,7 +258,8 @@ nonisolated enum DocumentImporter {
     // MARK: Archive formats (.docx, .epub)
 
     /// Extracts a zip-based document with the system unzip and returns the
-    /// contents of entries whose (lowercased) path matches, in path order.
+    /// contents of entries whose (lowercased) path matches, in Finder's
+    /// path order.
     private static func unzippedContents(of url: URL, matching predicate: (String) -> Bool) -> [String]? {
         let workDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("localmind-unzip-\(UUID().uuidString)")
@@ -267,7 +285,9 @@ nonisolated enum DocumentImporter {
         for case let file as URL in enumerator where predicate(file.path.lowercased()) {
             matches.append(file)
         }
-        matches.sort { $0.path < $1.path }
+        // Finder's order, which reads numbers as numbers: slide10 comes
+        // after slide9, not between slide1 and slide2.
+        matches.sort { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
         let contents = matches.compactMap { try? String(contentsOf: $0, encoding: .utf8) }
         return contents.isEmpty ? nil : contents
     }
