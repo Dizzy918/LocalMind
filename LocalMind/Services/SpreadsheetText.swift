@@ -2,8 +2,9 @@
 //  SpreadsheetText.swift
 //  LocalMind
 //
-//  Spreadsheets as text for the knowledge base and chat attachments: each
-//  sheet under its name, one row per line, cells separated by " | ". Excel
+//  Spreadsheets and CSV files as text for the knowledge base and chat
+//  attachments: each sheet under its name, one row per line, cells separated
+//  by " | ". Excel
 //  stores dates as day counts (45292 is 1 January 2024); cells formatted as
 //  dates come out as dates, so a question about "March" can find them.
 //
@@ -13,7 +14,7 @@ import Foundation
 nonisolated enum SpreadsheetText {
     /// Rows read from one sheet. A longer sheet is cut short with a note, so
     /// one large export can't swamp the knowledge base.
-    static let maxRowsPerSheet = 5_000
+    static let maxRowsPerSheet = 20_000
 
     // MARK: - Excel (.xlsx)
 
@@ -227,6 +228,71 @@ nonisolated enum SpreadsheetText {
             .replacingOccurrences(of: "_x0009_", with: " ")
     }
 
+    // MARK: - CSV and TSV
+
+    /// A CSV or TSV file as a table under `name`; nil when it holds no
+    /// values. Long files repeat their header row like long sheets.
+    static func delimited(_ text: String, named name: String, fileExtension: String) -> String? {
+        let fieldSeparator = separator(for: text, fileExtension: fileExtension)
+        return section(named: name, rows: delimitedRows(text, separator: fieldSeparator), label: "Table")
+    }
+
+    /// The field separator: a tab for .tsv; otherwise whichever of comma,
+    /// semicolon (Excel's CSV where the decimal mark is a comma) and tab the
+    /// first line uses most.
+    static func separator(for text: String, fileExtension: String) -> Character {
+        if fileExtension.lowercased() == "tsv" { return "\t" }
+        let firstLine = text.prefix { !$0.isNewline }
+        let commas = firstLine.filter { $0 == "," }.count
+        let semicolons = firstLine.filter { $0 == ";" }.count
+        let tabs = firstLine.filter { $0 == "\t" }.count
+        if tabs > commas && tabs > semicolons { return "\t" }
+        return semicolons > commas ? ";" : ","
+    }
+
+    /// Rows of delimited text, as RFC 4180 reads them: a quoted field may
+    /// hold the separator, line breaks and doubled quotes.
+    static func delimitedRows(_ text: String, separator: Character) -> [[String]] {
+        var rows: [[String]] = []
+        var row: [String] = []
+        var field = ""
+        var inQuotes = false
+        var index = text.startIndex
+        while index < text.endIndex {
+            let character = text[index]
+            index = text.index(after: index)
+            if inQuotes {
+                if character == "\"" {
+                    if index < text.endIndex, text[index] == "\"" {
+                        field.append("\"")
+                        index = text.index(after: index)
+                    } else {
+                        inQuotes = false
+                    }
+                } else {
+                    field.append(character)
+                }
+            } else if character == "\"", field.isEmpty {
+                inQuotes = true
+            } else if character == separator {
+                row.append(field)
+                field = ""
+            } else if character.isNewline {
+                row.append(field)
+                rows.append(row)
+                row = []
+                field = ""
+            } else {
+                field.append(character)
+            }
+        }
+        if !field.isEmpty || !row.isEmpty {
+            row.append(field)
+            rows.append(row)
+        }
+        return rows
+    }
+
     // MARK: - OpenDocument (.ods)
 
     /// The text of an OpenDocument spreadsheet's content.xml. Cells hold
@@ -278,7 +344,7 @@ nonisolated enum SpreadsheetText {
     /// A long sheet is cut into blocks, each starting again with the sheet's
     /// name and its first row: a passage from row 300 is no use without the
     /// column names.
-    static func section(named name: String, rows: [[String]]) -> String? {
+    static func section(named name: String, rows: [[String]], label: String = "Sheet") -> String? {
         var lines: [String] = []
         var skipped = 0
         for row in rows {
@@ -314,7 +380,7 @@ nonisolated enum SpreadsheetText {
         if !current.isEmpty || blocks.isEmpty { blocks.append(current) }
 
         return blocks.enumerated().map { index, block in
-            let heading = index == 0 ? "## Sheet: \(name)" : "## Sheet: \(name) (continued)"
+            let heading = index == 0 ? "## \(label): \(name)" : "## \(label): \(name) (continued)"
             return ([heading, header] + block).joined(separator: "\n")
         }
         .joined(separator: "\n\n")

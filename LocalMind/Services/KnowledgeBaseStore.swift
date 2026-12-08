@@ -213,6 +213,13 @@ nonisolated enum DocumentImporter {
             guard let xml = unzippedContents(of: url, matching: { $0 == "/content.xml" })?.first else { return nil }
             return SpreadsheetText.ods(content: xml)
 
+        case "csv", "tsv":
+            // As a table, so long files repeat their header row in every
+            // passage; the raw text if it has no rows.
+            guard let raw = readText(at: url) else { return nil }
+            let name = url.deletingPathExtension().lastPathComponent
+            return SpreadsheetText.delimited(raw, named: name, fileExtension: ext) ?? raw
+
         case "epub":
             // .epub is a zip of (x)html chapters.
             let chapters = unzippedContents(of: url, matching: {
