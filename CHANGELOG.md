@@ -50,6 +50,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Images sent to OpenAI-compatible servers carry their real type (JPEG, PNG, …); every image used to be labelled PNG.
 - Reading a new answer aloud while another was still playing no longer marks speech as finished early, which could reopen Voice Mode's microphone mid-answer.
 - With "Read responses aloud" on, Voice Mode no longer has each answer started twice.
 - Remote (HTTP) MCP servers get the `initialized` notification before the first request, as the spec requires; it was posted without waiting, so a request could overtake it and a strict server refused it. Disconnecting now ends the session on the server (HTTP DELETE) instead of leaving it to time out
