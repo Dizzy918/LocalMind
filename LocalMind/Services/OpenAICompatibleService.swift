@@ -363,7 +363,7 @@ actor OpenAICompatibleService: AIServiceProtocol {
 
 /// Mutable accumulator for a tool call being streamed in `index`-keyed
 /// fragments across many SSE chunks.
-private struct PartialToolCall {
+private nonisolated struct PartialToolCall {
     var id: String?
     var name: String?
     var arguments: String = ""
@@ -374,7 +374,7 @@ private struct PartialToolCall {
 /// `id` + `name`, later ones append a few characters of `arguments`. Extracted
 /// from the stream loop so the merge logic is unit-testable without a live
 /// server. Fragments with no usable name are dropped.
-struct OpenAIToolCallAssembler {
+nonisolated struct OpenAIToolCallAssembler {
     private var byIndex: [Int: PartialToolCall] = [:]
     /// First-seen order of indices, so calls come out the way they arrived
     /// even if a server numbers them oddly.

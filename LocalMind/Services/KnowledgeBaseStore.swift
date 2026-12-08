@@ -19,14 +19,14 @@ import Vision
 import AppKit
 #endif
 
-struct KnowledgeChunk: Codable, Identifiable, Sendable {
+nonisolated struct KnowledgeChunk: Codable, Identifiable, Sendable {
     let id: UUID
     let documentID: UUID
     let text: String
     let embedding: [Double]
 }
 
-struct KnowledgeDocument: Codable, Identifiable, Sendable {
+nonisolated struct KnowledgeDocument: Codable, Identifiable, Sendable {
     let id: UUID
     var name: String
     let addedAt: Date

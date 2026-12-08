@@ -113,9 +113,7 @@ final class MockAIService: AIServiceProtocol, @unchecked Sendable {
     }
 
     func generateOnce(prompt: String, systemPrompt: String?, modelOverride: String?, parameters: AIParameters?, tools: [AITool]?) async throws -> String {
-        lock.lock()
-        _onceCalls.append(prompt)
-        lock.unlock()
+        lock.withLock { _onceCalls.append(prompt) }
         return generateOnceReply
     }
 }
