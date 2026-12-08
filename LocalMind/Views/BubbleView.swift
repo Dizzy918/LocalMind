@@ -183,7 +183,16 @@ struct BubbleView: View {
         // screencapture runs off the main thread, so the bubble doesn't
         // freeze while it works.
         Task {
-            if let data = await Self.captureScreen() {
+            // Step out of the picture: the bubble sat in every screenshot,
+            // covering what was behind it — usually what the question is about.
+            let panel = BubbleWindowController.shared.window
+            panel?.orderOut(nil)
+            try? await Task.sleep(for: .milliseconds(250))
+            let data = await Self.captureScreen()
+            panel?.orderFrontRegardless()
+            panel?.makeKey()
+            inputIsFocused = true
+            if let data {
                 attachedImageData = data
             }
         }
