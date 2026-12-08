@@ -139,7 +139,10 @@ final class AIServiceManager {
     private static let healthFailuresBeforeRedetect = 2
     // nonisolated so deinit (which is itself nonisolated on a MainActor
     // class) can cancel the task without hopping back to the main actor.
-    private nonisolated(unsafe) var pollingTask: Task<Void, Never>?
+    // Ignored by observation, so it stays a stored property: @Observable
+    // turns tracked ones into computed accessors, on which nonisolated(unsafe)
+    // has no effect. Nothing draws from it.
+    @ObservationIgnored private nonisolated(unsafe) var pollingTask: Task<Void, Never>?
     
     /// Reference to MCP service for tool integration
     weak var mcpService: MCPService?
