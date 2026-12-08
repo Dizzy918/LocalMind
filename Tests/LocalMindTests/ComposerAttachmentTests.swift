@@ -69,6 +69,16 @@ final class ComposerAttachmentTests: XCTestCase {
         XCTAssertEqual(ComposerAttachment.split("Just a question").text, "Just a question")
     }
 
+    func testDocumentsAreSearchedWithTheQuestionAndTheFilesStart() {
+        let book = ComposerAttachment(name: "novel.txt", fullText: "Chapter one. " + String(repeating: "word ", count: 20_000))
+        let query = ChatGenerationService.retrievalQuery(from: ComposerAttachment.message(text: "Who is the narrator?", attachments: [book]))
+        XCTAssertTrue(query.hasPrefix("Who is the narrator?\n\nnovel.txt\nChapter one."))
+        XCTAssertEqual(query.count, 2_000)
+        XCTAssertFalse(query.contains("```"))
+        XCTAssertEqual(ChatGenerationService.retrievalQuery(from: "  What's in my notes?  "), "What's in my notes?")
+        XCTAssertEqual(ChatGenerationService.retrievalQuery(from: ""), "")
+    }
+
     func testFindingAWordInAFileOpensIt() {
         XCTAssertTrue(AttachmentBlockView.contains("Revenue rose in Q3", "revenue"))
         XCTAssertTrue(AttachmentBlockView.contains("Café menu", "cafe"))
