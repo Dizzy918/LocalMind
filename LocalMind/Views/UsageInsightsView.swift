@@ -35,7 +35,21 @@ struct UsageInsightsView: View {
         .onAppear(perform: recompute)
         // Recompute when history changes rather than caching — this is cheap
         // next to what it's summarising, and stale stats are worse than none.
-        .onChange(of: dataStore.conversations.count) { _, _ in recompute() }
+        .onChange(of: historySignature) { _, _ in recompute() }
+    }
+
+    /// Changes when a chat is added, removed or answered. The count alone
+    /// missed answers arriving in an existing chat while this was open.
+    private var historySignature: HistorySignature {
+        HistorySignature(
+            count: dataStore.conversations.count,
+            latest: dataStore.conversations.lazy.map(\.updatedAt).max()
+        )
+    }
+
+    private struct HistorySignature: Equatable {
+        let count: Int
+        let latest: Date?
     }
 
     private func recompute() {
