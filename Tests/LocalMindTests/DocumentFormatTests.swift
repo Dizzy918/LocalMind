@@ -286,8 +286,65 @@ final class DocumentFormatTests: XCTestCase {
         )
     }
 
+    func testSubRipKeepsOnlyWhatIsSaid() throws {
+        let url = workDir.appendingPathComponent("talk.srt")
+        try """
+        1\r
+        00:00:01,000 --> 00:00:03,500\r
+        <i>Hello</i> everyone,\r
+        {\\an8}welcome back.\r
+        \r
+        2\r
+        00:00:04,000 --> 00:00:06,000\r
+        Today: 3 ideas\r
+        """.write(to: url, atomically: true, encoding: .utf8)
+        XCTAssertEqual(DocumentImporter.extractText(from: url), "Hello everyone,\nwelcome back.\nToday: 3 ideas")
+    }
+
+    func testWebVTTDropsHeaderNotesCueNamesAndRepeats() throws {
+        let url = workDir.appendingPathComponent("meeting.vtt")
+        try """
+        WEBVTT
+        Kind: captions
+        Language: en
+
+        NOTE This was recorded on Monday
+        and spans two lines
+
+        intro
+        00:00.000 --> 00:02.000 align:start
+        <v Ana>Budget first &amp; then hiring
+
+        00:02.000 --> 00:04.000
+        <v Ana>Budget first &amp; then hiring
+        <c.yellow>NOTEBOOKS</c> are on the table
+        """.write(to: url, atomically: true, encoding: .utf8)
+        XCTAssertEqual(
+            DocumentImporter.extractText(from: url),
+            "Budget first & then hiring\nNOTEBOOKS are on the table"
+        )
+    }
+
+    func testNotebookCellsComeOutInOrderWithCodeFenced() throws {
+        let url = workDir.appendingPathComponent("analysis.ipynb")
+        let notebook: [String: Any] = [
+            "metadata": ["language_info": ["name": "julia"]],
+            "cells": [
+                ["cell_type": "markdown", "source": ["# Sales\n", "Quarterly numbers."]],
+                ["cell_type": "code", "source": "total = sum(sales)\n", "outputs": [["text": "42"]]],
+                ["cell_type": "code", "source": []],
+                ["cell_type": "raw", "source": "plain note"]
+            ]
+        ]
+        try JSONSerialization.data(withJSONObject: notebook).write(to: url)
+        XCTAssertEqual(
+            DocumentImporter.extractText(from: url),
+            "# Sales\nQuarterly numbers.\n\n```julia\ntotal = sum(sales)\n```\n\nplain note"
+        )
+    }
+
     func testTheNewFormatsAreOfferedForImport() {
-        for ext in ["pptx", "odt", "odp", "xlsx", "xlsm", "ods"] {
+        for ext in ["pptx", "odt", "odp", "xlsx", "xlsm", "ods", "srt", "vtt", "ipynb", "rst", "tex", "xhtml", "cs", "lua"] {
             XCTAssertTrue(DocumentImporter.supportedExtensions.contains(ext), ext)
         }
     }
