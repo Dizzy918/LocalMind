@@ -360,6 +360,17 @@ final class MessageRobustnessTests: XCTestCase {
         XCTAssertEqual(TokenEstimator.estimate("The cat sat on the mat"), 6)
     }
 
+    func testTheChatTokenCountFollowsItsMessages() {
+        let counter = ConversationTokenCounter()
+        var messages = [ChatMessage(role: .user, content: "How do I sort a list in Python?")]
+        XCTAssertEqual(counter.tokens(in: messages), TokenEstimator.estimate("How do I sort a list in Python?"))
+        messages.append(ChatMessage(role: .assistant, content: "Use sorted(items)."))
+        XCTAssertEqual(counter.tokens(in: messages), TokenEstimator.estimate("How do I sort a list in Python? Use sorted(items)."))
+        messages[1].content = "Call sorted(items), or items.sort() to sort in place."
+        XCTAssertEqual(counter.tokens(in: messages), TokenEstimator.estimate("How do I sort a list in Python? Call sorted(items), or items.sort() to sort in place."))
+        XCTAssertEqual(counter.tokens(in: []), 0)
+    }
+
     func testTokenEstimatorHandlesExtremes() {
         XCTAssertEqual(TokenEstimator.estimate(""), 0)
         XCTAssertGreaterThan(TokenEstimator.estimate("🚀🚀🚀"), 0)
