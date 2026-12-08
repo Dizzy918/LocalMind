@@ -70,6 +70,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- You can scroll up while an answer is coming in: the chat used to pull back to the bottom with every word. Scrolled up, an arrow button jumps back to the latest message, and an old chat opens at its last message rather than its first
 - A chat continued from the menu bar panel sends the recent messages that fit the context window, as the main window does; it sent the whole chat
 - A "couldn't reach the model" notice in a chat is no longer sent back to the model as one of its own answers, which had it apologizing for being offline once it was back. An answer you stopped goes back without its "[Generation stopped]" note, which models took for their own words and copied
 - A folder added to the knowledge base keeps each file under its path in the folder ("notes/2024/plan.md"); by name alone, a second README.md replaced the first
