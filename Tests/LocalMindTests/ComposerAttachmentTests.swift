@@ -102,6 +102,20 @@ final class ComposerAttachmentTests: XCTestCase {
         XCTAssertEqual(file.tokenEstimate, TokenEstimator.estimate("one two three"))
     }
 
+    func testAFolderIsOneAttachmentWithEachFileUnderItsPath() {
+        let folder = ComposerAttachment.folder(
+            named: "app",
+            files: [("Sources/main.swift", "print(1)"), ("README.md", "# App\n```sh\nmake\n```")],
+            skipped: 3,
+            source: URL(fileURLWithPath: "/tmp/app", isDirectory: true)
+        )
+        XCTAssertEqual(folder.name, "app (2 files)")
+        XCTAssertEqual(folder.text, "── Sources/main.swift ──\nprint(1)\n\n── README.md ──\n# App\n```sh\nmake\n```\n\n[… 3 more files not included]")
+        XCTAssertEqual(MessageMarkdownView.parse(folder.messageText), [.attachment(name: "app (2 files)", text: folder.text)])
+        XCTAssertEqual(ComposerAttachment.folder(named: "notes", files: [("a.txt", "x")]).name, "notes (1 file)")
+        XCTAssertFalse(ComposerAttachment.folder(named: "notes", files: [("a.txt", "x")], skipped: 1).text.contains("files not"))
+    }
+
     func testFindingAWordInAFileOpensIt() {
         XCTAssertTrue(AttachmentBlockView.contains("Revenue rose in Q3", "revenue"))
         XCTAssertTrue(AttachmentBlockView.contains("Café menu", "cafe"))
