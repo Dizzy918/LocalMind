@@ -22,6 +22,10 @@ struct ChatView: View {
 
     @State private var inputText = ""
     @State private var scrollProxy: ScrollViewProxy?
+    /// Whether the newest text stays in view. Scrolling up to read stops it,
+    /// so an answer coming in doesn't pull the chat back down a token at a
+    /// time; scrolling back down, sending, or the jump button resumes it.
+    @State private var isFollowingLatest = true
 
     /// Streaming state lives in the generation service (keyed by conversation
     /// ID) so an in-flight answer survives switching conversations.
@@ -1003,9 +1007,43 @@ struct ChatView: View {
                 .padding(.horizontal, AppTheme.Spacing.xl)
                 .padding(.vertical, AppTheme.Spacing.lg)
             }
+            // A chat opens at its latest message, not its first.
+            .defaultScrollAnchor(.bottom, for: .initialOffset)
+            .onScrollGeometryChange(for: ChatScrollSpot.self, of: { ChatScrollSpot($0) }) { old, new in
+                let follows = ChatScrollSpot.follows(was: isFollowingLatest, from: old, to: new)
+                if follows != isFollowingLatest {
+                    withAnimation(AppTheme.Animations.quick) { isFollowingLatest = follows }
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if !isFollowingLatest {
+                    Button {
+                        isFollowingLatest = true
+                        scrollToBottom(proxy: proxy)
+                    } label: {
+                        Image(systemName: "arrow.down")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(AppTheme.Colors.textPrimary)
+                            .frame(width: 30, height: 30)
+                            .background(.regularMaterial, in: Circle())
+                            .overlay(Circle().strokeBorder(AppTheme.Colors.divider))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Jump to the latest message")
+                    .accessibilityLabel("Jump to the latest message")
+                    .padding(.bottom, AppTheme.Spacing.md)
+                    .transition(.opacity)
+                }
+            }
             .onAppear { scrollProxy = proxy }
-            .onChange(of: conversation.messages.count) { _, _ in scrollToBottom(proxy: proxy) }
-            .onChange(of: streamingContent) { _, _ in scrollToBottom(proxy: proxy) }
+            .onChange(of: conversation.messages.count) { _, _ in
+                // A message just sent: show it, wherever the chat was.
+                if conversation.messages.last?.role == .user { isFollowingLatest = true }
+                if isFollowingLatest { scrollToBottom(proxy: proxy) }
+            }
+            .onChange(of: streamingContent) { _, _ in
+                if isFollowingLatest { scrollToBottom(proxy: proxy) }
+            }
         }
     }
 
@@ -2698,5 +2736,36 @@ struct ModelCompareView: View {
             isGenerating = false
             didFinish = true
         }
+    }
+}
+
+/// Where the chat is scrolled to, for telling a reader's scroll from the
+/// chat growing under them.
+nonisolated struct ChatScrollSpot: Equatable {
+    /// How far down the chat the view starts.
+    var top: CGFloat
+    /// How much of the chat is below the view.
+    var fromBottom: CGFloat
+
+    init(top: CGFloat, fromBottom: CGFloat) {
+        self.top = top
+        self.fromBottom = fromBottom
+    }
+
+    init(_ geometry: ScrollGeometry) {
+        top = geometry.contentOffset.y
+        fromBottom = geometry.contentSize.height - geometry.visibleRect.maxY
+    }
+
+    /// Close enough to the end to count as reading the latest message.
+    static let nearBottom: CGFloat = 60
+
+    /// Following resumes at the bottom and stops when the reader scrolls up;
+    /// the chat growing below the view, which leaves `top` where it was,
+    /// changes neither.
+    static func follows(was following: Bool, from old: ChatScrollSpot, to new: ChatScrollSpot) -> Bool {
+        if new.fromBottom < nearBottom { return true }
+        if new.top < old.top - 1 { return false }
+        return following
     }
 }

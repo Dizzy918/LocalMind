@@ -212,4 +212,21 @@ final class AppAppearanceTests: XCTestCase {
         XCTAssertEqual(AppAppearance.opposite(of: .dark), .light)
         XCTAssertEqual(AppAppearance.opposite(of: .light), .dark)
     }
+
+    func testAnAnswerComingInOnlyScrollsAChatThatIsFollowingIt() {
+        let atEnd = ChatScrollSpot(top: 900, fromBottom: 0)
+        let grown = ChatScrollSpot(top: 900, fromBottom: 300)
+        XCTAssertTrue(ChatScrollSpot.follows(was: true, from: atEnd, to: grown), "text arriving below keeps it following")
+
+        let readingUp = ChatScrollSpot(top: 400, fromBottom: 800)
+        XCTAssertFalse(ChatScrollSpot.follows(was: true, from: grown, to: readingUp), "scrolling up stops it")
+        XCTAssertFalse(ChatScrollSpot.follows(was: false, from: readingUp, to: ChatScrollSpot(top: 400, fromBottom: 1_200)),
+                       "more text below while reading doesn't pull the chat down")
+        XCTAssertFalse(ChatScrollSpot.follows(was: false, from: readingUp, to: ChatScrollSpot(top: 700, fromBottom: 500)),
+                       "scrolling down part of the way doesn't resume it")
+        XCTAssertTrue(ChatScrollSpot.follows(was: false, from: readingUp, to: ChatScrollSpot(top: 1_180, fromBottom: 20)),
+                      "back at the end, it follows again")
+        XCTAssertTrue(ChatScrollSpot.follows(was: true, from: atEnd, to: ChatScrollSpot(top: 860, fromBottom: 10)),
+                      "a nudge near the end doesn't stop it")
+    }
 }

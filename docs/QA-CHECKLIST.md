@@ -124,6 +124,10 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       has a **Continue** button; pressing it gets the rest. Set the length back.
 - [ ] Ask for a long essay and press **Esc** while it's coming in: it stops
       and keeps what arrived. Do it again with **⌘.**.
+- [ ] Ask for a long essay and scroll up while it comes in: the chat stays
+      where you put it and an ↓ button appears; clicking it goes back to the
+      end and follows the answer again. Open a long older chat: it shows the
+      last message.
 - [ ] Press **⌘R**: the last answer is asked for again and the old one is
       kept as ‹ 1/2 ›. Press **⇧⌘C** and paste into TextEdit: the answer's
       text, without its thinking.
