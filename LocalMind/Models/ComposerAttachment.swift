@@ -17,6 +17,8 @@ nonisolated struct ComposerAttachment: Identifiable, Equatable, Codable, Sendabl
     /// Roughly what the text costs a model. Worked out once: the chips are
     /// redrawn with every keystroke in the message box.
     let tokenEstimate: Int
+    /// "120 lines", shown on the chip; worked out once for the same reason.
+    let sizeLabel: String
     /// The file or web page the text came from, so the whole of it can go
     /// into the knowledge base instead; nil for pasted text.
     var source: URL?
@@ -30,6 +32,7 @@ nonisolated struct ComposerAttachment: Identifiable, Equatable, Codable, Sendabl
         text = try container.decode(String.self, forKey: .text)
         source = try container.decodeIfPresent(URL.self, forKey: .source)
         tokenEstimate = TokenEstimator.estimate(text)
+        sizeLabel = AttachmentBlockView.size(of: text)
     }
 
     /// Longest text attached to one message. A whole book would swamp any
@@ -46,6 +49,7 @@ nonisolated struct ComposerAttachment: Identifiable, Equatable, Codable, Sendabl
             text = fullText
         }
         tokenEstimate = TokenEstimator.estimate(text)
+        sizeLabel = AttachmentBlockView.size(of: text)
     }
 
     /// Most files read from a dropped folder. A project folder's files are
@@ -91,6 +95,7 @@ nonisolated struct ComposerAttachment: Identifiable, Equatable, Codable, Sendabl
         self.name = name
         text = sentText
         tokenEstimate = TokenEstimator.estimate(sentText)
+        sizeLabel = AttachmentBlockView.size(of: sentText)
     }
 
     /// A note under the chips when files are longer than the model reads at

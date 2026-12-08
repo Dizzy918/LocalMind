@@ -100,6 +100,8 @@ final class ComposerAttachmentTests: XCTestCase {
 
         let file = ComposerAttachment(name: "a.txt", fullText: "one two three")
         XCTAssertEqual(file.tokenEstimate, TokenEstimator.estimate("one two three"))
+        XCTAssertEqual(file.sizeLabel, "13 characters")
+        XCTAssertEqual(ComposerAttachment(name: "b.txt", fullText: "a\nb").sizeLabel, "2 lines")
     }
 
     func testAFolderIsOneAttachmentWithEachFileUnderItsPath() {
