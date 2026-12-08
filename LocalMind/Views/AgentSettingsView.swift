@@ -665,7 +665,8 @@ struct AgentEditorView: View {
     private func save() {
         var agent = existing ?? Agent(name: name, systemPrompt: systemPrompt)
         agent.name = name.trimmingCharacters(in: .whitespaces)
-        agent.emoji = emoji.isEmpty ? "🤖" : String(emoji.prefix(2))
+        let trimmedEmoji = emoji.trimmingCharacters(in: .whitespacesAndNewlines)
+        agent.emoji = trimmedEmoji.isEmpty ? "🤖" : String(trimmedEmoji.prefix(2))
         agent.tagline = tagline.trimmingCharacters(in: .whitespaces)
         agent.systemPrompt = systemPrompt
         agent.backend = backend
@@ -674,7 +675,11 @@ struct AgentEditorView: View {
         agent.allowTools = allowTools
         agent.allowedToolIDs = (allowTools && restrictTools) ? Array(selectedToolNames).sorted() : nil
         agent.useKnowledgeBase = useKnowledgeBase
-        agent.knowledgeCollections = (useKnowledgeBase && restrictCollections) ? Array(selectedCollections).sorted() : nil
+        // As in the project editor: only collections that still exist, and
+        // a restriction to nothing means no restriction, which is how
+        // retrieval reads an empty list anyway.
+        let collections = selectedCollections.intersection(KnowledgeBaseStore.shared.collections).sorted()
+        agent.knowledgeCollections = (useKnowledgeBase && restrictCollections && !collections.isEmpty) ? collections : nil
         agent.updatedAt = Date()
         onSave(agent)
     }
