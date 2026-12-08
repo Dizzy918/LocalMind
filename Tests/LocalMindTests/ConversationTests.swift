@@ -323,4 +323,13 @@ final class AppAppearanceTests: XCTestCase {
         let preview = AnswerNotifier.preview(of: long, limit: 20)
         XCTAssertEqual(preview, "word word word word…")
     }
+
+    func testQuotingAMessageForAReply() {
+        var answer = ChatMessage(role: .assistant, content: "First line\n\nSecond line")
+        answer.reasoning = "hidden"
+        XCTAssertEqual(ConversationExport.quote(of: answer), "> First line\n>\n> Second line")
+        let withFile = ChatMessage(role: .user, content: ComposerAttachment.message(
+            text: "What does it say?", attachments: [ComposerAttachment(name: "a.txt", fullText: "long text")]))
+        XCTAssertEqual(ConversationExport.quote(of: withFile), "> What does it say?", "the file's text stays out")
+    }
 }

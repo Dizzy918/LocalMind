@@ -102,6 +102,9 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       with every message. Right-click the first answer of a longer chat →
       **New Chat from Here**: a copy ending at that answer opens; the original
       keeps all its messages. In a project, the copy stays in the project.
+- [ ] Type a few words, then right-click an answer → **Quote in Reply**: the
+      answer appears above your words, each line starting with ">", and the
+      message box has focus.
 - [ ] Send a message in a new chat; it gets a title and emoji shortly after.
 - [ ] Archive a chat: it leaves the list and ARCHIVED (1) appears at the
       end. Click it to show the chat; right-click → Unarchive puts it back.

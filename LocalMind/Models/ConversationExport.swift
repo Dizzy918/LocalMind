@@ -17,6 +17,17 @@ nonisolated enum ConversationExport {
         messages.filter { $0.role == .user || $0.role == .assistant }
     }
 
+    /// A message as a Markdown quote, for replying to it: each line behind
+    /// "> ", without thinking or attached files' text.
+    static func quote(of message: ChatMessage) -> String {
+        let shown = ComposerAttachment.split(visibleText(of: message).strippingThinkBlocks).text
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return shown
+            .components(separatedBy: "\n")
+            .map { $0.isEmpty ? ">" : "> " + $0 }
+            .joined(separator: "\n")
+    }
+
     /// What Find in Conversation looks for in a chat opened from a sidebar
     /// search: the whole search when the chat shows it, otherwise the first
     /// of its words that it shows. nil when only the title matched, or the
