@@ -341,6 +341,16 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertEqual(ChatMessage(role: .assistant, content: "Hello").versionsToKeep, ["Hello"])
     }
 
+    func testTheRollingSummaryReadsOnlyWhatWasSaid() {
+        let source = ChatGenerationService.summarySource([
+            ChatMessage(role: .user, content: "Plan a trip"),
+            ChatMessage(role: .assistant, content: "⚠️ Can't reach the model"),
+            ChatMessage(role: .tool, content: "{\"weather\": \"sunny\"}"),
+            ChatMessage(role: .assistant, content: "Lisbon in May" + ChatMessage.stoppedMarker)
+        ])
+        XCTAssertEqual(source, "User: Plan a trip\nAssistant: Lisbon in May")
+    }
+
     func testAStoppedAnswerGoesBackWithoutTheStopNote() async {
         mock.chunks = ["Answer"]
         var conversation = makeConversation(question: "First question")

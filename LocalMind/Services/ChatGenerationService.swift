@@ -731,6 +731,16 @@ final class ChatGenerationService {
     /// Picks the newest messages that fit both the message cap and the token
     /// budget. Always includes the newest message, even when it alone blows
     /// the budget — the backend truncating one message beats sending nothing.
+    /// The exchange as the rolling summary reads it: what the user asked and
+    /// the assistant answered, each cut to 500 characters.
+    nonisolated static func summarySource(_ messages: [ChatMessage]) -> String {
+        messages
+            .filter { ($0.role == .user || $0.role == .assistant) && !$0.isFailureNotice }
+            .map(\.forModel)
+            .map { "\($0.role == .user ? "User" : "Assistant"): \(String($0.content.strippingThinkBlocks.prefix(500)))" }
+            .joined(separator: "\n")
+    }
+
     nonisolated static func selectContext(messages: [ChatMessage], maxMessages: Int, tokenBudget: Int) -> (included: [ChatMessage], excludedCount: Int) {
         var included: [ChatMessage] = []
         var usedTokens = 0
@@ -765,10 +775,10 @@ final class ChatGenerationService {
             if let previous = conversation.contextSummary, !previous.isEmpty {
                 source += "Summary so far:\n\(previous)\n\nNewer messages to fold in:\n"
             }
-            // Any inline thinking is left out so it can't crowd out the answer.
-            source += newlyExcluded
-                .map { "\($0.role == .user ? "User" : "Assistant"): \(String($0.content.strippingThinkBlocks.prefix(500)))" }
-                .joined(separator: "\n")
+            // Any inline thinking is left out so it can't crowd out the answer;
+            // so are failure notices, stop notes and tool output, which the
+            // summary used to report as things the assistant had said.
+            source += Self.summarySource(Array(newlyExcluded))
 
             let prompt = """
             Condense this conversation into a running summary under 200 words. \
