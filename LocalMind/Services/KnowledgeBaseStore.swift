@@ -409,9 +409,10 @@ nonisolated enum DocumentImporter {
     /// their spaces in the text and say `tagsSeparateWords: false`.
     static func strippingMarkup(_ markup: String, paragraphBreaks: [String], tagsSeparateWords: Bool = true) -> String? {
         var text = markup
-        // Scripts and styles are noise, not content.
+        // Comments, scripts and styles are noise, not content.
+        text = text.replacingOccurrences(of: "(?s)<!--.*?-->", with: " ", options: .regularExpression)
         text = text.replacingOccurrences(
-            of: "(?is)<(script|style)[^>]*>.*?</\\1>",
+            of: "(?is)<(script|style|noscript|template)\\b[^>]*>.*?</\\1>",
             with: " ",
             options: .regularExpression
         )
@@ -419,13 +420,20 @@ nonisolated enum DocumentImporter {
             text = text.replacingOccurrences(of: tag, with: tag + "\n")
         }
         text = text.replacingOccurrences(of: "<[^>]+>", with: tagsSeparateWords ? " " : "", options: .regularExpression)
-        let entities = [
-            "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": "\"",
-            "&#39;": "'", "&apos;": "'", "&nbsp;": " ", "&mdash;": "—", "&ndash;": "–"
+        // Common HTML names first (none of them makes an "&"), then the XML
+        // five and numeric references ("&#8217;", the apostrophe in most
+        // e-books) in one pass, so "&amp;lt;" stays "&lt;".
+        let htmlEntities = [
+            "&nbsp;": " ", "&mdash;": "—", "&ndash;": "–", "&hellip;": "…",
+            "&lsquo;": "‘", "&rsquo;": "’", "&ldquo;": "“", "&rdquo;": "”",
+            "&laquo;": "«", "&raquo;": "»", "&bull;": "•", "&middot;": "·",
+            "&copy;": "©", "&reg;": "®", "&trade;": "™", "&euro;": "€",
+            "&pound;": "£", "&deg;": "°", "&times;": "×", "&shy;": ""
         ]
-        for (entity, replacement) in entities {
+        for (entity, replacement) in htmlEntities {
             text = text.replacingOccurrences(of: entity, with: replacement)
         }
+        text = SpreadsheetText.decodeEntities(text)
         text = text.replacingOccurrences(of: "[ \\t]{2,}", with: " ", options: .regularExpression)
         text = text.replacingOccurrences(of: "\\s*\\n\\s*", with: "\n", options: .regularExpression)
         text = text.replacingOccurrences(of: "\\n{3,}", with: "\n\n", options: .regularExpression)
