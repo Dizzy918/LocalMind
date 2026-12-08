@@ -15,7 +15,7 @@ actor OllamaService: AIServiceProtocol {
     private let baseURL: URL
     private var selectedModel: String
 
-    nonisolated init(baseURL: URL = URL(string: "http://localhost:11434")!, model: String = "qwen3:8b") {
+    init(baseURL: URL = URL(string: "http://localhost:11434")!, model: String = "qwen3:8b") {
         self.baseURL = baseURL
         self.selectedModel = model
     }
