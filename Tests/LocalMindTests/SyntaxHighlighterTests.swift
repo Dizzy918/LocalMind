@@ -92,4 +92,12 @@ final class SyntaxHighlighterTests: XCTestCase {
         XCTAssertGreaterThan(highlighted.runs.count, 1)
         XCTAssertEqual(String(CodeBlockView.highlighted(code, language: "").characters), code)
     }
+
+    func testACodeBlockIsSavedUnderANameForItsLanguage() {
+        XCTAssertEqual(CodeBlockView.suggestedFileName(for: "Python"), "code.py")
+        XCTAssertEqual(CodeBlockView.suggestedFileName(for: "c++"), "code.cpp")
+        XCTAssertEqual(CodeBlockView.suggestedFileName(for: "dockerfile"), "Dockerfile")
+        XCTAssertEqual(CodeBlockView.suggestedFileName(for: ""), "code.txt")
+        XCTAssertEqual(CodeBlockView.suggestedFileName(for: "brainfreeze"), "code.txt")
+    }
 }

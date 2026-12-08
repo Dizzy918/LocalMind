@@ -655,6 +655,7 @@ struct CodeBlockView: View {
 
     @State private var didCopy = false
     @State private var isHovering = false
+    @State private var isHoveringSave = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -665,6 +666,18 @@ struct CodeBlockView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
+                Button(action: saveToFile) {
+                    Image(systemName: "square.and.arrow.down")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .padding(4)
+                        .background(isHoveringSave ? AppTheme.Colors.hover : Color.clear)
+                        .cornerRadius(4)
+                }
+                .buttonStyle(.plain)
+                .onHover { isHoveringSave = $0 }
+                .help("Save as a file…")
+                .accessibilityLabel("Save code as a file")
                 Button(action: copyToClipboard) {
                     Image(systemName: didCopy ? "checkmark" : "doc.on.doc")
                         .font(.system(size: 12))
@@ -727,6 +740,45 @@ struct CodeBlockView: View {
         case .string: return Color(nsColor: .systemRed)
         case .comment: return Color(nsColor: .secondaryLabelColor)
         case .number: return Color(nsColor: .systemBlue)
+        }
+    }
+
+    /// A name to save a block of `language` under: "code.py" for Python,
+    /// "Dockerfile" for a Dockerfile, "code.txt" when the language is unknown.
+    nonisolated static func suggestedFileName(for language: String) -> String {
+        let key = language.trimmingCharacters(in: .whitespaces).lowercased()
+        let names: [String: String] = ["dockerfile": "Dockerfile", "makefile": "Makefile", "make": "Makefile"]
+        if let name = names[key] { return name }
+        let extensions: [String: String] = [
+            "swift": "swift", "python": "py", "py": "py", "javascript": "js", "js": "js",
+            "typescript": "ts", "ts": "ts", "tsx": "tsx", "jsx": "jsx",
+            "shell": "sh", "bash": "sh", "sh": "sh", "zsh": "zsh", "fish": "fish",
+            "go": "go", "golang": "go", "rust": "rs", "rs": "rs",
+            "c": "c", "h": "h", "cpp": "cpp", "c++": "cpp", "cc": "cpp", "hpp": "hpp",
+            "objc": "m", "objective-c": "m", "objectivec": "m", "java": "java",
+            "kotlin": "kt", "kt": "kt", "csharp": "cs", "c#": "cs", "cs": "cs",
+            "dart": "dart", "php": "php", "sql": "sql", "json": "json",
+            "yaml": "yml", "yml": "yml", "toml": "toml", "ini": "ini",
+            "html": "html", "xml": "xml", "svg": "svg", "css": "css", "scss": "scss",
+            "ruby": "rb", "rb": "rb", "lua": "lua", "markdown": "md", "md": "md",
+            "r": "r", "perl": "pl", "scala": "scala", "haskell": "hs", "elixir": "ex",
+            "powershell": "ps1", "applescript": "applescript", "csv": "csv", "diff": "diff"
+        ]
+        return "code." + (extensions[key] ?? "txt")
+    }
+
+    private func saveToFile() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = Self.suggestedFileName(for: language)
+        panel.canCreateDirectories = true
+        let text = code
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            do {
+                try text.write(to: url, atomically: true, encoding: .utf8)
+            } catch {
+                NSAlert(error: error).runModal()
+            }
         }
     }
 
