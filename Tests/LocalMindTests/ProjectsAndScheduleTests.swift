@@ -608,4 +608,20 @@ final class DocumentImporterTests: XCTestCase {
             XCTAssertTrue(DocumentImporter.supportedExtensions.contains(ext), "\(ext) should be OCR-importable")
         }
     }
+
+    func testSlashOffersTheSnippetsNamedLikeIt() {
+        let summary = PromptSnippet(title: "Summarize", text: "Summarize this:")
+        let review = PromptSnippet(title: "Code review", text: "Review this code")
+        let resume = PromptSnippet(title: "Résumé tips", text: "Improve my résumé")
+        let library = [summary, review, resume]
+        XCTAssertEqual(PromptSnippet.matching(slashCommand: "/", in: library).map(\.title), ["Summarize", "Code review", "Résumé tips"])
+        XCTAssertEqual(PromptSnippet.matching(slashCommand: "/sum", in: library).map(\.title), ["Summarize"])
+        XCTAssertEqual(PromptSnippet.matching(slashCommand: "/review CODE", in: library).map(\.title), ["Code review"])
+        XCTAssertEqual(PromptSnippet.matching(slashCommand: "/resume", in: library).map(\.title), ["Résumé tips"], "accents don't count")
+        XCTAssertTrue(PromptSnippet.matching(slashCommand: "/nothing", in: library).isEmpty)
+        XCTAssertTrue(PromptSnippet.matching(slashCommand: "sum", in: library).isEmpty, "only at the start")
+        XCTAssertTrue(PromptSnippet.matching(slashCommand: "/usr/bin", in: library).isEmpty, "a path isn't a name")
+        XCTAssertTrue(PromptSnippet.matching(slashCommand: "/sum\nmore", in: library).isEmpty)
+        XCTAssertEqual(PromptSnippet.matching(slashCommand: "/", in: library, limit: 2).count, 2)
+    }
 }

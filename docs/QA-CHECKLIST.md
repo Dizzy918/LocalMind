@@ -105,6 +105,10 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 - [ ] Type a few words, then right-click an answer → **Quote in Reply**: the
       answer appears above your words, each line starting with ">", and the
       message box has focus.
+- [ ] Save two prompts in the Prompt Library (book button). Type "/" in the
+      message box: both are listed above it. Type "/" and part of one's name:
+      only it is left; Return replaces "/…" with its text instead of sending.
+      "/usr/bin" lists nothing and sends as typed.
 - [ ] Hover an answer → **Edit answer**, change a word, **Save**: the answer
       shows the change and ‹ 2/2 ›; ‹ brings back the model's own. Ask a
       follow-up that depends on the word: the model goes by the edited one.

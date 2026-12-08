@@ -1231,6 +1231,11 @@ struct ChatView: View {
         VStack(spacing: 0) {
             starPromptBanner
             VStack(spacing: 0) {
+                // "/" and part of a saved prompt's name: the prompts that
+                // match, and Return takes the first.
+                if !slashSuggestions.isEmpty {
+                    slashSuggestionList
+                }
                 // Attachment preview inside the pill
                 if let name = readingAttachmentName {
                     HStack(spacing: AppTheme.Spacing.sm) {
@@ -1372,7 +1377,11 @@ struct ChatView: View {
                         dictatedInput = inputText
                     }
                     .onSubmit {
-                        if canSend { sendMessage() }
+                        if let snippet = slashSuggestions.first {
+                            takeSlashSuggestion(snippet)
+                        } else if canSend {
+                            sendMessage()
+                        }
                     }
 
                     // Send button — icon must contrast with accentPrimary which
@@ -1431,7 +1440,7 @@ struct ChatView: View {
                 .font(AppTheme.Typography.headline)
 
             if dataStore.promptSnippets.isEmpty {
-                Text("Save prompts you reuse — they'll be one click away in any chat.")
+                Text("Save prompts you reuse — they'll be one click away in any chat, or type / and part of a name in the message box.")
                     .font(AppTheme.Typography.captionSecondary)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1509,6 +1518,58 @@ struct ChatView: View {
         }
         .padding(AppTheme.Spacing.lg)
         .frame(width: 320)
+    }
+
+    /// The saved prompts offered for a "/" typed in the message box.
+    private var slashSuggestions: [PromptSnippet] {
+        PromptSnippet.matching(slashCommand: inputText, in: dataStore.promptSnippets)
+    }
+
+    private var slashSuggestionList: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(Array(slashSuggestions.enumerated()), id: \.element.id) { index, snippet in
+                Button {
+                    takeSlashSuggestion(snippet)
+                } label: {
+                    HStack(spacing: AppTheme.Spacing.sm) {
+                        Image(systemName: "book")
+                            .font(.system(size: 11))
+                            .foregroundStyle(AppTheme.Colors.accentPrimary)
+                        Text(snippet.title)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(AppTheme.Colors.textPrimary)
+                            .lineLimit(1)
+                        Text(snippet.text)
+                            .font(AppTheme.Typography.captionSecondary)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        Spacer(minLength: 0)
+                        if index == 0 {
+                            Text("↩")
+                                .font(AppTheme.Typography.captionSecondary)
+                                .foregroundStyle(AppTheme.Colors.textTertiary)
+                        }
+                    }
+                    .padding(.horizontal, AppTheme.Spacing.sm)
+                    .padding(.vertical, 4)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(index == 0 ? AppTheme.Colors.accentPrimary.opacity(0.1) : Color.clear)
+                    )
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(snippet.text)
+            }
+        }
+        .padding(.horizontal, AppTheme.Spacing.sm)
+        .padding(.top, AppTheme.Spacing.sm)
+    }
+
+    /// The "/" and name typed are replaced by the prompt.
+    private func takeSlashSuggestion(_ snippet: PromptSnippet) {
+        inputText = ""
+        insertSnippet(snippet)
     }
 
     private func insertSnippet(_ snippet: PromptSnippet) {
