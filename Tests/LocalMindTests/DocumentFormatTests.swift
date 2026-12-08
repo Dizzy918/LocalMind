@@ -64,6 +64,26 @@ final class DocumentFormatTests: XCTestCase {
         XCTAssertEqual(lines, (1...11).map { "Slide number \($0)" })
     }
 
+    func testPowerPointFollowsTheDeckOrderAndKeepsSpeakerNotes() throws {
+        let presentation = #"<p:presentation xmlns:r="urn:r"><p:sldIdLst><p:sldId id="257" r:id="rId3"/><p:sldId id="256" r:id="rId2"/></p:sldIdLst></p:presentation>"#
+        let relationships = #"<Relationships><Relationship Id="rId2" Type="urn:slide" Target="slides/slide1.xml"/><Relationship Id="rId3" Type="urn:slide" Target="slides/slide2.xml"/></Relationships>"#
+        let slideRelationships = #"<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide" Target="../notesSlides/notesSlide1.xml"/></Relationships>"#
+        let notes = """
+        <p:notes><p:sp><p:txBody><a:p><a:r><a:t>Mention the </a:t></a:r><a:r><a:t>budget</a:t></a:r></a:p></p:txBody></p:sp>\
+        <p:sp><p:txBody><a:p><a:fld id="{1}" type="slidenum"><a:t>2</a:t></a:fld></a:p></p:txBody></p:sp></p:notes>
+        """
+        let url = try archive(named: "talk.pptx", [
+            "ppt/presentation.xml": presentation,
+            "ppt/_rels/presentation.xml.rels": relationships,
+            "ppt/slides/slide1.xml": slide("Moved to the end"),
+            "ppt/slides/slide2.xml": slide("Now first"),
+            "ppt/slides/_rels/slide1.xml.rels": slideRelationships,
+            "ppt/notesSlides/notesSlide1.xml": notes,
+        ])
+
+        XCTAssertEqual(DocumentImporter.extractText(from: url), "Now first\n\nMoved to the end\nNotes: Mention the budget")
+    }
+
     func testOpenDocumentTextKeepsParagraphs() throws {
         let content = """
         <office:document-content><office:body><office:text>\
