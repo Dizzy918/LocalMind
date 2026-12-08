@@ -105,6 +105,9 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 
 ## 4. Conversations & data (5 min)
 
+- [ ] Set Settings → Chat → Context window to 2K and open a long chat: its
+      token count above the conversation is orange, and hovering it explains
+      that the oldest messages are summarized. Set the window back.
 - [ ] Settings → Data → Storage shows the data folder's size within a moment
       of opening; **Show in Finder** opens Application Support with LocalMind
       selected.

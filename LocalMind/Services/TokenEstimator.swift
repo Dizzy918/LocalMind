@@ -23,6 +23,14 @@ import NaturalLanguage
 /// the word length: counted by length they came out at half that, so a long
 /// chat in those languages overflowed the context window it was trimmed for.
 nonisolated enum TokenEstimator {
+    /// What the chat's token count says on hover: a note once the chat is
+    /// longer than the context window, where the model no longer reads all
+    /// of it and the oldest messages go into a summary. nil while it fits.
+    static func contextNote(tokens: Int, window: Int) -> String? {
+        guard window > 0, tokens > window else { return nil }
+        return "This chat is longer than the \(window / 1024)K-token context window (Settings → Chat), so the model reads a summary of its oldest messages instead of the messages themselves."
+    }
+
     static func estimate(_ text: String) -> Int {
         guard !text.isEmpty else { return 0 }
 
