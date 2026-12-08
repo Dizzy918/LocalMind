@@ -184,21 +184,12 @@ nonisolated enum DocumentImporter {
             return wordText(xml)
 
         case "pptx":
-            // A .pptx is a zip with one XML file per slide; the words are in
-            // <a:t> runs, a paragraph per <a:p>.
-            let slides = unzippedContents(of: url, matching: { path in
-                path.contains("ppt/slides/slide") && path.hasSuffix(".xml")
+            // Slides in the deck's order, each with its speaker notes.
+            let entries = unzippedEntries(of: url, matching: { path in
+                path == "/ppt/presentation.xml" || path == "/ppt/_rels/presentation.xml.rels"
+                    || path.hasPrefix("/ppt/slides/") || path.hasPrefix("/ppt/notesslides/")
             }) ?? []
-            let text = slides
-                .compactMap { slide in
-                    strippingMarkup(
-                        slide.replacingOccurrences(of: #"<a:(br|tab)\b[^>]*/>"#, with: " ", options: .regularExpression),
-                        paragraphBreaks: ["</a:p>"],
-                        tagsSeparateWords: false
-                    )
-                }
-                .joined(separator: "\n\n")
-            return text.isEmpty ? nil : text
+            return presentationText(Dictionary(entries.map { ($0.path, $0.text) }, uniquingKeysWith: { first, _ in first }))
 
         case "odt", "odp":
             // OpenDocument (Pages, LibreOffice and Keynote exports): the
@@ -378,6 +369,61 @@ nonisolated enum DocumentImporter {
         let string = text as NSString
         return regex.matches(in: text, range: NSRange(location: 0, length: string.length))
             .map { string.substring(with: $0.range) }
+    }
+
+    /// A PowerPoint deck's text: the slides in presentation order (a slide
+    /// moved in PowerPoint keeps its file name), each followed by its
+    /// speaker notes. `entries` are lowercased archive paths without a
+    /// leading slash, with their contents.
+    static func presentationText(_ entries: [String: String]) -> String? {
+        var targets: [String: String] = [:]
+        for tag in matches(of: #"<Relationship\b[^>]*>"#, in: entries["ppt/_rels/presentation.xml.rels"] ?? "") {
+            let values = SpreadsheetText.attributeValues(in: tag)
+            if let id = values["Id"], let target = values["Target"] {
+                targets[id] = resolvedPath(target, relativeTo: "ppt").lowercased()
+            }
+        }
+        var slidePaths = matches(of: #"<(?:\w+:)?sldId\b[^>]*>"#, in: entries["ppt/presentation.xml"] ?? "")
+            .compactMap { tag -> String? in
+                let values = SpreadsheetText.attributeValues(in: tag)
+                guard let id = values.first(where: { $0.key.hasSuffix(":id") })?.value,
+                      let path = targets[id], entries[path] != nil else { return nil }
+                return path
+            }
+        if slidePaths.isEmpty {
+            // Finder's order: slide10 after slide9.
+            slidePaths = entries.keys
+                .filter { $0.hasPrefix("ppt/slides/slide") && $0.hasSuffix(".xml") }
+                .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        }
+
+        var slides: [String] = []
+        for path in slidePaths {
+            var lines: [String] = []
+            if let text = slideText(entries[path] ?? "") { lines.append(text) }
+            let file = path.split(separator: "/").last.map(String.init) ?? ""
+            for tag in matches(of: #"<Relationship\b[^>]*>"#, in: entries["ppt/slides/_rels/\(file).rels"] ?? "") {
+                let values = SpreadsheetText.attributeValues(in: tag)
+                guard values["Type"]?.hasSuffix("/notesSlide") == true, let target = values["Target"],
+                      let notes = entries[resolvedPath(target, relativeTo: "ppt/slides").lowercased()],
+                      // The notes page repeats the slide number as a field.
+                      let text = slideText(notes.replacingOccurrences(
+                          of: #"(?s)<a:fld\b.*?</a:fld>"#, with: "", options: .regularExpression
+                      )) else { continue }
+                lines.append("Notes: " + text)
+            }
+            if !lines.isEmpty { slides.append(lines.joined(separator: "\n")) }
+        }
+        return slides.isEmpty ? nil : slides.joined(separator: "\n\n")
+    }
+
+    /// The words of one slide or notes page: <a:t> runs, a paragraph per <a:p>.
+    private static func slideText(_ xml: String) -> String? {
+        strippingMarkup(
+            xml.replacingOccurrences(of: #"<a:(br|tab)\b[^>]*/>"#, with: " ", options: .regularExpression),
+            paragraphBreaks: ["</a:p>"],
+            tagsSeparateWords: false
+        )
     }
 
     /// The text of a Word document's document.xml. A word is often split
