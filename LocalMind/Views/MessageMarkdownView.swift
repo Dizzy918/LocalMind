@@ -46,11 +46,10 @@ struct MessageMarkdownView: View {
     /// lifted out here; they used to show as raw "##", "---" and pipes.
     nonisolated static func parse(_ text: String) -> [MarkdownBlock] {
         var result: [MarkdownBlock] = []
-        let components = text.components(separatedBy: "```")
-
-        for (index, component) in components.enumerated() {
-            if index % 2 == 0 {
-                let trimmed = component.trimmingCharacters(in: .whitespacesAndNewlines)
+        for segment in MarkdownFence.segments(of: text) {
+            switch segment {
+            case .prose(let lines):
+                let trimmed = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !trimmed.isEmpty else { continue }
                 for block in splitTextAndImages(trimmed) {
                     if case .text(let run) = block {
@@ -59,26 +58,11 @@ struct MessageMarkdownView: View {
                         result.append(block)
                     }
                 }
-            } else {
-                let lines = component.components(separatedBy: .newlines)
-                if let firstLine = lines.first {
-                    let language = firstLine.trimmingCharacters(in: .whitespaces)
-                    let code = codeBody(
-                        Array(lines.dropFirst()),
-                        fenceIndent: fenceIndent(before: components[index - 1])
-                    )
-                    result.append(.code(language: language, code: code))
-                }
+            case .code(let fence, let lines):
+                result.append(.code(language: fence.info, code: codeBody(lines, fenceIndent: fence.indent)))
             }
         }
         return result
-    }
-
-    /// The spaces in front of an opening fence: the end of the text before it,
-    /// when that's only spaces (a fence inside a list item).
-    private nonisolated static func fenceIndent(before text: String) -> Int {
-        let lastLine = text.split(separator: "\n", omittingEmptySubsequences: false).last ?? ""
-        return lastLine.allSatisfy { $0 == " " } ? lastLine.count : 0
     }
 
     /// A fence's lines as code. Indentation is kept: trimming all whitespace

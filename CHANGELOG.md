@@ -51,6 +51,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Code blocks fenced with four or more backticks, or with tildes, show as one block — a README with code in it used to break apart into stray text and code. A file attached to a message keeps its own code blocks inside the attachment, and reading aloud skips the whole block.
 - Images sent to OpenAI-compatible servers carry their real type (JPEG, PNG, …); every image used to be labelled PNG.
 - Reading a new answer aloud while another was still playing no longer marks speech as finished early, which could reopen Voice Mode's microphone mid-answer.
 - With "Read responses aloud" on, Voice Mode no longer has each answer started twice.
