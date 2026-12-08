@@ -33,7 +33,9 @@ actor OpenAICompatibleService: AIServiceProtocol {
         case unavailable
     }
 
-    init(
+    // nonisolated: it only stores its arguments, so it needn't wait for the
+    // main actor (the module's default isolation).
+    nonisolated init(
         baseURL: URL = URL(string: "http://localhost:1234")!,
         model: String = "default",
         displayName: String = "LM Studio",
