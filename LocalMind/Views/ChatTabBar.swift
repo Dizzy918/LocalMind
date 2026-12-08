@@ -33,6 +33,14 @@ struct ChatTabBar: View {
     let onNewTab: () -> Void
     /// Opens the searchable picker (same surface as ⌘T).
     let onBrowseAll: () -> Void
+    /// Closes several tabs at once, leaving the one keeping focus.
+    var onCloseTabs: (_ keeping: UUID, _ closing: [UUID]) -> Void = { _, _ in }
+
+    /// What "Close Other Tabs", or "Close Tabs to the Right", on `id` closes.
+    nonisolated static func tabs(besides id: UUID, in ids: [UUID], rightOnly: Bool) -> [UUID] {
+        guard let index = ids.firstIndex(of: id) else { return [] }
+        return rightOnly ? Array(ids[(index + 1)...]) : ids.filter { $0 != id }
+    }
 
     /// Ties the active tab's background across tabs so it slides between them
     /// instead of cutting, the way AppKit's segmented controls do.
@@ -72,12 +80,17 @@ struct ChatTabBar: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 2) {
                             ForEach(tabs) { tab in
+                                let ids = tabs.map(\.id)
+                                let others = Self.tabs(besides: tab.id, in: ids, rightOnly: false)
+                                let toRight = Self.tabs(besides: tab.id, in: ids, rightOnly: true)
                                 ChatTabItem(
                                     tab: tab,
                                     isActive: tab.id == activeID,
                                     namespace: tabHighlight,
                                     onSelect: { onSelect(tab.id) },
-                                    onClose: { onClose(tab.id) }
+                                    onClose: { onClose(tab.id) },
+                                    onCloseOthers: others.isEmpty ? nil : { onCloseTabs(tab.id, others) },
+                                    onCloseToRight: toRight.isEmpty ? nil : { onCloseTabs(tab.id, toRight) }
                                 )
                                 .frame(width: width)
                                 .id(tab.id)
@@ -180,6 +193,8 @@ private struct ChatTabItem: View {
     let namespace: Namespace.ID
     let onSelect: () -> Void
     let onClose: () -> Void
+    let onCloseOthers: (() -> Void)?
+    let onCloseToRight: (() -> Void)?
 
     @State private var isHovered = false
 
@@ -240,6 +255,13 @@ private struct ChatTabItem: View {
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: onSelect)
+        .contextMenu {
+            Button("Close Tab", action: onClose)
+            Button("Close Other Tabs") { onCloseOthers?() }
+                .disabled(onCloseOthers == nil)
+            Button("Close Tabs to the Right") { onCloseToRight?() }
+                .disabled(onCloseToRight == nil)
+        }
         // A tap gesture alone is invisible to VoiceOver: present the tab as
         // one button, with closing as a named action.
         .accessibilityElement(children: .ignore)
@@ -248,6 +270,7 @@ private struct ChatTabItem: View {
         .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { onSelect() }
         .accessibilityAction(named: "Close Tab") { onClose() }
+        .accessibilityAction(named: "Close Other Tabs") { onCloseOthers?() }
         .animation(AppTheme.Animations.tabHighlight, value: isActive)
         .help(tab.title)
         .onHover { hovering in

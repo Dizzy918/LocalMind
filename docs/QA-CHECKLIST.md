@@ -180,6 +180,9 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 - [ ] Close the last window, then **File → New Window**. A window comes back.
       (Without this the menu-bar app can end up running with no way in.)
 - [ ] Quit and relaunch with the tabbed layout on: tabs restore.
+- [ ] Open four tabs, right-click the second → **Close Tabs to the Right**:
+      two remain, the second selected. Right-click it → **Close Other Tabs**:
+      only it remains. ⇧⌘T brings the closed ones back one at a time.
 - [ ] Switch profiles: the sidebar and tab strip show only that profile's chats.
 - [ ] Settings → General → Theme → **Match System**, then switch macOS between
       Light and Dark: every window, the quick panel and the bubble follow. The
