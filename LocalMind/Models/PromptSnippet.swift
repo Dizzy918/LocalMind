@@ -23,17 +23,21 @@ nonisolated struct PromptSnippet: Identifiable, Codable, Sendable, Hashable {
     }
 
     /// The saved prompts a "/" at the start of the message box offers: those
-    /// whose names hold every word typed after it, ignoring case and accents,
-    /// in the library's order. "/" alone offers them all. None once the text
-    /// is more than a "/" and a name: a line break, or a second "/" as in a
-    /// path, ends the offer.
+    /// with a word in their name starting with each word typed after it,
+    /// ignoring case and accents, in the library's order — "/sum" finds
+    /// "Summarize" but not "Résumé". "/" alone offers them all. None once the
+    /// text is more than a "/" and a name: a line break, or a second "/" as
+    /// in a path, ends the offer.
     static func matching(slashCommand input: String, in snippets: [PromptSnippet], limit: Int = 6) -> [PromptSnippet] {
         guard input.hasPrefix("/"), !input.contains("\n") else { return [] }
         let query = input.dropFirst()
         guard !query.contains("/") else { return [] }
         let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
         let matches = snippets.filter { snippet in
-            words.allSatisfy { snippet.title.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+            let nameWords = snippet.title.split { !$0.isLetter && !$0.isNumber }
+            return words.allSatisfy { word in
+                nameWords.contains { $0.range(of: word, options: [.caseInsensitive, .diacriticInsensitive, .anchored]) != nil }
+            }
         }
         return Array(matches.prefix(limit))
     }
