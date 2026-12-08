@@ -127,7 +127,7 @@ struct KnowledgeBaseView: View {
             Button("Cancel", role: .cancel) {}
         } message: { name in
             Text(store.collectionHasWatchedFiles(name)
-                 ? "“\(name)” is removed from the knowledge base. Files from a watched folder are indexed again on its next sync; stop watching the folder to remove them for good."
+                 ? "“\(name)” and its documents are removed from the knowledge base. Files from a watched folder stay out while they're in the folder; the files on disk aren't touched."
                  : "“\(name)” and its documents are removed from the knowledge base. The files on disk aren't touched.")
         }
     }
@@ -467,7 +467,7 @@ struct KnowledgeBaseView: View {
                         }
                         Spacer()
                         Button {
-                            store.removeDocument(document)
+                            store.deleteDocument(document)
                         } label: {
                             Image(systemName: "trash").font(.system(size: 12))
                         }

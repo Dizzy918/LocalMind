@@ -359,6 +359,21 @@ final class EmbeddingBatchTests: XCTestCase {
 
 final class CollectionSubscriptionTests: XCTestCase {
 
+    func testFilesAreMatchedToTheirFolderAtAnyDepth() {
+        XCTAssertTrue(KnowledgeBaseStore.isFile("/Users/a/Notes/x.md", inFolder: "/Users/a/Notes"))
+        XCTAssertTrue(KnowledgeBaseStore.isFile("/Users/a/Notes/sub/x.md", inFolder: "/Users/a/Notes/"))
+        // A sibling folder that shares the name's start isn't inside it.
+        XCTAssertFalse(KnowledgeBaseStore.isFile("/Users/a/Notes2/x.md", inFolder: "/Users/a/Notes"))
+    }
+
+    func testExclusionsLastWhileTheFileIsInTheFolder() {
+        let excluded: Set<String> = ["/w/kept.md", "/w/gone.md", "/other/x.md"]
+        let after = KnowledgeBaseStore.excludedPaths(excluded, afterListing: "/w", livePaths: ["/w/kept.md", "/w/new.md"])
+        // The deleted file still on disk stays out; one gone from the folder
+        // is forgotten; another folder's exclusions are left alone.
+        XCTAssertEqual(after, ["/w/kept.md", "/other/x.md"])
+    }
+
     func testARenamedCollectionIsRenamedInPlace() {
         XCTAssertEqual(
             KnowledgeBaseStore.renamingSubscription(["Work", "Notes", "Recipes"], from: "Notes", to: "Journal"),
