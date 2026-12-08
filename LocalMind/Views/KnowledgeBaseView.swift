@@ -532,6 +532,9 @@ struct KnowledgeBaseView: View {
                             }
                         }
                         #if os(macOS)
+                        if let address = document.webAddress, let url = URL(string: address) {
+                            Button("Open Web Page") { NSWorkspace.shared.open(url) }
+                        }
                         if let path = document.sourcePath, FileManager.default.fileExists(atPath: path) {
                             Button("Show in Finder") {
                                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
@@ -582,7 +585,7 @@ struct KnowledgeBaseView: View {
             for url in urls {
                 do {
                     let page = try await WebPageImporter.fetch(url)
-                    if await store.addDocument(name: page.name, text: page.text) > 0 {
+                    if await store.addDocument(name: page.name, text: page.text, webAddress: url.absoluteString) > 0 {
                         useKnowledgeBase = true
                     } else {
                         problems.append("Couldn't index \(page.name) — the embedding model isn't available right now.")

@@ -605,16 +605,42 @@ struct MessageBubble: View {
                 .font(.system(size: 10))
                 .foregroundStyle(AppTheme.Colors.textTertiary)
             ForEach(unique) { source in
-                Text(source.documentName)
-                    .font(.system(size: 10, weight: .medium))
-                    .lineLimit(1)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
-                    .background(Capsule().fill(AppTheme.Colors.backgroundSecondary))
-                    .foregroundStyle(AppTheme.Colors.textSecondary)
-                    .help(source.snippet)
+                // A web page's citation opens the page.
+                if let url = Self.webURL(source.webAddress) {
+                    Link(destination: url) {
+                        sourceChip(source.documentName, linked: true)
+                    }
+                    .buttonStyle(.plain)
+                    .help("\(source.snippet)\n\n\(url.absoluteString)")
+                } else {
+                    sourceChip(source.documentName, linked: false)
+                        .help(source.snippet)
+                }
             }
         }
+    }
+
+    private func sourceChip(_ name: String, linked: Bool) -> some View {
+        HStack(spacing: 3) {
+            Text(name)
+                .lineLimit(1)
+            if linked {
+                Image(systemName: "arrow.up.right")
+                    .font(.system(size: 8, weight: .semibold))
+            }
+        }
+        .font(.system(size: 10, weight: .medium))
+        .padding(.horizontal, 7)
+        .padding(.vertical, 2)
+        .background(Capsule().fill(AppTheme.Colors.backgroundSecondary))
+        .foregroundStyle(AppTheme.Colors.textSecondary)
+    }
+
+    /// Only http(s) addresses become links.
+    private static func webURL(_ address: String?) -> URL? {
+        guard let address, let url = URL(string: address),
+              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return nil }
+        return url
     }
 }
 

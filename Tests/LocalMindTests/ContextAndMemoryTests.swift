@@ -308,6 +308,19 @@ final class ChatMemoryStoreTests: XCTestCase {
 
 final class NewFieldPersistenceTests: XCTestCase {
 
+    func testCitationsAndDocumentsFromBeforeWebPagesStillDecode() throws {
+        let source = try JSONDecoder().decode(
+            MessageSource.self,
+            from: Data(#"{"id":"\#(UUID().uuidString)","documentName":"a.pdf","snippet":"text"}"#.utf8)
+        )
+        XCTAssertNil(source.webAddress)
+        let document = try JSONDecoder().decode(
+            KnowledgeDocument.self,
+            from: Data(#"{"id":"\#(UUID().uuidString)","name":"a.pdf","addedAt":0,"chunkCount":2}"#.utf8)
+        )
+        XCTAssertNil(document.webAddress)
+    }
+
     func testConversationSummaryFieldsRoundtrip() throws {
         var conversation = Conversation(title: "Long chat")
         conversation.messages = [ChatMessage(role: .user, content: "hi")]

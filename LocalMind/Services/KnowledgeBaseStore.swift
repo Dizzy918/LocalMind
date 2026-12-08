@@ -38,6 +38,9 @@ nonisolated struct KnowledgeDocument: Codable, Identifiable, Sendable {
     var sourcePath: String?
     /// The source file's modification date at index time.
     var fileModifiedAt: Date?
+    /// The page's address, for a document added from the web, so its
+    /// citations can open it. nil for files.
+    var webAddress: String?
 }
 
 /// A retrieval result paired with its source document name (for citations).
@@ -45,6 +48,8 @@ struct KnowledgeHit: Sendable {
     let documentName: String
     let text: String
     let score: Double
+    /// Where a web page document came from; nil for files.
+    var webAddress: String? = nil
 }
 
 private struct KnowledgeArchive: Codable {
@@ -750,7 +755,7 @@ final class KnowledgeBaseStore {
     /// Chunks + embeds off the main actor, then commits the result. Returns the
     /// number of chunks indexed (0 if the text yielded no usable vectors).
     @discardableResult
-    func addDocument(name: String, text: String, collection: String? = nil, sourcePath: String? = nil, fileModifiedAt: Date? = nil) async -> Int {
+    func addDocument(name: String, text: String, collection: String? = nil, sourcePath: String? = nil, fileModifiedAt: Date? = nil, webAddress: String? = nil) async -> Int {
         indexingJobs += 1
         defer { indexingJobs -= 1 }
 
@@ -791,7 +796,8 @@ final class KnowledgeBaseStore {
         if documents.isEmpty { embedderID = provider.id }
         documents.append(KnowledgeDocument(
             id: documentID, name: name, addedAt: Date(), chunkCount: produced.count,
-            collection: effectiveCollection, sourcePath: sourcePath, fileModifiedAt: fileModifiedAt
+            collection: effectiveCollection, sourcePath: sourcePath, fileModifiedAt: fileModifiedAt,
+            webAddress: webAddress
         ))
         chunks.append(contentsOf: produced)
         save()
@@ -1107,6 +1113,10 @@ final class KnowledgeBaseStore {
 
         let byID = Dictionary(searchable.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let names = Dictionary(documents.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        let addresses = Dictionary(
+            documents.compactMap { document in document.webAddress.map { (document.id, $0) } },
+            uniquingKeysWith: { first, _ in first }
+        )
 
         return fused
             .sorted { lhs, rhs in
@@ -1124,7 +1134,8 @@ final class KnowledgeBaseStore {
                     text: chunk.text,
                     // Report the semantic score when there is one; it's what
                     // the UI has always shown as match strength.
-                    score: vectorScores[entry.key] ?? entry.value
+                    score: vectorScores[entry.key] ?? entry.value,
+                    webAddress: addresses[chunk.documentID]
                 )
             }
     }

@@ -214,6 +214,25 @@ final class KnowledgeBaseEndToEndTests: XCTestCase {
         return url
     }
 
+    func testAWebPagesCitationCarriesItsAddress() async throws {
+        try XCTSkipUnless(EmbeddingService.isAvailable, "no on-device embeddings — skipping")
+        let store = KnowledgeBaseStore.shared
+        let indexed = await store.addDocument(
+            name: "e2e-Sourdough — example.com",
+            text: "A sourdough starter is fed flour and water every day until it doubles.",
+            webAddress: "https://example.com/sourdough"
+        )
+        try XCTSkipIf(indexed == 0, "document produced no vectors — skipping")
+        defer {
+            if let doc = store.documents.first(where: { $0.name == "e2e-Sourdough — example.com" }) {
+                store.removeDocument(doc)
+            }
+        }
+        let hits = await store.retrieve("how often is a sourdough starter fed", topK: 10, threshold: 0)
+        let hit = try XCTUnwrap(hits.first { $0.documentName == "e2e-Sourdough — example.com" })
+        XCTAssertEqual(hit.webAddress, "https://example.com/sourdough")
+    }
+
     func testCollectionsCanBeRenamedMergedAndDissolved() async throws {
         try XCTSkipUnless(EmbeddingService.isAvailable, "no on-device embeddings — skipping")
         let store = KnowledgeBaseStore.shared
