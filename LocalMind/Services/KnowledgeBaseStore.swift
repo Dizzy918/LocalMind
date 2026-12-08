@@ -52,6 +52,9 @@ private struct KnowledgeArchive: Codable {
     var chunks: [KnowledgeChunk]
     var embedderID: String?
     var watchedFolders: [String]?
+    /// Watched files the user deleted from the knowledge base. Optional so
+    /// archives written before it existed still decode.
+    var excludedSourcePaths: [String]?
 }
 
 // MARK: - Document Importing
@@ -367,6 +370,9 @@ final class KnowledgeBaseStore {
     private(set) var isSyncing = false
     /// Folders whose supported files are auto-indexed and kept in sync.
     private(set) var watchedFolders: [String] = []
+    /// Files in a watched folder that the user deleted from the knowledge
+    /// base. Sync leaves them out; it used to index them straight back.
+    private(set) var excludedSourcePaths: Set<String> = []
     /// The embedding provider this store was built with. Locked once the store
     /// has documents, since vectors from different models aren't comparable.
     private(set) var embedderID: String = "apple"
@@ -503,6 +509,38 @@ final class KnowledgeBaseStore {
         save()
     }
 
+    /// Deletes a document because the user asked to. One synced from a
+    /// watched folder stays out of the knowledge base while its file stays
+    /// in the folder, instead of coming back on the next sync.
+    func deleteDocument(_ document: KnowledgeDocument) {
+        excludeFromSync([document])
+        removeDocument(document)
+    }
+
+    private func excludeFromSync(_ removed: [KnowledgeDocument]) {
+        for document in removed {
+            guard let path = document.sourcePath,
+                  watchedFolders.contains(where: { Self.isFile(path, inFolder: $0) }) else { continue }
+            excludedSourcePaths.insert(path)
+        }
+    }
+
+    /// Whether `path` lies inside `folder` (at any depth).
+    nonisolated static func isFile(_ path: String, inFolder folder: String) -> Bool {
+        path.hasPrefix(folder.hasSuffix("/") ? folder : folder + "/")
+    }
+
+    /// The exclusions still worth keeping after a folder was listed: one
+    /// whose file is gone from the folder is dropped, so a new file that
+    /// takes its name later is indexed.
+    nonisolated static func excludedPaths(
+        _ excluded: Set<String>,
+        afterListing folder: String,
+        livePaths: Set<String>
+    ) -> Set<String> {
+        excluded.filter { !isFile($0, inFolder: folder) || livePaths.contains($0) }
+    }
+
     /// Moves a document into a collection (nil = uncategorised).
     func setCollection(_ collection: String?, for document: KnowledgeDocument) {
         guard let index = documents.firstIndex(where: { $0.id == document.id }) else { return }
@@ -516,8 +554,7 @@ final class KnowledgeBaseStore {
         documents.reduce(0) { $0 + ($1.collection == name ? 1 : 0) }
     }
 
-    /// Whether any of a collection's documents come from a watched folder,
-    /// and so would be indexed again on the next sync.
+    /// Whether any of a collection's documents come from a watched folder.
     func collectionHasWatchedFiles(_ name: String) -> Bool {
         documents.contains { document in
             document.collection == name && watchedFolders.contains { folder in
@@ -550,8 +587,10 @@ final class KnowledgeBaseStore {
     /// Ends a collection: its documents stay, ungrouped, or are deleted.
     func dissolveCollection(_ name: String, deletingDocuments: Bool) {
         if deletingDocuments {
-            let doomed = Set(documents.filter { $0.collection == name }.map(\.id))
+            let removed = documents.filter { $0.collection == name }
+            let doomed = Set(removed.map(\.id))
             guard !doomed.isEmpty else { return }
+            excludeFromSync(removed)
             chunks.removeAll { doomed.contains($0.documentID) }
             documents.removeAll { doomed.contains($0.id) }
         } else {
@@ -813,6 +852,7 @@ final class KnowledgeBaseStore {
     /// Stops watching a folder and removes the documents it contributed.
     func removeWatchedFolder(_ path: String) {
         watchedFolders.removeAll { $0 == path }
+        excludedSourcePaths = excludedSourcePaths.filter { !Self.isFile($0, inFolder: path) }
         for document in documents where document.sourcePath?.hasPrefix(path + "/") == true {
             chunks.removeAll { $0.documentID == document.id }
             documents.removeAll { $0.id == document.id }
@@ -856,6 +896,11 @@ final class KnowledgeBaseStore {
             let folderURL = URL(fileURLWithPath: folder)
             let files = DocumentImporter.collectSupportedFiles(from: [folderURL])
             let livePaths = Set(files.map(\.path))
+            let stillExcluded = Self.excludedPaths(excludedSourcePaths, afterListing: folder, livePaths: livePaths)
+            if stillExcluded != excludedSourcePaths {
+                excludedSourcePaths = stillExcluded
+                save()
+            }
 
             // Files that vanished → remove their documents.
             for document in documents
@@ -865,7 +910,7 @@ final class KnowledgeBaseStore {
             }
 
             let collection = folderURL.lastPathComponent
-            for file in files {
+            for file in files where !excludedSourcePaths.contains(file.path) {
                 let modified = (try? FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate]) as? Date
                 let existing = documents.first(where: { $0.sourcePath == file.path })
                 if let existing {
@@ -927,6 +972,7 @@ final class KnowledgeBaseStore {
         chunks = archive.chunks
         embedderID = archive.embedderID ?? "apple"
         watchedFolders = archive.watchedFolders ?? []
+        excludedSourcePaths = Set(archive.excludedSourcePaths ?? [])
     }
 
     private func save() {
@@ -939,7 +985,13 @@ final class KnowledgeBaseStore {
     }
 
     private func writeArchive() {
-        let archive = KnowledgeArchive(documents: documents, chunks: chunks, embedderID: embedderID, watchedFolders: watchedFolders)
+        let archive = KnowledgeArchive(
+            documents: documents,
+            chunks: chunks,
+            embedderID: embedderID,
+            watchedFolders: watchedFolders,
+            excludedSourcePaths: excludedSourcePaths.isEmpty ? nil : excludedSourcePaths.sorted()
+        )
         if let data = try? JSONEncoder().encode(archive) {
             try? data.write(to: fileURL, options: .atomic)
         }
