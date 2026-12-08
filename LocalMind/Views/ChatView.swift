@@ -1769,7 +1769,10 @@ struct ChatView: View {
         guard let index = conversation.messages.firstIndex(where: { $0.id == message.id }) else { return }
         let contextLimit = UserDefaults.standard.integer(forKey: "contextMessageLimit")
         let limit = contextLimit > 0 ? contextLimit : 10
-        let context = Array(conversation.messages[..<index].suffix(limit))
+        // As the chat itself sends it: without failure notices or stop notes.
+        let context = conversation.messages[..<index].suffix(limit)
+            .filter { !$0.isFailureNotice }
+            .map(\.forModel)
         comparison = ModelComparisonRequest(
             messageID: message.id,
             contextMessages: context,
