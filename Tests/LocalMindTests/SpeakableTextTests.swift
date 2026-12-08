@@ -214,6 +214,16 @@ final class MarkdownBlockParsingTests: XCTestCase {
 
 final class MarkdownHTMLTests: XCTestCase {
 
+    func testOnlyWebAndMailLinksOpenFromAnswers() throws {
+        for link in ["https://example.com", "HTTP://example.com/a", "mailto:someone@example.com"] {
+            XCTAssertTrue(MarkdownHTML.isOpenableLink(try XCTUnwrap(URL(string: link))), link)
+        }
+        for link in ["localmind://ask?prompt=delete", "file:///Applications/Calculator.app",
+                     "shortcuts://run-shortcut?name=x", "javascript:alert(1)", "relative/path"] {
+            XCTAssertFalse(MarkdownHTML.isOpenableLink(try XCTUnwrap(URL(string: link))), link)
+        }
+    }
+
     func testInlineMarkdownBecomesTagsAndTextIsEscaped() {
         XCTAssertEqual(
             MarkdownHTML.inline("**Bold**, *soft* and `a<b`"),
