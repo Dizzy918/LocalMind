@@ -1823,8 +1823,6 @@ struct ChatView: View {
         dataStore.saveConversation(conversation)
     }
 
-    /// Replace a user message's content and regenerate the AI response from that point.
-    /// Drops everything after the edited message, then asks the AI to respond again.
     /// Editing a question asks it again. Editing an answer keeps the change
     /// as a new version of it, which what's asked next builds on.
     private func editAction(for message: ChatMessage) -> ((String) -> Void)? {
@@ -1847,6 +1845,8 @@ struct ChatView: View {
         dataStore.saveConversation(conversation)
     }
 
+    /// Replace a user message's content and regenerate the AI response from that point.
+    /// Drops everything after the edited message, then asks the AI to respond again.
     private func editAndResend(message: ChatMessage, newContent: String) {
         guard let index = conversation.messages.firstIndex(where: { $0.id == message.id }) else { return }
 
@@ -1949,9 +1949,6 @@ struct ChatView: View {
         conversation.branches.removeAll { $0.id == branch.id }
     }
 
-    /// Opens the side-by-side compare sheet for an assistant message, capturing
-    /// the same prior context that produced it so a different model answers the
-    /// identical prompt. The result is non-destructive until the user chooses.
     /// A ⚠️ notice isn't something to answer.
     private func quoteAction(for message: ChatMessage) -> (() -> Void)? {
         guard !message.isFailureNotice else { return nil }
@@ -1979,6 +1976,9 @@ struct ChatView: View {
         NotificationCenter.default.post(name: .openConversation, object: copy.id)
     }
 
+    /// Opens the side-by-side compare sheet for an assistant message, capturing
+    /// the same prior context that produced it so a different model answers the
+    /// identical prompt. The result is non-destructive until the user chooses.
     private func startComparison(for message: ChatMessage) {
         guard let index = conversation.messages.firstIndex(where: { $0.id == message.id }) else { return }
         let contextLimit = UserDefaults.standard.integer(forKey: "contextMessageLimit")
