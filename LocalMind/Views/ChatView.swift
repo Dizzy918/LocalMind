@@ -202,7 +202,9 @@ struct ChatView: View {
         .onChange(of: conversation.messages.count) { oldCount, newCount in
             // A background generation just delivered into the visible chat.
             generationService.markSeen(conversation.id)
-            if newCount > oldCount,
+            // Voice Mode reads its own answers; speaking here too would
+            // restart the same utterance and could reopen its mic mid-answer.
+            if newCount > oldCount, !showingVoiceMode,
                let last = conversation.messages.last, last.role == .assistant,
                UserDefaults.standard.bool(forKey: "autoReadResponses") {
                 voiceManager.speak(text: last.content)

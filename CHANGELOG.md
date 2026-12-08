@@ -50,6 +50,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Reading a new answer aloud while another was still playing no longer marks speech as finished early, which could reopen Voice Mode's microphone mid-answer.
+- With "Read responses aloud" on, Voice Mode no longer has each answer started twice.
 - Remote (HTTP) MCP servers get the `initialized` notification before the first request, as the spec requires; it was posted without waiting, so a request could overtake it and a strict server refused it. Disconnecting now ends the session on the server (HTTP DELETE) instead of leaving it to time out
 - Attached and pasted images reach the model at up to 1568 pixels on the long side instead of 800 points (1600 px on Retina, 800 elsewhere), so text in a screenshot stays readable; transparent areas become white instead of black, which had turned dark-on-transparent diagrams into black squares; the floating bubble's screenshots are resized the same way instead of being sent at full display resolution
 - In Ask multiple agents, a reasoning model's `<think>` text no longer shows raw in its column, the moderator or the synthesis while it streams; it shows "Thinking…" until the answer starts
