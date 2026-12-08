@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- **Open in New Window** in a chat's right-click menu in the sidebar, to keep two chats side by side
 - A chat's token count turns orange once the chat is longer than the context window, and says on hover that the model now reads a summary of the oldest messages
 - Settings → Data → **Storage** shows how much space LocalMind's data takes, with **Show in Finder** for its folder
 - When macOS runs critically low on memory and nothing is being answered, LocalMind asks Ollama to unload the models its chats loaded, instead of leaving them in memory for the rest of their keep-alive

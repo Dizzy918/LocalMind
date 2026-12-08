@@ -49,6 +49,7 @@ struct SidebarView: View {
     var adjacentChatRequest: AdjacentChatRequest? = nil
 
     @Environment(\.openSettings) private var openSettingsAction
+    @Environment(\.openWindow) private var openWindow
 
     @AppStorage(AppAppearance.darkModeKey) private var isDarkMode: Bool = true
     @AppStorage(AppAppearance.matchSystemKey) private var matchSystemAppearance: Bool = false
@@ -702,6 +703,13 @@ struct SidebarView: View {
                                         selectedConversationID = dataStore.duplicateConversation(conversation).id
                                     } label: {
                                         Label("Duplicate", systemImage: "plus.square.on.square")
+                                    }
+
+                                    Button {
+                                        FrontWindow.pendingConversationID = conversation.id
+                                        openWindow(id: "main")
+                                    } label: {
+                                        Label("Open in New Window", systemImage: "macwindow.badge.plus")
                                     }
 
                                     Button {
