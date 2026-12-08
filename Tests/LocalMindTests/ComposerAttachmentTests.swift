@@ -113,6 +113,9 @@ final class ComposerAttachmentTests: XCTestCase {
         XCTAssertEqual(folder.text, "── Sources/main.swift ──\nprint(1)\n\n── README.md ──\n# App\n```sh\nmake\n```\n\n[… 3 more files not included]")
         XCTAssertEqual(MessageMarkdownView.parse(folder.messageText), [.attachment(name: "app (2 files)", text: folder.text)])
         XCTAssertEqual(ComposerAttachment.folder(named: "notes", files: [("a.txt", "x")]).name, "notes (1 file)")
+        let app = URL(fileURLWithPath: "/Users/me/app", isDirectory: true)
+        XCTAssertEqual(ComposerAttachment.relativePath(of: URL(fileURLWithPath: "/Users/me/app/Sources/main.swift"), in: app), "Sources/main.swift")
+        XCTAssertEqual(ComposerAttachment.relativePath(of: URL(fileURLWithPath: "/Users/me/application/x.swift"), in: app), "x.swift")
         XCTAssertFalse(ComposerAttachment.folder(named: "notes", files: [("a.txt", "x")], skipped: 1).text.contains("files not"))
     }
 
