@@ -989,6 +989,7 @@ struct ChatView: View {
                             onSelectVariant: message.role == .assistant ? { index in selectVariant(for: message, index: index) } : nil,
                             onContinue: continueAction(for: message),
                             onRetry: retryAction(for: message),
+                            onQuote: quoteAction(for: message),
                             onNewChatFromHere: newChatAction(for: message)
                         )
                         .id(message.id)
@@ -1835,6 +1836,21 @@ struct ChatView: View {
     /// Opens the side-by-side compare sheet for an assistant message, capturing
     /// the same prior context that produced it so a different model answers the
     /// identical prompt. The result is non-destructive until the user chooses.
+    /// A ⚠️ notice isn't something to answer.
+    private func quoteAction(for message: ChatMessage) -> (() -> Void)? {
+        guard !message.isFailureNotice else { return nil }
+        return { quoteInReply(message) }
+    }
+
+    /// The message, quoted, above whatever is already in the message box.
+    private func quoteInReply(_ message: ChatMessage) {
+        let quote = ConversationExport.quote(of: message)
+        guard !quote.isEmpty else { return }
+        let typed = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
+        inputText = quote + "\n\n" + typed
+        isInputFocused = true
+    }
+
     private func newChatAction(for message: ChatMessage) -> (() -> Void)? {
         guard message.role == .assistant else { return nil }
         return { newChat(from: message) }

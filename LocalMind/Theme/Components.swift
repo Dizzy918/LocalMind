@@ -218,6 +218,8 @@ struct MessageBubble: View {
     var onContinue: (() -> Void)? = nil
     /// Asks again for an answer that failed.
     var onRetry: (() -> Void)? = nil
+    /// Puts this message, quoted, in the message box.
+    var onQuote: (() -> Void)? = nil
     /// Opens a new chat holding the conversation up to this answer.
     var onNewChatFromHere: (() -> Void)? = nil
 
@@ -232,6 +234,7 @@ struct MessageBubble: View {
         onSelectVariant: ((Int) -> Void)? = nil,
         onContinue: (() -> Void)? = nil,
         onRetry: (() -> Void)? = nil,
+        onQuote: (() -> Void)? = nil,
         onNewChatFromHere: (() -> Void)? = nil
     ) {
         self.message = message
@@ -244,6 +247,7 @@ struct MessageBubble: View {
         self.onSelectVariant = onSelectVariant
         self.onContinue = onContinue
         self.onRetry = onRetry
+        self.onQuote = onQuote
         self.onNewChatFromHere = onNewChatFromHere
     }
 
@@ -551,6 +555,12 @@ struct MessageBubble: View {
                 NSPasteboard.general.setString(ConversationExport.visibleText(of: message), forType: .string)
             } label: {
                 Label("Copy", systemImage: "doc.on.doc")
+            }
+
+            if let onQuote {
+                Button(action: onQuote) {
+                    Label("Quote in Reply", systemImage: "text.quote")
+                }
             }
 
             if isUser, onEdit != nil {
