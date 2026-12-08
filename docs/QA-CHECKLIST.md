@@ -225,6 +225,10 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 - [ ] Settings → Providers: start pulling a model, switch to another Settings
       tab and back, then close Settings and reopen it. The download is still
       running and finishes; the model appears in the list.
+- [ ] Ask for a long answer and switch to another app. When it's done, a
+      notification names the chat and the Dock icon shows 1. Click the
+      notification: the chat opens and the badge clears. Turn the setting off
+      in Settings → General → Notifications: only the badge comes.
 
 ## 8. Updates (2 min)
 

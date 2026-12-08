@@ -302,6 +302,12 @@ struct LocalMindApp: App {
                         _ = UpdaterService.shared
                     }
 
+                    // The Dock badge and "answer ready" notification for
+                    // answers that land while LocalMind is in the background.
+                    sharedGenerationService.onAnswerFinished = { conversation, answer in
+                        AnswerNotifier.shared.answerFinished(in: conversation, answer: answer)
+                    }
+
                     // "Ask LocalMind" in every app's Services menu.
                     servicesProvider.onAsk = { text in
                         guard sharedProfileStore.isSignedIn else { return }

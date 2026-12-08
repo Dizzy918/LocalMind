@@ -93,6 +93,12 @@ final class ChatGenerationService {
     /// Conversations with a rolling-summary refresh in flight.
     private var summaryTasks: Set<UUID> = []
 
+    /// Told when an answer lands, for the Dock badge and notification while
+    /// LocalMind is in the background.
+    @ObservationIgnored var onAnswerFinished: ((_ conversation: Conversation, _ answer: String) -> Void)?
+    /// Automated asks, whose caller takes the answer itself: nothing to announce.
+    @ObservationIgnored private var quietConversations: Set<UUID> = []
+
     private let dataStore: DataStore
     private let aiManager: AIServiceManager
 
@@ -295,6 +301,8 @@ final class ChatGenerationService {
         }
         dataStore.saveConversation(conversation)
         let id = conversation.id
+        quietConversations.insert(id)
+        defer { quietConversations.remove(id) }
 
         start(conversationID: id)
 
@@ -645,6 +653,9 @@ final class ChatGenerationService {
                         conversation.updatedAt = Date()
                         dataStore.saveConversation(conversation)
                         unseenFinished.insert(conversationID)
+                        if !quietConversations.contains(conversationID) {
+                            onAnswerFinished?(conversation, finalText)
+                        }
 
                         // Post-generation housekeeping, both off the critical path:
                         // remember this exchange, and refresh the rolling summary

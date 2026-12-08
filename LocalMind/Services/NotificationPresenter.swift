@@ -7,6 +7,7 @@
 //  and the memory warning vanished whenever a LocalMind window had focus.
 //
 
+import AppKit
 import Foundation
 import UserNotifications
 
@@ -16,5 +17,16 @@ nonisolated final class NotificationPresenter: NSObject, UNUserNotificationCente
     func userNotificationCenter(_ center: UNUserNotificationCenter,
                                 willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
         [.banner, .list, .sound]
+    }
+
+    /// A click on "answer ready" opens its chat.
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                didReceive response: UNNotificationResponse) async {
+        guard let raw = response.notification.request.content.userInfo[AnswerNotifier.conversationKey] as? String,
+              let id = UUID(uuidString: raw) else { return }
+        await MainActor.run {
+            NSApplication.shared.activate(ignoringOtherApps: true)
+            NotificationCenter.default.post(name: .openConversation, object: id)
+        }
     }
 }
