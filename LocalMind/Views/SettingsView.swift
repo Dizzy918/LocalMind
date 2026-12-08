@@ -32,6 +32,7 @@ struct SettingsView: View {
     @AppStorage(AppLayout.storageKey) private var layoutRaw: String = AppLayout.classic.rawValue
     @AppStorage("bubbleWindowAlwaysOnTop") private var bubbleWindowAlwaysOnTop: Bool = false
     @AppStorage("autoReadResponses") private var autoReadResponses: Bool = false
+    @AppStorage(AnswerNotifier.enabledKey) private var notifyWhenAnswerReady: Bool = true
     @AppStorage("enableGlobalShortcut") private var enableGlobalShortcut: Bool = false
     @AppStorage("defaultSystemPrompt") private var defaultSystemPrompt: String = "You are LocalMind, a helpful, concise AI assistant. Provide clear, actionable responses. Use markdown formatting when appropriate."
     @AppStorage("contextMessageLimit") private var contextMessageLimit: Int = 10
@@ -176,6 +177,13 @@ struct SettingsView: View {
             
             Section("Voice") {
                 Toggle("Auto-read AI Responses", isOn: $autoReadResponses)
+            }
+
+            Section("Notifications") {
+                Toggle("Notify when an answer is ready while LocalMind is in the background", isOn: $notifyWhenAnswerReady)
+                Text("The Dock icon also counts the answers that came in while you were away.")
+                    .font(AppTheme.Typography.captionSecondary)
+                    .foregroundStyle(AppTheme.Colors.textTertiary)
             }
             
             Section("Hotkeys") {

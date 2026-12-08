@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- An answer that comes in while LocalMind is in the background is counted on the **Dock icon**, and a **notification** names the chat and opens it when clicked (Settings → General → Notifications turns the notification off). Shortcuts asks, which hand their answer back, don't notify
 - **Find in Conversation** marks the words it found in the current match, not just the message they're in
 - A chat that runs over several days is divided by day — Today, Yesterday, a weekday, or the date
 - **⌥⌘F** searches all chats: it opens the sidebar's search field, opening the sidebar first if it's hidden or collapsed

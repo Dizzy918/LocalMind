@@ -316,4 +316,11 @@ final class AppAppearanceTests: XCTestCase {
         XCTAssertNil(MessageMarkdownView.marked("Anything", term: " "))
         XCTAssertNil(MessageMarkdownView.marked("Anything", term: nil))
     }
+
+    func testAnAnswerReadyNoticeShowsTheStartOfTheAnswer() {
+        XCTAssertEqual(AnswerNotifier.preview(of: "<think>planning</think>\n\nLisbon,\n in May."), "Lisbon, in May.")
+        let long = String(repeating: "word ", count: 100)
+        let preview = AnswerNotifier.preview(of: long, limit: 20)
+        XCTAssertEqual(preview, "word word word word…")
+    }
 }
