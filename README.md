@@ -39,7 +39,7 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **Voice Input** — speech-to-text with live waveform visualization and auto-punctuation
 - **Text-to-Speech** — read AI responses aloud
 - **Vision** — drag & drop or paste images for analysis (requires a vision model like LLaVA)
-- **File Attachments** — drop PDFs and text files directly into the chat
+- **File Attachments** — drop PDFs, Office and OpenDocument files, spreadsheets, subtitles, notebooks and text files directly into the chat
 - **Chat with Your Documents** — add PDFs, Word, PowerPoint, Excel, OpenDocument, EPUB, HTML, RTF, subtitles, Jupyter notebooks, source code, and images to a local knowledge base; relevant passages are retrieved, **cited**, and grounded into answers. Scanned PDFs and images are read with on-device OCR (Vision). Embeds on-device via Apple's NaturalLanguage by default, or via Ollama's `nomic-embed-text` for higher-quality retrieval — nothing is uploaded
 - **Agents** — create reusable AI personas, each with its own instructions, pinned backend & model, creativity level, and tool/knowledge-base access; assign one per conversation. Ships with starter agents (Researcher, Coder, Writer, Critic)
 - **Projects** — group conversations into workspaces that carry defaults: a project picks the agent, knowledge collections, and standing context every chat inside inherits
@@ -325,8 +325,10 @@ Config/
 | `Cmd + N` | New conversation (new tab in the tabbed layout) |
 | `Cmd + Shift + N` | New window |
 | `Cmd + T` / `Cmd + Shift + T` | Open a conversation in a tab / reopen the closed tab (tabbed layout) |
+| `Cmd + W` | Close the tab (tabbed layout) or the window |
 | `Cmd + F` | Find in conversation |
 | `Cmd + Shift + F` | Focus Timer |
+| `Cmd + P` / `Cmd + Shift + P` | Print the conversation / Page Setup |
 | `Cmd + V` | Paste an image or text |
 | `Up / Down` | Navigate prompt history |
 | `Option + Space` | Toggle floating bubble (global; off by default, change it in Settings → General → Hotkeys) |
