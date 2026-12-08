@@ -84,6 +84,20 @@ nonisolated enum ConversationExport {
         return body
     }
 
+    /// A file name for the export: no path separators or colons, no leading
+    /// dot (a hidden file), not empty, and short enough to read in Finder.
+    static func fileName(for title: String, maxLength: Int = 80) -> String {
+        let forbidden = CharacterSet(charactersIn: "/:\\").union(.newlines).union(.controlCharacters)
+        var name = title.unicodeScalars
+            .map { forbidden.contains($0) ? "-" : String($0) }
+            .joined()
+            .split(whereSeparator: \.isWhitespace)
+            .joined(separator: "_")
+        while name.hasPrefix(".") || name.hasPrefix("-") || name.hasPrefix("_") { name.removeFirst() }
+        if name.count > maxLength { name = String(name.prefix(maxLength)) }
+        return name.isEmpty ? "Conversation" : name
+    }
+
     /// An attached picture inlined, so the export stands on its own.
     static func imageDataURL(_ data: Data) -> String? {
         guard !data.isEmpty else { return nil }

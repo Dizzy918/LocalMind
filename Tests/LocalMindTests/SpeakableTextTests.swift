@@ -326,6 +326,15 @@ final class ConversationExportTests: XCTestCase {
         XCTAssertNil(ConversationExport.imageDataURL(Data()))
     }
 
+    func testExportFileNamesAreSafe() {
+        XCTAssertEqual(ConversationExport.fileName(for: "Plan a trip"), "Plan_a_trip")
+        XCTAssertEqual(ConversationExport.fileName(for: "Q3: revenue/costs"), "Q3-_revenue-costs")
+        XCTAssertEqual(ConversationExport.fileName(for: ".hidden notes"), "hidden_notes")
+        XCTAssertEqual(ConversationExport.fileName(for: "  \n "), "Conversation")
+        XCTAssertEqual(ConversationExport.fileName(for: "🔗 Draft\nand review"), "🔗_Draft-and_review")
+        XCTAssertEqual(ConversationExport.fileName(for: String(repeating: "a", count: 200)).count, 80)
+    }
+
     func testOlderChatsKeepTheAttachedFileTextOut() {
         let legacy = ChatMessage(
             role: .user,
