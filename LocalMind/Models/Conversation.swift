@@ -240,6 +240,23 @@ nonisolated struct Conversation: Identifiable, Codable, Sendable {
         return copy
     }
 
+    /// The heading a chat is listed under in the sidebar: Pinned, then by
+    /// when it was last active — Today, Yesterday, Previous 7 Days, Previous
+    /// 30 Days, then its month this year and its year before that.
+    static func listGroup(lastActive date: Date, isPinned: Bool, now: Date = Date(), calendar: Calendar = .current) -> String {
+        if isPinned { return "Pinned" }
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date),
+                                           to: calendar.startOfDay(for: now)).day ?? 0
+        if days <= 0 { return "Today" }
+        if days == 1 { return "Yesterday" }
+        if days < 7 { return "Previous 7 Days" }
+        if days < 30 { return "Previous 30 Days" }
+        if calendar.isDate(date, equalTo: now, toGranularity: .year) {
+            return calendar.standaloneMonthSymbols[calendar.component(.month, from: date) - 1]
+        }
+        return String(calendar.component(.year, from: date))
+    }
+
     static func isStandInTitle(_ title: String, firstMessage: String) -> Bool {
         title == "New Conversation" || title == provisionalTitle(from: firstMessage)
     }

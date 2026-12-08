@@ -33,7 +33,7 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **Modern Chat UI** — centered content column, suggestion chips, hover actions, markdown rendering
 - **Message Editing** — edit past user messages to fork the conversation from that point
 - **Regenerate Responses** — get a different answer with one click
-- **Pin & Archive** — pin important conversations to the top, archive old ones
+- **Pin & Archive** — pin important conversations to the top, archive old ones; the list is grouped by Today, Yesterday, Previous 7 Days and so on
 - **Multi-format Export** — Markdown, JSON, HTML, plain text, or PDF on pages of your paper size
 - **Token Counter** — approximate token count shown per conversation
 - **Voice Input** — speech-to-text with live waveform visualization and auto-punctuation
