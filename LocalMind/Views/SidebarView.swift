@@ -587,10 +587,9 @@ struct SidebarView: View {
                     } else {
                         // Headed by when each was last active; search results
                         // aren't pinned first, so they're grouped by date alone.
-                        let now = Date()
+                        let grouper = Conversation.ListGrouper()
                         let groups = conversations.map {
-                            Conversation.listGroup(lastActive: $0.updatedAt,
-                                                   isPinned: searchQuery.isEmpty && $0.isPinned, now: now)
+                            grouper.group(lastActive: $0.updatedAt, isPinned: searchQuery.isEmpty && $0.isPinned)
                         }
                         ForEach(Array(conversations.enumerated()), id: \.element.id) { index, conversation in
                             if !isCompact, index == 0 || groups[index] != groups[index - 1] {

@@ -272,17 +272,40 @@ nonisolated struct Conversation: Identifiable, Codable, Sendable {
     /// when it was last active — Today, Yesterday, Previous 7 Days, Previous
     /// 30 Days, then its month this year and its year before that.
     static func listGroup(lastActive date: Date, isPinned: Bool, now: Date = Date(), calendar: Calendar = .current) -> String {
-        if isPinned { return "Pinned" }
-        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date),
-                                           to: calendar.startOfDay(for: now)).day ?? 0
-        if days <= 0 { return "Today" }
-        if days == 1 { return "Yesterday" }
-        if days < 7 { return "Previous 7 Days" }
-        if days < 30 { return "Previous 30 Days" }
-        if calendar.isDate(date, equalTo: now, toGranularity: .year) {
-            return calendar.standaloneMonthSymbols[calendar.component(.month, from: date) - 1]
+        ListGrouper(now: now, calendar: calendar).group(lastActive: date, isPinned: isPinned)
+    }
+
+    /// `listGroup` for a whole list: the day boundaries are worked out once,
+    /// so each chat costs a few comparisons. The sidebar is drawn again with
+    /// every word of an answer coming in.
+    nonisolated struct ListGrouper {
+        private let calendar: Calendar
+        private let today: Date
+        private let yesterday: Date
+        private let weekAgo: Date
+        private let monthAgo: Date
+        private let thisYear: Date
+
+        init(now: Date = Date(), calendar: Calendar = .current) {
+            self.calendar = calendar
+            today = calendar.startOfDay(for: now)
+            yesterday = calendar.date(byAdding: .day, value: -1, to: today) ?? today
+            weekAgo = calendar.date(byAdding: .day, value: -6, to: today) ?? today
+            monthAgo = calendar.date(byAdding: .day, value: -29, to: today) ?? today
+            thisYear = calendar.dateInterval(of: .year, for: now)?.start ?? today
         }
-        return String(calendar.component(.year, from: date))
+
+        func group(lastActive date: Date, isPinned: Bool) -> String {
+            if isPinned { return "Pinned" }
+            if date >= today { return "Today" }
+            if date >= yesterday { return "Yesterday" }
+            if date >= weekAgo { return "Previous 7 Days" }
+            if date >= monthAgo { return "Previous 30 Days" }
+            if date >= thisYear {
+                return calendar.standaloneMonthSymbols[calendar.component(.month, from: date) - 1]
+            }
+            return String(calendar.component(.year, from: date))
+        }
     }
 
     static func isStandInTitle(_ title: String, firstMessage: String) -> Bool {
