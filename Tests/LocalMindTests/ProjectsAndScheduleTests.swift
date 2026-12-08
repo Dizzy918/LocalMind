@@ -386,6 +386,47 @@ final class ScheduleServiceTests: XCTestCase {
         XCTAssertFalse(ScheduleService.isDue(run, now: calendar.date(from: tuesday)!, calendar: calendar))
     }
 
+    func testNextRunFollowsTheDueRules() {
+        let daily = ScheduledRun(name: "Morning", prompt: "hi", hour: 9, minute: 0)
+        // Before the slot: today. After it, not yet run: still owed today.
+        XCTAssertEqual(ScheduleService.nextRun(daily, after: monday(hour: 8, minute: 0), calendar: calendar), monday(hour: 9, minute: 0))
+        XCTAssertEqual(ScheduleService.nextRun(daily, after: monday(hour: 10, minute: 0), calendar: calendar), monday(hour: 9, minute: 0))
+        // Ran today: tomorrow.
+        var ran = daily
+        ran.lastRunDate = monday(hour: 9, minute: 1)
+        XCTAssertEqual(
+            ScheduleService.nextRun(ran, after: monday(hour: 10, minute: 0), calendar: calendar),
+            calendar.date(byAdding: .day, value: 1, to: monday(hour: 9, minute: 0))
+        )
+        // Made after today's slot: starts tomorrow.
+        var armed = daily
+        armed.armedAt = monday(hour: 15, minute: 0)
+        XCTAssertEqual(
+            ScheduleService.nextRun(armed, after: monday(hour: 15, minute: 0), calendar: calendar),
+            calendar.date(byAdding: .day, value: 1, to: monday(hour: 9, minute: 0))
+        )
+        // Switched off: never.
+        var off = daily
+        off.enabled = false
+        XCTAssertNil(ScheduleService.nextRun(off, after: monday(hour: 8, minute: 0), calendar: calendar))
+    }
+
+    func testNextRunSkipsDaysTheFrequencyLeavesOut() {
+        // Friday 2026-07-17 after the slot, already run: weekdays resume Monday the 20th.
+        var friday = DateComponents(); friday.year = 2026; friday.month = 7; friday.day = 17; friday.hour = 10
+        let fridayDate = calendar.date(from: friday)!
+        var standup = ScheduledRun(name: "Standup", prompt: "hi", hour: 9, minute: 0, frequency: .weekdays)
+        standup.lastRunDate = fridayDate
+        let next = ScheduleService.nextRun(standup, after: fridayDate, calendar: calendar)
+        XCTAssertEqual(next.map { calendar.component(.day, from: $0) }, 20)
+
+        // Weekly on Wednesday, asked on Monday: Wednesday the 15th.
+        let weekly = ScheduledRun(name: "Review", prompt: "hi", hour: 9, minute: 0, frequency: .weekly, weekday: 4)
+        let wednesday = ScheduleService.nextRun(weekly, after: monday(hour: 10, minute: 0), calendar: calendar)
+        XCTAssertEqual(wednesday.map { calendar.component(.day, from: $0) }, 15)
+        XCTAssertEqual(wednesday.map { calendar.component(.hour, from: $0) }, 9)
+    }
+
     func testLegacyRunWithoutWeekdayFieldDecodes() throws {
         // Runs saved before the weekday field existed must still decode.
         let legacy = """

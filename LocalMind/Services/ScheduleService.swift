@@ -152,21 +152,40 @@ final class ScheduleService {
     /// time has passed today, it hasn't already run today, and the frequency
     /// allows today.
     nonisolated static func isDue(_ run: ScheduledRun, now: Date, calendar: Calendar) -> Bool {
-        guard run.enabled else { return false }
-        switch run.frequency {
-        case .weekdays:
-            let weekday = calendar.component(.weekday, from: now)
-            if weekday == 1 || weekday == 7 { return false } // Sunday / Saturday
-        case .weekly:
-            if calendar.component(.weekday, from: now) != (run.weekday ?? 2) { return false }
-        case .daily:
-            break
-        }
+        guard run.enabled, fires(run, on: now, calendar: calendar) else { return false }
         guard let scheduledToday = calendar.date(bySettingHour: run.hour, minute: run.minute, second: 0, of: now),
               now >= scheduledToday else { return false }
         if let armed = run.armedAt, scheduledToday < armed { return false }
         if let last = run.lastRunDate, calendar.isDate(last, inSameDayAs: now) { return false }
         return true
+    }
+
+    /// Whether the run's frequency includes the day `date` falls on.
+    nonisolated static func fires(_ run: ScheduledRun, on date: Date, calendar: Calendar) -> Bool {
+        let weekday = calendar.component(.weekday, from: date)
+        switch run.frequency {
+        case .daily: return true
+        case .weekdays: return weekday != 1 && weekday != 7 // not Sunday / Saturday
+        case .weekly: return weekday == (run.weekday ?? 2)
+        }
+    }
+
+    /// When the run fires next, by the same rules as `isDue`: a slot that has
+    /// passed today without running is still owed and comes back as is.
+    /// nil when the run is switched off.
+    nonisolated static func nextRun(_ run: ScheduledRun, after now: Date, calendar: Calendar) -> Date? {
+        guard run.enabled else { return nil }
+        let today = calendar.startOfDay(for: now)
+        for offset in 0...8 {
+            guard let day = calendar.date(byAdding: .day, value: offset, to: today),
+                  fires(run, on: day, calendar: calendar),
+                  let slot = calendar.date(bySettingHour: run.hour, minute: run.minute, second: 0, of: day)
+            else { continue }
+            if let armed = run.armedAt, slot < armed { continue }
+            if let last = run.lastRunDate, calendar.isDate(last, inSameDayAs: slot) { continue }
+            return slot
+        }
+        return nil
     }
 
     /// The 30-second timer only exists while there's an enabled run to fire —

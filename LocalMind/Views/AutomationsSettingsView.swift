@@ -95,6 +95,15 @@ struct AutomationsSettingsView: View {
         }
     }
 
+    /// "today 09:00", "tomorrow 09:00" or "Mon 09:00".
+    private static func nextRunLabel(_ date: Date) -> String {
+        let time = date.formatted(date: .omitted, time: .shortened)
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) { return "today \(time)" }
+        if calendar.isDateInTomorrow(date) { return "tomorrow \(time)" }
+        return "\(date.formatted(.dateTime.weekday(.abbreviated))) \(time)"
+    }
+
     private func runRow(_ run: ScheduledRun) -> some View {
         HStack(spacing: AppTheme.Spacing.md) {
             Toggle("", isOn: Binding(
@@ -124,6 +133,11 @@ struct AutomationsSettingsView: View {
                     }
                     if let last = run.lastRunDate {
                         Text("last ran \(last.formatted(.relative(presentation: .named)))")
+                            .font(AppTheme.Typography.captionSecondary)
+                            .foregroundStyle(.tertiary)
+                    }
+                    if let next = ScheduleService.nextRun(run, after: Date(), calendar: .current) {
+                        Text(next <= Date() ? "due now" : "next \(Self.nextRunLabel(next))")
                             .font(AppTheme.Typography.captionSecondary)
                             .foregroundStyle(.tertiary)
                     }
