@@ -79,6 +79,8 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 - [ ] **Watch a folder**, then delete one of its documents and press Sync now:
       it stays gone, and the folder's row says "1 left out". Click that: the
       document comes back. Right-click a watched document → Show in Finder.
+- [ ] Import a PowerPoint deck of more than ten slides and an .odt file. Ask
+      about something on slide 10 and in the document: both are cited.
 
 ## 4. Conversations & data (5 min)
 
@@ -125,6 +127,15 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       Its row says "next today HH:MM"; when the time passes an unread chat
       arrives and the row moves on to the next weekday. Make another for a time
       already past today as a daily run: it says "next tomorrow", not "due now".
+- [ ] Settings → General → Hotkeys: enable the global shortcut. macOS does not
+      ask for Accessibility access. Record ⌥A; the button reads "⌥ A" and stays
+      that way after relaunch. ⇧A alone beeps and isn't taken.
+- [ ] Press the shortcut with the pointer on a second display: the bubble
+      opens there. Its screenshot button captures the screen without the
+      bubble in it, and the model can read text in the screenshot.
+- [ ] Settings → Providers: start pulling a model, switch to another Settings
+      tab and back, then close Settings and reopen it. The download is still
+      running and finishes; the model appears in the list.
 
 ## 8. Updates (2 min)
 
