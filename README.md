@@ -256,6 +256,7 @@ LocalMind/
 │   ├── AppleFoundationModelService.swift  # Apple Intelligence
 │   ├── ServerTokenStore.swift  # API token for the OpenAI-compatible server (Keychain)
 │   ├── ModelRecommender.swift  # First-model suggestion for this Mac
+│   ├── ModelPullModel.swift    # Model downloads that outlive Settings
 │   ├── TokenEstimator.swift    # Token counts for context budgeting
 │   ├── KnowledgeBaseStore.swift # Documents, collections, OCR, watched folders
 │   ├── EmbeddingProvider.swift # Embedding backends (NaturalLanguage, Ollama)

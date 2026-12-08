@@ -16,15 +16,12 @@ struct ModelManagerView: View {
     let aiManager: AIServiceManager
 
     @State private var pullName = ""
-    @State private var isPulling = false
-    @State private var pullStatus = ""
-    @State private var pullFraction: Double?
-    @State private var pullError: String?
-    @State private var pullTask: Task<Void, Never>?
-    /// The pull that owns `isPulling`: a cancelled pull finishes after its
-    /// replacement started and must not clear the new one's progress.
-    @State private var pullID: UUID?
     @State private var modelPendingDeletion: OllamaModel?
+    /// The download in progress. It lives outside this view so switching
+    /// Settings tabs or closing the window doesn't stop it.
+    private let pull = ModelPullModel.shared
+
+    private var isPulling: Bool { pull.isPulling }
 
     /// Common starter models, so pulling doesn't require knowing exact tags.
     private static let suggestedModels: [(name: String, blurb: String)] = [
@@ -54,7 +51,6 @@ struct ModelManagerView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .onDisappear { pullTask?.cancel() }
     }
 
     // MARK: - Ollama
@@ -137,19 +133,19 @@ struct ModelManagerView: View {
 
             if isPulling {
                 VStack(alignment: .leading, spacing: 4) {
-                    if let fraction = pullFraction {
+                    if let fraction = pull.fraction {
                         ProgressView(value: fraction)
                     } else {
                         ProgressView()
                             .controlSize(.small)
                     }
-                    Text(pullStatus.isEmpty ? "Starting download…" : pullStatus)
+                    Text("\(pull.modelName): \(pull.status.isEmpty ? "starting download…" : pull.status)")
                         .font(AppTheme.Typography.captionSecondary)
                         .foregroundStyle(.secondary)
                 }
             }
 
-            if let pullError {
+            if let pullError = pull.errorMessage {
                 Label(pullError, systemImage: "exclamationmark.triangle")
                     .font(.caption)
                     .foregroundStyle(AppTheme.Colors.accentOrange)
@@ -168,7 +164,7 @@ struct ModelManagerView: View {
                     do {
                         try await aiManager.deleteOllamaModel(model.name)
                     } catch {
-                        pullError = error.localizedDescription
+                        pull.errorMessage = error.localizedDescription
                     }
                 }
                 modelPendingDeletion = nil
@@ -181,51 +177,13 @@ struct ModelManagerView: View {
 
     private func startPull() {
         let name = pullName.trimmingCharacters(in: .whitespaces)
-        guard !name.isEmpty, !isPulling else { return }
-        isPulling = true
-        pullError = nil
-        pullStatus = ""
-        pullFraction = nil
-        let id = UUID()
-        pullID = id
-
-        pullTask = Task {
-            defer {
-                if pullID == id {
-                    isPulling = false
-                    pullID = nil
-                }
-            }
-            do {
-                for try await progress in aiManager.pullOllamaModel(name) {
-                    if Task.isCancelled { break }
-                    pullStatus = progress.status
-                    if let fraction = progress.fraction {
-                        pullFraction = fraction
-                        if let total = progress.total, let done = progress.completed {
-                            let gb = { (bytes: Int64) in String(format: "%.1f GB", Double(bytes) / 1_073_741_824) }
-                            pullStatus = "\(progress.status) — \(gb(done)) of \(gb(total))"
-                        }
-                    }
-                }
-                if !Task.isCancelled {
-                    pullName = ""
-                    await aiManager.refreshModelList()
-                }
-            } catch {
-                if !Task.isCancelled {
-                    pullError = error.localizedDescription
-                }
-            }
+        pull.start(name, aiManager: aiManager) {
+            if pullName.trimmingCharacters(in: .whitespaces) == name { pullName = "" }
         }
     }
 
     private func cancelPull() {
-        pullTask?.cancel()
-        pullTask = nil
-        pullID = nil
-        isPulling = false
-        pullStatus = ""
+        pull.cancel()
     }
 
     // MARK: - OpenAI-compatible
