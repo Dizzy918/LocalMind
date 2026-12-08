@@ -27,8 +27,8 @@ nonisolated enum SpreadsheetText {
         var sections: [String] = []
         for sheet in orderedSheets(entries: entries, workbook: workbook) {
             let rows = xlsxRows(sheet.xml, sharedStrings: sharedStrings, dateStyles: dateStyles, uses1904: uses1904)
-            if let section = section(named: sheet.name, rows: rows) {
-                sections.append(section)
+            if let text = section(named: sheet.name, rows: rows) {
+                sections.append(text)
             }
         }
         return sections.isEmpty ? nil : sections.joined(separator: "\n\n")
@@ -252,8 +252,8 @@ nonisolated enum SpreadsheetText {
                 rows.append(cells)
                 if rows.count > maxRowsPerSheet * 2 { break }
             }
-            if let section = section(named: name, rows: rows) {
-                sections.append(section)
+            if let text = section(named: name, rows: rows) {
+                sections.append(text)
             }
         }
         return sections.isEmpty ? nil : sections.joined(separator: "\n\n")
@@ -269,8 +269,16 @@ nonisolated enum SpreadsheetText {
 
     // MARK: - Shared
 
+    /// Characters of rows per block. The knowledge base retrieves passages
+    /// of about 700 characters, so each block, with its heading and header
+    /// row, comes back whole.
+    static let blockCharacters = 600
+
     /// A sheet's rows as lines under its name; nil when it has no values.
-    private static func section(named name: String, rows: [[String]]) -> String? {
+    /// A long sheet is cut into blocks, each starting again with the sheet's
+    /// name and its first row: a passage from row 300 is no use without the
+    /// column names.
+    static func section(named name: String, rows: [[String]]) -> String? {
         var lines: [String] = []
         var skipped = 0
         for row in rows {
@@ -288,9 +296,28 @@ nonisolated enum SpreadsheetText {
                 skipped += 1
             }
         }
-        guard !lines.isEmpty else { return nil }
+        guard let header = lines.first else { return nil }
         if skipped > 0 { lines.append("… more rows not imported") }
-        return "## Sheet: \(name)\n" + lines.joined(separator: "\n")
+
+        var blocks: [[String]] = []
+        var current: [String] = []
+        var length = 0
+        for line in lines.dropFirst() {
+            if !current.isEmpty, length + line.count > blockCharacters {
+                blocks.append(current)
+                current = []
+                length = 0
+            }
+            current.append(line)
+            length += line.count + 1
+        }
+        if !current.isEmpty || blocks.isEmpty { blocks.append(current) }
+
+        return blocks.enumerated().map { index, block in
+            let heading = index == 0 ? "## Sheet: \(name)" : "## Sheet: \(name) (continued)"
+            return ([heading, header] + block).joined(separator: "\n")
+        }
+        .joined(separator: "\n\n")
     }
 
     /// The attributes of a start tag, values unescaped.

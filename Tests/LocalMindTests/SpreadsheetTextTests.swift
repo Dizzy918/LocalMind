@@ -68,6 +68,26 @@ final class SpreadsheetTextTests: XCTestCase {
         )
     }
 
+    func testALongSheetRepeatsItsNameAndHeaderInEachBlock() throws {
+        let rows = [["Item", "Date", "Cost"]] + (1...200).map { ["Expense number \($0)", "2024-01-01", "\($0 * 10)"] }
+        let text = try XCTUnwrap(SpreadsheetText.section(named: "Budget", rows: rows))
+        let blocks = text.components(separatedBy: "\n\n")
+        XCTAssertGreaterThan(blocks.count, 1)
+        for (index, block) in blocks.enumerated() {
+            let lines = block.components(separatedBy: "\n")
+            XCTAssertEqual(lines[0], index == 0 ? "## Sheet: Budget" : "## Sheet: Budget (continued)")
+            XCTAssertEqual(lines[1], "Item | Date | Cost")
+            XCTAssertLessThanOrEqual(block.count, 700, "a block fits one knowledge base passage")
+        }
+        let dataRows = blocks.flatMap { $0.components(separatedBy: "\n").dropFirst(2) }
+        XCTAssertEqual(dataRows.count, 200, "every row once")
+    }
+
+    func testASheetWithOnlyAHeaderRowIsKept() {
+        XCTAssertEqual(SpreadsheetText.section(named: "Empty", rows: [["Name", "Email"]]), "## Sheet: Empty\nName | Email")
+        XCTAssertNil(SpreadsheetText.section(named: "Blank", rows: [["", ""], []]))
+    }
+
     func testSharedStringsKeepEmptyEntriesAndDropPhoneticGuides() {
         let xml = """
         <sst><si><t>One</t></si><si/><si><t/></si>\
