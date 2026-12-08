@@ -63,6 +63,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- A folder added to the knowledge base keeps each file under its path in the folder ("notes/2024/plan.md"); by name alone, a second README.md replaced the first
 - Typing no longer lags in a long chat: the token count beside the title was worked out again over every message with each keystroke
 - Usage statistics' overall tokens per second averages every answer alike; it averaged the models' averages, so one quick try of a fast model counted as much as hundreds of answers from the one in daily use
 - Pictures count toward the context window when older messages are trimmed — a vision model spends hundreds of tokens on each, and a chat with a few of them used to overflow a small window

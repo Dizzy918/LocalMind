@@ -603,7 +603,18 @@ struct KnowledgeBaseView: View {
     /// supported file is extracted and indexed, with a summary of any failures.
     private func importURLs(_ urls: [URL]) {
         importError = nil
-        let files = DocumentImporter.collectSupportedFiles(from: urls)
+        // A folder's files are named by their path in it ("notes/2024/plan.md"):
+        // by file name alone, a second README.md replaced the first.
+        var files: [(url: URL, name: String)] = []
+        for url in urls {
+            let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+            for file in DocumentImporter.collectSupportedFiles(from: [url]) {
+                let name = isFolder
+                    ? url.lastPathComponent + "/" + ComposerAttachment.relativePath(of: file, in: url)
+                    : file.lastPathComponent
+                files.append((file, name))
+            }
+        }
         guard !files.isEmpty else {
             importError = "Nothing LocalMind can read in that selection — it takes documents (PDF, Word, PowerPoint, Excel, EPUB, web pages, emails, subtitles, notebooks, text), images and code."
             return
@@ -611,11 +622,11 @@ struct KnowledgeBaseView: View {
         Task {
             var failures: [String] = []
             var anyAdded = false
-            for url in files {
+            for (url, name) in files {
                 guard let text = await DocumentImporter.extractTextInBackground(from: url),
                       !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                      await store.addDocument(name: url.lastPathComponent, text: text) > 0 else {
-                    failures.append(url.lastPathComponent)
+                      await store.addDocument(name: name, text: text) > 0 else {
+                    failures.append(name)
                     continue
                 }
                 anyAdded = true
