@@ -128,6 +128,9 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       message box: it becomes a "Pasted text" chip. Right-click it → Put in
       Message Box: the text is back in the box, editable. A short paste
       goes straight into the box as before.
+- [ ] On Ollama with the context window at 4K tokens, drop a PDF of 50+
+      pages on a chat: a note under the chip says it's longer than the model
+      reads at once. Set the window to 32K: the note goes away.
 - [ ] Drag a link from Safari onto a chat. "Reading …" shows, then the page
       waits as a chip under the page's title.
 
