@@ -964,6 +964,7 @@ struct ChatView: View {
                             onCompare: message.role == .assistant ? { startComparison(for: message) } : nil,
                             onSelectVariant: message.role == .assistant ? { index in selectVariant(for: message, index: index) } : nil,
                             onContinue: continueAction(for: message),
+                            onRetry: retryAction(for: message),
                             onNewChatFromHere: message.role == .assistant ? { newChat(from: message) } : nil
                         )
                         .id(message.id)
@@ -1570,6 +1571,12 @@ struct ChatView: View {
     
     /// Continue is offered on the last answer, when it was cut off and the
     /// chat can send.
+    /// A failed answer at the end of the chat can be asked for again in a click.
+    private func retryAction(for message: ChatMessage) -> (() -> Void)? {
+        guard message.isFailureNotice, message.id == conversation.messages.last?.id, !isStreaming else { return nil }
+        return { regenerate(from: message) }
+    }
+
     private func continueAction(for message: ChatMessage) -> (() -> Void)? {
         guard message.stoppedAtLengthLimit == true,
               message.id == conversation.messages.last?.id,
@@ -1750,7 +1757,7 @@ struct ChatView: View {
         if index == conversation.messages.count - 1 {
             // Re-rolling the latest answer: keep the existing answer(s) as
             // switchable variants of this turn (the ‹ i/n › navigator).
-            carryVariants = message.variants ?? [message.content]
+            carryVariants = message.versionsToKeep
             conversation.messages = Array(conversation.messages[..<index])
         } else {
             // Mid-conversation: the tail below would be invalidated, so snapshot

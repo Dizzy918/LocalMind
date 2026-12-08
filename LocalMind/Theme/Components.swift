@@ -216,6 +216,8 @@ struct MessageBubble: View {
     var onSelectVariant: ((Int) -> Void)? = nil
     /// Asks the model to pick up an answer cut off at the length limit.
     var onContinue: (() -> Void)? = nil
+    /// Asks again for an answer that failed.
+    var onRetry: (() -> Void)? = nil
     /// Opens a new chat holding the conversation up to this answer.
     var onNewChatFromHere: (() -> Void)? = nil
 
@@ -229,6 +231,7 @@ struct MessageBubble: View {
         onCompare: (() -> Void)? = nil,
         onSelectVariant: ((Int) -> Void)? = nil,
         onContinue: (() -> Void)? = nil,
+        onRetry: (() -> Void)? = nil,
         onNewChatFromHere: (() -> Void)? = nil
     ) {
         self.message = message
@@ -240,6 +243,7 @@ struct MessageBubble: View {
         self.onCompare = onCompare
         self.onSelectVariant = onSelectVariant
         self.onContinue = onContinue
+        self.onRetry = onRetry
         self.onNewChatFromHere = onNewChatFromHere
     }
 
@@ -450,6 +454,14 @@ struct MessageBubble: View {
                             .help("Ask the model to carry on from where it stopped")
                         }
                     }
+                }
+
+                if !isUser, let onRetry {
+                    Button(action: onRetry) {
+                        Label("Try Again", systemImage: "arrow.clockwise")
+                    }
+                    .controlSize(.small)
+                    .help("Ask for this answer again")
                 }
 
                 // What the model ran to produce this answer. Sits below the
