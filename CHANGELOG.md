@@ -22,6 +22,7 @@ Notable changes to LocalMind. Dates are release dates.
 - **Pipeline step transcripts** — each step of a pipeline run shows what it was sent, how long it took, and a button to copy its output; a run saved as a chat keeps each step's reasoning, model, timing and speed
 - Pipeline steps can be moved up and down in the editor
 - Knowledge base documents synced from a watched folder have **Show in Finder** in their context menu, and the folder badge shows the file's path
+- Exported and copied chats list each answer's sources under it, with web pages linked
 - **Copy as Markdown** in a chat's export menu puts the whole conversation on the clipboard
 - **Print a conversation** with File → Print… (⌘P) or the export menu: the same paper-sized pages as the PDF export. Print… used to print the message field. File → Page Setup… (⇧⌘P) sets the paper both use
 - The agent editor warns when another agent already has the name, since auto-routing and `localmind://ask?agent=` pick agents by name

@@ -375,6 +375,21 @@ final class ConversationExportTests: XCTestCase {
         XCTAssertTrue(text.contains("[🔎 RESEARCHER]\n**Done.**\n\n"))
     }
 
+    func testExportedAnswersNameTheirSourcesOnce() {
+        var answer = ChatMessage(role: .assistant, content: "Feed it daily.")
+        answer.sources = [
+            MessageSource(documentName: "Sourdough — example.com", snippet: "a", webAddress: "https://example.com/sourdough"),
+            MessageSource(documentName: "Notes [2024].pdf", snippet: "b"),
+            MessageSource(documentName: "Notes [2024].pdf", snippet: "c")
+        ]
+        let markdown = ConversationExport.markdown(title: "Bread", messages: [answer])
+        XCTAssertTrue(markdown.contains("Feed it daily.\n\nSources: [Sourdough — example.com](<https://example.com/sourdough>), Notes \\[2024\\].pdf\n\n"))
+        let text = ConversationExport.plainText(title: "Bread", messages: [answer])
+        XCTAssertTrue(text.contains("Feed it daily.\nSources: Sourdough — example.com (https://example.com/sourdough), Notes [2024].pdf\n\n"))
+        let html = ConversationExport.htmlBody(messages: [answer])
+        XCTAssertTrue(html.contains(#"<p class="sources">Sources: <a href="https://example.com/sourdough">Sourdough — example.com</a>, Notes [2024].pdf</p>"#))
+    }
+
     func testTextExportsNoteAPictureWithoutInliningIt() {
         var picture = ChatMessage(role: .user, content: "What is this?")
         picture.imageData = Data([0xFF, 0xD8, 0xFF, 0xE0])
