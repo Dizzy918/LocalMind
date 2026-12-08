@@ -192,7 +192,11 @@ struct ScheduledRunEditorView: View {
         self.onCancel = onCancel
         _name = State(initialValue: run?.name ?? "")
         _prompt = State(initialValue: run?.prompt ?? "")
-        _agentID = State(initialValue: run?.agentID)
+        // A deleted agent would leave the picker blank; show what will
+        // actually answer, the default assistant.
+        _agentID = State(initialValue: run?.agentID.flatMap { id in
+            dataStore.agents.contains { $0.id == id } ? id : nil
+        })
         var components = DateComponents()
         components.hour = run?.hour ?? 9
         components.minute = run?.minute ?? 0
