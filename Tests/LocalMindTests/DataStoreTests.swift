@@ -294,6 +294,17 @@ final class DataStoreTests: XCTestCase {
         XCTAssertEqual(dataStore.conversations.first { $0.id == convo.id }?.messages.count, 4, "the original is untouched")
     }
 
+    func testArchivedChatsAreListedApartFromTheRest() {
+        let kept = savedConversation("Kept")
+        let archived = savedConversation("Old")
+        dataStore.toggleArchive(archived)
+        XCTAssertEqual(dataStore.conversationsForSelection(.chat).map(\.title), ["Kept"])
+        XCTAssertEqual(dataStore.archivedConversations(for: .chat).map(\.title), ["Old"])
+        dataStore.toggleArchive(archived)
+        XCTAssertEqual(Set(dataStore.conversationsForSelection(.chat).map(\.id)), [kept.id, archived.id])
+        XCTAssertTrue(dataStore.archivedConversations(for: .chat).isEmpty)
+    }
+
     func testOnlyAStandInTitleIsReplacedByAGeneratedOne() {
         XCTAssertTrue(Conversation.isStandInTitle("New Conversation", firstMessage: "How do I sort?"))
         XCTAssertTrue(Conversation.isStandInTitle("How do I sort?", firstMessage: "How do I sort?"))
