@@ -118,6 +118,9 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 - [ ] Set the response length to 512 tokens (Settings → Chat → Generation
       Parameters) and ask for a 2,000-word essay. The answer says it was cut off and
       has a **Continue** button; pressing it gets the rest. Set the length back.
+- [ ] Drop a long PDF on a chat and send. Your message shows a folded row
+      with the file's name and line count, not pages of text; clicking it
+      shows the text. The answer still uses the document.
 - [ ] Drag a link from Safari onto a chat. "Reading …" shows, then the page's
       text appears in the message field under the page's title.
 
