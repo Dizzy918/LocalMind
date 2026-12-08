@@ -538,9 +538,10 @@ final class DataStore {
 
         let activeID = activeProfileID()
         return conversations
-            .filter { Self.matches($0, terms: terms) }
             // Search must stay within the active profile — otherwise profile A
             // could surface profile B's chats. Mirrors conversationsForSelection.
+            // Checked first: it's cheap, and other profiles' messages needn't
+            // be searched at all.
             .filter { convo in
                 if let active = activeID {
                     return convo.profileID == active
@@ -548,6 +549,7 @@ final class DataStore {
                     return convo.profileID == nil
                 }
             }
+            .filter { Self.matches($0, terms: terms) }
             .sorted { $0.updatedAt > $1.updatedAt }
     }
 
