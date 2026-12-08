@@ -39,16 +39,12 @@ private final class ScriptedMCPSessions: @unchecked Sendable {
                 ]
             ], session: session)
         }
-        // Notifications are accepted whatever their session. The client
-        // posts them without waiting, so connect's "initialized" can land
-        // after `restart` on a slow runner, and a 404 for it would start a
-        // second recovery and make the count 3 instead of 2.
-        guard let id else { return Self.response(status: 202, json: nil) }
         guard Self.sessionID(in: headers) == session, session != nil else {
             return Self.response(status: 404, json: [
                 "jsonrpc": "2.0", "error": ["code": -32001, "message": "Session not found"]
             ])
         }
+        guard let id else { return Self.response(status: 202, json: nil) }
         if method == "tools/call" {
             let name = (message["params"] as? [String: Any])?["name"] as? String
             if name == "restart" { session = nil }
@@ -122,5 +118,33 @@ final class MCPHTTPSessionTests: XCTestCase {
         let again = try await client.callTool(name: "count", arguments: [:])
         XCTAssertEqual(again.compactMap(\.text), ["inits=2"])
         await client.disconnect()
+    }
+
+    func testDisconnectEndsTheSessionOnTheServer() async throws {
+        let client = try await connect()
+        await client.disconnect()
+
+        // The DELETE is fire-and-forget; give it a moment to arrive.
+        var deletes: [String] = []
+        for _ in 0..<40 {
+            deletes = server?.receivedHeaders.filter { $0.hasPrefix("DELETE ") } ?? []
+            if !deletes.isEmpty { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertEqual(deletes.count, 1)
+        XCTAssertTrue(deletes.first?.lowercased().contains("mcp-session-id: s1") == true,
+                      deletes.first ?? "no DELETE")
+    }
+
+    func testTheInitializedNotificationArrivesBeforeTheFirstRequest() async throws {
+        let client = try await connect()
+        _ = try await client.callTool(name: "count", arguments: [:])
+        await client.disconnect()
+
+        let methods = (server?.receivedBodies ?? []).compactMap { body -> String? in
+            let json = (try? JSONSerialization.jsonObject(with: Data(body.utf8))) as? [String: Any]
+            return json?["method"] as? String
+        }
+        XCTAssertEqual(Array(methods.prefix(3)), ["initialize", "notifications/initialized", "tools/call"])
     }
 }

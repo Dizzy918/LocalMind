@@ -243,6 +243,16 @@ actor MCPClient: Sendable {
     private func sendInitializedNotification() async throws {
         let notification = JSONRPCNotification(jsonrpc: "2.0", method: "notifications/initialized", params: nil)
         let data = try encoder.encode(notification)
+        if case .http = transport {
+            // Over HTTP every message is its own POST from its own task, so
+            // the first request could reach the server before this — the
+            // order the spec rules out, and servers that refuse requests
+            // until the client is initialized turned it away. Wait for it to
+            // land. No session recovery from here (`isRetry`): this runs
+            // inside one, which would then wait on itself.
+            await performHTTPPost(body: data, isRetry: true)
+            return
+        }
         let line = String(data: data, encoding: .utf8)! + "\n"
         try await writeToTransport(line)
     }
@@ -263,6 +273,7 @@ actor MCPClient: Sendable {
         // reconnect starts fresh.
         for task in httpInFlight { task.cancel() }
         httpInFlight.removeAll()
+        endHTTPSession()
         httpSessionID = nil
 
         // Fail anything still waiting so callers unblock instead of hanging on
@@ -270,6 +281,25 @@ actor MCPClient: Sendable {
         failAllPending(with: MCPError.notConnected)
 
         state = .disconnected
+    }
+
+    /// Tells a remote server the session is over, as the Streamable HTTP
+    /// spec asks, so it can free what it holds for us instead of waiting for
+    /// the session to time out. Best effort: a server may answer 405 (it
+    /// doesn't let clients end sessions), and nothing waits for the reply.
+    private func endHTTPSession() {
+        guard let url = httpURL, let sessionID = httpSessionID else { return }
+        var request = URLRequest(url: url)
+        request.httpMethod = "DELETE"
+        request.timeoutInterval = 5
+        for (name, value) in httpExtraHeaders { request.setValue(value, forHTTPHeaderField: name) }
+        request.setValue(sessionID, forHTTPHeaderField: "Mcp-Session-Id")
+        if httpExtraHeaders["Authorization"] == nil,
+           let token = MCPTokenStore.load(for: config.name), !token.isExpired() {
+            request.setValue(token.authorizationHeader, forHTTPHeaderField: "Authorization")
+        }
+        let session = httpSession
+        Task.detached { _ = try? await session.data(for: request) }
     }
 
     /// Every tool the server offers. A server with many tools returns them a
