@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- **Share** in a chat's export menu sends the conversation, as Markdown, to Mail, Messages, Notes or any other app in the share menu
 - Type **/** in the message box for your saved prompts: the ones named like what follows are listed above it, and Return puts the first in its place
 - **Edit an answer** from its hover bar or right-click menu, to correct it or steer what comes next. The edit is kept as a new version, so the model's own is one click back
 - **⌘G** and **⇧⌘G** go to the next and previous match in Find in Conversation
