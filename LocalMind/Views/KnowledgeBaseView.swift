@@ -472,9 +472,10 @@ struct KnowledgeBaseView: View {
             LazyVStack(spacing: 6) {
                 ForEach(visibleDocuments) { document in
                     HStack(spacing: AppTheme.Spacing.sm) {
-                        Image(systemName: "doc.text")
+                        Image(systemName: document.webAddress == nil ? "doc.text" : "globe")
                             .foregroundStyle(AppTheme.Colors.accentPrimary)
                             .frame(width: 20)
+                            .help(document.webAddress ?? "")
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
                                 Text(document.name)
