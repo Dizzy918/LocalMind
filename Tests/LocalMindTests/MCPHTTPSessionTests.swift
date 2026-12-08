@@ -39,12 +39,16 @@ private final class ScriptedMCPSessions: @unchecked Sendable {
                 ]
             ], session: session)
         }
+        // Notifications are accepted whatever their session. The client
+        // posts them without waiting, so connect's "initialized" can land
+        // after `restart` on a slow runner, and a 404 for it would start a
+        // second recovery and make the count 3 instead of 2.
+        guard let id else { return Self.response(status: 202, json: nil) }
         guard Self.sessionID(in: headers) == session, session != nil else {
             return Self.response(status: 404, json: [
                 "jsonrpc": "2.0", "error": ["code": -32001, "message": "Session not found"]
             ])
         }
-        guard let id else { return Self.response(status: 202, json: nil) }
         if method == "tools/call" {
             let name = (message["params"] as? [String: Any])?["name"] as? String
             if name == "restart" { session = nil }
