@@ -1015,9 +1015,13 @@ struct SidebarView: View {
                     shortcutRow("⌘T", "Open conversation…")
                     shortcutRow("⌘W", "Close tab")
                     shortcutRow("⇧⌘T", "Reopen closed tab")
+                    shortcutRow("⌃⇥ / ⇧⌃⇥", "Next / previous tab")
                 }
                 shortcutRow("↩ or ⌘↩", "Send message")
                 shortcutRow("⌥↩", "New line in the message")
+                shortcutRow("Esc or ⌘.", "Stop the answer coming in")
+                shortcutRow("⌘R", "Regenerate the last answer")
+                shortcutRow("⇧⌘C", "Copy the last answer")
                 shortcutRow("↑ ↓", "Cycle previous prompts")
                 shortcutRow("⌘F", "Search this conversation")
                 shortcutRow("Esc", "Exit search")
@@ -1034,7 +1038,8 @@ struct SidebarView: View {
             Divider()
 
             VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
-                tipRow("doc.badge.plus", "Drag & drop an image, PDF, or text file into the chat")
+                tipRow("doc.badge.plus", "Drop files, a folder, an image or a web link into the chat")
+                tipRow("arrow.triangle.branch", "Right-click an answer → New Chat from Here to try another direction")
                 tipRow("circle.fill", "Click the status dot for connection details")
                 tipRow("slider.horizontal.3", "Set custom instructions per conversation from the chat header")
             }
