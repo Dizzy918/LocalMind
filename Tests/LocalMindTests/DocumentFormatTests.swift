@@ -292,3 +292,18 @@ final class DocumentFormatTests: XCTestCase {
         }
     }
 }
+
+final class KnowledgeBaseFilterTests: XCTestCase {
+    private func document(_ name: String, collection: String? = nil) -> KnowledgeDocument {
+        KnowledgeDocument(id: UUID(), name: name, addedAt: Date(), chunkCount: 1, collection: collection)
+    }
+
+    func testEveryWordMatchesInAnyOrderIgnoringCaseAndAccents() {
+        let report = document("Q3 Report.pdf", collection: "Finance")
+        XCTAssertTrue(KnowledgeBaseView.document(report, matches: "report q3"))
+        XCTAssertTrue(KnowledgeBaseView.document(report, matches: "finance q3"))
+        XCTAssertFalse(KnowledgeBaseView.document(report, matches: "q4 report"))
+        XCTAssertTrue(KnowledgeBaseView.document(document("Résumé.docx"), matches: "resume"))
+        XCTAssertTrue(KnowledgeBaseView.document(report, matches: "  "))
+    }
+}

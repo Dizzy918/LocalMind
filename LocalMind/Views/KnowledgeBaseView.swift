@@ -35,17 +35,20 @@ struct KnowledgeBaseView: View {
     /// A collection waiting on "Delete its documents?".
     @State private var collectionPendingDeletion: String?
 
-    /// Documents shown in the list: filtered by the search field (name or
-    /// collection, case-insensitive) and sorted newest-first so recent imports
-    /// are visible without scrolling.
+    /// Documents shown in the list: filtered by the search field and sorted
+    /// newest-first so recent imports are visible without scrolling.
     private var visibleDocuments: [KnowledgeDocument] {
         let sorted = store.documents.sorted { $0.addedAt > $1.addedAt }
-        let query = documentFilter.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !query.isEmpty else { return sorted }
-        return sorted.filter {
-            $0.name.lowercased().contains(query)
-                || ($0.collection?.lowercased().contains(query) ?? false)
-        }
+        return sorted.filter { Self.document($0, matches: documentFilter) }
+    }
+
+    /// Whether every word of `filter` is in the document's name or collection,
+    /// in any order, ignoring case and accents — "report q3" finds
+    /// "Q3 Report.pdf", and "resume" finds "Résumé.docx".
+    nonisolated static func document(_ document: KnowledgeDocument, matches filter: String) -> Bool {
+        let haystack = document.name + " " + (document.collection ?? "")
+        return filter.split(whereSeparator: \.isWhitespace)
+            .allSatisfy { haystack.localizedStandardContains($0) }
     }
 
     var body: some View {

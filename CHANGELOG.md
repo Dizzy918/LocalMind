@@ -12,6 +12,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The knowledge base reads **PowerPoint (.pptx)** and **OpenDocument (.odt, .odp)** files. Slides come out in the deck's own order with their speaker notes, and EPUB chapters in the book's own reading order rather than by file name
 - Custom tools can be edited (icon and system prompt) from Settings → Tools; the editor previews the SF Symbol and refuses a name that another tool already has, which used to replace that tool silently
 - The ⌘T conversation picker matches every word you type in any order, ignoring case and accents ("sort python" finds "Python Sorting Help")
+- The knowledge base's document filter works the same way, across names and collections ("report q3" finds "Q3 Report.pdf", "resume" finds "Résumé.docx")
 - The Focus Timer takes any length from 5 to 180 minutes, not only the four presets, and an AI-suggested goal comes without the quotes, "Goal:" labels and reasoning models' thinking it used to carry
 - **Pipeline step transcripts** — each step of a pipeline run shows what it was sent, how long it took, and a button to copy its output; a run saved as a chat keeps each step's reasoning, model, timing and speed
 - Pipeline steps can be moved up and down in the editor
@@ -78,8 +79,10 @@ Notable changes to LocalMind. Dates are release dates.
 - Usage statistics counted each pipeline step as its own agent ("Writer (step 1)", "Writer (step 3)") and pipeline answers under an "Unknown" model; steps now count towards their agent and record the model that ran them
 - The menu-bar quick panel and the floating bubble showed answers as raw markdown; they're formatted like the chat now
 - HTML and PDF exports printed the raw markdown (`**`, `##`, pipes, fences); they now show formatted text, lists, tables, quotes and code like the chat
-- Exports called every answer "LocalMind"; they now name the agent that answered, as the chat does, note attached files, and HTML/PDF exports include attached pictures
+- Exports called every answer "LocalMind"; they now name the agent that answered, as the chat does, note attached files and pictures, and HTML/PDF exports include the pictures themselves (GIF, WebP and HEIC labelled as such, not as JPEG)
 - The Focus Timer's "session complete" notification could arrive late while LocalMind was in the background (macOS slows a background app's timers), and LocalMind's notifications didn't show at all while one of its windows was in front. The alert is now booked with macOS for the session's end time, and notifications show either way. Quitting mid-session saves the session as stopped instead of losing it
+- ⌘F in a chat ignores accents, and no longer counts a match in an older chat's hidden attached-file text, which jumped to a message showing nothing that matched
+- Usage statistics listed models and agents with the same count in a different order each time
 - A PDF export was one page as tall as the whole chat, which printed as a thin strip. It's now on pages of your paper size (Letter, A4…) with margins, breaking between lines rather than through them and keeping links clickable
 - A watched folder's changed file went back to the folder's collection when it was re-indexed, even after it had been moved to another
 - Code blocks lost the first line's indentation, and code inside a numbered or bulleted list kept the list's indent on every line

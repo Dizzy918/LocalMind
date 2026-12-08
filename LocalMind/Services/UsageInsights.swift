@@ -110,11 +110,13 @@ nonisolated struct UsageInsights: Sendable {
                     measuredTokens: value.tokens
                 )
             }
-            .sorted { $0.messages > $1.messages }
+            // Ties by name: dictionary order differs from run to run, so equal
+            // counts used to swap places each time the stats were opened.
+            .sorted { ($0.messages, $1.name) > ($1.messages, $0.name) }
 
         insights.agents = agentTotals
             .map { AgentStat(name: $0.key, emoji: $0.value.emoji, messages: $0.value.messages) }
-            .sorted { $0.messages > $1.messages }
+            .sorted { ($0.messages, $1.name) > ($1.messages, $0.name) }
 
         if let busiest = perDay.max(by: { lhs, rhs in
             // Ties go to the more recent day so the figure doesn't jump back

@@ -34,7 +34,7 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **Message Editing** — edit past user messages to fork the conversation from that point
 - **Regenerate Responses** — get a different answer with one click
 - **Pin & Archive** — pin important conversations to the top, archive old ones
-- **Multi-format Export** — Markdown, JSON, HTML, or plain text
+- **Multi-format Export** — Markdown, JSON, HTML, plain text, or PDF on pages of your paper size
 - **Token Counter** — approximate token count shown per conversation
 - **Voice Input** — speech-to-text with live waveform visualization and auto-punctuation
 - **Text-to-Speech** — read AI responses aloud
@@ -241,6 +241,7 @@ LocalMind/
 │   ├── AppLayout.swift         # Main-window layout choice
 │   ├── ConversationExport.swift # Markdown, text and HTML exports
 │   ├── MarkdownHTML.swift      # Message markdown as HTML (exports, PDF)
+│   ├── MarkdownFence.swift     # Fenced code blocks, shared by chat, voice and exports
 │   ├── PromptSnippet.swift     # Saved reusable prompts
 │   ├── CustomTool.swift        # User-defined AI tools
 │   ├── UserProfile.swift       # Local profiles with Personal Context
@@ -260,6 +261,7 @@ LocalMind/
 │   ├── TokenEstimator.swift    # Token counts for context budgeting
 │   ├── ModelImage.swift        # Images sized for vision models
 │   ├── KnowledgeBaseStore.swift # Documents, collections, OCR, watched folders
+│   ├── SpreadsheetText.swift   # Excel, OpenDocument and CSV sheets as text
 │   ├── EmbeddingProvider.swift # Embedding backends (NaturalLanguage, Ollama)
 │   ├── EmbeddingService.swift  # On-device embeddings
 │   ├── LexicalSearch.swift     # BM25 keyword scoring + rank fusion
@@ -276,6 +278,8 @@ LocalMind/
 │   ├── UpdaterService.swift    # Sparkle updates
 │   ├── VoiceManager.swift      # Speech recognition + TTS
 │   ├── FocusTimerModel.swift   # The running focus session
+│   ├── NotificationPresenter.swift # Shows notifications while LocalMind is in front
+│   ├── PDFPagination.swift     # Paper-sized pages for the PDF export
 │   ├── HotkeyManager.swift     # Global keyboard shortcut
 │   ├── BubbleWindowController.swift  # Floating bubble window
 │   └── MemoryPressureMonitor.swift   # System memory monitoring
