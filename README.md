@@ -230,8 +230,6 @@ Once a backend is running, LocalMind will detect it automatically and show a gre
 LocalMind/
 ├── LocalMindApp.swift          # App entry point, window setup, menu bar
 ├── ContentView.swift           # Main layout (sidebar + chat)
-├── Config/
-│   └── Info.plist              # URL scheme + Services menu registration
 ├── Models/
 │   ├── ChatMessage.swift       # Message model with image/file/reasoning support
 │   ├── Conversation.swift      # Conversation model with emoji/title/project
@@ -240,10 +238,12 @@ LocalMind/
 │   ├── Project.swift           # Workspaces with inherited defaults
 │   ├── AgentPipeline.swift     # Chained multi-agent workflows
 │   ├── AppAppearance.swift     # Match System / Light / Dark
+│   ├── AppLayout.swift         # Main-window layout choice
 │   ├── ConversationExport.swift # Markdown, text and HTML exports
 │   ├── MarkdownHTML.swift      # Message markdown as HTML (exports, PDF)
 │   ├── PromptSnippet.swift     # Saved reusable prompts
 │   ├── CustomTool.swift        # User-defined AI tools
+│   ├── UserProfile.swift       # Local profiles with Personal Context
 │   └── FocusSession.swift      # Focus timer sessions
 ├── Services/
 │   ├── AIServiceProtocol.swift # Backend protocol + AIServiceError
@@ -254,10 +254,26 @@ LocalMind/
 │   ├── OllamaService.swift     # Ollama API client + model pull/delete
 │   ├── OpenAICompatibleService.swift  # OpenAI-compatible API client
 │   ├── AppleFoundationModelService.swift  # Apple Intelligence
+│   ├── ServerTokenStore.swift  # API token for the OpenAI-compatible server (Keychain)
+│   ├── ModelRecommender.swift  # First-model suggestion for this Mac
+│   ├── TokenEstimator.swift    # Token counts for context budgeting
 │   ├── KnowledgeBaseStore.swift # Documents, collections, OCR, watched folders
-│   ├── MCPCatalog.swift        # 27 one-click MCP server presets
+│   ├── EmbeddingProvider.swift # Embedding backends (NaturalLanguage, Ollama)
+│   ├── EmbeddingService.swift  # On-device embeddings
+│   ├── LexicalSearch.swift     # BM25 keyword scoring + rank fusion
+│   ├── MCPCatalog.swift        # One-click MCP server presets
+│   ├── MCPService.swift        # MCP server lifecycle and tool routing
+│   ├── MCPClient.swift         # MCP over stdio and HTTP
+│   ├── MCPModels.swift         # JSON-RPC and MCP types
+│   ├── MCPOAuth.swift          # OAuth for remote MCP servers
 │   ├── DataStore.swift         # JSON persistence with compression + search
+│   ├── ProfileStore.swift      # Profiles on this Mac
+│   ├── UsageInsights.swift     # Local usage statistics
+│   ├── LocalMindIntents.swift  # Shortcuts actions
+│   ├── AppServices.swift       # Services for App Intents
+│   ├── UpdaterService.swift    # Sparkle updates
 │   ├── VoiceManager.swift      # Speech recognition + TTS
+│   ├── FocusTimerModel.swift   # The running focus session
 │   ├── HotkeyManager.swift     # Global keyboard shortcut
 │   ├── BubbleWindowController.swift  # Floating bubble window
 │   └── MemoryPressureMonitor.swift   # System memory monitoring
@@ -266,17 +282,31 @@ LocalMind/
 │   └── Components.swift        # Reusable UI components (bubbles, reasoning, status)
 └── Views/
     ├── ChatView.swift          # Chat interface with streaming + ⌘F search
+    ├── ChatTabBar.swift        # Tabs layout
+    ├── TabPickerView.swift     # New-tab page: reopen or start a chat
     ├── AgentTeamView.swift     # Parallel agents, debate rounds, moderator, synthesis
     ├── AgentSettingsView.swift # Create/edit/manage agents + pipelines
     ├── ProjectEditorView.swift # Project workspace editor
     ├── PipelineViews.swift     # Pipeline editor + runner
     ├── AutomationsSettingsView.swift # Scheduled-run editor
     ├── ModelManagerView.swift  # In-app model pull/delete/browse
+    ├── KnowledgeBaseView.swift # Documents, collections and watched folders
+    ├── MCPSettingsView.swift   # MCP servers and tools
+    ├── CustomToolSettingsView.swift # User-defined tools
     ├── VoiceModeView.swift     # Hands-free voice conversation
+    ├── QuickActionPanel.swift  # Menu-bar quick panel
+    ├── FocusTimerView.swift    # Focus timer with AI-suggested goals
+    ├── UsageInsightsView.swift # Usage statistics
+    ├── OnboardingView.swift    # First run: backend and first model
+    ├── SignInView.swift        # Sign in / choose a profile
+    ├── ProfileSettingsView.swift # Profile, Personal Context, memory import
+    ├── CircularImageCropper.swift # Profile picture cropper
     ├── SidebarView.swift       # Navigation, projects, conversation history
     ├── SettingsView.swift      # Preferences panel
     ├── BubbleView.swift        # Floating window view
     └── MessageMarkdownView.swift  # Markdown message renderer
+Config/
+└── Info.plist                  # URL scheme, Services menu, Sparkle feed
 ```
 
 ## Keyboard Shortcuts
