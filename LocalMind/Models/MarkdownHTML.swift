@@ -21,7 +21,7 @@ nonisolated enum MarkdownHTML {
             return "<p>\(inline(text))</p>"
         case .code(let language, let code):
             let label = language.isEmpty ? "" : " data-language=\"\(escape(language))\""
-            return "<pre\(label)><code>\(escape(code))</code></pre>"
+            return "<pre\(label)><code>\(highlighted(code, language: language))</code></pre>"
         case .image(let source):
             if source.lowercased().hasPrefix("data:image/") {
                 return "<p><img src=\"\(escape(source))\" alt=\"\"></p>"
@@ -70,6 +70,33 @@ nonisolated enum MarkdownHTML {
                 piece = "<a href=\"\(escape(url.absoluteString))\">\(piece)</a>"
             }
             html += piece
+        }
+        return html
+    }
+
+    /// `code` escaped, with keywords, strings, comments and numbers in
+    /// `hl-` spans the export's stylesheet colours, as the chat does.
+    static func highlighted(_ code: String, language: String) -> String {
+        guard let grammar = SyntaxHighlighter.grammar(for: language) else { return escape(code) }
+        let characters = Array(code)
+        var html = ""
+        var position = 0
+        for token in SyntaxHighlighter.tokens(in: characters, grammar: grammar) {
+            if token.range.lowerBound > position {
+                html += escape(String(characters[position..<token.range.lowerBound]))
+            }
+            let kind: String
+            switch token.kind {
+            case .keyword: kind = "k"
+            case .string: kind = "s"
+            case .comment: kind = "c"
+            case .number: kind = "n"
+            }
+            html += "<span class=\"hl-\(kind)\">\(escape(String(characters[token.range])))</span>"
+            position = token.range.upperBound
+        }
+        if position < characters.count {
+            html += escape(String(characters[position...]))
         }
         return html
     }

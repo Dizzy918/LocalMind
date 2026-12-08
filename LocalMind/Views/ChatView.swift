@@ -1863,6 +1863,10 @@ struct ChatView: View {
             code { font-family: ui-monospace, Menlo, monospace; font-size: 0.9em; }
             p code, .item code, td code, blockquote code { background: #f0f0f2; padding: 1px 4px; border-radius: 4px; }
             pre { background: #f5f5f7; padding: 12px 14px; border-radius: 8px; white-space: pre-wrap; word-wrap: break-word; margin: 0 0 10px; }
+            .hl-k { color: #9b2393; }
+            .hl-s { color: #c41a16; }
+            .hl-c { color: #6e6e73; }
+            .hl-n { color: #1c00cf; }
             table { border-collapse: collapse; margin: 0 0 10px; }
             th, td { border: 1px solid #d2d2d7; padding: 6px 10px; vertical-align: top; }
             th { background: #f5f5f7; }
