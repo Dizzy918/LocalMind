@@ -110,6 +110,9 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       line is cut in half at a page break, and links in it open.
 - [ ] Press ⌘P in a chat. The print panel previews the conversation on the
       same pages as the PDF export, not the message field.
+- [ ] Set the response length to 512 tokens (Settings → Chat → Generation
+      Parameters) and ask for a 2,000-word essay. The answer says it was cut off and
+      has a **Continue** button; pressing it gets the rest. Set the length back.
 
 ## 5. Usage insights (2 min)
 
