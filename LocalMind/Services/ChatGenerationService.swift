@@ -624,14 +624,9 @@ final class ChatGenerationService {
                         assistantMessage.stoppedAtLengthLimit = true
                     }
 
-                    if let completion = outcome.usage?.completionTokens,
-                       let generating = outcome.usage?.generationSeconds, generating > 0 {
-                        assistantMessage.tokensPerSecond = Double(completion) / generating
-                    } else if let completion = outcome.usage?.completionTokens, seconds > 0.2 {
-                        assistantMessage.tokensPerSecond = Double(completion) / seconds
-                    } else if seconds > 0.2 {
-                        assistantMessage.tokensPerSecond = Double(TokenEstimator.estimate(outcome.displayText)) / seconds
-                    }
+                    assistantMessage.tokensPerSecond = Self.tokensPerSecond(
+                        usage: outcome.usage, wallSeconds: seconds, displayText: outcome.displayText
+                    )
 
                     if let pending = pendingVariants[conversationID] {
                         assistantMessage.variants = pending + [finalText]
@@ -691,6 +686,21 @@ final class ChatGenerationService {
     }
 
     /// What to show when a generation finished without any answer text.
+    /// Throughput for an answer's stats: the backend's own count over its
+    /// generation time when it reports both, its count over wall-clock time
+    /// next, and an estimate only when it reported nothing. nil for answers
+    /// too quick to time meaningfully.
+    nonisolated static func tokensPerSecond(usage: AIUsage?, wallSeconds: Double, displayText: String) -> Double? {
+        if let completion = usage?.completionTokens, let generating = usage?.generationSeconds, generating > 0 {
+            return Double(completion) / generating
+        }
+        guard wallSeconds > 0.2 else { return nil }
+        if let completion = usage?.completionTokens {
+            return Double(completion) / wallSeconds
+        }
+        return Double(TokenEstimator.estimate(displayText)) / wallSeconds
+    }
+
     nonisolated static func emptyAnswerNotice(hadReasoning: Bool) -> String {
         if hadReasoning {
             return "⚠️ The model finished thinking but didn't write an answer.\n\n💡 Try again. If it keeps happening, raise the response length limit in Settings → Chat → Generation Parameters, or pick a model that thinks less."
