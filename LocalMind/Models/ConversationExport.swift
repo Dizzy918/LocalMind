@@ -1,0 +1,94 @@
+//
+//  ConversationExport.swift
+//  LocalMind
+//
+//  A conversation as Markdown, plain text or HTML (which the PDF export
+//  prints). Each answer is labelled with the agent that gave it, as in the
+//  chat; exports used to call every answer "LocalMind".
+//
+
+import Foundation
+
+nonisolated enum ConversationExport {
+
+    /// The messages worth exporting: what the user asked and what came back.
+    /// System and tool turns are working state, never shown in the chat.
+    static func visibleMessages(_ messages: [ChatMessage]) -> [ChatMessage] {
+        messages.filter { $0.role == .user || $0.role == .assistant }
+    }
+
+    /// "You", "LocalMind", or the agent that answered, e.g. "🔎 Researcher".
+    static func speaker(for message: ChatMessage) -> String {
+        guard message.role == .assistant else { return "You" }
+        guard let name = message.agentName?.trimmingCharacters(in: .whitespaces), !name.isEmpty else {
+            return "LocalMind"
+        }
+        if let emoji = message.agentEmoji, !emoji.isEmpty { return "\(emoji) \(name)" }
+        return name
+    }
+
+    /// The message as the chat shows it. Older chats kept an attached file's
+    /// text in the message itself; that stays out, as it does in the chat.
+    static func visibleText(of message: ChatMessage) -> String {
+        guard message.attachedFileName != nil,
+              let range = message.content.range(of: "\n\n📄 Attached file:") else {
+            return message.content
+        }
+        return String(message.content[..<range.lowerBound])
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func markdown(title: String, messages: [ChatMessage], exportedAt: Date = Date()) -> String {
+        var output = "# \(title)\n\n"
+        output += "_Exported \(exportedAt.formatted(date: .abbreviated, time: .shortened))_\n\n---\n\n"
+        for message in visibleMessages(messages) {
+            output += "### \(speaker(for: message))\n\n"
+            if let file = message.attachedFileName { output += "📎 \(file)\n\n" }
+            output += "\(visibleText(of: message))\n\n"
+        }
+        return output
+    }
+
+    static func plainText(title: String, messages: [ChatMessage]) -> String {
+        var output = "\(title)\n\(String(repeating: "=", count: title.count))\n\n"
+        for message in visibleMessages(messages) {
+            output += "[\(speaker(for: message).uppercased())]\n"
+            if let file = message.attachedFileName { output += "Attached: \(file)\n" }
+            output += "\(visibleText(of: message))\n\n"
+        }
+        return output
+    }
+
+    /// The messages as HTML, one block each; the page around them is the
+    /// caller's.
+    static func htmlBody(messages: [ChatMessage]) -> String {
+        var body = ""
+        for message in visibleMessages(messages) {
+            let role = message.role == .user ? "user" : "assistant"
+            var content = ""
+            if let image = message.imageData, let source = imageDataURL(image) {
+                content += "<p><img src=\"\(source)\" alt=\"\"></p>\n"
+            }
+            if let file = message.attachedFileName {
+                content += "<p class=\"attachment\">📎 \(MarkdownHTML.escape(file))</p>\n"
+            }
+            content += MarkdownHTML.html(from: visibleText(of: message))
+            body += """
+            <div class="message \(role)">
+              <div class="role">\(MarkdownHTML.escape(speaker(for: message)))</div>
+              <div class="content">\(content)</div>
+            </div>
+
+            """
+        }
+        return body
+    }
+
+    /// An attached picture inlined, so the export stands on its own.
+    static func imageDataURL(_ data: Data) -> String? {
+        guard !data.isEmpty else { return nil }
+        let png: [UInt8] = [0x89, 0x50, 0x4E, 0x47]
+        let type = data.prefix(4).elementsEqual(png) ? "png" : "jpeg"
+        return "data:image/\(type);base64,\(data.base64EncodedString())"
+    }
+}

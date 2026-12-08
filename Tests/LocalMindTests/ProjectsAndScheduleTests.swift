@@ -159,6 +159,36 @@ final class PipelinePersistenceTests: XCTestCase {
         XCTAssertTrue(dataStore.pipelines.isEmpty)
     }
 
+    func testPipelineStepPromptsChainTheRequestAndPreviousOutput() {
+        XCTAssertEqual(
+            AgentPipeline.stepPrompt(index: 0, request: "Plan a trip", previousOutput: "Plan a trip", instruction: " Draft it "),
+            "Plan a trip\n\nYour task: Draft it"
+        )
+        XCTAssertEqual(
+            AgentPipeline.stepPrompt(index: 0, request: "Plan a trip", previousOutput: "", instruction: ""),
+            "Plan a trip\n\nYour task: Complete the request."
+        )
+        let second = AgentPipeline.stepPrompt(index: 1, request: "Plan a trip", previousOutput: "Day 1: Rome", instruction: "")
+        XCTAssertEqual(second, """
+        Original request:
+        Plan a trip
+
+        Output from the previous step:
+        Day 1: Rome
+
+        Your task: Improve on the previous step's output.
+        """)
+    }
+
+    func testPipelineStepDurationsReadNaturally() {
+        XCTAssertEqual(AgentPipeline.durationLabel(0.84), "0.8 s")
+        XCTAssertEqual(AgentPipeline.durationLabel(9.94), "9.9 s")
+        XCTAssertEqual(AgentPipeline.durationLabel(12.4), "12 s")
+        XCTAssertEqual(AgentPipeline.durationLabel(59.4), "59 s")
+        XCTAssertEqual(AgentPipeline.durationLabel(125), "2 m 05 s")
+        XCTAssertEqual(AgentPipeline.durationLabel(-1), "0.0 s")
+    }
+
     func testPipelineExportImportRoundTrip() {
         let pipeline = AgentPipeline(name: "Research chain", emoji: "🔎", steps: [
             PipelineStep(instruction: "Gather"),

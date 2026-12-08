@@ -94,10 +94,7 @@ struct PipelineEditorView: View {
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(AppTheme.Colors.accentPrimary)
 
-                Picker("", selection: Binding(
-                    get: { steps[index].agentID },
-                    set: { steps[index].agentID = $0 }
-                )) {
+                Picker("", selection: binding(for: step.id, \.agentID, default: nil)) {
                     Text("Default assistant").tag(UUID?.none)
                     ForEach(dataStore.agents) { agent in
                         Text("\(agent.emoji) \(agent.name)").tag(Optional(agent.id))
@@ -108,6 +105,28 @@ struct PipelineEditorView: View {
                 .frame(maxWidth: 200)
 
                 Spacer()
+
+                Button {
+                    moveStep(step.id, by: -1)
+                } label: {
+                    Image(systemName: "chevron.up").font(.system(size: 11))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .disabled(index == 0)
+                .help("Move step up")
+                .accessibilityLabel("Move step up")
+
+                Button {
+                    moveStep(step.id, by: 1)
+                } label: {
+                    Image(systemName: "chevron.down").font(.system(size: 11))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .disabled(index == steps.count - 1)
+                .help("Move step down")
+                .accessibilityLabel("Move step down")
 
                 Button {
                     steps.removeAll { $0.id == step.id }
@@ -123,10 +142,7 @@ struct PipelineEditorView: View {
 
             TextField(
                 index == 0 ? "Instruction (e.g. Draft an answer to the request)" : "Instruction (e.g. Critique the draft above)",
-                text: Binding(
-                    get: { steps[index].instruction },
-                    set: { steps[index].instruction = $0 }
-                ),
+                text: binding(for: step.id, \.instruction, default: ""),
                 axis: .vertical
             )
             .textFieldStyle(.roundedBorder)
@@ -138,6 +154,31 @@ struct PipelineEditorView: View {
             RoundedRectangle(cornerRadius: 6)
                 .fill(AppTheme.Colors.backgroundSecondary.opacity(0.5))
         )
+    }
+
+    /// A field of one step, found by id rather than position: a binding
+    /// holding a position reads past the end once a step above is removed.
+    private func binding<Value>(
+        for id: UUID,
+        _ keyPath: WritableKeyPath<PipelineStep, Value>,
+        default fallback: Value
+    ) -> Binding<Value> {
+        Binding(
+            get: { steps.first { $0.id == id }?[keyPath: keyPath] ?? fallback },
+            set: { value in
+                guard let index = steps.firstIndex(where: { $0.id == id }) else { return }
+                steps[index][keyPath: keyPath] = value
+            }
+        )
+    }
+
+    private func moveStep(_ id: UUID, by offset: Int) {
+        guard let index = steps.firstIndex(where: { $0.id == id }) else { return }
+        let target = index + offset
+        guard steps.indices.contains(target) else { return }
+        withAnimation(AppTheme.Animations.quick) {
+            steps.swapAt(index, target)
+        }
     }
 
     private func save() {
@@ -164,6 +205,12 @@ struct PipelineRunnerView: View {
     /// Tools each step ran, so a pipeline isn't a black box when a step
     /// depends on a tool that failed or returned something unexpected.
     @State private var stepToolRuns: [[ToolRun]] = []
+    /// What each step was sent, how long it took and what it thought, so a
+    /// step that went wrong can be traced to what it was given.
+    @State private var stepInputs: [String] = []
+    @State private var stepSeconds: [Double?] = []
+    @State private var stepReasoning: [String?] = []
+    @State private var expandedInputs: Set<Int> = []
     @State private var currentStep = -1
     @State private var isRunning = false
     /// The run allowed to write state. A stopped run is still unwinding when
@@ -304,6 +351,43 @@ struct PipelineRunnerView: View {
                 Spacer()
                 if currentStep == index {
                     ProgressView().controlSize(.mini)
+                } else if index < stepSeconds.count, let seconds = stepSeconds[index] {
+                    Text(AgentPipeline.durationLabel(seconds))
+                        .font(AppTheme.Typography.captionSecondary)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+                if currentStep != index, index < stepOutputs.count, !stepOutputs[index].isEmpty {
+                    Button {
+                        copy(stepOutputs[index])
+                    } label: {
+                        Image(systemName: "doc.on.doc")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Copy this step's output")
+                }
+            }
+            if index < stepInputs.count, !stepInputs[index].isEmpty {
+                DisclosureGroup(isExpanded: Binding(
+                    get: { expandedInputs.contains(index) },
+                    set: { if $0 { expandedInputs.insert(index) } else { expandedInputs.remove(index) } }
+                )) {
+                    ScrollView {
+                        Text(stepInputs[index])
+                            .font(.system(size: 11, design: .monospaced))
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(maxHeight: 160)
+                    .padding(AppTheme.Spacing.sm)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(AppTheme.Colors.backgroundSecondary.opacity(0.5))
+                    )
+                } label: {
+                    Text("What this step was sent")
+                        .font(AppTheme.Typography.captionSecondary)
+                        .foregroundStyle(.secondary)
                 }
             }
             if index < stepToolRuns.count, !stepToolRuns[index].isEmpty {
@@ -334,6 +418,10 @@ struct PipelineRunnerView: View {
         runError = nil
         stepOutputs = Array(repeating: "", count: pipeline.steps.count)
         stepToolRuns = Array(repeating: [], count: pipeline.steps.count)
+        stepInputs = Array(repeating: "", count: pipeline.steps.count)
+        stepSeconds = Array(repeating: nil, count: pipeline.steps.count)
+        stepReasoning = Array(repeating: nil, count: pipeline.steps.count)
+        expandedInputs = []
         isRunning = true
         let request = input.trimmingCharacters(in: .whitespacesAndNewlines)
         let runID = UUID()
@@ -354,24 +442,15 @@ struct PipelineRunnerView: View {
                 }
 
                 let systemPrompt = agent.flatMap { $0.systemPrompt.isEmpty ? nil : $0.systemPrompt }
-                    ?? "You are a capable assistant executing one stage of a multi-step workflow."
-                let instruction = step.instruction.isEmpty
-                    ? (index == 0 ? "Complete the request." : "Improve on the previous step's output.")
-                    : step.instruction
-                let userContent: String
-                if index == 0 {
-                    userContent = "\(request)\n\nYour task: \(instruction)"
-                } else {
-                    userContent = """
-                    Original request:
-                    \(request)
-
-                    Output from the previous step:
-                    \(previousOutput)
-
-                    Your task: \(instruction)
-                    """
-                }
+                    ?? AgentPipeline.defaultStepSystemPrompt
+                let userContent = AgentPipeline.stepPrompt(
+                    index: index,
+                    request: request,
+                    previousOutput: previousOutput,
+                    instruction: step.instruction
+                )
+                stepInputs[index] = userContent
+                let started = Date()
 
                 let model: String?
                 if let pinned = agent?.modelID {
@@ -412,8 +491,11 @@ struct PipelineRunnerView: View {
                     if Task.isCancelled || activeRunID != runID { break }
                     // Keep the clean text for the next step; the markers the
                     // user watched stay out of what gets handed downstream.
-                    stepOutputs[index] = outcome.text
+                    let parts = outcome.text.separatingThinkBlocks
+                    stepOutputs[index] = parts.answer
+                    stepReasoning[index] = parts.reasoning
                     stepToolRuns[index] = outcome.toolRuns
+                    stepSeconds[index] = Date().timeIntervalSince(started)
                 } catch {
                     if !Task.isCancelled, activeRunID == runID {
                         runError = error.localizedDescription
@@ -436,8 +518,12 @@ struct PipelineRunnerView: View {
 
     private func copyFinalOutput() {
         guard let final = stepOutputs.last, !final.isEmpty else { return }
+        copy(final)
+    }
+
+    private func copy(_ text: String) {
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(final, forType: .string)
+        NSPasteboard.general.setString(text, forType: .string)
     }
 
     /// Saves the whole run as a conversation — the request, then every step's
@@ -450,6 +536,8 @@ struct PipelineRunnerView: View {
             var message = ChatMessage(role: .assistant, content: stepOutputs[index])
             message.agentName = "\(agent?.name ?? "Assistant") (step \(index + 1))"
             message.agentEmoji = agent?.emoji
+            if index < stepReasoning.count { message.reasoning = stepReasoning[index] }
+            if index < stepSeconds.count { message.generationSeconds = stepSeconds[index] }
             // Keep what each step ran, so the saved chat shows the tools too.
             if index < stepToolRuns.count, !stepToolRuns[index].isEmpty {
                 message.toolRuns = stepToolRuns[index]

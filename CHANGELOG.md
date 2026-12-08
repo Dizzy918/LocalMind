@@ -8,6 +8,8 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- **Pipeline step transcripts** — each step of a pipeline run shows what it was sent, how long it took, and a button to copy its output; a run saved as a chat keeps each step's reasoning and timing
+- Pipeline steps can be moved up and down in the editor
 - **Knowledge base collection manager** — rename a collection (or merge it into another by giving it that name), ungroup it, or delete it with its documents, from the Collections menu. Agents and projects that retrieve from a renamed collection follow the new name
 - **Tables and lists in answers** — markdown tables render as tables with column alignment instead of rows of pipes and dashes, bulleted, numbered and task lists get real bullets, nesting and hanging indents, and quotes get a quote bar
 - **Match System appearance** — Settings → General → Appearance now offers Match System, Light or Dark; with Match System the app follows macOS, including when it switches at sunset. The sidebar and menu-bar sun/moon buttons still flip to the other look
@@ -41,6 +43,7 @@ Notable changes to LocalMind. Dates are release dates.
 ### Fixed
 - The menu-bar quick panel and the floating bubble showed answers as raw markdown; they're formatted like the chat now
 - HTML and PDF exports printed the raw markdown (`**`, `##`, pipes, fences); they now show formatted text, lists, tables, quotes and code like the chat
+- Exports called every answer "LocalMind"; they now name the agent that answered, as the chat does, note attached files, and HTML/PDF exports include attached pictures
 - A watched folder's changed file went back to the folder's collection when it was re-indexed, even after it had been moved to another
 - Code blocks lost the first line's indentation, and code inside a numbered or bulleted list kept the list's indent on every line
 - Code blocks in the light theme had a mid-gray header with gray text on it

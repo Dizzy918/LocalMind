@@ -263,3 +263,66 @@ final class MarkdownHTMLTests: XCTestCase {
         XCTAssertTrue(html.contains(#"<a href="https://example.com/c.png">"#))
     }
 }
+
+final class ConversationExportTests: XCTestCase {
+
+    private func sample() -> [ChatMessage] {
+        var answer = ChatMessage(role: .assistant, content: "**Done.**")
+        answer.agentName = "Researcher"
+        answer.agentEmoji = "🔎"
+        return [
+            ChatMessage(role: .system, content: "internal instructions"),
+            ChatMessage(role: .user, content: "Summarize this", attachedFileName: "report.pdf"),
+            ChatMessage(role: .tool, content: "{\"raw\": true}"),
+            answer,
+            ChatMessage(role: .assistant, content: "Plain answer"),
+        ]
+    }
+
+    func testAnswersAreLabelledWithTheAgentThatGaveThem() {
+        let messages = sample()
+        XCTAssertEqual(ConversationExport.speaker(for: messages[1]), "You")
+        XCTAssertEqual(ConversationExport.speaker(for: messages[3]), "🔎 Researcher")
+        XCTAssertEqual(ConversationExport.speaker(for: messages[4]), "LocalMind")
+    }
+
+    func testMarkdownLeavesOutWorkingTurnsAndNotesAttachments() {
+        let markdown = ConversationExport.markdown(title: "Trip", messages: sample())
+        XCTAssertTrue(markdown.hasPrefix("# Trip\n\n_Exported "))
+        XCTAssertTrue(markdown.contains("### You\n\n📎 report.pdf\n\nSummarize this\n\n"))
+        XCTAssertTrue(markdown.contains("### 🔎 Researcher\n\n**Done.**\n\n"))
+        XCTAssertTrue(markdown.contains("### LocalMind\n\nPlain answer\n\n"))
+        XCTAssertFalse(markdown.contains("internal instructions"))
+        XCTAssertFalse(markdown.contains("raw"))
+    }
+
+    func testPlainTextUsesUppercaseSpeakers() {
+        let text = ConversationExport.plainText(title: "Trip", messages: sample())
+        XCTAssertTrue(text.hasPrefix("Trip\n====\n\n"))
+        XCTAssertTrue(text.contains("[YOU]\nAttached: report.pdf\nSummarize this\n\n"))
+        XCTAssertTrue(text.contains("[🔎 RESEARCHER]\n**Done.**\n\n"))
+    }
+
+    func testHTMLFormatsAnswersAndInlinesPictures() {
+        var picture = ChatMessage(role: .user, content: "What is this?")
+        picture.imageData = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A])
+        let html = ConversationExport.htmlBody(messages: sample() + [picture])
+        XCTAssertTrue(html.contains("<div class=\"role\">🔎 Researcher</div>"))
+        XCTAssertTrue(html.contains("<p><strong>Done.</strong></p>"))
+        XCTAssertTrue(html.contains("<p class=\"attachment\">📎 report.pdf</p>"))
+        XCTAssertTrue(html.contains("<img src=\"data:image/png;base64,"))
+        XCTAssertFalse(html.contains("internal instructions"))
+        XCTAssertEqual(ConversationExport.imageDataURL(Data([0xFF, 0xD8, 0xFF]))?.hasPrefix("data:image/jpeg;base64,"), true)
+        XCTAssertNil(ConversationExport.imageDataURL(Data()))
+    }
+
+    func testOlderChatsKeepTheAttachedFileTextOut() {
+        let legacy = ChatMessage(
+            role: .user,
+            content: "Check the numbers\n\n📄 Attached file: q3.csv\nrevenue,100",
+            attachedFileName: "q3.csv"
+        )
+        XCTAssertEqual(ConversationExport.visibleText(of: legacy), "Check the numbers")
+        XCTAssertFalse(ConversationExport.markdown(title: "Q3", messages: [legacy]).contains("revenue"))
+    }
+}
