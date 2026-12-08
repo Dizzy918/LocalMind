@@ -710,6 +710,11 @@ final class ChatGenerationService {
 
     // MARK: - Context Selection
 
+    /// What a picture costs a vision model, roughly: 256 to about 1,600
+    /// tokens depending on the model. Counted as nothing, a few pictures in a
+    /// chat overflowed a small context window.
+    nonisolated static let imageTokenCost = 768
+
     /// Picks the newest messages that fit both the message cap and the token
     /// budget. Always includes the newest message, even when it alone blows
     /// the budget — the backend truncating one message beats sending nothing.
@@ -717,7 +722,7 @@ final class ChatGenerationService {
         var included: [ChatMessage] = []
         var usedTokens = 0
         for message in messages.suffix(maxMessages).reversed() {
-            let cost = TokenEstimator.estimate(message.content)
+            let cost = TokenEstimator.estimate(message.content) + (message.imageData == nil ? 0 : imageTokenCost)
             if !included.isEmpty && usedTokens + cost > tokenBudget { break }
             included.insert(message, at: 0)
             usedTokens += cost
