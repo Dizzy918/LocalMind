@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Code blocks have a **Save** button beside Copy, which suggests a file name for the block's language (code.py, code.swift, Dockerfile)
 - The sidebar lists chats under **Pinned, Today, Yesterday, Previous 7 Days, Previous 30 Days**, then by month and year
 - Right-click a tab for **Close Other Tabs** and **Close Tabs to the Right**; **⌃Tab** and **⇧⌃Tab** move between tabs
 - A chat opened from the sidebar's search results opens **Find in Conversation** on the words you searched for, at the first place they appear
