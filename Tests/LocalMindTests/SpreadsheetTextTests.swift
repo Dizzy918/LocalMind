@@ -55,6 +55,23 @@ final class SpreadsheetTextTests: XCTestCase {
         XCTAssertEqual(SpreadsheetText.dateStyleIndices(styles), [1, 2, 4])
     }
 
+    func testPercentFormatsAreRecognised() {
+        let styles = """
+        <styleSheet><numFmts><numFmt numFmtId="170" formatCode="0.0%"/><numFmt numFmtId="171" formatCode="0&quot; %&quot;"/></numFmts>\
+        <cellXfs><xf numFmtId="0"/><xf numFmtId="9"/><xf numFmtId="170"/><xf numFmtId="171"/><xf numFmtId="14"/></cellXfs></styleSheet>
+        """
+        XCTAssertEqual(SpreadsheetText.numberKinds(styles), [1: .percent, 2: .percent, 4: .date])
+    }
+
+    func testPercentCellsReadAsPercentages() throws {
+        let sheet = #"<worksheet><sheetData><row r="1"><c r="A1" s="1"><v>0.15</v></c><c r="B1" s="1"><v>1</v></c><c r="C1"><v>0.15</v></c></row></sheetData></worksheet>"#
+        let text = try XCTUnwrap(SpreadsheetText.xlsx(entries: [
+            "xl/styles.xml": #"<styleSheet><cellXfs><xf numFmtId="0"/><xf numFmtId="10"/></cellXfs></styleSheet>"#,
+            "xl/worksheets/sheet1.xml": sheet,
+        ]))
+        XCTAssertEqual(text, "## Sheet: Sheet 1\n15% | 100% | 0.15")
+    }
+
     func testFloatingPointNoiseIsTrimmed() {
         XCTAssertEqual(SpreadsheetText.tidyNumber("0.30000000000000004"), "0.3")
         XCTAssertEqual(SpreadsheetText.tidyNumber("1200.5"), "1200.5")

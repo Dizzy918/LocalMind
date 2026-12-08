@@ -22,12 +22,12 @@ nonisolated enum SpreadsheetText {
     /// slash ("xl/worksheets/sheet1.xml"), to its contents.
     static func xlsx(entries: [String: String]) -> String? {
         let sharedStrings = entries["xl/sharedstrings.xml"].map(sharedStringTable) ?? []
-        let dateStyles = entries["xl/styles.xml"].map(dateStyleIndices) ?? []
+        let formats = entries["xl/styles.xml"].map(numberKinds) ?? [:]
         let workbook = entries["xl/workbook.xml"] ?? ""
         let uses1904 = Pattern.date1904.firstMatch(in: workbook) != nil
         var sections: [String] = []
         for sheet in orderedSheets(entries: entries, workbook: workbook) {
-            let rows = xlsxRows(sheet.xml, sharedStrings: sharedStrings, dateStyles: dateStyles, uses1904: uses1904)
+            let rows = xlsxRows(sheet.xml, sharedStrings: sharedStrings, numberKinds: formats, uses1904: uses1904)
             if let text = section(named: sheet.name, rows: rows) {
                 sections.append(text)
             }
@@ -79,39 +79,67 @@ nonisolated enum SpreadsheetText {
             .joined()
     }
 
-    /// Indexes of the cell formats (`s` on a cell) that show a date or time.
-    static func dateStyleIndices(_ stylesXML: String) -> Set<Int> {
-        var customDateFormats: Set<Int> = []
+    /// How a cell format shows its number, where that changes the text: a
+    /// date is stored as a day count and a percentage as a fraction.
+    enum NumberKind: Equatable, Sendable {
+        case date
+        case percent
+    }
+
+    /// The cell formats (`s` on a cell, an index into cellXfs) that show a
+    /// date, a time or a percentage.
+    static func numberKinds(_ stylesXML: String) -> [Int: NumberKind] {
+        var customFormats: [Int: NumberKind] = [:]
         for match in Pattern.numberFormat.matches(in: stylesXML) {
             let values = attributeValues(in: match[0] ?? "")
-            if let id = values["numFmtId"].flatMap(Int.init),
-               let code = values["formatCode"], isDateFormat(code) {
-                customDateFormats.insert(id)
+            guard let id = values["numFmtId"].flatMap(Int.init), let code = values["formatCode"] else { continue }
+            if isDateFormat(code) {
+                customFormats[id] = .date
+            } else if isPercentFormat(code) {
+                customFormats[id] = .percent
             }
         }
-        guard let cellFormats = Pattern.cellFormats.firstMatch(in: stylesXML)?[1] else { return [] }
-        var result: Set<Int> = []
+        guard let cellFormats = Pattern.cellFormats.firstMatch(in: stylesXML)?[1] else { return [:] }
+        var result: [Int: NumberKind] = [:]
         for (index, match) in Pattern.cellFormat.matches(in: cellFormats).enumerated() {
             guard let id = attributeValues(in: match[0] ?? "")["numFmtId"].flatMap(Int.init) else { continue }
-            // Excel's built-in date and time formats, and custom ones.
-            if (14...22).contains(id) || (45...47).contains(id) || customDateFormats.contains(id) {
-                result.insert(index)
+            // Excel's built-in date, time and percent formats, and custom ones.
+            if (14...22).contains(id) || (45...47).contains(id) {
+                result[index] = .date
+            } else if id == 9 || id == 10 {
+                result[index] = .percent
+            } else if let kind = customFormats[id] {
+                result[index] = kind
             }
         }
         return result
+    }
+
+    /// Indexes of the cell formats that show a date or time.
+    static func dateStyleIndices(_ stylesXML: String) -> Set<Int> {
+        Set(numberKinds(stylesXML).filter { $0.value == .date }.keys)
+    }
+
+    /// Whether a number format code shows a percentage ("0.0%"), not
+    /// counting a % in quoted text.
+    static func isPercentFormat(_ code: String) -> Bool {
+        formatCodeWithoutLiterals(code).contains("%")
+    }
+
+    private static func formatCodeWithoutLiterals(_ code: String) -> String {
+        var stripped = code.replacingOccurrences(of: #""[^"]*""#, with: "", options: .regularExpression)
+        stripped = stripped.replacingOccurrences(of: #"\[[^\]]*\]"#, with: "", options: .regularExpression)
+        return stripped.replacingOccurrences(of: #"\\."#, with: "", options: .regularExpression)
     }
 
     /// Whether a number format code shows a date or time ("yyyy-mm-dd",
     /// "d mmm", "h:mm"). Quoted text, [colour] and [$-locale] sections and
     /// escaped characters don't count.
     static func isDateFormat(_ code: String) -> Bool {
-        var stripped = code.replacingOccurrences(of: #""[^"]*""#, with: "", options: .regularExpression)
-        stripped = stripped.replacingOccurrences(of: #"\[[^\]]*\]"#, with: "", options: .regularExpression)
-        stripped = stripped.replacingOccurrences(of: #"\\."#, with: "", options: .regularExpression)
-        return stripped.lowercased().contains { "ydmhs".contains($0) }
+        formatCodeWithoutLiterals(code).lowercased().contains { "ydmhs".contains($0) }
     }
 
-    private static func xlsxRows(_ xml: String, sharedStrings: [String], dateStyles: Set<Int>, uses1904: Bool) -> [[String]] {
+    private static func xlsxRows(_ xml: String, sharedStrings: [String], numberKinds: [Int: NumberKind], uses1904: Bool) -> [[String]] {
         var rows: [[String]] = []
         for row in Pattern.row.matches(in: xml) {
             guard let body = row[1] else { continue }
@@ -121,7 +149,7 @@ nonisolated enum SpreadsheetText {
                 let value = cellValue(
                     cell[2] ?? "",
                     type: values["t"],
-                    isDate: values["s"].flatMap(Int.init).map(dateStyles.contains) ?? false,
+                    kind: values["s"].flatMap(Int.init).flatMap { numberKinds[$0] },
                     sharedStrings: sharedStrings,
                     uses1904: uses1904
                 )
@@ -140,7 +168,7 @@ nonisolated enum SpreadsheetText {
         return rows
     }
 
-    private static func cellValue(_ body: String, type: String?, isDate: Bool, sharedStrings: [String], uses1904: Bool) -> String {
+    private static func cellValue(_ body: String, type: String?, kind: NumberKind?, sharedStrings: [String], uses1904: Bool) -> String {
         if type == "inlineStr" {
             return runText(body)
         }
@@ -154,8 +182,11 @@ nonisolated enum SpreadsheetText {
         case "str", "e", "d":
             return unescapedOOXML(raw)
         default:
-            if isDate, let serial = Double(raw), let date = excelDate(serial: serial, uses1904: uses1904) {
+            if kind == .date, let serial = Double(raw), let date = excelDate(serial: serial, uses1904: uses1904) {
                 return date
+            }
+            if kind == .percent, let fraction = Double(raw) {
+                return String(format: "%.15g", fraction * 100) + "%"
             }
             return tidyNumber(raw)
         }
