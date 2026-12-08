@@ -25,14 +25,21 @@ struct TabPickerView: View {
     /// the top hit, so a chat a row or two down needed the mouse.
     @State private var highlighted = 0
 
-    /// Substring match over titles. The full-text index behind
+    /// Matches titles only. The full-text index behind
     /// `DataStore.searchConversations` searches message bodies too, which is
     /// the wrong shape here — this is a "which chat was that?" picker, and
     /// body hits would bury the title you're typing.
     private var results: [Conversation] {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !trimmed.isEmpty else { return conversations }
-        return conversations.filter { $0.title.lowercased().contains(trimmed) }
+        conversations.filter { Self.title($0.title, matches: query) }
+    }
+
+    /// Every word of the query appears in the title, in any order, ignoring
+    /// case and accents: "sort python" finds "Python Sorting Help", and
+    /// "cafe" finds "Café plans". The whole query used to have to appear
+    /// as typed.
+    nonisolated static func title(_ title: String, matches query: String) -> Bool {
+        query.split(whereSeparator: \.isWhitespace)
+            .allSatisfy { title.localizedStandardContains($0) }
     }
 
     var body: some View {
