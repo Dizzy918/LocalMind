@@ -46,6 +46,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- With a tag filter that matched nothing, the sidebar said "No conversations yet"; it now names the tag and offers Show all
 - Deleting a document that came from a watched folder (or a collection holding some) only lasted until the next sync, which indexed the file again; it now stays out while the file is in the folder, and the folder's row offers to index such files again
 - Continuing an agent team answer as a chat labelled that first answer "LocalMind" instead of the agent that wrote it
 - Answers from the menu-bar quick panel recorded no timing, so they showed no speed and were left out of time spent generating in usage statistics

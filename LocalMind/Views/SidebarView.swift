@@ -53,6 +53,12 @@ struct SidebarView: View {
     /// Project row a conversation is being dragged over, for its highlight.
     @State private var dropTargetProjectID: UUID?
 
+    private var emptyListMessage: String {
+        if !searchQuery.isEmpty { return "No results found" }
+        if let activeTag { return "No conversations tagged “\(activeTag)” here" }
+        return "No conversations yet"
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             // App Header
@@ -538,10 +544,20 @@ struct SidebarView: View {
 
                     if conversations.isEmpty {
                         if !isCompact {
-                            Text(searchQuery.isEmpty ? "No conversations yet" : "No results found")
-                                .font(AppTheme.Typography.captionSecondary)
-                                .foregroundStyle(AppTheme.Colors.textTertiary)
-                                .padding(.top, AppTheme.Spacing.xl)
+                            VStack(spacing: AppTheme.Spacing.xs) {
+                                Text(emptyListMessage)
+                                    .font(AppTheme.Typography.captionSecondary)
+                                    .foregroundStyle(AppTheme.Colors.textTertiary)
+                                    .multilineTextAlignment(.center)
+                                // A tag filter that hides everything used to
+                                // read "No conversations yet".
+                                if searchQuery.isEmpty, activeTag != nil {
+                                    Button("Show all") { activeTag = nil }
+                                        .buttonStyle(.link)
+                                        .font(AppTheme.Typography.captionSecondary)
+                                }
+                            }
+                            .padding(.top, AppTheme.Spacing.xl)
                         }
                     } else {
                         ForEach(conversations) { conversation in
