@@ -231,6 +231,9 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 - [ ] Open four tabs, right-click the second → **Close Tabs to the Right**:
       two remain, the second selected. Right-click it → **Close Other Tabs**:
       only it remains. ⇧⌘T brings the closed ones back one at a time.
+- [ ] Drag the first of three tabs onto the third: it lands after it and is
+      selected. Drag a chat from the sidebar drawer onto a tab: it opens as a
+      tab in that place. Clicking a tab still selects it.
 - [ ] With three tabs, ⌃Tab steps right and wraps from the last to the
       first; ⇧⌃Tab steps left. Both work while typing in the message box.
 - [ ] ⌃⌘S (View → Toggle Sidebar) narrows the Classic sidebar to icons and

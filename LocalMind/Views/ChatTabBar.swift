@@ -35,6 +35,22 @@ struct ChatTabBar: View {
     let onBrowseAll: () -> Void
     /// Closes several tabs at once, leaving the one keeping focus.
     var onCloseTabs: (_ keeping: UUID, _ closing: [UUID]) -> Void = { _, _ in }
+    /// A tab, or a chat from the sidebar, dropped on the tab `target`.
+    var onDropTab: (_ dragged: UUID, _ target: UUID) -> Void = { _, _ in }
+
+    /// The tabs after `id` is dropped on `target`: it takes the target's
+    /// place, landing after it when it came from the left and before it when
+    /// it came from the right, as in Safari. A chat that wasn't open goes in
+    /// before the target.
+    nonisolated static func moving(_ id: UUID, onto target: UUID, in ids: [UUID]) -> [UUID] {
+        guard id != target, let to = ids.firstIndex(of: target) else { return ids }
+        var result = ids
+        if let from = result.firstIndex(of: id) {
+            result.remove(at: from)
+        }
+        result.insert(id, at: to)
+        return result
+    }
 
     /// The tab ⌃Tab (step 1) or ⇧⌃Tab (step -1) moves to, wrapping round at
     /// either end. nil with fewer than two tabs.
@@ -102,6 +118,15 @@ struct ChatTabBar: View {
                                 )
                                 .frame(width: width)
                                 .id(tab.id)
+                                // Drag a tab along the strip to move it, or
+                                // onto a project in the sidebar like a chat.
+                                .draggable(ConversationDrag.payload(for: tab.id))
+                                .dropDestination(for: String.self) { items, _ in
+                                    guard let dragged = items.lazy.compactMap(ConversationDrag.conversationID(from:)).first,
+                                          dragged != tab.id else { return false }
+                                    onDropTab(dragged, tab.id)
+                                    return true
+                                }
                                 // Safari's feel on open/close: the tab grows out
                                 // of its leading edge while its neighbours make
                                 // room, rather than blinking into place.
