@@ -307,6 +307,17 @@ struct MessageBubble: View {
                     if !isUser, let onSelectVariant, (message.variants?.count ?? 0) > 1 {
                         variantNavigator(onSelect: onSelectVariant)
                     }
+
+                    // When it was sent, shown with the actions on hover so a
+                    // long chat isn't lined with times.
+                    if !isStreaming {
+                        Text(Self.timeLabel(for: message.timestamp))
+                            .font(AppTheme.Typography.captionSecondary)
+                            .foregroundStyle(AppTheme.Colors.textTertiary)
+                            .help(message.timestamp.formatted(date: .complete, time: .shortened))
+                            .opacity(isHovered ? 1 : 0)
+                            .accessibilityHidden(!isHovered)
+                    }
                 }
 
                 // The model's chain-of-thought, collapsed by default. While the
@@ -582,6 +593,18 @@ struct MessageBubble: View {
             parts.append("Token count estimated — this backend doesn't report usage")
         }
         return parts.joined(separator: "\n")
+    }
+
+    /// "14:05" today, "3 Mar, 14:05" on another day, with the year when
+    /// it isn't this one.
+    nonisolated static func timeLabel(for date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+        if calendar.isDate(date, inSameDayAs: now) {
+            return date.formatted(date: .omitted, time: .shortened)
+        }
+        if calendar.isDate(date, equalTo: now, toGranularity: .year) {
+            return date.formatted(.dateTime.day().month(.abbreviated).hour().minute())
+        }
+        return date.formatted(date: .abbreviated, time: .shortened)
     }
 
     /// "LocalMind" by default; "🔎 Researcher" when an agent answered.
