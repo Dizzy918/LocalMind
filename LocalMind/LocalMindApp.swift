@@ -310,6 +310,16 @@ struct LocalMindApp: App {
                         AnswerNotifier.shared.answerFinished(in: conversation, answer: answer)
                     }
 
+                    // Critically low memory with nothing being answered: an
+                    // idle model can hold gigabytes for the rest of its
+                    // keep-alive, so Ollama is asked to free it now.
+                    MemoryPressureMonitor.shared.onCriticalPressure = { [sharedAIManager, sharedGenerationService] in
+                        guard sharedAIManager.currentBackend == .ollama,
+                              sharedGenerationService.activeGenerationCount == 0 else { return false }
+                        Task { await sharedAIManager.unloadOllamaModels() }
+                        return true
+                    }
+
                     // "Ask LocalMind" in every app's Services menu.
                     servicesProvider.onAsk = { text in
                         guard sharedProfileStore.isSignedIn else { return }

@@ -14,6 +14,9 @@ actor OllamaService: AIServiceProtocol {
 
     private let baseURL: URL
     private var selectedModel: String
+    /// The models this app has asked for, which are the ones to free when
+    /// memory runs out. Other apps' models are theirs to manage.
+    private var modelsUsed: Set<String> = []
 
     init(baseURL: URL = URL(string: "http://localhost:11434")!, model: String = "qwen3:8b") {
         self.baseURL = baseURL
@@ -109,6 +112,7 @@ actor OllamaService: AIServiceProtocol {
                     } else {
                         actualModel = await self.getModel()
                     }
+                    await self.noteUse(of: actualModel)
 
                     var body: [String: Any] = [
                         "model": actualModel,
@@ -310,6 +314,26 @@ actor OllamaService: AIServiceProtocol {
                 }
             }
             continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    private func noteUse(of model: String) {
+        modelsUsed.insert(model)
+    }
+
+    /// Asks Ollama to let go of the models this app loaded now, rather than
+    /// when their keep-alive runs out. A model still answering is freed once
+    /// it's done; the next message loads it again.
+    func unloadModelsInUse() async {
+        let models = modelsUsed
+        modelsUsed = []
+        for model in models {
+            var request = URLRequest(url: baseURL.appendingPathComponent("api/generate"))
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.timeoutInterval = 10
+            request.httpBody = try? JSONSerialization.data(withJSONObject: ["model": model, "keep_alive": 0])
+            _ = try? await URLSession.shared.data(for: request)
         }
     }
 

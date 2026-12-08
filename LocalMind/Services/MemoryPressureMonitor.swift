@@ -16,6 +16,9 @@ final class MemoryPressureMonitor {
     }
 
     private(set) var level: Level = .normal
+    /// Called when memory turns critically low; true when it freed memory
+    /// (asked Ollama to unload its models), which the notice then says.
+    @ObservationIgnored var onCriticalPressure: (() -> Bool)?
     var isUnderPressure: Bool { level != .normal }
     private var source: DispatchSourceMemoryPressure?
 
@@ -64,9 +67,12 @@ final class MemoryPressureMonitor {
             guard announce else { return }
             switch next {
             case .critical:
+                let freed = self.onCriticalPressure?() ?? false
                 self.sendNotification(
                     title: "LocalMind — High Memory Usage",
-                    body: "System memory is critically low. Background AI polling has been paused to reduce resource usage."
+                    body: freed
+                        ? "System memory is critically low. LocalMind asked Ollama to free its model's memory and paused background AI polling. The next message loads the model again."
+                        : "System memory is critically low. Background AI polling has been paused to reduce resource usage."
                 )
             case .warning:
                 self.sendNotification(
