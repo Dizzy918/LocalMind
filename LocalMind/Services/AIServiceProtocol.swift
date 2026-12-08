@@ -10,7 +10,7 @@
  // MARK: - Tool Support
  
  /// Represents a tool that can be called by the AI model.
-struct AITool: Sendable, Identifiable {
+nonisolated struct AITool: Sendable, Identifiable {
     let id: String
     let name: String
     let description: String
@@ -18,14 +18,14 @@ struct AITool: Sendable, Identifiable {
 }
 
 /// Represents a tool call made by the AI model.
-struct AIToolCall: Codable, Sendable, Identifiable {
+nonisolated struct AIToolCall: Codable, Sendable, Identifiable {
     let id: String
     let name: String
     let arguments: String
 }
 
 /// Represents the result of a tool call.
-struct AIToolResult: Codable, Sendable, Identifiable {
+nonisolated struct AIToolResult: Codable, Sendable, Identifiable {
     let id: String
     let toolCallId: String
     let content: String
@@ -246,7 +246,7 @@ nonisolated struct ReasoningTagger: Sendable {
 }
 
 /// A chunk of streaming response from an AI model.
-enum AIStreamChunk: Sendable {
+nonisolated enum AIStreamChunk: Sendable {
     case text(String)
     case toolCall(AIToolCall)
     case toolCalls([AIToolCall])
