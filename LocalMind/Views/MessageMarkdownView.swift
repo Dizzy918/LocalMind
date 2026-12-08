@@ -41,6 +41,8 @@ nonisolated struct MarkdownTable: Hashable, Sendable {
 
 struct MessageMarkdownView: View {
     let text: String
+    /// The words Find in Conversation is on, marked where they appear.
+    @Environment(\.revealedText) private var revealedText
 
     private var blocks: [MarkdownBlock] { Self.parse(text) }
 
@@ -360,7 +362,7 @@ struct MessageMarkdownView: View {
             ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                 switch block {
                 case .text(let t):
-                    Text(LocalizedStringKey(t))
+                    Self.inline(t, marking: revealedText)
                         .font(AppTheme.Typography.body)
                         .foregroundStyle(AppTheme.Colors.textPrimary)
                         .textSelection(.enabled)
@@ -371,7 +373,7 @@ struct MessageMarkdownView: View {
                 case .image(let source):
                     InlineImageView(source: source)
                 case .heading(let level, let title):
-                    Text(LocalizedStringKey(title))
+                    Self.inline(title, marking: revealedText)
                         .font(Self.headingFont(level))
                         .foregroundStyle(AppTheme.Colors.textPrimary)
                         .textSelection(.enabled)
@@ -387,7 +389,7 @@ struct MessageMarkdownView: View {
                         RoundedRectangle(cornerRadius: 1.5)
                             .fill(AppTheme.Colors.textTertiary)
                             .frame(width: 3)
-                        Text(LocalizedStringKey(quoted))
+                        Self.inline(quoted, marking: revealedText)
                             .font(AppTheme.Typography.body)
                             .foregroundStyle(AppTheme.Colors.textSecondary)
                             .textSelection(.enabled)
@@ -406,6 +408,32 @@ struct MessageMarkdownView: View {
 }
 
 extension MessageMarkdownView {
+    /// Inline markdown as text, with `term` marked wherever it appears.
+    static func inline(_ markdown: String, marking term: String?) -> Text {
+        guard let marked = marked(markdown, term: term) else { return Text(LocalizedStringKey(markdown)) }
+        return Text(marked)
+    }
+
+    /// The inline markdown with every occurrence of `term` marked, ignoring
+    /// case and accents as Find does. nil when there's nothing to mark.
+    nonisolated static func marked(_ markdown: String, term: String?) -> AttributedString? {
+        guard let term = term?.trimmingCharacters(in: .whitespacesAndNewlines), !term.isEmpty,
+              markdown.localizedStandardContains(term),
+              var attributed = try? AttributedString(
+                markdown: markdown,
+                options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+              ) else { return nil }
+        var found = false
+        var start = attributed.startIndex
+        while start < attributed.endIndex,
+              let range = attributed[start...].range(of: term, options: [.caseInsensitive, .diacriticInsensitive]) {
+            attributed[range].backgroundColor = Color.yellow.opacity(0.45)
+            found = true
+            start = range.upperBound
+        }
+        return found ? attributed : nil
+    }
+
     static func headingFont(_ level: Int) -> Font {
         switch level {
         case 1: return .system(size: 20, weight: .bold)
@@ -418,6 +446,7 @@ extension MessageMarkdownView {
 
 struct MarkdownListView: View {
     let items: [MarkdownListItem]
+    @Environment(\.revealedText) private var revealedText
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -428,7 +457,7 @@ struct MarkdownListView: View {
                     Text(item.marker)
                         .font(AppTheme.Typography.body.monospacedDigit())
                         .foregroundStyle(AppTheme.Colors.textSecondary)
-                    Text(LocalizedStringKey(item.text))
+                    MessageMarkdownView.inline(item.text, marking: revealedText)
                         .font(AppTheme.Typography.body)
                         .foregroundStyle(AppTheme.Colors.textPrimary)
                         .textSelection(.enabled)
