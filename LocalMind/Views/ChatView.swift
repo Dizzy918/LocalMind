@@ -35,6 +35,8 @@ struct ChatView: View {
     
     // Vision / Drop states
     @State private var attachedImageData: Data?
+    /// Files' text waiting to go with the next message, shown as chips.
+    @State private var pendingAttachments: [ComposerAttachment] = []
     @State private var isTargetedByDrop = false
     @State private var isProcessingImage = false
     /// Name of a dropped or picked document being read into the message.
@@ -227,6 +229,14 @@ struct ChatView: View {
                let last = conversation.messages.last, last.role == .assistant,
                UserDefaults.standard.bool(forKey: "autoReadResponses") {
                 voiceManager.speak(text: last.content)
+            }
+        }
+        .onChange(of: pendingAttachments) { _, newValue in
+            let key = DataStore.draftAttachmentsKey(for: conversation.id)
+            if newValue.isEmpty {
+                UserDefaults.standard.removeObject(forKey: key)
+            } else if let data = try? JSONEncoder().encode(newValue) {
+                UserDefaults.standard.set(data, forKey: key)
             }
         }
         .onChange(of: inputText) { _, newValue in
@@ -1170,6 +1180,9 @@ struct ChatView: View {
                     .padding(.horizontal, AppTheme.Spacing.md)
                     .padding(.top, AppTheme.Spacing.md)
                 }
+                if !pendingAttachments.isEmpty {
+                    attachmentChips
+                }
 
                 // Text field row
                 HStack(alignment: .center, spacing: AppTheme.Spacing.sm) {
@@ -1414,7 +1427,7 @@ struct ChatView: View {
         let hasText = !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let hasImage = attachedImageData != nil
         
-        return (hasText || hasImage)
+        return (hasText || hasImage || !pendingAttachments.isEmpty)
         && !isStreaming
         && aiManager.currentService != nil
     }
@@ -1427,7 +1440,7 @@ struct ChatView: View {
             voiceManager.stopRecording()
         }
         
-        let content = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let content = ComposerAttachment.message(text: inputText, attachments: pendingAttachments)
         let finalContent = (content.isEmpty && attachedImageData != nil) ? "Please describe this image." : content
         
         let userMessage = ChatMessage(role: .user, content: finalContent, imageData: attachedImageData)
@@ -1437,6 +1450,7 @@ struct ChatView: View {
         
         inputText = ""
         attachedImageData = nil
+        pendingAttachments = []
         historyOffset = 0
         clearDraft()
         
@@ -1936,10 +1950,47 @@ struct ChatView: View {
         if let saved = UserDefaults.standard.string(forKey: key), !saved.isEmpty {
             inputText = saved
         }
+        if let data = UserDefaults.standard.data(forKey: DataStore.draftAttachmentsKey(for: conversation.id)),
+           let saved = try? JSONDecoder().decode([ComposerAttachment].self, from: data) {
+            pendingAttachments = saved
+        }
     }
 
     private func clearDraft() {
         UserDefaults.standard.removeObject(forKey: DataStore.draftKey(for: conversation.id))
+        UserDefaults.standard.removeObject(forKey: DataStore.draftAttachmentsKey(for: conversation.id))
+    }
+
+    /// Files waiting to go with the next message, each removable.
+    private var attachmentChips: some View {
+        VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
+            ForEach(pendingAttachments) { attachment in
+                HStack(spacing: AppTheme.Spacing.sm) {
+                    Image(systemName: "doc.text")
+                        .foregroundStyle(AppTheme.Colors.accentPrimary)
+                    Text(attachment.name)
+                        .font(AppTheme.Typography.caption)
+                        .foregroundStyle(AppTheme.Colors.textPrimary)
+                        .lineLimit(1)
+                    Text(AttachmentBlockView.size(of: attachment.text))
+                        .font(AppTheme.Typography.captionSecondary)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button {
+                        pendingAttachments.removeAll { $0.id == attachment.id }
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 14))
+                            .foregroundStyle(AppTheme.Colors.textTertiary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Remove \(attachment.name)")
+                    .accessibilityLabel("Remove \(attachment.name)")
+                }
+            }
+        }
+        .padding(.horizontal, AppTheme.Spacing.md)
+        .padding(.top, AppTheme.Spacing.md)
     }
 
     private func dictationAttributedString(prefix: String, space: String, dictated: String) -> AttributedString {
@@ -1966,11 +2017,6 @@ struct ChatView: View {
         guard openPanel.runModal() == .OK else { return }
         for url in openPanel.urls { attachFile(at: url) }
     }
-
-    /// Longest document text put into a message. A whole book would swamp the
-    /// input field and any model's context; the knowledge base is the place
-    /// for those.
-    private static let attachmentCharacterLimit = 100_000
 
     /// Attaches a picked or dropped file. Images go to the model's vision
     /// input; anything else is read as the knowledge base reads it (PDF, with
@@ -2013,16 +2059,9 @@ struct ChatView: View {
         }
     }
 
-    /// Adds an attachment's text to the message being written.
+    /// Puts an attachment's text with the message being written, as a chip.
     private func appendAttachment(named name: String, text: String) {
-        var body = String(text.prefix(Self.attachmentCharacterLimit))
-        if text.count > Self.attachmentCharacterLimit {
-            body += "\n[… \(text.count - Self.attachmentCharacterLimit) more characters not included]"
-        }
-        if !inputText.isEmpty { inputText += "\n\n" }
-        // A fence longer than any inside the file, so a Markdown
-        // document's own code blocks don't end the attachment early.
-        inputText += "📄 \(name):\n\(MarkdownFence.fenced(body))\n"
+        pendingAttachments.append(ComposerAttachment(name: name, fullText: text))
     }
 }
 
