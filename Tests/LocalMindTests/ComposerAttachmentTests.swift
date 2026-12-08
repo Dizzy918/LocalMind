@@ -34,6 +34,17 @@ final class ComposerAttachmentTests: XCTestCase {
         XCTAssertEqual(ComposerAttachment(name: "s.txt", fullText: "short").text, "short")
     }
 
+    func testPastedTextGoesBackAsPastedAndAFileAsSent() {
+        let pasted = ComposerAttachment(name: ComposerAttachment.pastedTextName, fullText: "log line 1\nlog line 2")
+        XCTAssertTrue(pasted.isPastedText)
+        XCTAssertEqual(pasted.editableText, "log line 1\nlog line 2")
+        XCTAssertEqual(MessageMarkdownView.parse(pasted.messageText), [.attachment(name: "Pasted text", text: "log line 1\nlog line 2")])
+        let file = ComposerAttachment(name: "a.txt", fullText: "hi")
+        XCTAssertFalse(file.isPastedText)
+        XCTAssertEqual(file.editableText, "📄 a.txt:\n```\nhi\n```")
+        XCTAssertLessThan(ComposerAttachment.pasteThreshold, ComposerAttachment.characterLimit)
+    }
+
     func testFindingAWordInAFileOpensIt() {
         XCTAssertTrue(AttachmentBlockView.contains("Revenue rose in Q3", "revenue"))
         XCTAssertTrue(AttachmentBlockView.contains("Café menu", "cafe"))

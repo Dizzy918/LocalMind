@@ -29,6 +29,18 @@ nonisolated struct ComposerAttachment: Identifiable, Equatable, Codable, Sendabl
         }
     }
 
+    /// A paste at least this long into the message box waits as a chip
+    /// instead: pages of a log or an article made the box itself crawl and
+    /// buried what you were asking.
+    static let pasteThreshold = 10_000
+    static let pastedTextName = "Pasted text"
+
+    var isPastedText: Bool { name == Self.pastedTextName }
+
+    /// What "Put in Message Box" puts back: pasted text as it was pasted, a
+    /// file as it would be sent.
+    var editableText: String { isPastedText ? text : messageText }
+
     /// The attachment as it's sent: its name, then its text in a fence that
     /// nothing inside it can close.
     var messageText: String { "📄 \(name):\n\(MarkdownFence.fenced(text))" }
