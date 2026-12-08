@@ -8,16 +8,16 @@ import XCTest
 
 final class ComposerAttachmentTests: XCTestCase {
 
-    func testTheTypedTextComesFirstAndEachFileFolds() {
+    func testEachFileFoldsAndTheQuestionComesLast() {
         let message = ComposerAttachment.message(text: "  Compare these \n", attachments: [
             ComposerAttachment(name: "a.txt", fullText: "first"),
             ComposerAttachment(name: "b.md", fullText: "```sh\nmake\n```")
         ])
-        XCTAssertEqual(message, "Compare these\n\n📄 a.txt:\n```\nfirst\n```\n\n📄 b.md:\n````\n```sh\nmake\n```\n````")
+        XCTAssertEqual(message, "📄 a.txt:\n```\nfirst\n```\n\n📄 b.md:\n````\n```sh\nmake\n```\n````\n\nCompare these")
         XCTAssertEqual(MessageMarkdownView.parse(message), [
-            .text("Compare these"),
             .attachment(name: "a.txt", text: "first"),
-            .attachment(name: "b.md", text: "```sh\nmake\n```")
+            .attachment(name: "b.md", text: "```sh\nmake\n```"),
+            .text("Compare these")
         ])
     }
 
@@ -54,6 +54,11 @@ final class ComposerAttachmentTests: XCTestCase {
         XCTAssertEqual(parts.attachments.map(\.text), ["first", "```sh\nmake\n```\n\n"])
         XCTAssertEqual(ComposerAttachment.message(text: parts.text, attachments: parts.attachments), sent)
 
+        // Sent before files went first: the text, then the files.
+        let older = ComposerAttachment.split("Compare\n\nthese\n\n" + files.map(\.messageText).joined(separator: "\n\n"))
+        XCTAssertEqual(older.text, "Compare\n\nthese")
+        XCTAssertEqual(older.attachments.map(\.text), ["first", "```sh\nmake\n```\n\n"])
+
         let alone = ComposerAttachment.split(ComposerAttachment.message(text: "", attachments: [files[0]]))
         XCTAssertEqual(alone.text, "")
         XCTAssertEqual(alone.attachments.map(\.text), ["first"])
@@ -63,9 +68,10 @@ final class ComposerAttachmentTests: XCTestCase {
         XCTAssertEqual(ComposerAttachment.split(ComposerAttachment.message(text: "", attachments: [long])).attachments.first?.text, long.text)
 
         // Something written after a quoted file keeps it all as text.
-        let typed = "See\n\n📄 notes.txt:\n```\nhi\n```\nand tell me"
-        XCTAssertEqual(ComposerAttachment.split(typed).text, typed)
-        XCTAssertTrue(ComposerAttachment.split(typed).attachments.isEmpty)
+        for typed in ["See\n\n📄 notes.txt:\n```\nhi\n```\nand tell me", "📄 notes.txt:\n```\nhi\n```\nand tell me", "📄 cut.txt:\n```\nno end"] {
+            XCTAssertEqual(ComposerAttachment.split(typed).text, typed)
+            XCTAssertTrue(ComposerAttachment.split(typed).attachments.isEmpty)
+        }
         XCTAssertEqual(ComposerAttachment.split("Just a question").text, "Just a question")
     }
 

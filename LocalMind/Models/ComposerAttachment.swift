@@ -4,8 +4,8 @@
 //
 //  A file's text waiting in the message box. It used to be pasted into the
 //  box itself, so dropping a PDF buried what you were typing under pages of
-//  its text; now it waits as a chip and is sent after the typed message, in
-//  the "📄 name:" form a message shows folded.
+//  its text; now it waits as a chip and is sent ahead of the typed message,
+//  in the "📄 name:" form a message shows folded.
 //
 
 import Foundation
@@ -51,20 +51,39 @@ nonisolated struct ComposerAttachment: Identifiable, Equatable, Codable, Sendabl
     /// nothing inside it can close.
     var messageText: String { "📄 \(name):\n\(MarkdownFence.fenced(text))" }
 
-    /// What's sent: the typed text, then each attachment.
+    /// What's sent: each attachment, then the typed text. The question goes
+    /// last: models answer a long document better with the question after
+    /// it, and a local server that has to cut an over-long prompt cuts from
+    /// the front, which used to take the question with it.
     static func message(text: String, attachments: [ComposerAttachment]) -> String {
         let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return ([typed].filter { !$0.isEmpty } + attachments.map(\.messageText))
+        return (attachments.map(\.messageText) + [typed].filter { !$0.isEmpty })
             .joined(separator: "\n\n")
     }
 
     /// A sent message taken apart again, the reverse of `message`, so a
     /// recalled prompt's files come back as chips rather than as pages of
-    /// fenced text. A message that doesn't end in attachments is all text.
+    /// fenced text. Files after the text, as messages were sent before files
+    /// went first, come apart too. Anything else is all text.
     static func split(_ content: String) -> (text: String, attachments: [ComposerAttachment]) {
         let lines = content.components(separatedBy: "\n")
+        var leading: [ComposerAttachment] = []
+        var index = 0
+        while let (next, end) = attachmentStarting(in: lines[...], at: index) {
+            leading.append(next)
+            if end == lines.count { return ("", leading) }
+            // Text right under a fence isn't how a message is put together.
+            guard lines[end].isEmpty else {
+                leading = []
+                break
+            }
+            index = end + 1
+        }
+        if !leading.isEmpty {
+            return (lines[index...].joined(separator: "\n"), leading)
+        }
         for start in lines.indices where start == 0 || lines[start - 1].isEmpty {
-            guard let attachments = attachments(in: lines[start...]) else { continue }
+            guard let attachments = trailingAttachments(in: lines[start...]) else { continue }
             let typed = start == 0 ? "" : lines[..<(start - 1)].joined(separator: "\n")
             return (typed, attachments)
         }
@@ -73,23 +92,31 @@ nonisolated struct ComposerAttachment: Identifiable, Equatable, Codable, Sendabl
 
     /// The attachments `lines` consist of, one after another with a blank
     /// line between; nil if anything else is there.
-    private static func attachments(in lines: ArraySlice<String>) -> [ComposerAttachment]? {
+    private static func trailingAttachments(in lines: ArraySlice<String>) -> [ComposerAttachment]? {
         var found: [ComposerAttachment] = []
         var index = lines.startIndex
         while index < lines.endIndex {
-            guard let name = MessageMarkdownView.attachmentName(in: lines[index]),
-                  lines[index].hasPrefix("📄 "),
-                  index + 1 < lines.endIndex else { return nil }
-            let fence = lines[index + 1]
-            guard fence.count >= 3, fence.allSatisfy({ $0 == "`" }),
-                  let close = lines[(index + 2)...].firstIndex(of: fence) else { return nil }
-            found.append(ComposerAttachment(name: name, sentText: lines[(index + 2)..<close].joined(separator: "\n")))
-            index = close + 1
+            guard let (next, end) = attachmentStarting(in: lines, at: index) else { return nil }
+            found.append(next)
+            index = end
             if index < lines.endIndex {
                 guard lines[index].isEmpty, index + 1 < lines.endIndex else { return nil }
                 index += 1
             }
         }
         return found.isEmpty ? nil : found
+    }
+
+    /// The attachment starting at `index`, a "📄 name:" line and its fence,
+    /// and the index of the line after its closing fence.
+    private static func attachmentStarting(in lines: ArraySlice<String>, at index: Int) -> (ComposerAttachment, Int)? {
+        guard index + 1 < lines.endIndex,
+              lines[index].hasPrefix("📄 "),
+              let name = MessageMarkdownView.attachmentName(in: lines[index]) else { return nil }
+        let fence = lines[index + 1]
+        guard fence.count >= 3, fence.allSatisfy({ $0 == "`" }),
+              let close = lines[(index + 2)...].firstIndex(of: fence) else { return nil }
+        let text = lines[(index + 2)..<close].joined(separator: "\n")
+        return (ComposerAttachment(name: name, sentText: text), close + 1)
     }
 }
