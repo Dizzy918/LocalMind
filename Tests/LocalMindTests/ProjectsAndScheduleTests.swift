@@ -615,10 +615,11 @@ final class DocumentImporterTests: XCTestCase {
         let resume = PromptSnippet(title: "Résumé tips", text: "Improve my résumé")
         let library = [summary, review, resume]
         XCTAssertEqual(PromptSnippet.matching(slashCommand: "/", in: library).map(\.title), ["Summarize", "Code review", "Résumé tips"])
-        XCTAssertEqual(PromptSnippet.matching(slashCommand: "/sum", in: library).map(\.title), ["Summarize"])
+        XCTAssertEqual(PromptSnippet.matching(slashCommand: "/sum", in: library).map(\.title), ["Summarize"], "by the start of a word, not the middle of résumé")
         XCTAssertEqual(PromptSnippet.matching(slashCommand: "/review CODE", in: library).map(\.title), ["Code review"])
         XCTAssertEqual(PromptSnippet.matching(slashCommand: "/resume", in: library).map(\.title), ["Résumé tips"], "accents don't count")
         XCTAssertTrue(PromptSnippet.matching(slashCommand: "/nothing", in: library).isEmpty)
+        XCTAssertEqual(PromptSnippet.matching(slashCommand: "/rev", in: library).map(\.title), ["Code review"], "any word of the name")
         XCTAssertTrue(PromptSnippet.matching(slashCommand: "sum", in: library).isEmpty, "only at the start")
         XCTAssertTrue(PromptSnippet.matching(slashCommand: "/usr/bin", in: library).isEmpty, "a path isn't a name")
         XCTAssertTrue(PromptSnippet.matching(slashCommand: "/sum\nmore", in: library).isEmpty)
