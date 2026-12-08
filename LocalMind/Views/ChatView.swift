@@ -887,7 +887,8 @@ struct ChatView: View {
                             onEdit: message.role == .user ? { newContent in editAndResend(message: message, newContent: newContent) } : nil,
                             onRegenerate: message.role == .assistant ? { regenerate(from: message) } : nil,
                             onCompare: message.role == .assistant ? { startComparison(for: message) } : nil,
-                            onSelectVariant: message.role == .assistant ? { index in selectVariant(for: message, index: index) } : nil
+                            onSelectVariant: message.role == .assistant ? { index in selectVariant(for: message, index: index) } : nil,
+                            onContinue: continueAction(for: message)
                         )
                         .id(message.id)
                         .background {
@@ -1446,6 +1447,28 @@ struct ChatView: View {
         }
     }
     
+    /// Continue is offered on the last answer, when it was cut off and the
+    /// chat can send.
+    private func continueAction(for message: ChatMessage) -> (() -> Void)? {
+        guard message.stoppedAtLengthLimit == true,
+              message.id == conversation.messages.last?.id,
+              !isStreaming, aiManager.currentService != nil else { return nil }
+        return { continueAnswer() }
+    }
+
+    /// Asks for the rest of an answer that stopped at the length limit, as
+    /// the user would by typing it.
+    private func continueAnswer() {
+        guard !isStreaming, aiManager.currentService != nil else { return }
+        conversation.messages.append(ChatMessage(
+            role: .user,
+            content: "Continue exactly where you stopped, without repeating what you already wrote."
+        ))
+        conversation.updatedAt = Date()
+        dataStore.saveConversation(conversation)
+        generationService.start(conversationID: conversation.id)
+    }
+
     /// The title in a model's reply, or nil if there isn't a usable one.
     /// A reasoning model's reply starts with its thinking, whose first line
     /// ("<think>") used to become the chat's title.

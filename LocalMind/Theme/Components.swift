@@ -214,6 +214,8 @@ struct MessageBubble: View {
     var onRegenerate: (() -> Void)? = nil
     var onCompare: (() -> Void)? = nil
     var onSelectVariant: ((Int) -> Void)? = nil
+    /// Asks the model to pick up an answer cut off at the length limit.
+    var onContinue: (() -> Void)? = nil
 
     init(
         message: ChatMessage,
@@ -223,7 +225,8 @@ struct MessageBubble: View {
         onEdit: ((String) -> Void)? = nil,
         onRegenerate: (() -> Void)? = nil,
         onCompare: (() -> Void)? = nil,
-        onSelectVariant: ((Int) -> Void)? = nil
+        onSelectVariant: ((Int) -> Void)? = nil,
+        onContinue: (() -> Void)? = nil
     ) {
         self.message = message
         self.isStreaming = isStreaming
@@ -233,6 +236,7 @@ struct MessageBubble: View {
         self.onRegenerate = onRegenerate
         self.onCompare = onCompare
         self.onSelectVariant = onSelectVariant
+        self.onContinue = onContinue
     }
 
     private var isUser: Bool { message.role == .user }
@@ -392,10 +396,19 @@ struct MessageBubble: View {
 
                 // A truncated answer otherwise reads as a finished one.
                 if !isUser, message.stoppedAtLengthLimit == true {
-                    Label("Cut off at the response length limit — raise it in Settings → Chat → Generation Parameters, or ask the model to continue.", systemImage: "scissors")
-                        .font(AppTheme.Typography.captionSecondary)
-                        .foregroundStyle(AppTheme.Colors.textTertiary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
+                        Label("Cut off at the response length limit — raise it in Settings → Chat → Generation Parameters, or ask the model to continue.", systemImage: "scissors")
+                            .font(AppTheme.Typography.captionSecondary)
+                            .foregroundStyle(AppTheme.Colors.textTertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let onContinue {
+                            Button(action: onContinue) {
+                                Label("Continue", systemImage: "arrow.forward")
+                            }
+                            .controlSize(.small)
+                            .help("Ask the model to carry on from where it stopped")
+                        }
+                    }
                 }
 
                 // What the model ran to produce this answer. Sits below the
