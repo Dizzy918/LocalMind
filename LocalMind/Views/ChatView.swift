@@ -639,6 +639,13 @@ struct ChatView: View {
                 } label: {
                     Label("Copy as Markdown", systemImage: "doc.on.doc")
                 }
+                // Mail, Messages, Notes and the rest of the share menu.
+                ShareLink(
+                    item: SharedConversation(title: conversation.title, messages: conversation.messages),
+                    preview: SharePreview(conversation.title)
+                ) {
+                    Label("Share", systemImage: "square.and.arrow.up")
+                }
             } label: {
                 Image(systemName: "square.and.arrow.up")
                     .font(.system(size: 14))
@@ -2920,6 +2927,19 @@ struct ModelCompareView: View {
 /// The answer coming in, or the typing dots before its first word. A view
 /// of its own so that each new word redraws this alone: when the chat read
 /// the text itself, every word re-evaluated the whole conversation above it.
+/// A chat for the share menu, written out as Markdown only when it's
+/// shared, not each time the chat's header is drawn.
+nonisolated struct SharedConversation: Transferable, Sendable {
+    let title: String
+    let messages: [ChatMessage]
+
+    static var transferRepresentation: some TransferRepresentation {
+        ProxyRepresentation(exporting: { (shared: SharedConversation) in
+            ConversationExport.markdown(title: shared.title, messages: shared.messages)
+        })
+    }
+}
+
 private struct StreamingAnswerView: View {
     let generationService: ChatGenerationService
     let conversationID: UUID

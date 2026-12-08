@@ -144,6 +144,8 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 - [ ] Export a chat answered by an agent, with a picture and a file attached,
       as Markdown and PDF: answers carry the agent's name, the file is noted
       and the PDF shows the picture.
+- [ ] Export menu → **Share** → Notes: a note with the chat as Markdown,
+      headed by its title. Mail starts a message with the same text.
 - [ ] Export a long chat as PDF. It has several pages of your paper size, no
       line is cut in half at a page break, and links in it open.
 - [ ] Press ⌘P in a chat. The print panel previews the conversation on the
