@@ -21,6 +21,15 @@ final class ComposerAttachmentTests: XCTestCase {
         ])
     }
 
+    func testSummarizeFromTheServicesMenuFoldsTheSelection() {
+        let request = ServicesProvider.summaryRequest(for: "The quarterly report\nshows revenue up.")
+        XCTAssertEqual(request.prompt, "📄 Selected text:\n```\nThe quarterly report\nshows revenue up.\n```\n\nSummarize this.")
+        XCTAssertEqual(request.title, "Summary: The quarterly report shows revenue up.")
+        let parts = ComposerAttachment.split(request.prompt)
+        XCTAssertEqual(parts.text, "Summarize this.")
+        XCTAssertEqual(parts.attachments.map(\.name), ["Selected text"])
+    }
+
     func testAFileAloneIsAMessage() {
         let message = ComposerAttachment.message(text: " \n", attachments: [ComposerAttachment(name: "q.csv", fullText: "x,1")])
         XCTAssertEqual(message, "📄 q.csv:\n```\nx,1\n```")
