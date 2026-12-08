@@ -181,7 +181,7 @@ nonisolated enum DocumentImporter {
         case "docx":
             // .docx is a zip; the text lives in word/document.xml.
             guard let xml = unzippedContents(of: url, matching: { $0.hasSuffix("word/document.xml") })?.first else { return nil }
-            return strippingMarkup(xml, paragraphBreaks: ["</w:p>"])
+            return wordText(xml)
 
         case "pptx":
             // A .pptx is a zip with one XML file per slide; the words are in
@@ -190,7 +190,13 @@ nonisolated enum DocumentImporter {
                 path.contains("ppt/slides/slide") && path.hasSuffix(".xml")
             }) ?? []
             let text = slides
-                .compactMap { strippingMarkup($0, paragraphBreaks: ["</a:p>"]) }
+                .compactMap { slide in
+                    strippingMarkup(
+                        slide.replacingOccurrences(of: #"<a:(br|tab)\b[^>]*/>"#, with: " ", options: .regularExpression),
+                        paragraphBreaks: ["</a:p>"],
+                        tagsSeparateWords: false
+                    )
+                }
                 .joined(separator: "\n\n")
             return text.isEmpty ? nil : text
 
@@ -199,7 +205,7 @@ nonisolated enum DocumentImporter {
             // text is in content.xml. Only the root one: embedded charts and
             // objects carry their own.
             guard let xml = unzippedContents(of: url, matching: { $0 == "/content.xml" })?.first else { return nil }
-            return strippingMarkup(xml, paragraphBreaks: ["</text:p>", "</text:h>"])
+            return openDocumentText(xml)
 
         case "xlsx", "xlsm":
             // The workbook (sheet names and order), shared strings, styles
@@ -326,10 +332,34 @@ nonisolated enum DocumentImporter {
     }
     #endif
 
+    /// The text of a Word document's document.xml. A word is often split
+    /// across runs ("Hel" + "lo", around a spelling mark or a revision), so
+    /// tags join rather than separate; tabs and breaks become spaces.
+    /// Tracked deletions and field codes ("PAGE", "HYPERLINK …") aren't text.
+    static func wordText(_ xml: String) -> String? {
+        var text = xml.replacingOccurrences(
+            of: #"(?s)<w:(delText|instrText)\b[^>]*>.*?</w:\1>"#, with: "", options: .regularExpression
+        )
+        text = text.replacingOccurrences(of: #"<w:(tab|br|cr)\b[^>]*/>"#, with: " ", options: .regularExpression)
+        return strippingMarkup(text, paragraphBreaks: ["</w:p>"], tagsSeparateWords: false)
+    }
+
+    /// The text of an OpenDocument content.xml: spans join, spacing elements
+    /// become spaces, and comments are left out.
+    static func openDocumentText(_ xml: String) -> String? {
+        var text = xml.replacingOccurrences(
+            of: #"(?s)<office:annotation\b.*?</office:annotation>"#, with: "", options: .regularExpression
+        )
+        text = text.replacingOccurrences(of: #"<text:(s|tab|line-break)\b[^>]*/>"#, with: " ", options: .regularExpression)
+        return strippingMarkup(text, paragraphBreaks: ["</text:p>", "</text:h>"], tagsSeparateWords: false)
+    }
+
     /// Strips XML/HTML markup down to readable text: paragraph-ish closing
     /// tags become newlines, remaining tags are dropped, entities decoded,
-    /// and whitespace collapsed.
-    static func strippingMarkup(_ markup: String, paragraphBreaks: [String]) -> String? {
+    /// and whitespace collapsed. In HTML a tag can stand between two words
+    /// ("<td>a</td><td>b</td>"), so tags become spaces; office formats keep
+    /// their spaces in the text and say `tagsSeparateWords: false`.
+    static func strippingMarkup(_ markup: String, paragraphBreaks: [String], tagsSeparateWords: Bool = true) -> String? {
         var text = markup
         // Scripts and styles are noise, not content.
         text = text.replacingOccurrences(
@@ -340,7 +370,7 @@ nonisolated enum DocumentImporter {
         for tag in paragraphBreaks {
             text = text.replacingOccurrences(of: tag, with: tag + "\n")
         }
-        text = text.replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
+        text = text.replacingOccurrences(of: "<[^>]+>", with: tagsSeparateWords ? " " : "", options: .regularExpression)
         let entities = [
             "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": "\"",
             "&#39;": "'", "&apos;": "'", "&nbsp;": " ", "&mdash;": "—", "&ndash;": "–"
