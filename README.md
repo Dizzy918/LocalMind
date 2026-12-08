@@ -59,7 +59,7 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **Floating Bubble** — the global-hotkey quick-ask now routes through the same engine as the main window, so its answers get agents, memory, and context — and keep generating after you dismiss it
 - **Knowledge Collections** — group documents into named sets and point each agent at just the collections it needs; rename, merge or remove them from the Collections menu
 - **Watched Folders** — point the knowledge base at a folder and its files are indexed and kept in sync automatically as they change on disk
-- **Rich Answers** — headings, lists, tables, quotes and code blocks render as formatted text in chats, the quick panel and exports
+- **Rich Answers** — headings, lists, tables, quotes and syntax-highlighted code blocks render as formatted text in chats, the quick panel and exports
 - **Per-Message Stats** — every answer shows the model, tokens/sec, and generation time
 - **Agent Import/Export** — share agent packs as JSON files (Settings → Agents)
 - **Per-Agent Tool Allowlists** — limit an agent to specific MCP tools, or disable tools for it entirely; pre-approved tools also work in team runs
@@ -242,6 +242,7 @@ LocalMind/
 │   ├── ConversationExport.swift # Markdown, text and HTML exports
 │   ├── MarkdownHTML.swift      # Message markdown as HTML (exports, PDF)
 │   ├── MarkdownFence.swift     # Fenced code blocks, shared by chat, voice and exports
+│   ├── SyntaxHighlighter.swift # Keyword, string, comment and number colours for code
 │   ├── PromptSnippet.swift     # Saved reusable prompts
 │   ├── CustomTool.swift        # User-defined AI tools
 │   ├── UserProfile.swift       # Local profiles with Personal Context

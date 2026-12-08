@@ -566,7 +566,7 @@ struct CodeBlockView: View {
             .padding(.vertical, AppTheme.Spacing.sm)
             .background(AppTheme.Colors.codeHeader)
 
-            Text(code)
+            Text(Self.highlighted(code, language: language))
                 .font(.system(size: 12, design: .monospaced))
                 .foregroundStyle(AppTheme.Colors.textPrimary)
                 .padding(AppTheme.Spacing.md)
@@ -579,6 +579,39 @@ struct CodeBlockView: View {
             RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusSmall)
                 .stroke(AppTheme.Colors.border, lineWidth: 1)
         )
+    }
+
+    /// `code` with its keywords, strings, comments and numbers coloured,
+    /// for the languages `SyntaxHighlighter` knows; plain otherwise.
+    static func highlighted(_ code: String, language: String) -> AttributedString {
+        guard let grammar = SyntaxHighlighter.grammar(for: language) else { return AttributedString(code) }
+        let characters = Array(code)
+        var result = AttributedString()
+        var position = 0
+        for token in SyntaxHighlighter.tokens(in: characters, grammar: grammar) {
+            if token.range.lowerBound > position {
+                result += AttributedString(String(characters[position..<token.range.lowerBound]))
+            }
+            var piece = AttributedString(String(characters[token.range]))
+            piece.foregroundColor = color(for: token.kind)
+            result += piece
+            position = token.range.upperBound
+        }
+        if position < characters.count {
+            result += AttributedString(String(characters[position...]))
+        }
+        return result
+    }
+
+    /// System colours, so they hold up on the light and the dark code
+    /// background alike.
+    private static func color(for kind: SyntaxHighlighter.Kind) -> Color {
+        switch kind {
+        case .keyword: return Color(nsColor: .systemPurple)
+        case .string: return Color(nsColor: .systemRed)
+        case .comment: return Color(nsColor: .secondaryLabelColor)
+        case .number: return Color(nsColor: .systemBlue)
+        }
     }
 
     private func copyToClipboard() {

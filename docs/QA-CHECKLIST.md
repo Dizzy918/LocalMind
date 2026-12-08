@@ -97,7 +97,8 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 - [ ] **Archive**, **pin**, and **merge** each behave.
 - [ ] Delete a conversation. It disappears and doesn't come back on relaunch.
 - [ ] Ask for a table, a nested list, a quote and an indented code snippet.
-      Each renders formatted in the chat, the quick panel and an HTML/PDF export.
+      Each renders formatted in the chat, the quick panel and an HTML/PDF export,
+      and the code's keywords, strings and comments are coloured.
 - [ ] Export a chat answered by an agent, with a picture and a file attached,
       as Markdown and PDF: answers carry the agent's name, the file is noted
       and the PDF shows the picture.
