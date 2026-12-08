@@ -134,6 +134,8 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       the PDF appears in the knowledge base, and the books button is on.
       Ask about a late page: the answer cites it. Drop the PDF again and set
       the window to 32K: the note goes away.
+- [ ] Drop a small project folder on a chat: one chip, "name (N files)".
+      Ask what the project does: the answer knows its files by path.
 - [ ] Drag a link from Safari onto a chat. "Reading …" shows, then the page
       waits as a chip under the page's title.
 

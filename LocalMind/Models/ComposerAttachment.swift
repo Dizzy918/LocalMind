@@ -48,6 +48,22 @@ nonisolated struct ComposerAttachment: Identifiable, Equatable, Codable, Sendabl
         tokenEstimate = TokenEstimator.estimate(text)
     }
 
+    /// Most files read from a dropped folder. A project folder's files are
+    /// read until the attachment is full; this stops a huge folder from being
+    /// read whole only to be cut down.
+    static let folderFileLimit = 60
+
+    /// A dropped folder as one attachment: each file's text under its path
+    /// in the folder.
+    static func folder(named name: String, files: [(path: String, text: String)], skipped: Int = 0, source: URL? = nil) -> ComposerAttachment {
+        var text = files.map { "── \($0.path) ──\n\($0.text)" }.joined(separator: "\n\n")
+        if skipped > 0 {
+            text += "\n\n[… \(skipped) more file\(skipped == 1 ? "" : "s") not included]"
+        }
+        let count = "\(files.count) file\(files.count == 1 ? "" : "s")"
+        return ComposerAttachment(name: "\(name) (\(count))", fullText: text, source: source)
+    }
+
     /// One already cut to size: a sent message's attachment, taken back.
     private init(name: String, sentText: String) {
         self.name = name

@@ -2062,12 +2062,12 @@ struct ChatView: View {
     
     private func pickFile() {
         let openPanel = NSOpenPanel()
-        openPanel.allowedContentTypes = [.image]
+        openPanel.allowedContentTypes = [.image, .folder]
             + DocumentImporter.supportedExtensions.compactMap { UTType(filenameExtension: $0) }
         openPanel.allowsMultipleSelection = true
-        openPanel.canChooseDirectories = false
+        openPanel.canChooseDirectories = true
         openPanel.canCreateDirectories = false
-        openPanel.title = "Select files to attach"
+        openPanel.title = "Select files or a folder to attach"
 
         guard openPanel.runModal() == .OK else { return }
         for url in openPanel.urls { attachFile(at: url) }
@@ -2085,6 +2085,11 @@ struct ChatView: View {
             attachedImageData = optimizeImageForAI(image)
             return
         }
+        if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true,
+           type?.conforms(to: .package) != true {
+            attachFolder(at: url)
+            return
+        }
         let name = url.lastPathComponent
         readingAttachmentName = name
         Task { @MainActor in
@@ -2096,6 +2101,43 @@ struct ChatView: View {
                 return
             }
             appendAttachment(named: name, text: text, source: url)
+        }
+    }
+
+    /// A dropped folder: the files in it LocalMind reads, as one attachment,
+    /// each under its path. A folder used to fail as having no text.
+    /// Pictures are left out; reading each one's text would take minutes.
+    private func attachFolder(at url: URL) {
+        let name = url.lastPathComponent
+        readingAttachmentName = name
+        Task { @MainActor in
+            defer { if readingAttachmentName == name { readingAttachmentName = nil } }
+            let found = await Task.detached(priority: .userInitiated) {
+                DocumentImporter.collectSupportedFiles(from: [url]).filter {
+                    UTType(filenameExtension: $0.pathExtension)?.conforms(to: .image) != true
+                }
+            }.value
+            let folderPath = url.standardizedFileURL.path
+            var files: [(path: String, text: String)] = []
+            var characters = 0
+            var read = 0
+            for file in found.prefix(ComposerAttachment.folderFileLimit) {
+                guard characters < ComposerAttachment.characterLimit else { break }
+                read += 1
+                guard let text = await DocumentImporter.extractTextInBackground(from: file)?
+                    .trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { continue }
+                let filePath = file.standardizedFileURL.path
+                let path = filePath.hasPrefix(folderPath + "/")
+                    ? String(filePath.dropFirst(folderPath.count + 1))
+                    : file.lastPathComponent
+                files.append((path, text))
+                characters += text.count
+            }
+            guard !files.isEmpty else {
+                ChatAttachmentFailure.show(fileName: name, reason: "There's nothing in it LocalMind can read. It reads documents, emails, subtitles, notebooks, code and plain-text files; pictures in a folder are left out.")
+                return
+            }
+            pendingAttachments.append(.folder(named: name, files: files, skipped: found.count - read, source: url))
         }
     }
 
@@ -2138,7 +2180,18 @@ struct ChatView: View {
         Task { @MainActor in
             defer { if readingAttachmentName == name { readingAttachmentName = nil } }
             var added = false
-            if source.isFileURL {
+            if source.hasDirectoryPath || (try? source.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+                let files = await Task.detached(priority: .userInitiated) {
+                    DocumentImporter.collectSupportedFiles(from: [source])
+                }.value
+                for file in files {
+                    if let text = await DocumentImporter.extractTextInBackground(from: file),
+                       !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                       await KnowledgeBaseStore.shared.addDocument(name: file.lastPathComponent, text: text) > 0 {
+                        added = true
+                    }
+                }
+            } else if source.isFileURL {
                 if let text = await DocumentImporter.extractTextInBackground(from: source),
                    !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     added = await KnowledgeBaseStore.shared.addDocument(name: name, text: text) > 0
