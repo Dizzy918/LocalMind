@@ -206,6 +206,17 @@ struct KnowledgeBaseView: View {
                     Text(URL(fileURLWithPath: folder).lastPathComponent)
                         .font(AppTheme.Typography.captionSecondary)
                         .help(folder)
+                    let leftOut = store.excludedFileCount(inFolder: folder)
+                    if leftOut > 0 {
+                        Button("\(leftOut) left out") {
+                            Task { await store.includeExcludedFiles(inFolder: folder) }
+                        }
+                        .buttonStyle(.plain)
+                        .font(AppTheme.Typography.captionSecondary)
+                        .foregroundStyle(AppTheme.Colors.accentPrimary)
+                        .disabled(store.isSyncing)
+                        .help("Files you deleted from the knowledge base stay out while they're in the folder. Click to index them again.")
+                    }
                     Spacer()
                     Button {
                         store.removeWatchedFolder(folder)

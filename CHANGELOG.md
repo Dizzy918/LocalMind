@@ -44,7 +44,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
-- Deleting a document that came from a watched folder (or a collection holding some) only lasted until the next sync, which indexed the file again; it now stays out while the file is in the folder. Stopping and restarting the watch brings such files back
+- Deleting a document that came from a watched folder (or a collection holding some) only lasted until the next sync, which indexed the file again; it now stays out while the file is in the folder, and the folder's row offers to index such files again
 - Continuing an agent team answer as a chat labelled that first answer "LocalMind" instead of the agent that wrote it
 - Answers from the menu-bar quick panel recorded no timing, so they showed no speed and were left out of time spent generating in usage statistics
 - Exporting a chat whose title has a colon, a line break or a leading dot suggested a file name the save panel rejects or hides; names are now cleaned up, shortened and never empty
