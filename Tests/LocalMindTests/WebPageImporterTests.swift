@@ -14,6 +14,7 @@ final class WebPageImporterTests: XCTestCase {
             ["https://example.com/a", "https://example.org/b"]
         )
         XCTAssertEqual(WebPageImporter.webAddresses(from: "example.com")?.count, 1)
+        XCTAssertEqual(WebPageImporter.webAddresses(from: "https://example.com/news/a,b-c")?.map(\.absoluteString), ["https://example.com/news/a,b-c"])
         XCTAssertNil(WebPageImporter.webAddresses(from: "example.com not-an-address"))
         XCTAssertNil(WebPageImporter.webAddresses(from: " , "))
     }

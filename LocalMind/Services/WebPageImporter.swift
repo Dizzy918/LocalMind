@@ -64,6 +64,8 @@ nonisolated enum WebPageImporter {
     /// Several addresses at once, separated by spaces, commas or new lines,
     /// with repeats dropped; nil if any of them isn't a web address.
     static func webAddresses(from input: String) -> [URL]? {
+        // One address with a comma in it is still one address.
+        if let single = webAddress(from: input) { return [single] }
         let pieces = input
             .components(separatedBy: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ",")))
             .filter { !$0.isEmpty }
