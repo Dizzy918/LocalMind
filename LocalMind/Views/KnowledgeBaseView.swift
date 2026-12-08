@@ -254,7 +254,7 @@ struct KnowledgeBaseView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Your Documents")
                     .font(AppTheme.Typography.headline)
-                Text("Add PDFs or text files; LocalMind pulls in the relevant parts when you chat. Everything is indexed and stored on-device.")
+                Text("Add documents — PDF, Word, PowerPoint, Excel, EPUB, text, code — or images; LocalMind pulls in the relevant parts when you chat. Everything is indexed and stored on-device.")
                     .font(AppTheme.Typography.captionSecondary)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -393,7 +393,7 @@ struct KnowledgeBaseView: View {
             Text(store.isAvailable ? "No documents yet." : "On-device embeddings aren't available on this Mac.")
                 .font(AppTheme.Typography.body)
             if store.isAvailable {
-                Text("Add a PDF or text file to start chatting with its contents.")
+                Text("Add a document, spreadsheet or image to start chatting with its contents.")
                     .font(AppTheme.Typography.captionSecondary)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -542,7 +542,7 @@ struct KnowledgeBaseView: View {
         importError = nil
         let files = DocumentImporter.collectSupportedFiles(from: urls)
         guard !files.isEmpty else {
-            importError = "Nothing LocalMind can read in that selection — it takes documents (PDF, Word, EPUB, text), images and code."
+            importError = "Nothing LocalMind can read in that selection — it takes documents (PDF, Word, PowerPoint, Excel, EPUB, text), images and code."
             return
         }
         Task {
