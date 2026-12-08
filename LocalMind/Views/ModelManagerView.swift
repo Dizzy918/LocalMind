@@ -32,7 +32,8 @@ struct ModelManagerView: View {
         ("qwen3:8b", "Balanced default for chat"),
         ("qwen2.5-coder:7b", "Tuned for code"),
         ("qwen3:14b", "Stronger reasoning, needs 16 GB+"),
-        ("llava:7b", "Vision — required for image analysis"),
+        ("gemma3:4b", "Reads images you attach; small and quick"),
+        ("qwen2.5vl:7b", "Vision — stronger at documents and screenshots"),
         ("nomic-embed-text", "Embeddings for the knowledge base")
     ]
 
