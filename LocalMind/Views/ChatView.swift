@@ -134,6 +134,15 @@ struct ChatView: View {
                 .keyboardShortcut("f", modifiers: .command)
                 .opacity(0)
 
+            // ⌘G and ⇧⌘G go to the next and previous match, as across macOS.
+            Button("") { if isChatSearching { stepMatch(1) } }
+                .keyboardShortcut("g", modifiers: .command)
+                .opacity(0)
+
+            Button("") { if isChatSearching { stepMatch(-1) } }
+                .keyboardShortcut("g", modifiers: [.command, .shift])
+                .opacity(0)
+
             // ⌘. stops an answer, as it stops things across macOS.
             Button("") { if isStreaming { stopStreaming() } }
                 .keyboardShortcut(".", modifiers: .command)
@@ -900,6 +909,7 @@ struct ChatView: View {
             .buttonStyle(.plain)
             .foregroundStyle(AppTheme.Colors.textTertiary)
             .disabled(searchMatches.isEmpty)
+            .help("Previous match (⇧⌘G)")
             .accessibilityLabel("Previous match")
 
             Button { stepMatch(1) } label: {
@@ -908,6 +918,7 @@ struct ChatView: View {
             .buttonStyle(.plain)
             .foregroundStyle(AppTheme.Colors.textTertiary)
             .disabled(searchMatches.isEmpty)
+            .help("Next match (↩ or ⌘G)")
             .accessibilityLabel("Next match")
 
             Button { closeChatSearch() } label: {
