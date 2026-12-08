@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- An answer that failed — the model server down, say — has a **Try Again** button
 - **Duplicate** a chat from its right-click menu in the sidebar, or right-click an answer → **New Chat from Here** for a copy that ends at that answer, to take the conversation another way without losing the first. The copy keeps the chat's agent, model, prompt, tags and project
 - **Summarize with LocalMind** in the Services menu: select text in any app and it opens as a chat asking for a summary, with the text folded like an attached file
 - Each message shows when it was sent while the pointer is over it — the time today, the date before that — with the full date in its tooltip
@@ -70,6 +71,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Asking again for an answer that failed no longer keeps the error as one of the answer's versions in the ‹ › navigator
 - You can scroll up while an answer is coming in: the chat used to pull back to the bottom with every word. Scrolled up, an arrow button jumps back to the latest message, and an old chat opens at its last message rather than its first
 - A chat continued from the menu bar panel sends the recent messages that fit the context window, as the main window does; it sent the whole chat
 - A "couldn't reach the model" notice in a chat is no longer sent back to the model as one of its own answers, which had it apologizing for being offline once it was back. An answer you stopped goes back without its "[Generation stopped]" note, which models took for their own words and copied

@@ -139,6 +139,16 @@ nonisolated struct ChatMessage: Identifiable, Codable, Sendable {
     /// Ends an answer the user stopped, so the chat shows it was cut short.
     static let stoppedMarker = "\n\n*[Generation stopped]*"
 
+    /// The versions a new try at this answer keeps beside the new one: all
+    /// of them, or for a failure notice those other than the failure, which
+    /// isn't an answer to switch back to. nil when nothing is left.
+    var versionsToKeep: [String]? {
+        guard isFailureNotice else { return variants ?? [content] }
+        guard var kept = variants, let index = activeVariantIndex, kept.indices.contains(index) else { return nil }
+        kept.remove(at: index)
+        return kept.isEmpty ? nil : kept
+    }
+
     /// The message as it's sent to the model again: a stopped answer without
     /// the note, which a model would otherwise take as its own words, and
     /// copy.

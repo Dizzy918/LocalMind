@@ -128,6 +128,9 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       where you put it and an ↓ button appears; clicking it goes back to the
       end and follows the answer again. Open a long older chat: it shows the
       last message.
+- [ ] Stop Ollama and send a message: a ⚠️ notice with a **Try Again**
+      button. Start Ollama and press it: the answer replaces the notice,
+      with no ‹ 1/2 › holding the error.
 - [ ] Press **⌘R**: the last answer is asked for again and the old one is
       kept as ‹ 1/2 ›. Press **⇧⌘C** and paste into TextEdit: the answer's
       text, without its thinking.
