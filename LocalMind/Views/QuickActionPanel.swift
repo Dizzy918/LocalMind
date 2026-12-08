@@ -383,7 +383,10 @@ struct QuickActionPanel: View {
             }
             do {
                 // Pass the full conversation history to the model so it remembers the context
-                let history = currentConversation?.messages ?? [userMessage]
+                // Without failure notices or stop notes, as the main window sends it.
+                let history = (currentConversation?.messages ?? [userMessage])
+                    .filter { !$0.isFailureNotice }
+                    .map(\.forModel)
                 let started = Date()
                 
                 // The quick panel is the fastest way into the app, so it gets
