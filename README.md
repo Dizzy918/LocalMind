@@ -244,8 +244,7 @@ LocalMind/
 │   ├── MarkdownHTML.swift      # Message markdown as HTML (exports, PDF)
 │   ├── PromptSnippet.swift     # Saved reusable prompts
 │   ├── CustomTool.swift        # User-defined AI tools
-│   ├── FocusSession.swift      # Focus timer sessions
-│   └── TaskItem.swift          # Task definitions
+│   └── FocusSession.swift      # Focus timer sessions
 ├── Services/
 │   ├── AIServiceProtocol.swift # Backend protocol + AIServiceError
 │   ├── AIServiceManager.swift  # Auto-detection, polling, cross-backend routing
