@@ -237,7 +237,14 @@ struct VoiceModeView: View {
         case .idle:
             beginListening()
         case .listening:
-            sendUtterance()
+            // The mic stopped on its own (the input device changed): start
+            // it again rather than leave a tap that does nothing.
+            if !voiceManager.isRecording,
+               voiceManager.transcribedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                beginListening()
+            } else {
+                sendUtterance()
+            }
         case .thinking:
             break
         case .speaking:

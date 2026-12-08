@@ -30,6 +30,16 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
 
     private var hasRequestedPermissions = false
 
+    /// Whether the input node has our tap. Installing a second tap on the
+    /// bus raises an exception that ends the app, and the engine can be
+    /// stopped while the tap is still there: when it fails to start, or when
+    /// macOS stops it because the audio device changed. Removing the tap only
+    /// while the engine was running left it behind in those cases, so the
+    /// next recording crashed.
+    private var tapInstalled = false
+
+    private var configurationObserver: (any NSObjectProtocol)?
+
     /// Identifies the current recording. Callbacks from a recognition task
     /// that was stopped or replaced still arrive afterwards; without this a
     /// late one overwrote the new transcript (in Voice Mode that re-sent the
@@ -224,6 +234,8 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
             return
         }
 
+        removeTap()
+        tapInstalled = true
         inputNode.installTap(onBus: 0, bufferSize: 1024, format: recordingFormat) { [weak self] buffer, _ in
             guard let channelData = buffer.floatChannelData?[0] else { return }
             let frames = Int(buffer.frameLength)
@@ -271,6 +283,7 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
             }
         }
 
+        observeConfigurationChanges()
         audioEngine.prepare()
         do {
             try audioEngine.start()
@@ -286,8 +299,8 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
         recognitionRequest?.endAudio()
         if audioEngine.isRunning {
             audioEngine.stop()
-            audioEngine.inputNode.removeTap(onBus: 0)
         }
+        removeTap()
         isRecording = false
         isTranscriptionFinal = true
         audioLevel = 0
@@ -296,12 +309,43 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
     private func cleanupAudioEngine() {
         if audioEngine.isRunning {
             audioEngine.stop()
-            audioEngine.inputNode.removeTap(onBus: 0)
         }
+        removeTap()
         recognitionTask?.cancel()
         recognitionRequest = nil
         recognitionTask = nil
         isRecording = false
+    }
+
+    /// macOS stops the engine when the input device changes (headphones
+    /// plugged in or out, another microphone chosen). The recording then
+    /// looked live but heard nothing, and Voice Mode waited for speech that
+    /// could never arrive. Ending it keeps what was heard and says why.
+    private func observeConfigurationChanges() {
+        guard configurationObserver == nil else { return }
+        configurationObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange,
+            object: audioEngine,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.audioConfigurationChanged()
+            }
+        }
+    }
+
+    private func audioConfigurationChanged() {
+        guard isRecording, !audioEngine.isRunning else { return }
+        stopRecording()
+        if transcribedText.isEmpty {
+            errorMessage = "The microphone changed. Start again to keep going."
+        }
+    }
+
+    private func removeTap() {
+        guard tapInstalled else { return }
+        audioEngine.inputNode.removeTap(onBus: 0)
+        tapInstalled = false
     }
 
     // MARK: - SFSpeechRecognizerDelegate

@@ -47,6 +47,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Dictation no longer crashes the app when started again after the microphone failed to start or the input device changed (the audio tap was left installed), and a recording that macOS stops because the device changed now ends and says so instead of looking live while hearing nothing
 - With a tag filter that matched nothing, the sidebar said "No conversations yet"; it now names the tag and offers Show all
 - Deleting a document that came from a watched folder (or a collection holding some) only lasted until the next sync, which indexed the file again; it now stays out while the file is in the folder, and the folder's row offers to index such files again
 - Continuing an agent team answer as a chat labelled that first answer "LocalMind" instead of the agent that wrote it
