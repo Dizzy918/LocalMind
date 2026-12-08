@@ -454,11 +454,11 @@ struct KnowledgeBaseView: View {
                                         .background(Capsule().fill(AppTheme.Colors.accentPrimary.opacity(0.15)))
                                         .foregroundStyle(AppTheme.Colors.accentPrimary)
                                 }
-                                if document.sourcePath != nil {
+                                if let path = document.sourcePath {
                                     Image(systemName: "folder.badge.gearshape")
                                         .font(.system(size: 9))
                                         .foregroundStyle(AppTheme.Colors.textTertiary)
-                                        .help("Synced from a watched folder")
+                                        .help("Synced from a watched folder: \(path)")
                                 }
                             }
                             Text("\(document.chunkCount) chunks · added \(document.addedAt.formatted(date: .abbreviated, time: .omitted))")
@@ -496,6 +496,13 @@ struct KnowledgeBaseView: View {
                                 Button("Remove from collection") { store.setCollection(nil, for: document) }
                             }
                         }
+                        #if os(macOS)
+                        if let path = document.sourcePath, FileManager.default.fileExists(atPath: path) {
+                            Button("Show in Finder") {
+                                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+                            }
+                        }
+                        #endif
                     }
                 }
             }
