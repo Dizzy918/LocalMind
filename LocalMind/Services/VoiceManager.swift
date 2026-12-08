@@ -15,6 +15,10 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
     // MARK: - Speech Synthesis (Output)
     private let synthesizer = AVSpeechSynthesizer()
     var isSpeaking = false
+    /// The utterance being read now. A new answer stops the previous one,
+    /// and that one's "cancelled" callback lands after the new one started —
+    /// only callbacks for this utterance may clear `isSpeaking`.
+    @ObservationIgnored private var currentUtterance: AVSpeechUtterance?
 
     // MARK: - Speech Recognition (Input)
     private var speechRecognizer: SFSpeechRecognizer?
@@ -103,6 +107,7 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
         if let voice = Self.voice(for: spoken) {
             utterance.voice = voice
         }
+        currentUtterance = utterance
         synthesizer.speak(utterance)
         isSpeaking = true
     }
@@ -165,17 +170,26 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
         if synthesizer.isSpeaking {
             synthesizer.stopSpeaking(at: .immediate)
         }
+        currentUtterance = nil
         isSpeaking = false
     }
 
     // MARK: - AVSpeechSynthesizerDelegate
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        Task { @MainActor [weak self] in self?.isSpeaking = false }
+        let id = ObjectIdentifier(utterance)
+        Task { @MainActor [weak self] in self?.utteranceEnded(id) }
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
-        Task { @MainActor [weak self] in self?.isSpeaking = false }
+        let id = ObjectIdentifier(utterance)
+        Task { @MainActor [weak self] in self?.utteranceEnded(id) }
+    }
+
+    private func utteranceEnded(_ id: ObjectIdentifier) {
+        guard let current = currentUtterance, ObjectIdentifier(current) == id else { return }
+        currentUtterance = nil
+        isSpeaking = false
     }
 
     // MARK: - Speech to Text
