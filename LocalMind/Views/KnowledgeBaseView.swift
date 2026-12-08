@@ -605,7 +605,7 @@ struct KnowledgeBaseView: View {
         importError = nil
         let files = DocumentImporter.collectSupportedFiles(from: urls)
         guard !files.isEmpty else {
-            importError = "Nothing LocalMind can read in that selection — it takes documents (PDF, Word, PowerPoint, Excel, EPUB, text), images and code."
+            importError = "Nothing LocalMind can read in that selection — it takes documents (PDF, Word, PowerPoint, Excel, EPUB, web pages, emails, subtitles, notebooks, text), images and code."
             return
         }
         Task {
