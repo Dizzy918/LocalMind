@@ -236,6 +236,10 @@ struct ChatView: View {
             if let mcp = aiManager.mcpService {
                 mcp.approvalPresenters = max(0, mcp.approvalPresenters - 1)
             }
+            saveDraftNow()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+            saveDraftNow()
         }
         .onReceive(NotificationCenter.default.publisher(for: .findInConversation)) { note in
             // The chat was already open when it was picked from a search.
@@ -2125,6 +2129,21 @@ struct ChatView: View {
         if let data = UserDefaults.standard.data(forKey: DataStore.draftAttachmentsKey(for: conversation.id)),
            let saved = try? JSONDecoder().decode([ComposerAttachment].self, from: data) {
             pendingAttachments = saved
+        }
+    }
+
+    /// The typed text saved at once rather than after the pause in typing:
+    /// switching chats or quitting within it used to lose the last words.
+    private func saveDraftNow() {
+        draftSaveTask?.cancel()
+        // A deleted chat's draft went with it.
+        guard conversation.messages.isEmpty
+                || dataStore.conversations.contains(where: { $0.id == conversation.id }) else { return }
+        let key = DataStore.draftKey(for: conversation.id)
+        if inputText.isEmpty {
+            UserDefaults.standard.removeObject(forKey: key)
+        } else {
+            UserDefaults.standard.set(inputText, forKey: key)
         }
     }
 

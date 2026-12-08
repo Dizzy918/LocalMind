@@ -76,6 +76,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Text typed in the message box just before switching chats or quitting is kept as the chat's draft; it was saved only after a two-second pause in typing
 - Archived chats can be found again: they're listed under **Archived** at the end of the sidebar, with Unarchive in their right-click menu, and sending a message in one brings it back to the list. Archiving used to leave search as the only way back
 - The suggestions on a new chat put the cursor in the message box, ready to finish the sentence, and **Summarize a document** asks for the document first
 - Asking again for an answer that failed no longer keeps the error as one of the answer's versions in the ‹ › navigator
