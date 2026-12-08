@@ -81,6 +81,9 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       document comes back. Right-click a watched document → Show in Finder.
 - [ ] Import a PowerPoint deck of more than ten slides and an .odt file. Ask
       about something on slide 10 and in the document: both are cited.
+- [ ] Import an Excel workbook with two sheets and a date column. Ask about
+      a row on the second sheet and about a date: the answer cites the right
+      sheet and gives the date, not a number like 45292.
 
 ## 4. Conversations & data (5 min)
 

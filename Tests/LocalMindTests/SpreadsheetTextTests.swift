@@ -1,0 +1,78 @@
+//
+//  SpreadsheetTextTests.swift
+//  LocalMindTests
+//
+//  The pieces of spreadsheet reading: Excel's date numbers, cell
+//  references, number formats and XML escapes.
+//
+
+import XCTest
+@testable import LocalMind
+
+final class SpreadsheetTextTests: XCTestCase {
+
+    func testExcelDateNumbersBecomeDates() {
+        XCTAssertEqual(SpreadsheetText.excelDate(serial: 45292, uses1904: false), "2024-01-01")
+        XCTAssertEqual(SpreadsheetText.excelDate(serial: 45292.5, uses1904: false), "2024-01-01 12:00")
+        XCTAssertEqual(SpreadsheetText.excelDate(serial: 0.75, uses1904: false), "18:00", "a time alone")
+        XCTAssertEqual(SpreadsheetText.excelDate(serial: 45292 + 61.0 / 86_400, uses1904: false), "2024-01-01 00:01:01")
+        XCTAssertEqual(SpreadsheetText.excelDate(serial: 43830, uses1904: true), "2024-01-01", "1904 date system")
+        XCTAssertNil(SpreadsheetText.excelDate(serial: -1, uses1904: false))
+        XCTAssertNil(SpreadsheetText.excelDate(serial: 3_000_000, uses1904: false))
+    }
+
+    func testCivilDatesAroundTheEpochAndLeapDays() {
+        XCTAssertTrue(SpreadsheetText.civilDate(daysSince1970: 0) == (1970, 1, 1))
+        XCTAssertTrue(SpreadsheetText.civilDate(daysSince1970: -1) == (1969, 12, 31))
+        XCTAssertTrue(SpreadsheetText.civilDate(daysSince1970: 11_016) == (2000, 2, 29))
+    }
+
+    func testCellReferencesGiveColumns() {
+        XCTAssertEqual(SpreadsheetText.columnIndex("A1"), 0)
+        XCTAssertEqual(SpreadsheetText.columnIndex("Z9"), 25)
+        XCTAssertEqual(SpreadsheetText.columnIndex("AA3"), 26)
+        XCTAssertEqual(SpreadsheetText.columnIndex("ab12"), 27)
+        XCTAssertEqual(SpreadsheetText.columnIndex("XFD1048576"), 16_383)
+        XCTAssertNil(SpreadsheetText.columnIndex("12"))
+        XCTAssertNil(SpreadsheetText.columnIndex("ABCD1"))
+    }
+
+    func testDateFormatsAreToldFromNumberFormats() {
+        XCTAssertTrue(SpreadsheetText.isDateFormat("yyyy-mm-dd"))
+        XCTAssertTrue(SpreadsheetText.isDateFormat("[$-409]h:mm AM/PM"))
+        XCTAssertFalse(SpreadsheetText.isDateFormat("#,##0.00"))
+        XCTAssertFalse(SpreadsheetText.isDateFormat("General"))
+        XCTAssertFalse(SpreadsheetText.isDateFormat("[Red]0.00"))
+        XCTAssertFalse(SpreadsheetText.isDateFormat(#"0.0" days""#), "quoted text isn't a code")
+    }
+
+    func testStylesMarkOnlyDateCellFormats() {
+        let styles = """
+        <styleSheet><numFmts><numFmt numFmtId="164" formatCode="dd/mm/yy"/><numFmt numFmtId="165" formatCode="0.0%"/></numFmts>\
+        <cellXfs count="5"><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"><alignment/></xf><xf numFmtId="165"/><xf numFmtId="46"/></cellXfs>\
+        </styleSheet>
+        """
+        XCTAssertEqual(SpreadsheetText.dateStyleIndices(styles), [1, 2, 4])
+    }
+
+    func testFloatingPointNoiseIsTrimmed() {
+        XCTAssertEqual(SpreadsheetText.tidyNumber("0.30000000000000004"), "0.3")
+        XCTAssertEqual(SpreadsheetText.tidyNumber("1200.5"), "1200.5")
+        XCTAssertEqual(SpreadsheetText.tidyNumber("#N/A"), "#N/A")
+    }
+
+    func testEntitiesAreDecoded() {
+        XCTAssertEqual(
+            SpreadsheetText.decodeEntities("a &amp; b &lt;c&gt; &#65;&#x42; &quot;q&apos; &unknown; &"),
+            "a & b <c> AB \"q' &unknown; &"
+        )
+    }
+
+    func testSharedStringsKeepEmptyEntriesAndDropPhoneticGuides() {
+        let xml = """
+        <sst><si><t>One</t></si><si/><si><t/></si>\
+        <si><r><t>東京</t></r><rPh sb="0" eb="2"><t>トウキョウ</t></rPh></si></sst>
+        """
+        XCTAssertEqual(SpreadsheetText.sharedStringTable(xml), ["One", "", "", "東京"])
+    }
+}

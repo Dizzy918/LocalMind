@@ -2,7 +2,8 @@
 //  DocumentFormatTests.swift
 //  LocalMindTests
 //
-//  Text comes out of zip-based office documents, in reading order.
+//  Text comes out of zip-based office documents, in reading order, and
+//  spreadsheets come out as rows.
 //
 
 import XCTest
@@ -76,8 +77,93 @@ final class DocumentFormatTests: XCTestCase {
         XCTAssertEqual(text.components(separatedBy: .newlines), ["Quarterly plan", "Ship the importer & tests."])
     }
 
+    func testExcelSheetsComeOutInTabOrderWithDatesAsDates() throws {
+        let workbook = """
+        <workbook xmlns:r="urn:r"><workbookPr/><sheets>\
+        <sheet name="Budget &amp; Plan" sheetId="2" r:id="rId2"/>\
+        <sheet name="Notes" sheetId="1" r:id="rId1"/>\
+        </sheets></workbook>
+        """
+        let relationships = """
+        <Relationships>\
+        <Relationship Id="rId1" Type="urn:worksheet" Target="worksheets/sheet1.xml"/>\
+        <Relationship Id="rId2" Type="urn:worksheet" Target="/xl/worksheets/sheet2.xml"/>\
+        </Relationships>
+        """
+        let sharedStrings = """
+        <sst><si><t>Item</t></si>\
+        <si><r><t>Cost</t></r><r><rPr><b/></rPr><t xml:space="preserve"> (EUR)</t></r></si>\
+        <si><t>Rent</t></si><si><t>Remember the deposit</t></si></sst>
+        """
+        // The custom format escapes its spaces, as Excel writes them.
+        let styles = """
+        <styleSheet><numFmts count="1"><numFmt numFmtId="164" formatCode="d\\ mmm\\ yyyy h:mm"/></numFmts>\
+        <cellXfs count="3"><xf numFmtId="0"/><xf numFmtId="14" applyNumberFormat="1"/><xf numFmtId="164"/></cellXfs></styleSheet>
+        """
+        let budget = """
+        <worksheet><sheetData>\
+        <row r="1"><c r="A1" t="s"><v>0</v></c><c r="C1" t="s"><v>1</v></c></row>\
+        <row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2" s="1"><v>45292</v></c><c r="C2"><v>1200.5</v></c></row>\
+        <row r="3"><c r="A3" t="inlineStr"><is><t>Total</t></is></c><c r="B3"/>\
+        <c r="C3"><f>SUM(C2)</f><v>0.30000000000000004</v></c><c r="D3" t="b"><v>1</v></c></row>\
+        <row r="4"><c r="B4" s="2"><v>45292.75</v></c></row>\
+        <row r="5"/>\
+        </sheetData></worksheet>
+        """
+        let notes = #"<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>3</v></c></row></sheetData></worksheet>"#
+        let url = try archive(named: "budget.xlsx", [
+            "xl/workbook.xml": workbook,
+            "xl/_rels/workbook.xml.rels": relationships,
+            "xl/sharedStrings.xml": sharedStrings,
+            "xl/styles.xml": styles,
+            "xl/worksheets/sheet1.xml": notes,
+            "xl/worksheets/sheet2.xml": budget,
+            "docProps/app.xml": "<Properties>Not content</Properties>",
+        ])
+
+        let text = try XCTUnwrap(DocumentImporter.extractText(from: url))
+        XCTAssertEqual(text, """
+        ## Sheet: Budget & Plan
+        Item |  | Cost (EUR)
+        Rent | 2024-01-01 | 1200.5
+        Total |  | 0.3 | TRUE
+         | 2024-01-01 18:00
+
+        ## Sheet: Notes
+        Remember the deposit
+        """)
+    }
+
+    func testOpenDocumentSpreadsheetKeepsRowsAndSkipsPadding() throws {
+        let content = """
+        <office:document-content><office:body><office:spreadsheet>\
+        <table:table table:name="Q1"><table:table-column table:number-columns-repeated="1024"/>\
+        <table:table-header-rows><table:table-row>\
+        <table:table-cell office:value-type="string"><text:p>Month</text:p></table:table-cell>\
+        <table:table-cell office:value-type="string"><text:p>R&amp;D sales</text:p></table:table-cell>\
+        </table:table-row></table:table-header-rows>\
+        <table:table-row>\
+        <table:table-cell office:value-type="date" office:date-value="2024-03-01">\
+        <office:annotation><text:p>Check this</text:p></office:annotation><text:p>March 2024</text:p></table:table-cell>\
+        <table:table-cell table:number-columns-repeated="2"/>\
+        <table:table-cell office:value-type="float" office:value="12"><text:p>12</text:p></table:table-cell>\
+        <table:table-cell table:number-columns-repeated="1020"/>\
+        </table:table-row>\
+        <table:table-row table:number-rows-repeated="1048574"><table:table-cell table:number-columns-repeated="1024"/></table:table-row>\
+        </table:table></office:spreadsheet></office:body></office:document-content>
+        """
+        let url = try archive(named: "sales.ods", ["content.xml": content, "styles.xml": "<x>Not content</x>"])
+
+        let text = try XCTUnwrap(DocumentImporter.extractText(from: url))
+        XCTAssertEqual(text, """
+        ## Sheet: Q1
+        Month | R&D sales
+        March 2024 |  |  | 12
+        """)
+    }
+
     func testTheNewFormatsAreOfferedForImport() {
-        for ext in ["pptx", "odt", "odp"] {
+        for ext in ["pptx", "odt", "odp", "xlsx", "xlsm", "ods"] {
             XCTAssertTrue(DocumentImporter.supportedExtensions.contains(ext), ext)
         }
     }
