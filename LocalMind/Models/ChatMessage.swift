@@ -139,6 +139,25 @@ nonisolated struct ChatMessage: Identifiable, Codable, Sendable {
     /// Ends an answer the user stopped, so the chat shows it was cut short.
     static let stoppedMarker = "\n\n*[Generation stopped]*"
 
+    /// This answer with `answer` added as its newest version and shown; the
+    /// earlier ones stay a click away in the ‹ › navigator. The stats and
+    /// model were the replaced answer's.
+    func addingVersion(_ answer: String, reasoning: String?, model: String?) -> ChatMessage {
+        var message = self
+        let versions = (variants ?? [content]) + [answer]
+        message.variants = versions
+        message.activeVariantIndex = versions.count - 1
+        message.content = answer
+        message.reasoning = reasoning
+        message.modelUsed = model
+        message.tokensPerSecond = nil
+        message.generationSeconds = nil
+        message.promptTokens = nil
+        message.completionTokens = nil
+        message.stoppedAtLengthLimit = nil
+        return message
+    }
+
     /// The versions a new try at this answer keeps beside the new one: all
     /// of them, or for a failure notice those other than the failure, which
     /// isn't an answer to switch back to. nil when nothing is left.

@@ -263,4 +263,17 @@ final class AppAppearanceTests: XCTestCase {
         XCTAssertEqual(group(daysAgo: 400, pinned: true), "Pinned")
         XCTAssertEqual(group(daysAgo: -1), "Today", "a clock set back still lists it first")
     }
+
+    func testUsingAComparedAnswerKeepsTheOriginalAsAVersion() {
+        var original = ChatMessage(role: .assistant, content: "First take")
+        original.modelUsed = "llama3"
+        original.completionTokens = 40
+        let swapped = original.addingVersion("Second take", reasoning: "thought", model: "qwen")
+        XCTAssertEqual(swapped.content, "Second take")
+        XCTAssertEqual(swapped.variants, ["First take", "Second take"])
+        XCTAssertEqual(swapped.activeVariantIndex, 1)
+        XCTAssertEqual(swapped.modelUsed, "qwen")
+        XCTAssertNil(swapped.completionTokens, "the counts were the first answer's")
+        XCTAssertEqual(swapped.addingVersion("Third", reasoning: nil, model: nil).variants, ["First take", "Second take", "Third"])
+    }
 }

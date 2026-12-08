@@ -115,6 +115,9 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       Find showing the same words, scrolled to the first match. Click the
       same result again while it's open: Find comes back on it.
 - [ ] Edit an old message and regenerate. The variant navigator (‹ 1/2 › ) works.
+- [ ] Right-click an answer → **Compare with another model…**, pick another
+      model, then **Use alternative**: the new answer shows as ‹ 2/2 ›, and ‹
+      goes back to the original.
 - [ ] Add a **tag** via right-click → Tags → New Tag. The filter bar appears;
       clicking the tag filters the list; clicking again clears it.
 - [ ] Tag survives a restart.

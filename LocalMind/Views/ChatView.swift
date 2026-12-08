@@ -296,23 +296,12 @@ struct ChatView: View {
                 onReplace: { newText, model in
                     if let idx = conversation.messages.firstIndex(where: { $0.id == request.messageID }) {
                         // The answer moves to its own text field and its
-                        // reasoning to the disclosure, like any other answer;
-                        // the stats and model belonged to the replaced one.
+                        // reasoning to the disclosure, like any other answer.
+                        // It's added as a new version: it used to overwrite
+                        // the original, which was then gone for good.
                         let (reasoning, answer) = newText.separatingThinkBlocks
-                        var message = conversation.messages[idx]
-                        message.content = answer
-                        message.reasoning = reasoning
-                        message.modelUsed = model
-                        message.tokensPerSecond = nil
-                        message.generationSeconds = nil
-                        message.promptTokens = nil
-                        message.completionTokens = nil
-                        if var variants = message.variants,
-                           let active = message.activeVariantIndex, variants.indices.contains(active) {
-                            variants[active] = answer
-                            message.variants = variants
-                        }
-                        conversation.messages[idx] = message
+                        conversation.messages[idx] = conversation.messages[idx]
+                            .addingVersion(answer, reasoning: reasoning, model: model)
                         conversation.updatedAt = Date()
                     }
                     comparison = nil
@@ -2728,6 +2717,7 @@ struct ModelCompareView: View {
                 Button("Keep current", action: onClose)
                 Button("Use alternative") { onReplace(altContent, altModel) }
                     .buttonStyle(.borderedProminent)
+                    .help("Show the alternative in place of this answer; the original stays a click away in ‹ ›")
                     .disabled(altAnswer.isEmpty || isGenerating || !didFinish || didFail)
             }
         }
