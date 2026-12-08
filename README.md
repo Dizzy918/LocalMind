@@ -48,7 +48,7 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **Agent Team** — send one prompt to up to 4 agents at once and watch them answer in parallel, side by side — even across different backends (Ollama next to Apple Intelligence); then synthesize their answers into one, or continue any answer as a normal chat
 - **Auto-Routing** — flip a conversation to "Auto" and each message is classified and routed to the best-fitting agent; every answer is labeled with the agent and model that produced it
 - **Debate Mode** — after a team run, agents read each other's answers, critique them, and revise over multiple rounds; an impartial moderator can declare a winner
-- **Background Generation** — switching conversations no longer cancels an answer; chats generate in parallel, with a spinner in the sidebar while streaming and an unread dot when a reply finished elsewhere
+- **Background Generation** — switching conversations no longer cancels an answer; chats generate in parallel, with a spinner in the sidebar while streaming and an unread dot when a reply finished elsewhere; answers that land while you're in another app are counted on the Dock icon, with an optional notification that opens the chat
 - **Visible Reasoning** — thinking models' chain-of-thought streams into a collapsed 💭 disclosure instead of being discarded, with a live "Thinking…" state
 - **Smart Context** — messages are selected by token budget (not just count), and a rolling summary keeps the gist of older messages in context on long conversations
 - **Cross-Chat Memory** — opt-in recall of relevant exchanges from your other conversations, embedded and searched entirely on-device
