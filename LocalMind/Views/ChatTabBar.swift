@@ -36,6 +36,14 @@ struct ChatTabBar: View {
     /// Closes several tabs at once, leaving the one keeping focus.
     var onCloseTabs: (_ keeping: UUID, _ closing: [UUID]) -> Void = { _, _ in }
 
+    /// The tab ⌃Tab (step 1) or ⇧⌃Tab (step -1) moves to, wrapping round at
+    /// either end. nil with fewer than two tabs.
+    nonisolated static func tab(after id: UUID?, in ids: [UUID], step: Int) -> UUID? {
+        guard ids.count > 1 else { return nil }
+        guard let id, let index = ids.firstIndex(of: id) else { return ids.first }
+        return ids[((index + step) % ids.count + ids.count) % ids.count]
+    }
+
     /// What "Close Other Tabs", or "Close Tabs to the Right", on `id` closes.
     nonisolated static func tabs(besides id: UUID, in ids: [UUID], rightOnly: Bool) -> [UUID] {
         guard let index = ids.firstIndex(of: id) else { return [] }

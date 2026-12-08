@@ -9,7 +9,7 @@ Notable changes to LocalMind. Dates are release dates.
 
 ### Added
 - The sidebar lists chats under **Pinned, Today, Yesterday, Previous 7 Days, Previous 30 Days**, then by month and year
-- Right-click a tab for **Close Other Tabs** and **Close Tabs to the Right**
+- Right-click a tab for **Close Other Tabs** and **Close Tabs to the Right**; **⌃Tab** and **⇧⌃Tab** move between tabs
 - A chat opened from the sidebar's search results opens **Find in Conversation** on the words you searched for, at the first place they appear
 - An answer that failed — the model server down, say — has a **Try Again** button
 - **Duplicate** a chat from its right-click menu in the sidebar, or right-click an answer → **New Chat from Here** for a copy that ends at that answer, to take the conversation another way without losing the first. The copy keeps the chat's agent, model, prompt, tags and project
