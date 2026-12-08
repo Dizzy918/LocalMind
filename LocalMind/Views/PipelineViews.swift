@@ -195,6 +195,14 @@ struct PipelineEditorView: View {
 /// Runs a pipeline: one prompt in, each step streaming its output in order,
 /// with the final result saveable as a conversation.
 struct PipelineRunnerView: View {
+    /// How a finished step ran, kept for the saved chat's stats.
+    private struct StepStats {
+        let seconds: Double
+        let model: String?
+        let usage: AIUsage?
+        let tokensPerSecond: Double?
+    }
+
     let pipeline: AgentPipeline
     let aiManager: AIServiceManager
     let dataStore: DataStore
@@ -208,9 +216,8 @@ struct PipelineRunnerView: View {
     /// What each step was sent, how long it took and what it thought, so a
     /// step that went wrong can be traced to what it was given.
     @State private var stepInputs: [String] = []
-    @State private var stepSeconds: [Double?] = []
+    @State private var stepStats: [StepStats?] = []
     @State private var stepReasoning: [String?] = []
-    @State private var stepModels: [String?] = []
     @State private var expandedInputs: Set<Int> = []
     @State private var currentStep = -1
     @State private var isRunning = false
@@ -352,7 +359,7 @@ struct PipelineRunnerView: View {
                 Spacer()
                 if currentStep == index {
                     ProgressView().controlSize(.mini)
-                } else if index < stepSeconds.count, let seconds = stepSeconds[index] {
+                } else if index < stepStats.count, let seconds = stepStats[index]?.seconds {
                     Text(AgentPipeline.durationLabel(seconds))
                         .font(AppTheme.Typography.captionSecondary)
                         .foregroundStyle(.secondary)
@@ -421,9 +428,8 @@ struct PipelineRunnerView: View {
         stepOutputs = Array(repeating: "", count: pipeline.steps.count)
         stepToolRuns = Array(repeating: [], count: pipeline.steps.count)
         stepInputs = Array(repeating: "", count: pipeline.steps.count)
-        stepSeconds = Array(repeating: nil, count: pipeline.steps.count)
+        stepStats = Array(repeating: nil, count: pipeline.steps.count)
         stepReasoning = Array(repeating: nil, count: pipeline.steps.count)
-        stepModels = Array(repeating: nil, count: pipeline.steps.count)
         expandedInputs = []
         isRunning = true
         let request = input.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -498,8 +504,15 @@ struct PipelineRunnerView: View {
                     stepOutputs[index] = parts.answer
                     stepReasoning[index] = parts.reasoning
                     stepToolRuns[index] = outcome.toolRuns
-                    stepSeconds[index] = Date().timeIntervalSince(started)
-                    stepModels[index] = model ?? aiManager.defaultModelLabel(for: service.backend)
+                    let seconds = Date().timeIntervalSince(started)
+                    stepStats[index] = StepStats(
+                        seconds: seconds,
+                        model: model ?? aiManager.defaultModelLabel(for: service.backend),
+                        usage: outcome.usage,
+                        tokensPerSecond: ChatGenerationService.tokensPerSecond(
+                            usage: outcome.usage, wallSeconds: seconds, displayText: outcome.displayText
+                        )
+                    )
                 } catch {
                     if !Task.isCancelled, activeRunID == runID {
                         runError = error.localizedDescription
@@ -542,8 +555,14 @@ struct PipelineRunnerView: View {
             message.agentName = "\(agent?.name ?? "LocalMind") (step \(index + 1))"
             message.agentEmoji = agent?.emoji
             if index < stepReasoning.count { message.reasoning = stepReasoning[index] }
-            if index < stepSeconds.count { message.generationSeconds = stepSeconds[index] }
-            if index < stepModels.count { message.modelUsed = stepModels[index] }
+            if index < stepStats.count, let stats = stepStats[index] {
+                message.generationSeconds = stats.seconds
+                message.modelUsed = stats.model
+                message.tokensPerSecond = stats.tokensPerSecond
+                message.promptTokens = stats.usage?.promptTokens
+                message.completionTokens = stats.usage?.completionTokens
+                if stats.usage?.reachedLengthLimit == true { message.stoppedAtLengthLimit = true }
+            }
             // Keep what each step ran, so the saved chat shows the tools too.
             if index < stepToolRuns.count, !stepToolRuns[index].isEmpty {
                 message.toolRuns = stepToolRuns[index]
