@@ -132,6 +132,25 @@ final class DocumentFormatTests: XCTestCase {
         XCTAssertEqual(text.components(separatedBy: .newlines), ["Team", "Name | Age", "Ann & Bo (twins) | 30", "End"])
     }
 
+    func testOpenDocumentAndPowerPointTableRowsStayTogether() throws {
+        let content = """
+        <office:document-content><office:body><office:text><table:table table:name="T">\
+        <table:table-row><table:table-cell><text:p>City</text:p></table:table-cell><table:table-cell><text:p>Sales</text:p></table:table-cell></table:table-row>\
+        <table:table-row><table:table-cell><text:p>Oslo</text:p></table:table-cell><table:table-cell><text:p>12</text:p></table:table-cell>\
+        <table:table-cell table:number-columns-repeated="3"/></table:table-row>\
+        </table:table></office:text></office:body></office:document-content>
+        """
+        let document = try archive(named: "sales.odt", ["content.xml": content])
+        XCTAssertEqual(DocumentImporter.extractText(from: document), "City | Sales\nOslo | 12")
+
+        let tableSlide = """
+        <p:sld><a:tbl><a:tr h="1"><a:tc><a:txBody><a:p><a:r><a:t>Q1</a:t></a:r></a:p></a:txBody><a:tcPr/></a:tc>\
+        <a:tc><a:txBody><a:p><a:r><a:t>Up</a:t></a:r></a:p></a:txBody></a:tc></a:tr></a:tbl></p:sld>
+        """
+        let deck = try archive(named: "table.pptx", ["ppt/slides/slide1.xml": tableSlide])
+        XCTAssertEqual(DocumentImporter.extractText(from: deck), "Q1 | Up")
+    }
+
     func testOpenDocumentJoinsSpansAndSkipsComments() throws {
         let content = """
         <office:document-content><office:body><office:text>\

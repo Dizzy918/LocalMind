@@ -419,11 +419,11 @@ nonisolated enum DocumentImporter {
 
     /// The words of one slide or notes page: <a:t> runs, a paragraph per <a:p>.
     private static func slideText(_ xml: String) -> String? {
-        strippingMarkup(
-            xml.replacingOccurrences(of: #"<a:(br|tab)\b[^>]*/>"#, with: " ", options: .regularExpression),
-            paragraphBreaks: ["</a:p>"],
-            tagsSeparateWords: false
-        )
+        let spaced = xml.replacingOccurrences(of: #"<a:(br|tab)\b[^>]*/>"#, with: " ", options: .regularExpression)
+        let tables = flatteningTableRows(
+            spaced, row: #"(?s)<a:tr\b[^>]*>.*?</a:tr>"#, cell: #"(?s)<a:tc\b.*?</a:tc>"#, paragraphEnd: "</a:p>"
+        ) { "<a:p><a:r><a:t>\($0)</a:t></a:r></a:p>" }
+        return strippingMarkup(tables, paragraphBreaks: ["</a:p>"], tagsSeparateWords: false)
     }
 
     /// The text of a Word document's document.xml. A word is often split
@@ -435,21 +435,33 @@ nonisolated enum DocumentImporter {
             of: #"(?s)<w:(delText|instrText)\b[^>]*>.*?</w:\1>"#, with: "", options: .regularExpression
         )
         text = text.replacingOccurrences(of: #"<w:(tab|br|cr)\b[^>]*/>"#, with: " ", options: .regularExpression)
-        // A table row becomes one line, its cells separated by " | ": one
-        // cell per line lost which values belong together.
-        text = replacingMatches(of: #"(?s)<w:tr\b[^>]*>.*?</w:tr>"#, in: text) { row in
-            var cells = matches(of: #"(?s)<w:tc\b.*?</w:tc>"#, in: row).map { cell in
-                (strippingMarkup(cell.replacingOccurrences(of: "</w:p>", with: " </w:p>"), paragraphBreaks: [], tagsSeparateWords: false) ?? "")
-                    .replacingOccurrences(of: "\n", with: " ")
+        text = flatteningTableRows(
+            text, row: #"(?s)<w:tr\b[^>]*>.*?</w:tr>"#, cell: #"(?s)<w:tc\b.*?</w:tc>"#, paragraphEnd: "</w:p>"
+        ) { "<w:p><w:r><w:t>\($0)</w:t></w:r></w:p>" }
+        return strippingMarkup(text, paragraphBreaks: ["</w:p>"], tagsSeparateWords: false)
+    }
+
+    /// Each table row as one paragraph, its cells separated by " | ". One
+    /// cell per line lost which values belong together. `paragraph` wraps
+    /// the row's (escaped) text in the format's own paragraph.
+    private static func flatteningTableRows(
+        _ xml: String, row: String, cell: String, paragraphEnd: String, paragraph: (String) -> String
+    ) -> String {
+        replacingMatches(of: row, in: xml) { rowXML in
+            var cells = matches(of: cell, in: rowXML).map { cellXML in
+                (strippingMarkup(
+                    cellXML.replacingOccurrences(of: paragraphEnd, with: " " + paragraphEnd),
+                    paragraphBreaks: [],
+                    tagsSeparateWords: false
+                ) ?? "").replacingOccurrences(of: "\n", with: " ")
             }
             while cells.last?.isEmpty == true { cells.removeLast() }
             let line = cells.joined(separator: " | ")
                 .replacingOccurrences(of: "&", with: "&amp;")
                 .replacingOccurrences(of: "<", with: "&lt;")
                 .replacingOccurrences(of: ">", with: "&gt;")
-            return "<w:p><w:r><w:t>\(line)</w:t></w:r></w:p>"
+            return paragraph(line)
         }
-        return strippingMarkup(text, paragraphBreaks: ["</w:p>"], tagsSeparateWords: false)
     }
 
     /// `text` with every match of `pattern` replaced by `transform` of it.
@@ -470,6 +482,12 @@ nonisolated enum DocumentImporter {
             of: #"(?s)<office:annotation\b.*?</office:annotation>"#, with: "", options: .regularExpression
         )
         text = text.replacingOccurrences(of: #"<text:(s|tab|line-break)\b[^>]*/>"#, with: " ", options: .regularExpression)
+        text = flatteningTableRows(
+            text,
+            row: #"(?s)<table:table-row\b[^>]*?(?:/>|>.*?</table:table-row>)"#,
+            cell: #"(?s)<table:(?:covered-)?table-cell\b[^>]*?(?:/>|>.*?</table:(?:covered-)?table-cell>)"#,
+            paragraphEnd: "</text:p>"
+        ) { "<text:p>\($0)</text:p>" }
         return strippingMarkup(text, paragraphBreaks: ["</text:p>", "</text:h>"], tagsSeparateWords: false)
     }
 
