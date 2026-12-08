@@ -375,6 +375,16 @@ final class ConversationExportTests: XCTestCase {
         XCTAssertTrue(text.contains("[🔎 RESEARCHER]\n**Done.**\n\n"))
     }
 
+    func testTextExportsNoteAPictureWithoutInliningIt() {
+        var picture = ChatMessage(role: .user, content: "What is this?")
+        picture.imageData = Data([0xFF, 0xD8, 0xFF, 0xE0])
+        let markdown = ConversationExport.markdown(title: "Pic", messages: [picture])
+        XCTAssertTrue(markdown.contains("### You\n\n🖼️ Picture attached\n\nWhat is this?\n\n"))
+        XCTAssertFalse(markdown.contains("base64"))
+        let text = ConversationExport.plainText(title: "Pic", messages: [picture])
+        XCTAssertTrue(text.contains("[YOU]\nAttached: a picture\nWhat is this?\n\n"))
+    }
+
     func testHTMLFormatsAnswersAndInlinesPictures() {
         var picture = ChatMessage(role: .user, content: "What is this?")
         picture.imageData = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A])
@@ -386,6 +396,8 @@ final class ConversationExportTests: XCTestCase {
         XCTAssertFalse(html.contains("internal instructions"))
         XCTAssertEqual(ConversationExport.imageDataURL(Data([0xFF, 0xD8, 0xFF]))?.hasPrefix("data:image/jpeg;base64,"), true)
         XCTAssertNil(ConversationExport.imageDataURL(Data()))
+        XCTAssertEqual(ConversationExport.imageDataURL(Data("GIF89a".utf8))?.hasPrefix("data:image/gif;base64,"), true)
+        XCTAssertEqual(ConversationExport.imageDataURL(Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A]))?.hasPrefix("data:image/png;base64,"), true)
     }
 
     func testExportFileNamesAreSafe() {

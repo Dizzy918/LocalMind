@@ -749,12 +749,15 @@ struct ChatView: View {
 
     // MARK: - In-conversation Search
 
-    /// IDs of messages containing the search text, in conversation order.
+    /// IDs of messages containing the search text, in conversation order,
+    /// ignoring case and accents. Only what the chat shows is searched: a hit
+    /// in a hidden tool turn, or in an attached file's text an older chat
+    /// kept in the message, used to count as a match with nothing to show.
     private var searchMatches: [UUID] {
         let query = chatSearchQuery.trimmingCharacters(in: .whitespaces)
         guard !query.isEmpty else { return [] }
-        return conversation.messages
-            .filter { $0.content.localizedCaseInsensitiveContains(query) }
+        return ConversationExport.visibleMessages(conversation.messages)
+            .filter { ConversationExport.visibleText(of: $0).localizedStandardContains(query) }
             .map(\.id)
     }
 
@@ -1911,9 +1914,10 @@ struct ChatView: View {
 
     /// Attaches a picked or dropped file. Images go to the model's vision
     /// input; anything else is read as the knowledge base reads it (PDF, with
-    /// OCR for scans, Word, EPUB, HTML, RTF, code, plain text) and added to
-    /// the message. Only images, PDFs and plain text used to be accepted, a
-    /// scanned PDF came through empty, and failures went unreported.
+    /// OCR for scans, Office and OpenDocument files, EPUB, HTML, RTF, code,
+    /// plain text) and added to the message. Only images, PDFs and plain text
+    /// used to be accepted, a scanned PDF came through empty, and failures
+    /// went unreported.
     private func attachFile(at url: URL) {
         let type = try? url.resourceValues(forKeys: [.contentTypeKey]).contentType
         if type?.conforms(to: .image) == true, let image = NSImage(contentsOf: url) {
@@ -2071,7 +2075,7 @@ enum ChatAttachmentFailure {
     static func show(fileName: String) {
         let alert = NSAlert()
         alert.messageText = "“\(fileName)” couldn't be attached"
-        alert.informativeText = "LocalMind couldn't find any text in it. It reads PDFs (scans included), Word, EPUB, HTML, RTF, code and plain-text files, and images."
+        alert.informativeText = "LocalMind couldn't find any text in it. It reads PDFs (scans included), Word, PowerPoint, Excel, CSV, OpenDocument, EPUB, HTML, RTF, code and plain-text files, and images."
         alert.alertStyle = .warning
         alert.runModal()
     }

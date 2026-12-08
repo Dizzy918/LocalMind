@@ -297,6 +297,15 @@ final class UsageInsightsTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(insights.models.first?.averageTokensPerSecond), 30, accuracy: 0.001)
     }
 
+    func testEqualCountsAreOrderedByName() {
+        let convo = Conversation(title: "t", messages: [
+            assistant(model: "mistral"), assistant(model: "llama"), assistant(model: "qwen"),
+            assistant(model: "gemma"), assistant(model: "gemma")
+        ])
+        XCTAssertEqual(UsageInsights.compute(from: [convo]).models.map(\.name),
+                       ["gemma", "llama", "mistral", "qwen"])
+    }
+
     func testUnattributedAnswersGroupUnderUnknown() {
         let insights = UsageInsights.compute(from: [
             Conversation(title: "t", messages: [assistant(model: nil)])

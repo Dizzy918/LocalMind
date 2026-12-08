@@ -43,6 +43,9 @@ nonisolated enum ConversationExport {
         output += "_Exported \(exportedAt.formatted(date: .abbreviated, time: .shortened))_\n\n---\n\n"
         for message in visibleMessages(messages) {
             output += "### \(speaker(for: message))\n\n"
+            // Noted, not inlined: a picture's base64 would bury the text
+            // (and Copy as Markdown would put megabytes on the clipboard).
+            if hasPicture(message) { output += "🖼️ Picture attached\n\n" }
             if let file = message.attachedFileName { output += "📎 \(file)\n\n" }
             output += "\(visibleText(of: message))\n\n"
         }
@@ -53,10 +56,15 @@ nonisolated enum ConversationExport {
         var output = "\(title)\n\(String(repeating: "=", count: title.count))\n\n"
         for message in visibleMessages(messages) {
             output += "[\(speaker(for: message).uppercased())]\n"
+            if hasPicture(message) { output += "Attached: a picture\n" }
             if let file = message.attachedFileName { output += "Attached: \(file)\n" }
             output += "\(visibleText(of: message))\n\n"
         }
         return output
+    }
+
+    private static func hasPicture(_ message: ChatMessage) -> Bool {
+        message.imageData.map { !$0.isEmpty } ?? false
     }
 
     /// The messages as HTML, one block each; the page around them is the
@@ -101,8 +109,8 @@ nonisolated enum ConversationExport {
     /// An attached picture inlined, so the export stands on its own.
     static func imageDataURL(_ data: Data) -> String? {
         guard !data.isEmpty else { return nil }
-        let png: [UInt8] = [0x89, 0x50, 0x4E, 0x47]
-        let type = data.prefix(4).elementsEqual(png) ? "png" : "jpeg"
-        return "data:image/\(type);base64,\(data.base64EncodedString())"
+        // Labelled by its real type: a GIF, WebP or HEIC called JPEG doesn't
+        // show in every viewer.
+        return "data:\(ModelImage.mimeType(of: data));base64,\(data.base64EncodedString())"
     }
 }
