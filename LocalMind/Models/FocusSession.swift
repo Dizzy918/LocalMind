@@ -35,6 +35,24 @@ struct FocusSession: Identifiable, Codable, Sendable {
     }
 
     var durationSeconds: Int { durationMinutes * 60 }
+
+    /// The goal in a model's suggestion, or nil if there isn't one: its
+    /// first line, without a reasoning model's thinking, a "Goal:" label or
+    /// the quotes and emphasis models like to wrap it in.
+    nonisolated static func cleanedGoal(from reply: String) -> String? {
+        var goal = reply.strippingThinkBlocks
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .first { !$0.isEmpty } ?? ""
+        let wrapping = CharacterSet(charactersIn: "\"'“”‘’*_`").union(.whitespaces)
+        goal = goal.trimmingCharacters(in: wrapping)
+        for label in ["Goal:", "Focus goal:", "Session goal:"] {
+            if goal.lowercased().hasPrefix(label.lowercased()) {
+                goal = String(goal.dropFirst(label.count)).trimmingCharacters(in: wrapping)
+            }
+        }
+        return goal.isEmpty ? nil : goal
+    }
 }
 
 enum FocusDurationPreset: Int, CaseIterable, Sendable {

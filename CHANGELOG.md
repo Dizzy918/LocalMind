@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- The Focus Timer takes any length from 5 to 180 minutes, not only the four presets, and an AI-suggested goal comes without the quotes, "Goal:" labels and reasoning models' thinking it used to carry
 - **Pipeline step transcripts** — each step of a pipeline run shows what it was sent, how long it took, and a button to copy its output; a run saved as a chat keeps each step's reasoning, model, timing and speed
 - Pipeline steps can be moved up and down in the editor
 - Knowledge base documents synced from a watched folder have **Show in Finder** in their context menu, and the folder badge shows the file's path

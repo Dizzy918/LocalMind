@@ -78,3 +78,26 @@ final class FocusTimerModelTests: XCTestCase {
         XCTAssertTrue(completed.isEmpty)
     }
 }
+
+final class FocusGoalCleanupTests: XCTestCase {
+
+    func testKeepsAPlainGoal() {
+        XCTAssertEqual(FocusSession.cleanedGoal(from: "Draft the intro section."), "Draft the intro section.")
+    }
+
+    func testDropsQuotesLabelsAndEmphasis() {
+        XCTAssertEqual(FocusSession.cleanedGoal(from: "\"Outline chapter two\""), "Outline chapter two")
+        XCTAssertEqual(FocusSession.cleanedGoal(from: "**Goal:** Fix the login bug"), "Fix the login bug")
+        XCTAssertEqual(FocusSession.cleanedGoal(from: "goal: “Reply to three emails”"), "Reply to three emails")
+    }
+
+    func testSkipsThinkingAndKeepsTheFirstLine() {
+        let reply = "<think>They want something short.</think>\n\nWrite 500 words of the essay.\nGood luck!"
+        XCTAssertEqual(FocusSession.cleanedGoal(from: reply), "Write 500 words of the essay.")
+    }
+
+    func testNothingUsableIsNil() {
+        XCTAssertNil(FocusSession.cleanedGoal(from: "   \n\"\"  "))
+        XCTAssertNil(FocusSession.cleanedGoal(from: "<think>hmm</think>"))
+    }
+}
