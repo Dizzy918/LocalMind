@@ -1,0 +1,57 @@
+//
+//  ModelImageTests.swift
+//  LocalMindTests
+//
+//  Images reach vision models at a fixed pixel size, on white.
+//
+
+import XCTest
+import AppKit
+@testable import LocalMind
+
+final class ModelImageTests: XCTestCase {
+
+    func testLargeImagesShrinkToTheLimitKeepingTheirShape() {
+        let size = ModelImage.scaledSize(width: 5120, height: 2880, maxDimension: 1568)
+        XCTAssertEqual(size.width, 1568)
+        XCTAssertEqual(size.height, 882)
+
+        let tall = ModelImage.scaledSize(width: 1000, height: 4000, maxDimension: 1568)
+        XCTAssertEqual(tall.height, 1568)
+        XCTAssertEqual(tall.width, 392)
+    }
+
+    func testSmallImagesKeepTheirSize() {
+        let size = ModelImage.scaledSize(width: 640, height: 480, maxDimension: 1568)
+        XCTAssertEqual(size.width, 640)
+        XCTAssertEqual(size.height, 480)
+    }
+
+    /// A fully transparent image: what a logo's background looks like.
+    private func transparentImage(width: Int, height: Int) throws -> CGImage {
+        let context = try XCTUnwrap(CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.clear(CGRect(x: 0, y: 0, width: width, height: height))
+        return try XCTUnwrap(context.makeImage())
+    }
+
+    func testOutputIsAJPEGAtThePixelLimit() throws {
+        let data = try XCTUnwrap(ModelImage.jpegData(from: transparentImage(width: 3000, height: 1500)))
+        XCTAssertEqual(Array(data.prefix(2)), [0xFF, 0xD8], "JPEG signature")
+        let rep = try XCTUnwrap(NSBitmapImageRep(data: data))
+        XCTAssertEqual(rep.pixelsWide, 1568)
+        XCTAssertEqual(rep.pixelsHigh, 784)
+    }
+
+    func testTransparencyBecomesWhiteNotBlack() throws {
+        let data = try XCTUnwrap(ModelImage.jpegData(from: transparentImage(width: 40, height: 40)))
+        let rep = try XCTUnwrap(NSBitmapImageRep(data: data))
+        let color = try XCTUnwrap(rep.colorAt(x: 20, y: 20)?.usingColorSpace(.deviceRGB))
+        XCTAssertGreaterThan(color.redComponent, 0.95)
+        XCTAssertGreaterThan(color.greenComponent, 0.95)
+        XCTAssertGreaterThan(color.blueComponent, 0.95)
+    }
+}

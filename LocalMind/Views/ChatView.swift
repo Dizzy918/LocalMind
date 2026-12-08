@@ -1953,32 +1953,10 @@ private extension String {
 
 // MARK: - Image Optimization Helper
 
-/// Aggressively resizes images so they process near-instantly when sent to Local Vision models.
+/// An attached image the way vision models get it — see `ModelImage`.
 @MainActor
 private func optimizeImageForAI(_ image: NSImage) -> Data? {
-    let maxDimension: CGFloat = 800.0 // Vision models don't need 4K images
-    var targetSize = image.size
-    
-    // Calculate new aspect-ratio-preserved size if it's too big
-    if targetSize.width > maxDimension || targetSize.height > maxDimension {
-        let ratio = min(maxDimension / targetSize.width, maxDimension / targetSize.height)
-        targetSize = NSSize(width: targetSize.width * ratio, height: targetSize.height * ratio)
-    }
-    
-    let newImage = NSImage(size: targetSize)
-    newImage.lockFocus()
-    // Draw the image scaled down
-    image.draw(in: NSRect(origin: .zero, size: targetSize),
-               from: NSRect(origin: .zero, size: image.size),
-               operation: .copy,
-               fraction: 1.0)
-    newImage.unlockFocus()
-    
-    guard let tiff = newImage.tiffRepresentation,
-          let rep = NSBitmapImageRep(data: tiff) else { return nil }
-    
-    // Compress it aggressively (0.6 is plenty for AI extraction)
-    return rep.representation(using: .jpeg, properties: [.compressionFactor: 0.6])
+    ModelImage.jpegData(from: image)
 }
 
 #if os(macOS)
