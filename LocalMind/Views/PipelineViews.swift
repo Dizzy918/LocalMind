@@ -36,7 +36,14 @@ struct PipelineEditorView: View {
         _emoji = State(initialValue: pipeline?.emoji ?? "🔗")
         // One starter step, pre-filled so a new user sees what an instruction
         // looks like instead of a blank form.
-        _steps = State(initialValue: pipeline?.steps ?? [PipelineStep(instruction: "")])
+        // A step whose agent has been deleted runs as the default assistant;
+        // say so in its picker instead of leaving it blank.
+        let agentIDs = Set(dataStore.agents.map(\.id))
+        _steps = State(initialValue: pipeline?.steps.map { step in
+            var step = step
+            if let id = step.agentID, !agentIDs.contains(id) { step.agentID = nil }
+            return step
+        } ?? [PipelineStep(instruction: "")])
     }
 
     var body: some View {
@@ -326,7 +333,7 @@ struct PipelineRunnerView: View {
 
     private var stepsSummary: String {
         pipeline.steps.enumerated().map { index, step in
-            let name = dataStore.agent(withID: step.agentID)?.name ?? "Assistant"
+            let name = dataStore.agent(withID: step.agentID)?.name ?? "LocalMind"
             return "\(index + 1). \(name)"
         }.joined(separator: " → ")
     }
@@ -348,7 +355,7 @@ struct PipelineRunnerView: View {
                     .frame(width: 16, height: 16)
                     .background(Circle().fill(AppTheme.Colors.accentPrimary.opacity(0.15)))
                     .foregroundStyle(AppTheme.Colors.accentPrimary)
-                Text("\(agent?.emoji ?? "🤖") \(agent?.name ?? "Assistant")")
+                Text("\(agent?.emoji ?? "🤖") \(agent?.name ?? "LocalMind")")
                     .font(.system(size: 12, weight: .semibold))
                 if !step.instruction.isEmpty {
                     Text("— \(step.instruction)")
