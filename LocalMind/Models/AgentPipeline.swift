@@ -40,3 +40,36 @@ nonisolated struct AgentPipeline: Identifiable, Codable, Sendable, Hashable {
         self.createdAt = createdAt
     }
 }
+
+extension AgentPipeline {
+    /// The system prompt a step runs with when its agent has none.
+    nonisolated static let defaultStepSystemPrompt = "You are a capable assistant executing one stage of a multi-step workflow."
+
+    /// What step `index` is sent: the request, then (after the first step)
+    /// the previous step's output, then its instruction. A blank instruction
+    /// falls back to drafting first and improving after.
+    nonisolated static func stepPrompt(index: Int, request: String, previousOutput: String, instruction: String) -> String {
+        let trimmed = instruction.trimmingCharacters(in: .whitespacesAndNewlines)
+        let task = trimmed.isEmpty
+            ? (index == 0 ? "Complete the request." : "Improve on the previous step's output.")
+            : trimmed
+        guard index > 0 else { return "\(request)\n\nYour task: \(task)" }
+        return """
+        Original request:
+        \(request)
+
+        Output from the previous step:
+        \(previousOutput)
+
+        Your task: \(task)
+        """
+    }
+
+    /// "0.8 s", "12 s", "2 m 05 s": how long a step took.
+    nonisolated static func durationLabel(_ seconds: TimeInterval) -> String {
+        if seconds < 10 { return String(format: "%.1f s", max(0, seconds)) }
+        let whole = Int(seconds.rounded())
+        if whole < 60 { return "\(whole) s" }
+        return String(format: "%d m %02d s", whole / 60, whole % 60)
+    }
+}

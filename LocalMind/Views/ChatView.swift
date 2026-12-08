@@ -1791,22 +1791,11 @@ struct ChatView: View {
     }
 
     private func renderMarkdown() -> String {
-        var output = "# \(conversation.title)\n\n"
-        output += "_Exported \(Date().formatted(date: .abbreviated, time: .shortened))_\n\n---\n\n"
-        for message in conversation.messages {
-            let roleName = message.role == .user ? "You" : "LocalMind"
-            output += "### \(roleName)\n\n\(message.content)\n\n"
-        }
-        return output
+        ConversationExport.markdown(title: conversation.title, messages: conversation.messages)
     }
 
     private func renderPlainText() -> String {
-        var output = "\(conversation.title)\n\(String(repeating: "=", count: conversation.title.count))\n\n"
-        for message in conversation.messages {
-            let roleName = message.role == .user ? "YOU" : "LOCALMIND"
-            output += "[\(roleName)]\n\(message.content)\n\n"
-        }
-        return output
+        ConversationExport.plainText(title: conversation.title, messages: conversation.messages)
     }
 
     private func renderJSON() -> String {
@@ -1822,18 +1811,7 @@ struct ChatView: View {
 
     private func renderHTML() -> String {
         let escapedTitle = conversation.title.htmlEscaped
-        var body = ""
-        for message in conversation.messages {
-            let role = message.role == .user ? "user" : "assistant"
-            let label = message.role == .user ? "You" : "LocalMind"
-            body += """
-            <div class="message \(role)">
-              <div class="role">\(label)</div>
-              <div class="content">\(MarkdownHTML.html(from: message.content))</div>
-            </div>
-
-            """
-        }
+        let body = ConversationExport.htmlBody(messages: conversation.messages)
         return """
         <!DOCTYPE html>
         <html lang="en">
@@ -1865,6 +1843,8 @@ struct ChatView: View {
             .marker { flex: none; min-width: 1em; color: #6e6e73; }
             hr { border: none; border-top: 1px solid #d2d2d7; margin: 12px 0; }
             img { max-width: 100%; }
+            .user img { max-width: 320px; border-radius: 8px; }
+            .attachment { font-size: 13px; color: #515154; }
             @media print {
               body { margin: 0; padding: 24px; }
               .message { page-break-inside: avoid; }

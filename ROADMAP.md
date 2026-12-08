@@ -5,7 +5,6 @@ What's planned for LocalMind, roughly in order. This is a living document — it
 ## Near term
 
 - **Sparkle update signing** — generate the EdDSA key and set `SUPublicEDKey`, so updates are signature-verified as well as Developer ID signed
-- **Pipeline step transcripts** — inspect each intermediate step of a pipeline run
 
 ## Next
 
@@ -13,6 +12,7 @@ What's planned for LocalMind, roughly in order. This is a living document — it
 
 ## Shipped
 
+- **Pipeline step transcripts** — each step shows what it was sent, how long it took, and its output, ready to copy
 - **Knowledge base collection manager** — rename, merge, ungroup or delete collections; agents and projects follow a rename
 - **Signed & notarized releases**, **Sparkle auto-updates**, **first-run onboarding**, and the **community agent & pipeline gallery**
 - **Shortcuts app intents** — Ask / Search Documents / New Chat, returning results to the shortcut

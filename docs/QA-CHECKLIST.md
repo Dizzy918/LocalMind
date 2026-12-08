@@ -41,7 +41,8 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       Tools should work here too.
 - [ ] **Pipeline.** Build a two-step pipeline where step one uses an agent with
       tools enabled. Run it. Step one should actually call the tool, and the
-      step should show what it ran.
+      step should show what it ran. Each step shows its time; "What this step
+      was sent" for step two holds step one's output; the copy button copies.
 - [ ] **Apple Intelligence**, if available: switch to it in Providers and repeat
       the chat test. The framework runs its own tool loop here, so this is a
       genuinely different code path.
@@ -89,6 +90,9 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 - [ ] Delete a conversation. It disappears and doesn't come back on relaunch.
 - [ ] Ask for a table, a nested list, a quote and an indented code snippet.
       Each renders formatted in the chat, the quick panel and an HTML/PDF export.
+- [ ] Export a chat answered by an agent, with a picture and a file attached,
+      as Markdown and PDF: answers carry the agent's name, the file is noted
+      and the PDF shows the picture.
 
 ## 5. Usage insights (2 min)
 
