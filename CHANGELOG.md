@@ -79,6 +79,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel and the floating bubble showed answers as raw markdown; they're formatted like the chat now
 - HTML and PDF exports printed the raw markdown (`**`, `##`, pipes, fences); they now show formatted text, lists, tables, quotes and code like the chat
 - Exports called every answer "LocalMind"; they now name the agent that answered, as the chat does, note attached files, and HTML/PDF exports include attached pictures
+- The Focus Timer's "session complete" notification could arrive late while LocalMind was in the background (macOS slows a background app's timers), and LocalMind's notifications didn't show at all while one of its windows was in front. The alert is now booked with macOS for the session's end time, and notifications show either way. Quitting mid-session saves the session as stopped instead of losing it
 - A PDF export was one page as tall as the whole chat, which printed as a thin strip. It's now on pages of your paper size (Letter, A4…) with margins, breaking between lines rather than through them and keeping links clickable
 - A watched folder's changed file went back to the folder's collection when it was re-indexed, even after it had been moved to another
 - Code blocks lost the first line's indentation, and code inside a numbered or bulleted list kept the list's indent on every line

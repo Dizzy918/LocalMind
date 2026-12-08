@@ -197,10 +197,11 @@ struct ScheduledRunEditorView: View {
         _agentID = State(initialValue: run?.agentID.flatMap { id in
             dataStore.agents.contains { $0.id == id } ? id : nil
         })
-        var components = DateComponents()
-        components.hour = run?.hour ?? 9
-        components.minute = run?.minute ?? 0
-        _time = State(initialValue: Calendar.current.date(from: components) ?? Date())
+        // On today's date: hour and minute alone make a date in year 1, when
+        // time zones were local mean time, offset by odd minutes and seconds.
+        _time = State(initialValue: Calendar.current.date(
+            bySettingHour: run?.hour ?? 9, minute: run?.minute ?? 0, second: 0, of: Date()
+        ) ?? Date())
         _frequency = State(initialValue: run?.frequency ?? .daily)
         _weekday = State(initialValue: run?.weekday ?? 2) // Monday
     }

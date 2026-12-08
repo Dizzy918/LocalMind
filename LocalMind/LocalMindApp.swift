@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UserNotifications
 
 extension Notification.Name {
     /// Posted by the ⌘N menu command; ContentView starts a fresh conversation.
@@ -295,7 +296,13 @@ struct LocalMindApp: App {
                         // that would run it. The registry terminates the child
                         // processes directly, with no suspension.
                         MCPProcessRegistry.shared.terminateAll()
+                        // A focus session still running is saved as stopped
+                        // rather than lost, and its alert is taken back.
+                        MainActor.assumeIsolated {
+                            FocusTimerModel.shared.finish(completed: false)
+                        }
                     }
+                    UNUserNotificationCenter.current().delegate = NotificationPresenter.shared
                     BubbleWindowController.shared.setup(aiManager: sharedAIManager, dataStore: sharedDataStore, generationService: sharedGenerationService)
 
                     // Hand the data store a one-time migration hook so the

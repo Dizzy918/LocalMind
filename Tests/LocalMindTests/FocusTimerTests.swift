@@ -14,7 +14,8 @@ final class FocusTimerModelTests: XCTestCase {
     private var testDir: URL!
     private var dataStore: DataStore!
     private var model: FocusTimerModel!
-    private var completed: [FocusSession] = []
+    private var scheduled: [Date] = []
+    private var cancelled: [UUID] = []
     private let start = Date(timeIntervalSince1970: 1_800_000_000)
 
     override func setUp() {
@@ -24,8 +25,12 @@ final class FocusTimerModelTests: XCTestCase {
         try? FileManager.default.createDirectory(at: testDir, withIntermediateDirectories: true)
         dataStore = DataStore(baseDirectoryOverride: testDir)
         model = FocusTimerModel()
-        completed = []
-        model.onComplete = { [unowned self] in self.completed.append($0) }
+        scheduled = []
+        cancelled = []
+        model.alerts = .init(
+            schedule: { [unowned self] _, end in self.scheduled.append(end) },
+            cancel: { [unowned self] session in self.cancelled.append(session.id) }
+        )
     }
 
     override func tearDown() {
@@ -46,7 +51,9 @@ final class FocusTimerModelTests: XCTestCase {
         model.tick(at: start.addingTimeInterval(600))
         XCTAssertEqual(model.remainingSeconds, 15 * 60)
         XCTAssertEqual(model.progress, 0.4, accuracy: 0.001)
-        XCTAssertTrue(completed.isEmpty)
+        // The alert is booked for the end time when the session starts.
+        XCTAssertEqual(scheduled, [start.addingTimeInterval(25 * 60)])
+        XCTAssertTrue(cancelled.isEmpty)
     }
 
     func testRunningToTheEndSavesACompletedSession() throws {
@@ -58,7 +65,7 @@ final class FocusTimerModelTests: XCTestCase {
         XCTAssertTrue(saved.wasCompleted)
         XCTAssertEqual(saved.aiGeneratedGoal, "Write the report")
         XCTAssertEqual(saved.durationMinutes, 25)
-        XCTAssertEqual(completed.map(\.id), [saved.id])
+        XCTAssertTrue(cancelled.isEmpty)
     }
 
     func testStoppingEarlySavesAnUnfinishedSessionWithoutNotifying() throws {
@@ -69,13 +76,21 @@ final class FocusTimerModelTests: XCTestCase {
         XCTAssertEqual(model.remainingSeconds, 0)
         let saved = try XCTUnwrap(dataStore.focusSessions.first)
         XCTAssertFalse(saved.wasCompleted)
-        XCTAssertTrue(completed.isEmpty)
+        XCTAssertEqual(cancelled, [saved.id])
+    }
+
+    func testStartingOverTakesBackTheFirstSessionsAlert() {
+        model.start(minutes: 25, goal: "", dataStore: dataStore, at: start)
+        let first = model.session?.id
+        model.start(minutes: 50, goal: "", dataStore: dataStore, at: start.addingTimeInterval(60))
+        XCTAssertEqual(cancelled, [first].compactMap { $0 })
+        XCTAssertEqual(scheduled.last, start.addingTimeInterval(60 + 50 * 60))
     }
 
     func testFinishingWithNothingRunningSavesNothing() {
         model.finish(completed: true)
         XCTAssertTrue(dataStore.focusSessions.isEmpty)
-        XCTAssertTrue(completed.isEmpty)
+        XCTAssertTrue(cancelled.isEmpty)
     }
 }
 

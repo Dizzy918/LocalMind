@@ -22,8 +22,21 @@ final class FocusTimerModel {
     /// Moved on by the ticker so views showing the countdown redraw.
     private(set) var now = Date()
 
-    /// Called when a session runs to the end. Tests swap it out.
-    var onComplete: (FocusSession) -> Void = FocusTimerModel.postCompletionNotification
+    /// Books the "session complete" alert for when a session ends and takes
+    /// it back if the session is stopped early. Tests swap it out.
+    var alerts = Alerts.system
+
+    struct Alerts {
+        var schedule: (FocusSession, Date) -> Void
+        var cancel: (FocusSession) -> Void
+
+        /// The system delivers the alert at the end time itself. Posting it
+        /// when the countdown noticed the end made it late whenever App Nap
+        /// had slowed the timer — which it does to a background app, and
+        /// during a focus session LocalMind is in the background.
+        static let system = Alerts(schedule: FocusTimerModel.scheduleNotification,
+                                   cancel: FocusTimerModel.cancelNotification)
+    }
 
     private var ticker: Timer?
     private weak var dataStore: DataStore?
@@ -43,11 +56,14 @@ final class FocusTimerModel {
 
     func start(minutes: Int, goal: String, dataStore: DataStore, at date: Date = Date()) {
         stopTicker()
+        if let replaced = session { alerts.cancel(replaced) }
         let session = FocusSession(durationMinutes: max(1, minutes), aiGeneratedGoal: goal, startedAt: date)
+        let endDate = date.addingTimeInterval(TimeInterval(session.durationSeconds))
         self.session = session
         self.dataStore = dataStore
+        self.endDate = endDate
         now = date
-        endDate = date.addingTimeInterval(TimeInterval(session.durationSeconds))
+        alerts.schedule(session, endDate)
 
         // .common, so the countdown keeps moving while a menu is open or a
         // list is being scrolled.
@@ -79,7 +95,7 @@ final class FocusTimerModel {
         session = nil
         endDate = nil
         now = date
-        if completed { onComplete(finished) }
+        if !completed { alerts.cancel(finished) }
     }
 
     private func stopTicker() {
@@ -87,14 +103,27 @@ final class FocusTimerModel {
         ticker = nil
     }
 
-    static func postCompletionNotification(_ session: FocusSession) {
+    private static func notificationID(for session: FocusSession) -> String {
+        "focus-session-\(session.id.uuidString)"
+    }
+
+    private static func scheduleNotification(for session: FocusSession, at endDate: Date) {
         let content = UNMutableNotificationContent()
         content.title = "Focus session complete 🎉"
         content.body = session.aiGeneratedGoal.isEmpty
             ? "You stayed focused for \(session.durationMinutes) minutes."
             : "\(session.durationMinutes) minutes on: \(session.aiGeneratedGoal)"
         content.sound = .default
-        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+        // A date rather than an interval: it's the clock time that counts,
+        // however long the Mac sleeps in between.
+        let when = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: endDate)
+        let request = UNNotificationRequest(identifier: notificationID(for: session),
+                                            content: content,
+                                            trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false))
         UNUserNotificationCenter.current().add(request)
+    }
+
+    private static func cancelNotification(for session: FocusSession) {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [notificationID(for: session)])
     }
 }

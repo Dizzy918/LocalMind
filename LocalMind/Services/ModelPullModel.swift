@@ -29,7 +29,7 @@ final class ModelPullModel {
     /// Starts pulling `name`. Returns false if a pull is already running.
     @discardableResult
     func start(_ name: String, aiManager: AIServiceManager, onFinished: @escaping @MainActor () -> Void = {}) -> Bool {
-        let name = name.trimmingCharacters(in: .whitespaces)
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, !isPulling else { return false }
         modelName = name
         isPulling = true
