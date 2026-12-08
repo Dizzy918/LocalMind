@@ -345,14 +345,14 @@ nonisolated enum DocumentImporter {
         }
         let folder = package.path.split(separator: "/").dropLast().joined(separator: "/")
         var hrefs: [String: String] = [:]
-        for match in matches(of: #"<item\b[^>]*>"#, in: package.text) {
+        for match in matches(of: #"<(?:\w+:)?item\b[^>]*>"#, in: package.text) {
             let values = SpreadsheetText.attributeValues(in: match)
             if let id = values["id"], let href = values["href"] {
                 hrefs[id] = href
             }
         }
         let byPath = Dictionary(pages.map { ($0.path, $0.text) }, uniquingKeysWith: { first, _ in first })
-        let ordered = matches(of: #"<itemref\b[^>]*>"#, in: package.text).compactMap { match -> String? in
+        let ordered = matches(of: #"<(?:\w+:)?itemref\b[^>]*>"#, in: package.text).compactMap { match -> String? in
             guard let id = SpreadsheetText.attributeValues(in: match)["idref"], let href = hrefs[id] else { return nil }
             let decoded = href.components(separatedBy: "#")[0].removingPercentEncoding ?? href
             return byPath[resolvedPath(decoded, relativeTo: folder).lowercased()]
