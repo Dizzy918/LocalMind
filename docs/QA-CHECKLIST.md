@@ -118,6 +118,10 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 - [ ] Settings → General → Theme → **Match System**, then switch macOS between
       Light and Dark: every window, the quick panel and the bubble follow. The
       sidebar's sun/moon button then holds the other look.
+- [ ] Settings → Automations: add a weekday run for a minute or two from now.
+      Its row says "next today HH:MM"; when the time passes an unread chat
+      arrives and the row moves on to the next weekday. Make one for a time
+      already past today: it says "next tomorrow", not "due now".
 
 ## 8. Updates (2 min)
 
