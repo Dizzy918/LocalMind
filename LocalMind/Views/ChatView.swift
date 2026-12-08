@@ -37,6 +37,7 @@ struct ChatView: View {
     @State private var attachedImageData: Data?
     /// Files' text waiting to go with the next message, shown as chips.
     @State private var pendingAttachments: [ComposerAttachment] = []
+    @State private var tokenCounter = ConversationTokenCounter()
     @State private var isTargetedByDrop = false
     @State private var isProcessingImage = false
     /// Name of a dropped or picked document being read into the message.
@@ -617,10 +618,7 @@ struct ChatView: View {
     /// plus char/4 for non-word characters (punctuation, code symbols).
     /// Matches GPT-style BPE counts within ~10% for both prose and code.
     private var tokenCountLabel: String {
-        // Strip hidden <think> blocks (present in messages saved by older
-        // builds) so the count reflects what the user actually sees.
-        let full = conversation.messages.map(\.content).joined(separator: " ").strippingThinkBlocks
-        let tokens = TokenEstimator.estimate(full)
+        let tokens = tokenCounter.tokens(in: conversation.messages)
         if tokens >= 1000 {
             return "\(String(format: "%.1f", Double(tokens) / 1000))k tokens"
         }
@@ -2161,6 +2159,32 @@ struct ChatView: View {
                 )
             }
         }
+    }
+}
+
+/// The header's token count, kept until the messages change. It tokenizes
+/// every message, and worked out in the view's body it ran again with each
+/// keystroke in the message box: a chat holding a long file made typing lag.
+final class ConversationTokenCounter {
+    private var key: Int?
+    private var cachedTokens = 0
+
+    func tokens(in messages: [ChatMessage]) -> Int {
+        var hasher = Hasher()
+        for message in messages {
+            hasher.combine(message.id)
+            hasher.combine(message.content.utf8.count)
+        }
+        let key = hasher.finalize()
+        if key != self.key {
+            self.key = key
+            // Without hidden <think> blocks (in messages saved by older
+            // builds), so the count reflects what the user actually sees.
+            cachedTokens = TokenEstimator.estimate(
+                messages.map(\.content).joined(separator: " ").strippingThinkBlocks
+            )
+        }
+        return cachedTokens
     }
 }
 
