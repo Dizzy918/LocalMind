@@ -116,10 +116,27 @@ final class MarkdownBlockParsingTests: XCTestCase {
         let fenced = MarkdownFence.fenced(file)
         XCTAssertTrue(fenced.hasPrefix("````\n"))
         XCTAssertEqual(MessageMarkdownView.parse("📄 notes.md:\n" + fenced), [
-            .text("📄 notes.md:"),
-            .code(language: "", code: file)
+            .attachment(name: "notes.md", text: file)
         ])
         XCTAssertTrue(MarkdownFence.fenced("plain").hasPrefix("```\n"))
+    }
+
+    func testAttachmentsFoldButLabelledCodeStaysCode() {
+        XCTAssertEqual(MessageMarkdownView.parse("Summarize this\n\n📄 q3 report.pdf:\n```\nRevenue up\n```\nThanks"), [
+            .text("Summarize this"),
+            .attachment(name: "q3 report.pdf", text: "Revenue up"),
+            .text("Thanks")
+        ])
+        XCTAssertEqual(MessageMarkdownView.parse("📄 main.swift:\n```swift\nlet a = 1\n```"), [
+            .text("📄 main.swift:"),
+            .code(language: "swift", code: "let a = 1")
+        ])
+        XCTAssertEqual(
+            MarkdownHTML.html(from: "📄 a<b>.txt:\n```\nx < y\n```"),
+            "<details class=\"attachment\"><summary>📄 a&lt;b&gt;.txt</summary><pre><code>x &lt; y</code></pre></details>"
+        )
+        XCTAssertEqual(AttachmentBlockView.size(of: "one line"), "8 characters")
+        XCTAssertEqual(AttachmentBlockView.size(of: "a\nb\nc"), "3 lines")
     }
 
     func testReadingAloudSkipsTheWholeOuterBlock() {

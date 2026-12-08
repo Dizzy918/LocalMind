@@ -15,6 +15,9 @@ nonisolated enum MarkdownBlock: Hashable, Sendable {
     case table(MarkdownTable)
     case list([MarkdownListItem])
     case quote(String)
+    /// A file attached to a message ("📄 name:" over its text in a fence),
+    /// shown folded: its text is often thousands of lines.
+    case attachment(name: String, text: String)
 }
 
 /// One item of a bulleted, numbered or task list.
@@ -46,23 +49,52 @@ struct MessageMarkdownView: View {
     /// lifted out here; they used to show as raw "##", "---" and pipes.
     nonisolated static func parse(_ text: String) -> [MarkdownBlock] {
         var result: [MarkdownBlock] = []
-        for segment in MarkdownFence.segments(of: text) {
-            switch segment {
-            case .prose(let lines):
-                let trimmed = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !trimmed.isEmpty else { continue }
-                for block in splitTextAndImages(trimmed) {
-                    if case .text(let run) = block {
-                        result.append(contentsOf: splitHeadingsAndRules(run))
-                    } else {
-                        result.append(block)
-                    }
+        let segments = MarkdownFence.segments(of: text)
+        var index = 0
+        while index < segments.count {
+            switch segments[index] {
+            case .prose(var lines):
+                // "📄 name:" right above an unlabelled block is a file the
+                // user attached; its text becomes the attachment.
+                var attachment: MarkdownBlock?
+                if index + 1 < segments.count,
+                   case .code(let fence, let codeLines) = segments[index + 1], fence.info.isEmpty,
+                   let last = lines.lastIndex(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }),
+                   let name = attachmentName(in: lines[last]) {
+                    lines.removeSubrange(last...)
+                    attachment = .attachment(name: name, text: codeBody(codeLines, fenceIndent: fence.indent))
+                }
+                appendProse(lines, to: &result)
+                if let attachment {
+                    result.append(attachment)
+                    index += 1
                 }
             case .code(let fence, let lines):
                 result.append(.code(language: fence.info, code: codeBody(lines, fenceIndent: fence.indent)))
             }
+            index += 1
         }
         return result
+    }
+
+    private nonisolated static func appendProse(_ lines: [String], to result: inout [MarkdownBlock]) {
+        let trimmed = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        for block in splitTextAndImages(trimmed) {
+            if case .text(let run) = block {
+                result.append(contentsOf: splitHeadingsAndRules(run))
+            } else {
+                result.append(block)
+            }
+        }
+    }
+
+    /// The file name in an attachment's "📄 name:" line.
+    nonisolated static func attachmentName(in line: String) -> String? {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard trimmed.hasPrefix("📄 "), trimmed.hasSuffix(":") else { return nil }
+        let name = trimmed.dropFirst(2).dropLast().trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? nil : name
     }
 
     /// A fence's lines as code. Indentation is kept: trimming all whitespace
@@ -334,6 +366,8 @@ struct MessageMarkdownView: View {
                         .textSelection(.enabled)
                 case .code(let lang, let code):
                     CodeBlockView(language: lang, code: code)
+                case .attachment(let name, let attached):
+                    AttachmentBlockView(name: name, text: attached)
                 case .image(let source):
                     InlineImageView(source: source)
                 case .heading(let level, let title):
@@ -530,6 +564,60 @@ struct InlineImageView: View {
         let base64Part = String(uri[uri.index(after: commaIdx)...])
         guard let data = Data(base64Encoded: base64Part) else { return nil }
         return NSImage(data: data)
+    }
+}
+
+/// An attached file's text, folded to a row that names it; expanding shows
+/// the text as it was sent.
+struct AttachmentBlockView: View {
+    let name: String
+    let text: String
+
+    @State private var isExpanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
+            Button {
+                withAnimation(AppTheme.Animations.quick) { isExpanded.toggle() }
+            } label: {
+                HStack(spacing: AppTheme.Spacing.sm) {
+                    Image(systemName: "doc.text")
+                        .foregroundStyle(AppTheme.Colors.accentPrimary)
+                    Text(name)
+                        .font(AppTheme.Typography.caption)
+                        .foregroundStyle(AppTheme.Colors.textPrimary)
+                        .lineLimit(1)
+                    Text(Self.size(of: text))
+                        .font(AppTheme.Typography.captionSecondary)
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(isExpanded ? "Hide the attached text" : "Show the attached text")
+            .accessibilityLabel("\(name), attached")
+            .accessibilityHint(isExpanded ? "Hides its text" : "Shows its text")
+
+            if isExpanded {
+                CodeBlockView(language: "", code: text)
+            }
+        }
+        .padding(AppTheme.Spacing.sm)
+        .background(
+            RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusSmall)
+                .fill(AppTheme.Colors.backgroundSecondary.opacity(0.6))
+        )
+    }
+
+    /// "12 lines", or the characters of a one-line text.
+    nonisolated static func size(of text: String) -> String {
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).count
+        return lines == 1 ? "\(text.count.formatted()) characters" : "\(lines.formatted()) lines"
     }
 }
 
