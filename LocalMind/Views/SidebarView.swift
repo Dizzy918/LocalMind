@@ -595,6 +595,12 @@ struct SidebarView: View {
                                     isGeneratingResponse: generationService.isStreaming(conversation.id),
                                     hasUnseenReply: generationService.hasUnseenReply(conversation.id)
                                 ) {
+                                    // Opened from a search: the chat finds
+                                    // the words in it.
+                                    if !searchQuery.isEmpty {
+                                        PendingChatFind.queries[conversation.id] = searchQuery
+                                        NotificationCenter.default.post(name: .findInConversation, object: conversation.id)
+                                    }
                                     withAnimation(AppTheme.Animations.quick) {
                                         selectedConversationID = conversation.id
                                     }

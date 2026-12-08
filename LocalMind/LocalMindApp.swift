@@ -14,6 +14,9 @@ extension Notification.Name {
     /// Posted with a conversation UUID as the object; ContentView selects it.
     /// Used by the Agent Team panel's "Open as chat" to hand off a saved run.
     static let openConversation = Notification.Name("LocalMind.openConversation")
+    /// Posted with a conversation UUID when it's opened from a sidebar
+    /// search; its chat starts Find on the words in `PendingChatFind`.
+    static let findInConversation = Notification.Name("LocalMind.findInConversation")
     /// Posted by ⌘W in the tabbed layout; ContentView closes the active tab.
     static let closeCurrentTab = Notification.Name("LocalMind.closeCurrentTab")
     /// Posted by ⇧⌘T; ContentView reopens the most recently closed tab.

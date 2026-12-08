@@ -226,6 +226,7 @@ struct ChatView: View {
             // the MCP service shows them as standalone alerts.
             aiManager.mcpService?.approvalPresenters += 1
             restoreDraft()
+            startPendingFind()
             generationService.markSeen(conversation.id)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                 isInputFocused = true
@@ -235,6 +236,11 @@ struct ChatView: View {
             if let mcp = aiManager.mcpService {
                 mcp.approvalPresenters = max(0, mcp.approvalPresenters - 1)
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .findInConversation)) { note in
+            // The chat was already open when it was picked from a search.
+            guard note.object as? UUID == conversation.id else { return }
+            startPendingFind()
         }
         .onReceive(NotificationCenter.default.publisher(for: .printConversation)) { _ in
             // Every window's chat hears it; the one in the key window prints.
@@ -917,6 +923,18 @@ struct ChatView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
             isChatSearchFocused = true
         }
+    }
+
+    /// Opens Find on the words this chat was found by in the sidebar, at
+    /// the first place they appear.
+    private func startPendingFind() {
+        guard let query = PendingChatFind.queries.removeValue(forKey: conversation.id),
+              let text = ConversationExport.findText(for: query, in: conversation.messages) else { return }
+        isChatSearching = true
+        chatSearchQuery = text
+        currentMatchIndex = 0
+        // Once the chat has laid out.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { jumpToCurrentMatch() }
     }
 
     private func closeChatSearch() {
@@ -2744,6 +2762,12 @@ struct ModelCompareView: View {
             didFinish = true
         }
     }
+}
+
+/// What was searched for in the sidebar, by the chat opened from the
+/// results, so that chat's Find starts on it. Taken by the chat that opens.
+enum PendingChatFind {
+    static var queries: [UUID: String] = [:]
 }
 
 /// Where the chat is scrolled to, for telling a reader's scroll from the

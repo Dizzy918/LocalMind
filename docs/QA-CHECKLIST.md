@@ -102,6 +102,9 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       keeps all its messages. In a project, the copy stays in the project.
 - [ ] Send a message in a new chat; it gets a title and emoji shortly after.
 - [ ] Search the sidebar. Results appear as you type, with no lag.
+- [ ] Click a search result whose match is deep in a long chat: it opens with
+      Find showing the same words, scrolled to the first match. Click the
+      same result again while it's open: Find comes back on it.
 - [ ] Edit an old message and regenerate. The variant navigator (‹ 1/2 › ) works.
 - [ ] Add a **tag** via right-click → Tags → New Tag. The filter bar appears;
       clicking the tag filters the list; clicking again clears it.

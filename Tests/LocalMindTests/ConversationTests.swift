@@ -229,4 +229,17 @@ final class AppAppearanceTests: XCTestCase {
         XCTAssertTrue(ChatScrollSpot.follows(was: true, from: atEnd, to: ChatScrollSpot(top: 860, fromBottom: 10)),
                       "a nudge near the end doesn't stop it")
     }
+
+    func testAChatOpenedFromASearchFindsTheWordsItShows() {
+        let messages = [
+            ChatMessage(role: .user, content: "When is the tax deadline?"),
+            ChatMessage(role: .tool, content: "secret tool output"),
+            ChatMessage(role: .assistant, content: "Your return is due in April.")
+        ]
+        XCTAssertEqual(ConversationExport.findText(for: " tax deadline ", in: messages), "tax deadline")
+        XCTAssertEqual(ConversationExport.findText(for: "tax return", in: messages), "tax", "words found apart: the first one shown")
+        XCTAssertEqual(ConversationExport.findText(for: "deadline return", in: messages), "deadline")
+        XCTAssertNil(ConversationExport.findText(for: "secret", in: messages), "a tool turn isn't shown, so there's nothing to find")
+        XCTAssertNil(ConversationExport.findText(for: "  ", in: messages))
+    }
 }
