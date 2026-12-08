@@ -62,12 +62,36 @@ struct NewWindowCommand: Commands {
 /// Config/Info.plist maps to `askLocalMind:userData:error:`.
 final class ServicesProvider: NSObject {
     var onAsk: ((String) -> Void)?
+    var onSummarize: ((String) -> Void)?
 
     @objc func askLocalMind(_ pasteboard: NSPasteboard, userData: String, error: AutoreleasingUnsafeMutablePointer<NSString>) {
+        guard let text = Self.selectedText(on: pasteboard) else { return }
+        onAsk?(text)
+    }
+
+    /// "Summarize with LocalMind": the selection goes in as a file, folded,
+    /// with a request to summarize it.
+    @objc func summarizeWithLocalMind(_ pasteboard: NSPasteboard, userData: String, error: AutoreleasingUnsafeMutablePointer<NSString>) {
+        guard let text = Self.selectedText(on: pasteboard) else { return }
+        onSummarize?(text)
+    }
+
+    private static func selectedText(on pasteboard: NSPasteboard) -> String? {
         guard let text = pasteboard.string(forType: .string)?
             .trimmingCharacters(in: .whitespacesAndNewlines),
-              !text.isEmpty else { return }
-        onAsk?(text)
+              !text.isEmpty else { return nil }
+        return text
+    }
+
+    /// The message a summary request sends, and the chat's title: the start
+    /// of the selection, since "Summarize this" would name every such chat.
+    nonisolated static func summaryRequest(for text: String) -> (prompt: String, title: String) {
+        let prompt = ComposerAttachment.message(
+            text: "Summarize this.",
+            attachments: [ComposerAttachment(name: "Selected text", fullText: text)]
+        )
+        let title = "Summary: " + (Conversation.provisionalTitle(from: text) ?? "selected text")
+        return (prompt, title)
     }
 }
 
@@ -207,9 +231,9 @@ struct LocalMindApp: App {
 
     /// Shared entry point for external asks (URL scheme, Services menu):
     /// creates a conversation, opens it, and starts generating.
-    private func startQuickAsk(prompt: String, agentName: String?) {
+    private func startQuickAsk(prompt: String, agentName: String?, title: String? = nil) {
         var conversation = Conversation(
-            title: Conversation.provisionalTitle(from: prompt) ?? "New Conversation",
+            title: title ?? Conversation.provisionalTitle(from: prompt) ?? "New Conversation",
             messages: [ChatMessage(role: .user, content: prompt)]
         )
         if let agentName,
@@ -275,6 +299,12 @@ struct LocalMindApp: App {
                         guard sharedProfileStore.isSignedIn else { return }
                         NSApp.activate(ignoringOtherApps: true)
                         startQuickAsk(prompt: text, agentName: nil)
+                    }
+                    servicesProvider.onSummarize = { text in
+                        guard sharedProfileStore.isSignedIn else { return }
+                        NSApp.activate(ignoringOtherApps: true)
+                        let request = ServicesProvider.summaryRequest(for: text)
+                        startQuickAsk(prompt: request.prompt, agentName: nil, title: request.title)
                     }
                     NSApp.servicesProvider = servicesProvider
                     NSUpdateDynamicServices()

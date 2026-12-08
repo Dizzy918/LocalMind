@@ -177,6 +177,10 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 - [ ] Press the shortcut with the pointer on a second display: the bubble
       opens there. Its screenshot button captures the screen without the
       bubble in it, and the model can read text in the screenshot.
+- [ ] Select a paragraph in Safari or Notes → right-click → Services →
+      **Summarize with LocalMind**. A chat opens titled "Summary: …", the text
+      folded as "Selected text", and a summary streams in. **Ask LocalMind**
+      in the same menu sends the selection as a plain question.
 - [ ] Settings → Providers: start pulling a model, switch to another Settings
       tab and back, then close Settings and reopen it. The download is still
       running and finishes; the model appears in the list.
