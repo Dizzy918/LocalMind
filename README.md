@@ -332,7 +332,7 @@ Config/
 | `Esc` or `Cmd + .` | Stop the answer that's coming in |
 | `Cmd + R` | Regenerate the last answer |
 | `Cmd + Shift + C` | Copy the last answer |
-| `Cmd + F` | Find in conversation |
+| `Cmd + F` / `Cmd + G` / `Cmd + Shift + G` | Find in conversation / next match / previous match |
 | `Cmd + Option + F` | Search all chats in the sidebar |
 | `Cmd + Shift + F` | Focus Timer |
 | `Cmd + +` / `Cmd + -` / `Cmd + 0` | Bigger / smaller / standard text in conversations |

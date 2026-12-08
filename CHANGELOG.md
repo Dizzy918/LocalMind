@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- **⌘G** and **⇧⌘G** go to the next and previous match in Find in Conversation
 - Without tabs, **⌃Tab** and **⇧⌃Tab** open the next and previous chat in the sidebar's list
 - **Text size for conversations** — View → Bigger Text (⌘+), Smaller Text (⌘−) and Actual Size (⌘0), or Settings → General → Text size, from 11 to 24 points. Headings, lists, tables, code and the message box grow with the text
 - **Quote in Reply** in a message's right-click menu puts it in the message box as a quote, to answer one point of it

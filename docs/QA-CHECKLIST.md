@@ -114,7 +114,8 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 - [ ] Search the sidebar. Results appear as you type, with no lag.
 - [ ] In a chat, **⌘F** and type a word that's in several answers: the
       current match's message is tinted and the word in it is marked yellow;
-      ↓ moves the marking to the next one.
+      ↓ moves the marking to the next one. ⌘G does the same, ⇧⌘G goes back,
+      even with the cursor in the message box.
 - [ ] Press **⌥⌘F** with the sidebar collapsed to icons (or, in the tabbed
       layout, hidden): it opens with the search field focused.
 - [ ] Click a search result whose match is deep in a long chat: it opens with
