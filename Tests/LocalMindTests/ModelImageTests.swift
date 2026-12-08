@@ -54,4 +54,14 @@ final class ModelImageTests: XCTestCase {
         XCTAssertGreaterThan(color.greenComponent, 0.95)
         XCTAssertGreaterThan(color.blueComponent, 0.95)
     }
+
+    func testMimeTypeComesFromTheBytes() throws {
+        let jpeg = try XCTUnwrap(ModelImage.jpegData(from: transparentImage(width: 8, height: 8)))
+        XCTAssertEqual(ModelImage.mimeType(of: jpeg), "image/jpeg")
+        XCTAssertEqual(ModelImage.mimeType(of: Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])), "image/png")
+        XCTAssertEqual(ModelImage.mimeType(of: Data("GIF89a".utf8)), "image/gif")
+        XCTAssertEqual(ModelImage.mimeType(of: Data("RIFF\0\0\0\0WEBPVP8 ".utf8)), "image/webp")
+        XCTAssertEqual(ModelImage.mimeType(of: Data([0, 0, 0, 0x18] + Array("ftypheic".utf8))), "image/heic")
+        XCTAssertEqual(ModelImage.mimeType(of: Data()), "image/jpeg", "unknown bytes fall back to JPEG")
+    }
 }

@@ -53,6 +53,24 @@ nonisolated enum ModelImage {
         return NSBitmapImageRep(cgImage: scaled).representation(using: .jpeg, properties: [.compressionFactor: 0.8])
     }
 
+    /// The media type of encoded image bytes, from their signature, for a
+    /// `data:` URL. Images go out as JPEG, but one that couldn't be
+    /// re-encoded is sent as it came — labelling every image PNG made
+    /// stricter servers reject or misread it.
+    static func mimeType(of data: Data) -> String {
+        let bytes = [UInt8](data.prefix(12))
+        if bytes.starts(with: [0xFF, 0xD8, 0xFF]) { return "image/jpeg" }
+        if bytes.starts(with: [0x89, 0x50, 0x4E, 0x47]) { return "image/png" }
+        if bytes.starts(with: Array("GIF8".utf8)) { return "image/gif" }
+        if bytes.count >= 12, bytes.starts(with: Array("RIFF".utf8)),
+           Array(bytes[8..<12]) == Array("WEBP".utf8) { return "image/webp" }
+        if bytes.count >= 12, Array(bytes[4..<8]) == Array("ftyp".utf8) {
+            let brand = String(decoding: bytes[8..<12], as: UTF8.self)
+            if brand.hasPrefix("hei") || brand.hasPrefix("mif") { return "image/heic" }
+        }
+        return "image/jpeg"
+    }
+
     /// Fits `width × height` inside `maxDimension` on its longest side,
     /// keeping the aspect ratio. Smaller images keep their size.
     static func scaledSize(width: Int, height: Int, maxDimension: Int) -> (width: Int, height: Int) {

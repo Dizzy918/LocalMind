@@ -185,7 +185,7 @@ actor OpenAICompatibleService: AIServiceProtocol {
                                 ["type": "text", "text": msg.content],
                                 [
                                     "type": "image_url",
-                                    "image_url": ["url": "data:image/png;base64,\(base64)"],
+                                    "image_url": ["url": "data:\(ModelImage.mimeType(of: imgData));base64,\(base64)"],
                                 ],
                             ] as [[String: Any]]
                         }
