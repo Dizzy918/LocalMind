@@ -179,6 +179,9 @@ struct ChatView: View {
                 }
             }
             .background(AppTheme.Colors.backgroundPrimary)
+            // The window is named after the chat in it, so windows can be
+            // told apart in the Window menu, Mission Control and ⌘`.
+            .navigationTitle(conversation.messages.isEmpty ? "LocalMind" : conversation.title)
             // Global drop zone for the entire chat view
             .onDrop(of: [.fileURL, .image, .url], isTargeted: $isTargetedByDrop) { providers in
                 // Files first, so a dropped Word or PDF document is read the
