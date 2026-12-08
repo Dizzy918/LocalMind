@@ -15,7 +15,6 @@ struct FocusTimerView: View {
     /// Owns the running session, so closing this window doesn't stop it.
     private let focus = FocusTimerModel.shared
 
-    @State private var selectedPreset: FocusDurationPreset = .short
     @State private var customMinutes: Int = 25
     @State private var aiGoal = ""
     @State private var isGeneratingGoal = false
@@ -139,14 +138,13 @@ struct FocusTimerView: View {
                     ForEach(FocusDurationPreset.allCases, id: \.self) { preset in
                         Button {
                             withAnimation(AppTheme.Animations.quick) {
-                                selectedPreset = preset
                                 customMinutes = preset.rawValue
                             }
                         } label: {
                             Text(preset.displayName)
                                 .font(AppTheme.Typography.caption)
                                 .foregroundStyle(
-                                    selectedPreset == preset
+                                    customMinutes == preset.rawValue
                                         ? AppTheme.Colors.textPrimary
                                         : AppTheme.Colors.textSecondary
                                 )
@@ -155,14 +153,14 @@ struct FocusTimerView: View {
                                 .background {
                                     RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusSmall)
                                         .fill(
-                                            selectedPreset == preset
+                                            customMinutes == preset.rawValue
                                                 ? AppTheme.Colors.accentPrimary.opacity(0.15)
                                                 : AppTheme.Colors.backgroundTertiary
                                         )
                                         .overlay {
                                             RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusSmall)
                                                 .stroke(
-                                                    selectedPreset == preset
+                                                    customMinutes == preset.rawValue
                                                         ? AppTheme.Colors.accentPrimary.opacity(0.3)
                                                         : AppTheme.Colors.border,
                                                     lineWidth: 1
@@ -173,6 +171,15 @@ struct FocusTimerView: View {
                         .buttonStyle(.plain)
                     }
                 }
+
+                // Any length, not just the presets.
+                Stepper(value: $customMinutes, in: 5...180, step: 5) {
+                    Text("\(customMinutes) minutes")
+                        .font(AppTheme.Typography.caption)
+                        .foregroundStyle(AppTheme.Colors.textSecondary)
+                        .monospacedDigit()
+                }
+                .fixedSize()
             }
             
             // Start / Stop button
@@ -363,8 +370,7 @@ struct FocusTimerView: View {
                     tools: nil
                 )
                 // Reasoning models think out loud first; keep only the goal.
-                aiGoal = reply.strippingThinkBlocks.trimmingCharacters(in: .whitespacesAndNewlines)
-                if aiGoal.isEmpty { aiGoal = "Focus deeply on your most important task." }
+                aiGoal = FocusSession.cleanedGoal(from: reply) ?? "Focus deeply on your most important task."
             } catch {
                 aiGoal = "Focus deeply on your most important task."
             }
