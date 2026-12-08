@@ -795,6 +795,13 @@ struct ChatView: View {
             .map(\.id)
     }
 
+    /// The search text for the message holding the current match, so its
+    /// folded files can open to show it; nil for every other message.
+    private func revealedText(in messageID: UUID, spotlightID: UUID?) -> String? {
+        guard spotlightID == messageID else { return nil }
+        return chatSearchQuery.trimmingCharacters(in: .whitespaces)
+    }
+
     private var currentMatchID: UUID? {
         let matches = searchMatches
         guard !matches.isEmpty else { return nil }
@@ -916,7 +923,7 @@ struct ChatView: View {
                             onContinue: continueAction(for: message)
                         )
                         .id(message.id)
-                        .environment(\.revealedText, spotlightID == message.id ? chatSearchQuery.trimmingCharacters(in: .whitespaces) : nil)
+                        .environment(\.revealedText, revealedText(in: message.id, spotlightID: spotlightID))
                         .background {
                             // Spotlight the active search match.
                             if spotlightID == message.id {
