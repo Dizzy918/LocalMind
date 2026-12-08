@@ -227,11 +227,12 @@ nonisolated enum DocumentImporter {
             return SpreadsheetText.delimited(raw, named: name, fileExtension: ext) ?? raw
 
         case "epub":
-            // .epub is a zip of (x)html chapters.
-            let chapters = unzippedContents(of: url, matching: {
-                $0.hasSuffix(".xhtml") || $0.hasSuffix(".html") || $0.hasSuffix(".htm")
+            // .epub is a zip of (x)html chapters, read in the order the
+            // book's package file (.opf) lists them.
+            let entries = unzippedEntries(of: url, matching: {
+                $0.hasSuffix(".xhtml") || $0.hasSuffix(".html") || $0.hasSuffix(".htm") || $0.hasSuffix(".opf")
             }) ?? []
-            let text = chapters
+            let text = epubChapters(entries)
                 .compactMap { strippingMarkup($0, paragraphBreaks: ["</p>", "</P>", "<br/>", "<br>"]) }
                 .joined(separator: "\n\n")
             return text.isEmpty ? nil : text
@@ -331,6 +332,53 @@ nonisolated enum DocumentImporter {
         return entries.isEmpty ? nil : entries
     }
     #endif
+
+    /// An EPUB's chapters in reading order: the package file's spine. File
+    /// names often say nothing about order ("c3f9a.xhtml"), so sorting them
+    /// shuffled the book. Without a usable spine, every page in name order.
+    /// `entries` are lowercased archive paths without a leading slash, with
+    /// their contents.
+    static func epubChapters(_ entries: [(path: String, text: String)]) -> [String] {
+        let pages = entries.filter { !$0.path.hasSuffix(".opf") }
+        guard let package = entries.first(where: { $0.path.hasSuffix(".opf") }) else {
+            return pages.map(\.text)
+        }
+        let folder = package.path.split(separator: "/").dropLast().joined(separator: "/")
+        var hrefs: [String: String] = [:]
+        for match in matches(of: #"<item\b[^>]*>"#, in: package.text) {
+            let values = SpreadsheetText.attributeValues(in: match)
+            if let id = values["id"], let href = values["href"] {
+                hrefs[id] = href
+            }
+        }
+        let byPath = Dictionary(pages.map { ($0.path, $0.text) }, uniquingKeysWith: { first, _ in first })
+        let ordered = matches(of: #"<itemref\b[^>]*>"#, in: package.text).compactMap { match -> String? in
+            guard let id = SpreadsheetText.attributeValues(in: match)["idref"], let href = hrefs[id] else { return nil }
+            let decoded = href.components(separatedBy: "#")[0].removingPercentEncoding ?? href
+            return byPath[resolvedPath(decoded, relativeTo: folder).lowercased()]
+        }
+        return ordered.isEmpty ? pages.map(\.text) : ordered
+    }
+
+    /// `path` from inside `folder`, with "." and ".." worked out.
+    static func resolvedPath(_ path: String, relativeTo folder: String) -> String {
+        var parts: [String] = path.hasPrefix("/") ? [] : folder.split(separator: "/").map(String.init)
+        for part in path.split(separator: "/") {
+            switch part {
+            case ".": continue
+            case "..": if !parts.isEmpty { parts.removeLast() }
+            default: parts.append(String(part))
+            }
+        }
+        return parts.joined(separator: "/")
+    }
+
+    private static func matches(of pattern: String, in text: String) -> [String] {
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        let string = text as NSString
+        return regex.matches(in: text, range: NSRange(location: 0, length: string.length))
+            .map { string.substring(with: $0.range) }
+    }
 
     /// The text of a Word document's document.xml. A word is often split
     /// across runs ("Hel" + "lo", around a spelling mark or a revision), so

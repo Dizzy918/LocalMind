@@ -110,6 +110,30 @@ final class DocumentFormatTests: XCTestCase {
         XCTAssertEqual(DocumentImporter.extractText(from: url), "Splitword here")
     }
 
+    func testEPUBChaptersFollowTheSpineNotTheFileNames() throws {
+        let package = """
+        <package><manifest>\
+        <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>\
+        <item id="intro" href="Text/z%20intro.xhtml" media-type="application/xhtml+xml"/>\
+        <item id="end" href="Text/a-end.xhtml" media-type="application/xhtml+xml"/>\
+        </manifest><spine><itemref idref="intro"/><itemref idref="end"/></spine></package>
+        """
+        let url = try archive(named: "book.epub", [
+            "OEBPS/content.opf": package,
+            "OEBPS/nav.xhtml": "<html><body><p>Contents</p></body></html>",
+            "OEBPS/Text/z intro.xhtml": "<html><body><p>Chapter one</p></body></html>",
+            "OEBPS/Text/a-end.xhtml": "<html><body><p>The end</p></body></html>",
+            "META-INF/container.xml": "<container/>",
+        ])
+
+        XCTAssertEqual(DocumentImporter.extractText(from: url), "Chapter one\n\nThe end")
+    }
+
+    func testPackagePathsResolveRelativeParts() {
+        XCTAssertEqual(DocumentImporter.resolvedPath("../Text/ch1.xhtml", relativeTo: "OEBPS/content"), "OEBPS/Text/ch1.xhtml")
+        XCTAssertEqual(DocumentImporter.resolvedPath("./ch1.xhtml", relativeTo: ""), "ch1.xhtml")
+    }
+
     func testExcelSheetsComeOutInTabOrderWithDatesAsDates() throws {
         let workbook = """
         <workbook xmlns:r="urn:r"><workbookPr/><sheets>\
