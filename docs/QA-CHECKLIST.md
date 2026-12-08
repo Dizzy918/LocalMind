@@ -118,6 +118,10 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 - [ ] Set the response length to 512 tokens (Settings → Chat → Generation
       Parameters) and ask for a 2,000-word essay. The answer says it was cut off and
       has a **Continue** button; pressing it gets the rest. Set the length back.
+- [ ] Ask for a long essay and press **Esc** while it's coming in: it stops
+      and keeps what arrived. Do it again with **⌘.**.
+- [ ] Hover over a message: the time it was sent shows beside its name;
+      hovering the time shows the full date.
 - [ ] Drop a long PDF on a chat. It waits as a chip above the message box
       with its name and length; the box stays empty. Type a question, switch
       to another chat and back: the chip and the question are still there.
