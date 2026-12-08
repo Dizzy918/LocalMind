@@ -83,6 +83,11 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       a news article or blog post. It appears under the page's title; ask about
       it and the answer cites it. Menus, ads and the site's footer aren't in
       the cited passage. A page that needs a sign-in says so instead.
+- [ ] Drag a message from Mail to the Desktop and add the .eml file. Ask
+      who sent it and what it says: the answer knows, and an attachment's
+      contents aren't in the cited passage.
+- [ ] Export a chat whose answer cited documents as Markdown: the sources are
+      listed under the answer, and a web page source is a link.
 - [ ] Import a PowerPoint deck of more than ten slides and an .odt file. Ask
       about something on slide 10 and in the document: both are cited.
 - [ ] Import an Excel workbook with two sheets and a date column. Ask about
