@@ -124,6 +124,9 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       has a **Continue** button; pressing it gets the rest. Set the length back.
 - [ ] Ask for a long essay and press **Esc** while it's coming in: it stops
       and keeps what arrived. Do it again with **⌘.**.
+- [ ] Press **⌘R**: the last answer is asked for again and the old one is
+      kept as ‹ 1/2 ›. Press **⇧⌘C** and paste into TextEdit: the answer's
+      text, without its thinking.
 - [ ] Hover over a message: the time it was sent shows beside its name;
       hovering the time shows the full date.
 - [ ] Drop a long PDF on a chat. It waits as a chip above the message box

@@ -328,6 +328,9 @@ Config/
 | `Cmd + Shift + N` | New window |
 | `Cmd + T` / `Cmd + Shift + T` | Open a conversation in a tab / reopen the closed tab (tabbed layout) |
 | `Cmd + W` | Close the tab (tabbed layout) or the window |
+| `Esc` or `Cmd + .` | Stop the answer that's coming in |
+| `Cmd + R` | Regenerate the last answer |
+| `Cmd + Shift + C` | Copy the last answer |
 | `Cmd + F` | Find in conversation |
 | `Cmd + Shift + F` | Focus Timer |
 | `Cmd + P` / `Cmd + Shift + P` | Print the conversation / Page Setup |
