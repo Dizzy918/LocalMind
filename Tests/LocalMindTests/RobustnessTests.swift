@@ -109,6 +109,13 @@ final class StoreRobustnessTests: XCTestCase {
         XCTAssertFalse(store.searchConversations(query: "🚀").isEmpty)
     }
 
+    func testSearchIgnoresAccentsAndFindsTheSnippet() {
+        let convo = saved("Job hunt", "I updated my résumé and the cover letter today.")
+        let found = store.searchConversations(query: "RESUME cover")
+        XCTAssertEqual(found.map(\.id), [convo.id])
+        XCTAssertEqual(store.searchSnippet(for: convo, query: "resume"), "I updated my résumé and the cover letter today.")
+    }
+
     func testSearchTermsWithRegexMetacharactersAreLiteral() {
         _ = saved("Regexy", "cost is $5.00 (approx) [see notes] a+b")
         // These must be treated as text, not patterns — and must not throw.
