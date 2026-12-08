@@ -525,6 +525,21 @@ final class KnowledgeBaseStore {
         }
     }
 
+    /// How many of a watched folder's files were deleted by the user and are
+    /// being left out.
+    func excludedFileCount(inFolder folder: String) -> Int {
+        excludedSourcePaths.reduce(0) { $0 + (Self.isFile($1, inFolder: folder) ? 1 : 0) }
+    }
+
+    /// Indexes a folder's left-out files again.
+    func includeExcludedFiles(inFolder folder: String) async {
+        let before = excludedSourcePaths.count
+        excludedSourcePaths = excludedSourcePaths.filter { !Self.isFile($0, inFolder: folder) }
+        guard excludedSourcePaths.count != before else { return }
+        save()
+        await syncWatchedFolders()
+    }
+
     /// Whether `path` lies inside `folder` (at any depth).
     nonisolated static func isFile(_ path: String, inFolder folder: String) -> Bool {
         path.hasPrefix(folder.hasSuffix("/") ? folder : folder + "/")
