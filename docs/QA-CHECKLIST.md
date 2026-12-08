@@ -118,11 +118,14 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 - [ ] Set the response length to 512 tokens (Settings → Chat → Generation
       Parameters) and ask for a 2,000-word essay. The answer says it was cut off and
       has a **Continue** button; pressing it gets the rest. Set the length back.
-- [ ] Drop a long PDF on a chat and send. Your message shows a folded row
-      with the file's name and line count, not pages of text; clicking it
-      shows the text. The answer still uses the document.
-- [ ] Drag a link from Safari onto a chat. "Reading …" shows, then the page's
-      text appears in the message field under the page's title.
+- [ ] Drop a long PDF on a chat. It waits as a chip above the message box
+      with its name and length; the box stays empty. Type a question, switch
+      to another chat and back: the chip and the question are still there.
+      Send. Your message shows the question, then a folded row with the
+      file's name and line count; clicking it shows the text. The answer
+      still uses the document. Drop a file again and click its ✕: it's gone.
+- [ ] Drag a link from Safari onto a chat. "Reading …" shows, then the page
+      waits as a chip under the page's title.
 
 ## 5. Usage insights (2 min)
 

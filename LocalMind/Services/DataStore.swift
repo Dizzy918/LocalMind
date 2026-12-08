@@ -267,10 +267,16 @@ final class DataStore {
         "draft_\(conversationID.uuidString)"
     }
 
+    /// Where files waiting in a chat's message box are kept until it's sent.
+    nonisolated static func draftAttachmentsKey(for conversationID: UUID) -> String {
+        "draft_attachments_\(conversationID.uuidString)"
+    }
+
     func deleteConversation(_ conversation: Conversation) {
         conversations.removeAll { $0.id == conversation.id }
         // Unsent text typed into a deleted chat shouldn't outlive it.
         defaults.removeObject(forKey: Self.draftKey(for: conversation.id))
+        defaults.removeObject(forKey: Self.draftAttachmentsKey(for: conversation.id))
 
         let url = conversationURL(for: conversation.id)
         try? fileManager.removeItem(at: url)
