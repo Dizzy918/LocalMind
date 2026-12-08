@@ -8,6 +8,16 @@ import XCTest
 
 final class WebPageImporterTests: XCTestCase {
 
+    func testSeveralAddressesAtOnce() {
+        XCTAssertEqual(
+            WebPageImporter.webAddresses(from: "example.com/a, https://example.org/b\nexample.com/a ")?.map(\.absoluteString),
+            ["https://example.com/a", "https://example.org/b"]
+        )
+        XCTAssertEqual(WebPageImporter.webAddresses(from: "example.com")?.count, 1)
+        XCTAssertNil(WebPageImporter.webAddresses(from: "example.com not-an-address"))
+        XCTAssertNil(WebPageImporter.webAddresses(from: " , "))
+    }
+
     func testWebAddressGainsHTTPSAndRefusesEverythingElse() {
         XCTAssertEqual(WebPageImporter.webAddress(from: " example.com/post \n")?.absoluteString, "https://example.com/post")
         XCTAssertEqual(WebPageImporter.webAddress(from: "http://blog.example.org")?.absoluteString, "http://blog.example.org")

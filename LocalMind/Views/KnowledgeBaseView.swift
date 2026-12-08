@@ -91,7 +91,7 @@ struct KnowledgeBaseView: View {
             Button("Cancel", role: .cancel) {}
             Button("Add") { addWebPage(webPageAddress) }
         } message: {
-            Text("LocalMind downloads the page once and keeps only its text, on this Mac.")
+            Text("LocalMind downloads the page once and keeps only its text, on this Mac. Paste several addresses to add them all.")
         }
         .alert("New Collection", isPresented: Binding(
             get: { collectionPromptDocument != nil },
@@ -567,11 +567,12 @@ struct KnowledgeBaseView: View {
     /// Downloads a page the user typed in and indexes its text under the
     /// page's title.
     private func addWebPage(_ input: String) {
-        guard let url = WebPageImporter.webAddress(from: input) else {
-            importError = "That isn't a web address — try something like https://example.com/article."
+        // Several pasted at once are added one after another.
+        guard let urls = WebPageImporter.webAddresses(from: input) else {
+            importError = "That isn't a web address — try something like https://example.com/article. To add several, put spaces between them."
             return
         }
-        addWebPages([url])
+        addWebPages(urls)
     }
 
     /// Downloads and indexes pages one after another — typed in, or links

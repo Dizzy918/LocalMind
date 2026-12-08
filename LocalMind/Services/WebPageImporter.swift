@@ -61,6 +61,21 @@ nonisolated enum WebPageImporter {
         return url
     }
 
+    /// Several addresses at once, separated by spaces, commas or new lines,
+    /// with repeats dropped; nil if any of them isn't a web address.
+    static func webAddresses(from input: String) -> [URL]? {
+        let pieces = input
+            .components(separatedBy: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ",")))
+            .filter { !$0.isEmpty }
+        guard !pieces.isEmpty else { return nil }
+        var urls: [URL] = []
+        for piece in pieces {
+            guard let url = webAddress(from: piece) else { return nil }
+            if !urls.contains(url) { urls.append(url) }
+        }
+        return urls
+    }
+
     /// Downloads the page and pulls out its text. A plain-http address that
     /// macOS refuses is tried once over https.
     static func fetch(_ url: URL, session: URLSession = .shared) async throws -> Page {
