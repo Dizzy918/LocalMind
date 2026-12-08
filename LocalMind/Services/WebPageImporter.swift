@@ -152,6 +152,7 @@ nonisolated enum WebPageImporter {
             "application/epub+zip": "epub",
             "text/vtt": "vtt",
             "application/x-subrip": "srt",
+            "message/rfc822": "eml",
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
             "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
@@ -174,12 +175,9 @@ nonisolated enum WebPageImporter {
     /// otherwise UTF-8, falling back to the usual 8-bit Western encoding.
     static func decodedText(_ data: Data, declaredEncoding: String?) -> String {
         let declared = declaredEncoding ?? metaCharset(in: data)
-        if let declared {
-            let cfEncoding = CFStringConvertIANACharSetNameToEncoding(declared as CFString)
-            if cfEncoding != kCFStringEncodingInvalidId {
-                let encoding = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(cfEncoding))
-                if let text = String(data: data, encoding: encoding) { return text }
-            }
+        if let declared, let encoding = DocumentImporter.encoding(named: declared),
+           let text = String(data: data, encoding: encoding) {
+            return text
         }
         return DocumentImporter.decodeText(data) ?? String(decoding: data, as: UTF8.self)
     }
