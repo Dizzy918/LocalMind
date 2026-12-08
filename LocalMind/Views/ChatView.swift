@@ -96,6 +96,8 @@ struct ChatView: View {
     @State private var newSnippetTitle = ""
 
     @Environment(\.openSettings) private var openSettingsAction
+    /// .key in the window menu commands are meant for.
+    @Environment(\.controlActiveState) private var controlActiveState
 
     // One-time onboarding hint shown on the empty welcome screen.
     @AppStorage("hasSeenWelcomeHint") private var hasSeenWelcomeHint = false
@@ -198,6 +200,11 @@ struct ChatView: View {
             if let mcp = aiManager.mcpService {
                 mcp.approvalPresenters = max(0, mcp.approvalPresenters - 1)
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .printConversation)) { _ in
+            // Every window's chat hears it; the one in the key window prints.
+            guard controlActiveState == .key else { return }
+            printChat()
         }
         .onChange(of: conversation.messages.count) { oldCount, newCount in
             // A background generation just delivered into the visible chat.
@@ -546,6 +553,11 @@ struct ChatView: View {
                     Label("PDF (.pdf)", systemImage: "doc.richtext")
                 }
                 Divider()
+                Button {
+                    printChat()
+                } label: {
+                    Label("Print…", systemImage: "printer")
+                }
                 Button {
                     // For pasting into notes or an email without a file.
                     NSPasteboard.general.clearContents()
@@ -1799,6 +1811,14 @@ struct ChatView: View {
         PDFExportCoordinator.export(html: renderHTML(), to: url)
     }
 
+    private func printChat() {
+        guard !conversation.messages.isEmpty else {
+            NSSound.beep()
+            return
+        }
+        PDFExportCoordinator.printChat(html: renderHTML(), title: conversation.title)
+    }
+
     private func renderMarkdown() -> String {
         ConversationExport.markdown(title: conversation.title, messages: conversation.messages)
     }
@@ -1974,20 +1994,60 @@ final class PDFExportCoordinator: NSObject, WKNavigationDelegate {
     /// no file at all. Each entry removes itself when it's done.
     private static var inFlight: Set<PDFExportCoordinator> = []
 
-    let targetURL: URL
+    private let completion: (Result<Data, Error>) -> Void
     /// As wide as the export's text column and its padding, so the page is
     /// scaled to the paper's width with no empty band either side.
     private let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 760, height: 1100))
 
-    static func export(html: String, to url: URL) {
-        let coordinator = PDFExportCoordinator(targetURL: url)
+    /// Renders `html` as a PDF on pages of the paper size in the print
+    /// settings, and hands it to `completion` on the main actor.
+    static func render(html: String, completion: @escaping (Result<Data, Error>) -> Void) {
+        let coordinator = PDFExportCoordinator(completion: completion)
         inFlight.insert(coordinator)
         coordinator.webView.navigationDelegate = coordinator
         coordinator.webView.loadHTMLString(html, baseURL: nil)
     }
 
-    private init(targetURL: URL) {
-        self.targetURL = targetURL
+    static func export(html: String, to url: URL) {
+        render(html: html) { result in
+            do {
+                try result.get().write(to: url, options: .atomic)
+            } catch {
+                ChatExportFailure.show(error)
+            }
+        }
+    }
+
+    /// Opens the print panel for the same pages the PDF export writes, so a
+    /// printout and an exported PDF look alike.
+    static func printChat(html: String, title: String) {
+        render(html: html) { result in
+            do {
+                guard let document = PDFDocument(data: try result.get()),
+                      let operation = document.printOperation(for: NSPrintInfo.shared,
+                                                              scalingMode: .pageScaleDownToFit,
+                                                              autoRotate: false) else {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
+                operation.jobTitle = title
+                if let window = NSApp.keyWindow {
+                    operation.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
+                } else {
+                    operation.run()
+                }
+            } catch {
+                ChatExportFailure.show(error, printing: true)
+            }
+        }
+    }
+
+    private init(completion: @escaping (Result<Data, Error>) -> Void) {
+        self.completion = completion
+    }
+
+    private func finish(_ result: Result<Data, Error>) {
+        completion(result)
+        Self.inFlight.remove(self)
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -2011,8 +2071,16 @@ final class PDFExportCoordinator: NSObject, WKNavigationDelegate {
     /// only what's drawn there, so a page's text is only the text you see.
     private func capture(_ pages: ArraySlice<CGRect>, paperSize: CGSize, into captures: [Data]) {
         guard let page = pages.first else {
-            Self.write(captures, paperSize: paperSize, to: targetURL)
-            Self.inFlight.remove(self)
+            Task {
+                let pdf = await Task.detached(priority: .userInitiated) {
+                    PDFPagination.compose(captures, paperSize: paperSize)
+                }.value
+                if let pdf {
+                    finish(.success(pdf))
+                } else {
+                    finish(.failure(CocoaError(.fileWriteUnknown)))
+                }
+            }
             return
         }
         let configuration = WKPDFConfiguration()
@@ -2031,41 +2099,16 @@ final class PDFExportCoordinator: NSObject, WKNavigationDelegate {
     /// captured page by page.
     private func captureWhole() {
         webView.createPDF(configuration: WKPDFConfiguration()) { [self] result in
-            switch result {
-            case .success(let data):
-                do {
-                    try data.write(to: targetURL, options: .atomic)
-                } catch {
-                    ChatExportFailure.show(error)
-                }
-            case .failure(let error):
-                ChatExportFailure.show(error)
-            }
-            Self.inFlight.remove(self)
-        }
-    }
-
-    private static func write(_ captures: [Data], paperSize: CGSize, to url: URL) {
-        Task.detached(priority: .userInitiated) {
-            do {
-                guard let pdf = PDFPagination.compose(captures, paperSize: paperSize) else {
-                    throw CocoaError(.fileWriteUnknown)
-                }
-                try pdf.write(to: url, options: .atomic)
-            } catch {
-                await MainActor.run { ChatExportFailure.show(error) }
-            }
+            finish(result)
         }
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        ChatExportFailure.show(error)
-        Self.inFlight.remove(self)
+        finish(.failure(error))
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        ChatExportFailure.show(error)
-        Self.inFlight.remove(self)
+        finish(.failure(error))
     }
 }
 
@@ -2082,9 +2125,9 @@ enum ChatAttachmentFailure {
 }
 
 enum ChatExportFailure {
-    static func show(_ error: Error) {
+    static func show(_ error: Error, printing: Bool = false) {
         let alert = NSAlert()
-        alert.messageText = "The chat couldn't be exported"
+        alert.messageText = printing ? "The chat couldn't be printed" : "The chat couldn't be exported"
         alert.informativeText = error.localizedDescription
         alert.alertStyle = .warning
         alert.runModal()

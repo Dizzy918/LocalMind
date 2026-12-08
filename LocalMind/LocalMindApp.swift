@@ -22,6 +22,8 @@ extension Notification.Name {
     static let showTabPicker = Notification.Name("LocalMind.showTabPicker")
     /// Posted when the floating bubble is summoned, so its field takes focus.
     static let bubbleDidShow = Notification.Name("LocalMind.bubbleDidShow")
+    /// Posted by File → Print…; the chat in the key window prints itself.
+    static let printConversation = Notification.Name("LocalMind.printConversation")
 }
 
 /// Adds "New Window" back to the File menu, and Window → Focus Timer.
@@ -381,6 +383,22 @@ struct LocalMindApp: App {
             // could end up running with no window and no way to open one —
             // state restoration then reopens it that way on the next launch too.
             NewWindowCommand()
+
+            // AppKit's own Print… sent print: to whatever had focus, which
+            // printed the message field. This prints the conversation, on the
+            // same pages as the PDF export.
+            CommandGroup(replacing: .printItem) {
+                // The paper size and orientation the PDF export and printing use.
+                Button("Page Setup…") {
+                    NSPageLayout().runModal()
+                }
+                .keyboardShortcut("p", modifiers: [.command, .shift])
+
+                Button("Print…") {
+                    NotificationCenter.default.post(name: .printConversation, object: nil)
+                }
+                .keyboardShortcut("p", modifiers: .command)
+            }
 
             CommandGroup(after: .appInfo) {
                 Button("Check for Updates…") {
