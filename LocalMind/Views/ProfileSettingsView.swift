@@ -517,3 +517,42 @@ struct ImportedMemory: Codable {
         return lines.joined(separator: "\n")
     }
 }
+
+extension ImportedMemory {
+    /// Other AIs don't always keep to the schema: a field left out, `null`,
+    /// one string where a list belongs, or a list where a string belongs.
+    /// Any of those used to fail the whole import as "Invalid JSON".
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        name = Self.text(container, .name)
+        role = Self.text(container, .role)
+        facts = Self.list(container, .facts)
+        preferences = Self.list(container, .preferences)
+        communication_style = Self.text(container, .communication_style)
+        ongoing_projects = Self.list(container, .ongoing_projects)
+        do_not = Self.list(container, .do_not)
+    }
+
+    private static func text<Key: CodingKey>(_ container: KeyedDecodingContainer<Key>, _ key: Key) -> String {
+        if let value = try? container.decodeIfPresent(String.self, forKey: key) {
+            return value.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        if let values = try? container.decodeIfPresent([String].self, forKey: key) {
+            return values.joined(separator: "; ")
+        }
+        return ""
+    }
+
+    private static func list<Key: CodingKey>(_ container: KeyedDecodingContainer<Key>, _ key: Key) -> [String] {
+        if let values = try? container.decodeIfPresent([String].self, forKey: key) {
+            return values
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+        }
+        if let value = try? container.decodeIfPresent(String.self, forKey: key) {
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? [] : [trimmed]
+        }
+        return []
+    }
+}
