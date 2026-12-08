@@ -36,6 +36,8 @@ struct SidebarView: View {
     let profileStore: ProfileStore
     let generationService: ChatGenerationService
     let onNewConversation: () -> Void
+    /// Bumped by ⌥⌘F to open the search field.
+    var searchRequest: Int = 0
 
     @Environment(\.openSettings) private var openSettingsAction
 
@@ -125,6 +127,7 @@ struct SidebarView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(AppTheme.Colors.sidebarBackground)
+        .onChange(of: searchRequest) { _, _ in openSearch() }
         .sheet(isPresented: $isCreatingProject) {
             ProjectEditorView(
                 project: nil,
@@ -525,15 +528,9 @@ struct SidebarView: View {
                             size: 12,
                             baseColor: AppTheme.Colors.textTertiary,
                             hoverColor: AppTheme.Colors.textPrimary,
-                            helpText: "Search"
-                        ) {
-                            withAnimation(AppTheme.Animations.quick) {
-                                isSearching = true
-                            }
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                                isSearchFocused = true
-                            }
-                        }
+                            helpText: "Search chats (⌥⌘F)",
+                            action: openSearch
+                        )
 
                         HoverIconButton(
                             systemName: "plus.circle.fill",
@@ -789,6 +786,15 @@ struct SidebarView: View {
         }
     }
     
+    private func openSearch() {
+        withAnimation(AppTheme.Animations.quick) {
+            isSearching = true
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            isSearchFocused = true
+        }
+    }
+
     // MARK: - Status Footer
     
     private var statusFooter: some View {
@@ -1077,6 +1083,7 @@ struct SidebarView: View {
                 shortcutRow("⇧⌘C", "Copy the last answer")
                 shortcutRow("↑ ↓", "Cycle previous prompts")
                 shortcutRow("⌘F", "Search this conversation")
+                shortcutRow("⌥⌘F", "Search all chats")
                 shortcutRow("Esc", "Exit search")
                 shortcutRow("⌘P", "Print this conversation")
                 shortcutRow("⌘V", "Paste an image or text")

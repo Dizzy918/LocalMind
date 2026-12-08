@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- **⌥⌘F** searches all chats: it opens the sidebar's search field, opening the sidebar first if it's hidden or collapsed
 - An answer in the menu bar panel has **Open in Chat**, to carry on with it in the main window
 - Code blocks have a **Save** button beside Copy, which suggests a file name for the block's language (code.py, code.swift, Dockerfile)
 - The sidebar lists chats under **Pinned, Today, Yesterday, Previous 7 Days, Previous 30 Days**, then by month and year

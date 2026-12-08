@@ -26,6 +26,8 @@ struct ContentView: View {
     let generationService: ChatGenerationService
 
     @State private var selectedSelection: SidebarSelection = .chat
+    /// Bumped by ⌥⌘F; the sidebar opens its search field.
+    @State private var sidebarSearchRequest = 0
     @Environment(\.controlActiveState) private var controlActiveState
     /// Identifies this window to `FrontWindow`.
     @State private var windowToken = UUID()
@@ -263,6 +265,18 @@ struct ContentView: View {
             guard isCommandTarget else { return }
             DispatchQueue.main.async { reopenLastClosedTab() }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .searchChats)) { _ in
+            guard isCommandTarget else { return }
+            DispatchQueue.main.async {
+                // A sidebar to search in: the drawer open, the rail widened.
+                if layout == .tabbed {
+                    withAnimation(AppTheme.Animations.drawer) { isTabbedSidebarVisible = true }
+                } else if isSidebarCompact.wrappedValue {
+                    isSidebarCompact.wrappedValue = false
+                }
+                sidebarSearchRequest += 1
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .selectAdjacentTab)) { note in
             guard isCommandTarget, layout == .tabbed, let step = note.object as? Int,
                   let id = ChatTabBar.tab(after: selectedConversationID, in: openTabIDs, step: step) else { return }
@@ -346,7 +360,8 @@ struct ContentView: View {
             aiManager: aiManager,
             profileStore: profileStore,
             generationService: generationService,
-            onNewConversation: startNewConversation
+            onNewConversation: startNewConversation,
+            searchRequest: sidebarSearchRequest
         )
     }
 

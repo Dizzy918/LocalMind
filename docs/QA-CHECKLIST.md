@@ -109,6 +109,8 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       each chat under the day it was last active. Pin one: it moves under
       PINNED. The headings hide when the sidebar is collapsed to icons.
 - [ ] Search the sidebar. Results appear as you type, with no lag.
+- [ ] Press **⌥⌘F** with the sidebar collapsed to icons (or, in the tabbed
+      layout, hidden): it opens with the search field focused.
 - [ ] Click a search result whose match is deep in a long chat: it opens with
       Find showing the same words, scrolled to the first match. Click the
       same result again while it's open: Find comes back on it.
