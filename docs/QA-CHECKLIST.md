@@ -76,6 +76,9 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 - [ ] **Collections menu.** Rename a collection an agent uses; the agent's
       editor shows the new name ticked. Rename it to another collection's name:
       the two merge. Ungroup one, then delete one with its documents.
+- [ ] **Watch a folder**, then delete one of its documents and press Sync now:
+      it stays gone, and the folder's row says "1 left out". Click that: the
+      document comes back. Right-click a watched document → Show in Finder.
 
 ## 4. Conversations & data (5 min)
 
