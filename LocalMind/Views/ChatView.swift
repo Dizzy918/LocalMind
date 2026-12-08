@@ -1002,7 +1002,7 @@ struct ChatView: View {
                             isStreaming: false,
                             onPlay: { voiceManager.speak(text: message.content) },
                             onDelete: { deleteMessage(message) },
-                            onEdit: message.role == .user ? { newContent in editAndResend(message: message, newContent: newContent) } : nil,
+                            onEdit: editAction(for: message),
                             onRegenerate: message.role == .assistant ? { regenerate(from: message) } : nil,
                             onCompare: message.role == .assistant ? { startComparison(for: message) } : nil,
                             onSelectVariant: message.role == .assistant ? { index in selectVariant(for: message, index: index) } : nil,
@@ -1750,6 +1750,28 @@ struct ChatView: View {
 
     /// Replace a user message's content and regenerate the AI response from that point.
     /// Drops everything after the edited message, then asks the AI to respond again.
+    /// Editing a question asks it again. Editing an answer keeps the change
+    /// as a new version of it, which what's asked next builds on.
+    private func editAction(for message: ChatMessage) -> ((String) -> Void)? {
+        switch message.role {
+        case .user:
+            return { editAndResend(message: message, newContent: $0) }
+        case .assistant where !message.isFailureNotice:
+            return { saveEditedAnswer(message, as: $0) }
+        default:
+            return nil
+        }
+    }
+
+    private func saveEditedAnswer(_ message: ChatMessage, as edited: String) {
+        guard let index = conversation.messages.firstIndex(where: { $0.id == message.id }) else { return }
+        let current = conversation.messages[index]
+        guard let updated = current.editedAnswer(edited) else { return }
+        conversation.messages[index] = updated
+        conversation.updatedAt = Date()
+        dataStore.saveConversation(conversation)
+    }
+
     private func editAndResend(message: ChatMessage, newContent: String) {
         guard let index = conversation.messages.firstIndex(where: { $0.id == message.id }) else { return }
 

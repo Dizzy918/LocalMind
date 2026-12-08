@@ -255,7 +255,8 @@ struct MessageBubble: View {
 
     /// The typed text into the editor; the files wait beside it.
     private func beginEditing() {
-        let parts = ComposerAttachment.split(message.content)
+        // A stopped answer's "[Generation stopped]" isn't the answer's text.
+        let parts = ComposerAttachment.split(message.forModel.content)
         editingText = parts.text
         editingAttachments = parts.attachments
     }
@@ -422,7 +423,9 @@ struct MessageBubble: View {
                                     }
                                 }
 
-                                MessageActionButton(icon: "checkmark", label: "Save & Regenerate") {
+                                // An edited answer is kept as it's written;
+                                // an edited question is asked again.
+                                MessageActionButton(icon: "checkmark", label: isUser ? "Save & Regenerate" : "Save") {
                                     let edited = ComposerAttachment.message(text: editingText, attachments: editingAttachments)
                                     guard !edited.isEmpty else { return }
                                     withAnimation(AppTheme.Animations.quick) {
@@ -508,8 +511,8 @@ struct MessageBubble: View {
                             }
                         }
 
-                        if isUser, onEdit != nil {
-                            MessageActionButton(icon: "pencil", label: "Edit") {
+                        if onEdit != nil {
+                            MessageActionButton(icon: "pencil", label: isUser ? "Edit" : "Edit answer") {
                                 beginEditing()
                                 withAnimation(AppTheme.Animations.quick) {
                                     isEditing = true
@@ -564,12 +567,12 @@ struct MessageBubble: View {
                 }
             }
 
-            if isUser, onEdit != nil {
+            if onEdit != nil {
                 Button {
                     beginEditing()
                     isEditing = true
                 } label: {
-                    Label("Edit", systemImage: "pencil")
+                    Label(isUser ? "Edit" : "Edit Answer", systemImage: "pencil")
                 }
             }
 

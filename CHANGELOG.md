@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- **Edit an answer** from its hover bar or right-click menu, to correct it or steer what comes next. The edit is kept as a new version, so the model's own is one click back
 - **⌘G** and **⇧⌘G** go to the next and previous match in Find in Conversation
 - Without tabs, **⌃Tab** and **⇧⌃Tab** open the next and previous chat in the sidebar's list
 - **Text size for conversations** — View → Bigger Text (⌘+), Smaller Text (⌘−) and Actual Size (⌘0), or Settings → General → Text size, from 11 to 24 points. Headings, lists, tables, code and the message box grow with the text
