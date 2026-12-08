@@ -142,7 +142,7 @@ struct ChatView: View {
             }
             .background(AppTheme.Colors.backgroundPrimary)
             // Global drop zone for the entire chat view
-            .onDrop(of: [.fileURL, .image], isTargeted: $isTargetedByDrop) { providers in
+            .onDrop(of: [.fileURL, .image, .url], isTargeted: $isTargetedByDrop) { providers in
                 // Files first, so a dropped Word or PDF document is read the
                 // way the knowledge base reads it; image data (dragged out of
                 // a browser, say) has no file behind it.
@@ -167,6 +167,18 @@ struct ChatView: View {
                     }
                     return true
                 }
+                // A link dragged out of a browser: the page's text is
+                // attached, as a dropped file's is.
+                let linkProviders = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.url.identifier) }
+                if !linkProviders.isEmpty {
+                    for provider in linkProviders {
+                        _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                            guard let url, url.scheme == "http" || url.scheme == "https" else { return }
+                            Task { @MainActor in attachWebPage(url) }
+                        }
+                    }
+                    return true
+                }
                 return false
             }
             .overlay {
@@ -177,7 +189,7 @@ struct ChatView: View {
                             Image(systemName: "doc.badge.plus")
                                 .font(.system(size: 64))
                                 .foregroundStyle(AppTheme.Colors.accentPrimary)
-                            Text("Drop image or document to analyze")
+                            Text("Drop an image, document or web link")
                                 .font(AppTheme.Typography.title)
                                 .foregroundStyle(AppTheme.Colors.textPrimary)
                         }
@@ -1981,15 +1993,35 @@ struct ChatView: View {
                 ChatAttachmentFailure.show(fileName: name)
                 return
             }
-            var body = String(text.prefix(Self.attachmentCharacterLimit))
-            if text.count > Self.attachmentCharacterLimit {
-                body += "\n[… \(text.count - Self.attachmentCharacterLimit) more characters not included]"
-            }
-            if !inputText.isEmpty { inputText += "\n\n" }
-            // A fence longer than any inside the file, so a Markdown
-            // document's own code blocks don't end the attachment early.
-            inputText += "📄 \(name):\n\(MarkdownFence.fenced(body))\n"
+            appendAttachment(named: name, text: text)
         }
+    }
+
+    /// Downloads a dropped web link and attaches the page's readable text.
+    private func attachWebPage(_ url: URL) {
+        let name = url.host ?? url.absoluteString
+        readingAttachmentName = name
+        Task { @MainActor in
+            defer { if readingAttachmentName == name { readingAttachmentName = nil } }
+            do {
+                let page = try await WebPageImporter.fetch(url)
+                appendAttachment(named: page.name, text: page.text)
+            } catch {
+                ChatAttachmentFailure.show(fileName: url.absoluteString, reason: error.localizedDescription)
+            }
+        }
+    }
+
+    /// Adds an attachment's text to the message being written.
+    private func appendAttachment(named name: String, text: String) {
+        var body = String(text.prefix(Self.attachmentCharacterLimit))
+        if text.count > Self.attachmentCharacterLimit {
+            body += "\n[… \(text.count - Self.attachmentCharacterLimit) more characters not included]"
+        }
+        if !inputText.isEmpty { inputText += "\n\n" }
+        // A fence longer than any inside the file, so a Markdown
+        // document's own code blocks don't end the attachment early.
+        inputText += "📄 \(name):\n\(MarkdownFence.fenced(body))\n"
     }
 }
 
@@ -2142,10 +2174,10 @@ final class PDFExportCoordinator: NSObject, WKNavigationDelegate {
 /// Tells the user an export didn't happen. Write failures used to be
 /// swallowed, leaving them to find out when the file wasn't there.
 enum ChatAttachmentFailure {
-    static func show(fileName: String) {
+    static func show(fileName: String, reason: String? = nil) {
         let alert = NSAlert()
         alert.messageText = "“\(fileName)” couldn't be attached"
-        alert.informativeText = "LocalMind couldn't find any text in it. It reads PDFs (scans included), Word, PowerPoint, Excel, CSV, OpenDocument, EPUB, HTML, RTF, code and plain-text files, and images."
+        alert.informativeText = reason ?? "LocalMind couldn't find any text in it. It reads PDFs (scans included), Word, PowerPoint, Excel, CSV, OpenDocument, EPUB, HTML, RTF, subtitles, Jupyter notebooks, code and plain-text files, and images."
         alert.alertStyle = .warning
         alert.runModal()
     }
