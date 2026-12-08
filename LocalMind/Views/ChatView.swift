@@ -2021,6 +2021,16 @@ struct ChatView: View {
                     }
                 }
             }
+            if let warning = ComposerAttachment.contextWarning(
+                attachmentTokens: pendingAttachments.reduce(0) { $0 + $1.tokenEstimate },
+                contextLength: aiManager.aiParameters.contextLength ?? 4096,
+                backend: aiManager.currentBackend
+            ) {
+                Label(warning, systemImage: "exclamationmark.triangle")
+                    .font(AppTheme.Typography.captionSecondary)
+                    .foregroundStyle(AppTheme.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(.horizontal, AppTheme.Spacing.md)
         .padding(.top, AppTheme.Spacing.md)

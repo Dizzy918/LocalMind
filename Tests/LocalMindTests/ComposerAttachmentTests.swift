@@ -85,6 +85,23 @@ final class ComposerAttachmentTests: XCTestCase {
         XCTAssertEqual(ChatGenerationService.retrievalQuery(from: ""), "")
     }
 
+    func testFilesLongerThanTheContextSayHowToFitThem() {
+        let ollama = ComposerAttachment.contextWarning(attachmentTokens: 25_400, contextLength: 4096, backend: .ollama)
+        XCTAssertEqual(ollama, "These files come to about 25K tokens, more than the 4K the model reads at once, so only part of them will reach it. Raise the context window in Settings → Chat → Generation Parameters, or add them to the knowledge base, which sends only the passages a question needs.")
+        XCTAssertNil(ComposerAttachment.contextWarning(attachmentTokens: 3_000, contextLength: 4096, backend: .ollama))
+        XCTAssertNil(ComposerAttachment.contextWarning(attachmentTokens: 25_400, contextLength: 32_768, backend: .ollama))
+        // Apple's model reads about 4K whatever the setting says.
+        let apple = ComposerAttachment.contextWarning(attachmentTokens: 5_000, contextLength: 32_768, backend: .appleFoundationModels)
+        XCTAssertEqual(apple?.contains("use a model on Ollama"), true)
+        // Another server's window is the one it loaded the model with.
+        XCTAssertNil(ComposerAttachment.contextWarning(attachmentTokens: 90_000, contextLength: 4096, backend: .openAICompatible))
+        XCTAssertEqual(ComposerAttachment.roundedThousands(640), "640")
+        XCTAssertEqual(ComposerAttachment.roundedThousands(8192), "8K")
+
+        let file = ComposerAttachment(name: "a.txt", fullText: "one two three")
+        XCTAssertEqual(file.tokenEstimate, TokenEstimator.estimate("one two three"))
+    }
+
     func testFindingAWordInAFileOpensIt() {
         XCTAssertTrue(AttachmentBlockView.contains("Revenue rose in Q3", "revenue"))
         XCTAssertTrue(AttachmentBlockView.contains("Café menu", "cafe"))
@@ -97,6 +114,7 @@ final class ComposerAttachmentTests: XCTestCase {
         let files = [ComposerAttachment(name: "a.txt", fullText: "one"), ComposerAttachment(name: "b.txt", fullText: "two")]
         let decoded = try JSONDecoder().decode([ComposerAttachment].self, from: JSONEncoder().encode(files))
         XCTAssertEqual(decoded, files)
+        XCTAssertEqual(decoded.map(\.tokenEstimate), files.map(\.tokenEstimate))
         let id = UUID()
         XCTAssertNotEqual(DataStore.draftAttachmentsKey(for: id), DataStore.draftKey(for: id))
     }
