@@ -1566,6 +1566,8 @@ struct ChatView: View {
         conversation.messages.append(userMessage)
         conversation.updateTitleIfNeeded()
         conversation.updatedAt = Date()
+        // Picked up again: back in the list, under Today.
+        conversation.isArchived = false
         
         inputText = ""
         attachedImageData = nil
