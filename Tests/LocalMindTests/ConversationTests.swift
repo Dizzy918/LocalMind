@@ -332,4 +332,25 @@ final class AppAppearanceTests: XCTestCase {
             text: "What does it say?", attachments: [ComposerAttachment(name: "a.txt", fullText: "long text")]))
         XCTAssertEqual(ConversationExport.quote(of: withFile), "> What does it say?", "the file's text stays out")
     }
+
+    func testEditingAnAnswerKeepsTheModelsOwn() {
+        var answer = ChatMessage(role: .assistant, content: "The capital is Lyon.")
+        answer.modelUsed = "llama3.2"
+        answer.reasoning = "thinking"
+        answer.tokensPerSecond = 40
+        let edited = answer.editedAnswer("  The capital is Paris.\n")
+        XCTAssertEqual(edited?.content, "The capital is Paris.")
+        XCTAssertEqual(edited?.variants, ["The capital is Lyon.", "The capital is Paris."])
+        XCTAssertEqual(edited?.activeVariantIndex, 1)
+        XCTAssertEqual(edited?.modelUsed, "llama3.2", "still labelled with the model that wrote it")
+        XCTAssertEqual(edited?.reasoning, "thinking")
+        XCTAssertNil(edited?.tokensPerSecond, "the speed was the model's, not the edit's")
+        XCTAssertNil(answer.editedAnswer("The capital is Lyon.  "), "no change, no new version")
+        XCTAssertNil(answer.editedAnswer("   "))
+
+        let stopped = ChatMessage(role: .assistant, content: "Half an answer" + ChatMessage.stoppedMarker)
+        XCTAssertNil(stopped.editedAnswer("Half an answer"), "the editor leaves the marker out")
+        let finished = stopped.editedAnswer("Half an answer, finished by hand")
+        XCTAssertEqual(finished?.wasStopped, false)
+    }
 }

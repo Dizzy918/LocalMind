@@ -161,6 +161,16 @@ nonisolated struct ChatMessage: Identifiable, Codable, Sendable {
         return message
     }
 
+    /// The answer as the user rewrote it, kept as a new version so the
+    /// model's own stays one click away. nil when nothing changed. The
+    /// editor leaves out a stopped answer's marker, so that's no change.
+    func editedAnswer(_ text: String) -> ChatMessage? {
+        let edited = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !edited.isEmpty,
+              edited != forModel.content.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
+        return addingVersion(edited, reasoning: reasoning, model: modelUsed)
+    }
+
     /// The versions a new try at this answer keeps beside the new one: all
     /// of them, or for a failure notice those other than the failure, which
     /// isn't an answer to switch back to. nil when nothing is left.
