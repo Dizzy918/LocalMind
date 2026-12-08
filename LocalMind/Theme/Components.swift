@@ -240,10 +240,20 @@ struct MessageBubble: View {
     }
 
     private var isUser: Bool { message.role == .user }
+
+    /// The typed text into the editor; the files wait beside it.
+    private func beginEditing() {
+        let parts = ComposerAttachment.split(message.content)
+        editingText = parts.text
+        editingAttachments = parts.attachments
+    }
     @State private var isHovered = false
     @State private var showCopied = false
     @State private var isEditing = false
     @State private var editingText = ""
+    /// The message's files while it's edited: kept out of the text field,
+    /// where they were pages of fenced text to scroll past.
+    @State private var editingAttachments: [ComposerAttachment] = []
     @State private var showDeleteConfirmation = false
 
     var body: some View {
@@ -365,6 +375,22 @@ struct MessageBubble: View {
                                         }
                                 }
 
+                            ForEach(editingAttachments) { attachment in
+                                HStack(alignment: .top, spacing: AppTheme.Spacing.xs) {
+                                    AttachmentBlockView(name: attachment.name, text: attachment.text)
+                                    Button {
+                                        editingAttachments.removeAll { $0.id == attachment.id }
+                                    } label: {
+                                        Image(systemName: "xmark.circle.fill")
+                                            .foregroundStyle(AppTheme.Colors.textTertiary)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .padding(.top, AppTheme.Spacing.sm)
+                                    .help("Leave \(attachment.name) out")
+                                    .accessibilityLabel("Remove \(attachment.name)")
+                                }
+                            }
+
                             HStack(spacing: AppTheme.Spacing.xs) {
                                 MessageActionButton(icon: "xmark", label: "Cancel") {
                                     withAnimation(AppTheme.Animations.quick) {
@@ -373,12 +399,12 @@ struct MessageBubble: View {
                                 }
 
                                 MessageActionButton(icon: "checkmark", label: "Save & Regenerate") {
-                                    let trimmed = editingText.trimmingCharacters(in: .whitespacesAndNewlines)
-                                    guard !trimmed.isEmpty else { return }
+                                    let edited = ComposerAttachment.message(text: editingText, attachments: editingAttachments)
+                                    guard !edited.isEmpty else { return }
                                     withAnimation(AppTheme.Animations.quick) {
                                         isEditing = false
                                     }
-                                    onEdit?(trimmed)
+                                    onEdit?(edited)
                                 }
                             }
                         }
@@ -443,7 +469,7 @@ struct MessageBubble: View {
 
                         if isUser, onEdit != nil {
                             MessageActionButton(icon: "pencil", label: "Edit") {
-                                editingText = message.content
+                                beginEditing()
                                 withAnimation(AppTheme.Animations.quick) {
                                     isEditing = true
                                 }
@@ -493,7 +519,7 @@ struct MessageBubble: View {
 
             if isUser, onEdit != nil {
                 Button {
-                    editingText = message.content
+                    beginEditing()
                     isEditing = true
                 } label: {
                     Label("Edit", systemImage: "pencil")
