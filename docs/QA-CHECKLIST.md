@@ -103,7 +103,7 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       clicking the tag filters the list; clicking again clears it.
 - [ ] Tag survives a restart.
 - [ ] Right-click a tag in the filter bar → delete it everywhere.
-- [ ] **Archive**, **pin**, **rename** and **merge** each behave. Rename a new chat before sending its first message: the name stays after the answer.
+- [ ] **Archive**, **pin**, **rename** and **merge** each behave. Rename a new chat while its first answer is still coming: the name stays once the answer is in.
 - [ ] Delete a conversation. It disappears and doesn't come back on relaunch.
 - [ ] Ask for a table, a nested list, a quote and an indented code snippet.
       Each renders formatted in the chat, the quick panel and an HTML/PDF export,
