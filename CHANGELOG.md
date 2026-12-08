@@ -11,6 +11,7 @@ Notable changes to LocalMind. Dates are release dates.
 - **Pipeline step transcripts** — each step of a pipeline run shows what it was sent, how long it took, and a button to copy its output; a run saved as a chat keeps each step's reasoning, model, timing and speed
 - Pipeline steps can be moved up and down in the editor
 - Knowledge base documents synced from a watched folder have **Show in Finder** in their context menu, and the folder badge shows the file's path
+- **Copy as Markdown** in a chat's export menu puts the whole conversation on the clipboard
 - Automations show when they run next ("next tomorrow 09:00", or "due now" for one that is owed)
 - Onboarding's model suggestion considers the chip as well as memory: Intel Macs get a small model, since Ollama runs them on the CPU, and base M-series chips stay at 8B, where larger models fit but answer slowly. The card names the chip
 - **Knowledge base collection manager** — rename a collection (or merge it into another by giving it that name), ungroup it, or delete it with its documents, from the Collections menu. Agents and projects that retrieve from a renamed collection follow the new name
