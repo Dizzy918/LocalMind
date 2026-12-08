@@ -2176,7 +2176,10 @@ struct ChatView: View {
                 ChatAttachmentFailure.show(fileName: name, reason: "There's nothing in it LocalMind can read. It reads documents, emails, subtitles, notebooks, code and plain-text files; pictures in a folder are left out.")
                 return
             }
-            pendingAttachments.append(.folder(named: name, files: files, skipped: found.count - read, source: url))
+            pendingAttachments = ComposerAttachment.adding(
+                .folder(named: name, files: files, skipped: found.count - read, source: url),
+                to: pendingAttachments
+            )
         }
     }
 
@@ -2205,7 +2208,10 @@ struct ChatView: View {
 
     /// Puts an attachment's text with the message being written, as a chip.
     private func appendAttachment(named name: String, text: String, source: URL? = nil) {
-        pendingAttachments.append(ComposerAttachment(name: name, fullText: text, source: source))
+        pendingAttachments = ComposerAttachment.adding(
+            ComposerAttachment(name: name, fullText: text, source: source),
+            to: pendingAttachments
+        )
     }
 
     /// Puts a chip's file or page, all of it, into the knowledge base and
