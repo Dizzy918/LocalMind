@@ -52,7 +52,7 @@ Notable changes to LocalMind. Dates are release dates.
 
 ### Fixed
 - Imported HTML and EPUB text decodes numeric character references ("don&#8217;t" now reads "don’t") and common named ones, and leaves out HTML comments.
-- Word, PowerPoint and OpenDocument imports no longer split words that the file stores in pieces ("Hel lo" for "Hello", common around spelling marks and revisions), and leave out tracked deletions, field codes and comments.
+- Word, PowerPoint and OpenDocument imports no longer split words that the file stores in pieces ("Hel lo" for "Hello", common around spelling marks and revisions), and leave out tracked deletions, field codes and comments. A Word table row comes out as one line, its cells separated by bars, instead of one cell per line.
 - Importing memory from another AI no longer fails as "Invalid JSON" when its answer leaves a field out, writes `null`, or gives one string where a list belongs.
 - Long passages without sentence ends — spreadsheet rows, CSV lines, code — are split between lines for the knowledge base, not mid-line at the last space. Rebuild index applies this to documents already imported.
 - Code blocks fenced with four or more backticks, or with tildes, show as one block — a README with code in it used to break apart into stray text and code. A file attached to a message keeps its own code blocks inside the attachment, and reading aloud skips the whole block.

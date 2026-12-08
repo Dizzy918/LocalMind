@@ -118,6 +118,20 @@ final class DocumentFormatTests: XCTestCase {
         XCTAssertEqual(text.components(separatedBy: .newlines), ["Hello world", "Name Value", "kept", "3"])
     }
 
+    func testWordTableRowsStayTogether() throws {
+        let document = """
+        <w:document><w:body><w:p><w:r><w:t>Team</w:t></w:r></w:p><w:tbl><w:tblGrid/>\
+        <w:tr><w:trPr/><w:tc><w:tcPr/><w:p><w:r><w:t>Name</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Age</w:t></w:r></w:p></w:tc></w:tr>\
+        <w:tr><w:tc><w:p><w:r><w:t>Ann &amp; Bo</w:t></w:r></w:p><w:p><w:r><w:t>(twins)</w:t></w:r></w:p></w:tc>\
+        <w:tc><w:p><w:r><w:t>30</w:t></w:r></w:p></w:tc><w:tc><w:p/></w:tc></w:tr>\
+        </w:tbl><w:p><w:r><w:t>End</w:t></w:r></w:p></w:body></w:document>
+        """
+        let url = try archive(named: "team.docx", ["word/document.xml": document])
+
+        let text = try XCTUnwrap(DocumentImporter.extractText(from: url))
+        XCTAssertEqual(text.components(separatedBy: .newlines), ["Team", "Name | Age", "Ann & Bo (twins) | 30", "End"])
+    }
+
     func testOpenDocumentJoinsSpansAndSkipsComments() throws {
         let content = """
         <office:document-content><office:body><office:text>\

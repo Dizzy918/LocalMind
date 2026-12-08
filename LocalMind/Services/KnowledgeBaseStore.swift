@@ -435,7 +435,32 @@ nonisolated enum DocumentImporter {
             of: #"(?s)<w:(delText|instrText)\b[^>]*>.*?</w:\1>"#, with: "", options: .regularExpression
         )
         text = text.replacingOccurrences(of: #"<w:(tab|br|cr)\b[^>]*/>"#, with: " ", options: .regularExpression)
+        // A table row becomes one line, its cells separated by " | ": one
+        // cell per line lost which values belong together.
+        text = replacingMatches(of: #"(?s)<w:tr\b[^>]*>.*?</w:tr>"#, in: text) { row in
+            var cells = matches(of: #"(?s)<w:tc\b.*?</w:tc>"#, in: row).map { cell in
+                (strippingMarkup(cell.replacingOccurrences(of: "</w:p>", with: " </w:p>"), paragraphBreaks: [], tagsSeparateWords: false) ?? "")
+                    .replacingOccurrences(of: "\n", with: " ")
+            }
+            while cells.last?.isEmpty == true { cells.removeLast() }
+            let line = cells.joined(separator: " | ")
+                .replacingOccurrences(of: "&", with: "&amp;")
+                .replacingOccurrences(of: "<", with: "&lt;")
+                .replacingOccurrences(of: ">", with: "&gt;")
+            return "<w:p><w:r><w:t>\(line)</w:t></w:r></w:p>"
+        }
         return strippingMarkup(text, paragraphBreaks: ["</w:p>"], tagsSeparateWords: false)
+    }
+
+    /// `text` with every match of `pattern` replaced by `transform` of it.
+    private static func replacingMatches(of pattern: String, in text: String, with transform: (String) -> String) -> String {
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return text }
+        let result = NSMutableString(string: text)
+        // From the end, so the earlier ranges still point at the right text.
+        for match in regex.matches(in: text, range: NSRange(location: 0, length: result.length)).reversed() {
+            result.replaceCharacters(in: match.range, with: transform(result.substring(with: match.range)))
+        }
+        return result as String
     }
 
     /// The text of an OpenDocument content.xml: spans join, spacing elements
