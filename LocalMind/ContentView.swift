@@ -17,6 +17,8 @@ import AppKit
 @MainActor
 enum FrontWindow {
     static var token: UUID?
+    /// A chat to show in the next window that opens: "Open in New Window".
+    static var pendingConversationID: UUID?
 }
 
 struct ContentView: View {
@@ -159,6 +161,13 @@ struct ContentView: View {
             // Bring back last session's tabs before seeding, so a restored
             // strip isn't clobbered by a fresh draft.
             restoreOpenTabs()
+            // Opened with "Open in New Window": this window shows that chat.
+            if let pending = FrontWindow.pendingConversationID {
+                FrontWindow.pendingConversationID = nil
+                selectedSelection = dataStore.conversations.first { $0.id == pending }
+                    .map(SidebarSelection.init(for:)) ?? .chat
+                selectedConversationID = pending
+            }
             select(selectedConversationID)
             if !hasCompletedOnboarding {
                 if dataStore.conversations.isEmpty {
