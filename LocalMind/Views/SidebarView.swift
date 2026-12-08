@@ -25,6 +25,13 @@ enum SidebarSelection: Hashable {
     }
 }
 
+/// A request to select the chat `step` places down the sidebar's list (up,
+/// when negative). Each is new, so the same step twice moves twice.
+nonisolated struct AdjacentChatRequest: Equatable {
+    let id = UUID()
+    let step: Int
+}
+
 /// Main sidebar with tool navigation and conversation history
 struct SidebarView: View {
     @Binding var selectedSelection: SidebarSelection
@@ -38,6 +45,8 @@ struct SidebarView: View {
     let onNewConversation: () -> Void
     /// Bumped by ⌥⌘F to open the search field.
     var searchRequest: Int = 0
+    /// Set by ⌃Tab and ⇧⌃Tab to select the next or previous chat listed.
+    var adjacentChatRequest: AdjacentChatRequest? = nil
 
     @Environment(\.openSettings) private var openSettingsAction
 
@@ -69,6 +78,14 @@ struct SidebarView: View {
     @State private var newTagName = ""
     /// Project row a conversation is being dragged over, for its highlight.
     @State private var dropTargetProjectID: UUID?
+
+    /// The chats the list shows, in its order: the selected section's, or
+    /// the search's results.
+    private var listedConversations: [Conversation] {
+        searchQuery.isEmpty
+            ? dataStore.conversationsForSelection(selectedSelection, tag: activeTag)
+            : dataStore.searchConversations(query: searchQuery)
+    }
 
     private var emptyListMessage: String {
         if !searchQuery.isEmpty { return "No results found" }
@@ -561,215 +578,164 @@ struct SidebarView: View {
                 tagFilterBar
             }
 
-            ScrollView {
-                LazyVStack(spacing: AppTheme.Spacing.xxs) {
-                    let conversations = searchQuery.isEmpty
-                        ? dataStore.conversationsForSelection(selectedSelection, tag: activeTag)
-                        : dataStore.searchConversations(query: searchQuery)
+            ScrollViewReader { listProxy in
+                ScrollView {
+                    LazyVStack(spacing: AppTheme.Spacing.xxs) {
+                        let conversations = listedConversations
 
-                    if conversations.isEmpty {
-                        if !isCompact {
-                            VStack(spacing: AppTheme.Spacing.xs) {
-                                Text(emptyListMessage)
-                                    .font(AppTheme.Typography.captionSecondary)
-                                    .foregroundStyle(AppTheme.Colors.textTertiary)
-                                    .multilineTextAlignment(.center)
-                                // A tag filter that hides everything used to
-                                // read "No conversations yet".
-                                if searchQuery.isEmpty, activeTag != nil {
-                                    Button("Show all") { activeTag = nil }
-                                        .buttonStyle(.link)
+                        if conversations.isEmpty {
+                            if !isCompact {
+                                VStack(spacing: AppTheme.Spacing.xs) {
+                                    Text(emptyListMessage)
                                         .font(AppTheme.Typography.captionSecondary)
-                                }
-                            }
-                            .padding(.top, AppTheme.Spacing.xl)
-                        }
-                    } else {
-                        // Headed by when each was last active; search results
-                        // aren't pinned first, so they're grouped by date alone.
-                        let grouper = Conversation.ListGrouper()
-                        let groups = conversations.map {
-                            grouper.group(lastActive: $0.updatedAt, isPinned: searchQuery.isEmpty && $0.isPinned)
-                        }
-                        ForEach(Array(conversations.enumerated()), id: \.element.id) { index, conversation in
-                            if !isCompact, index == 0 || groups[index] != groups[index - 1] {
-                                Text(groups[index].uppercased())
-                                    .font(AppTheme.Typography.captionSecondary)
-                                    .foregroundStyle(AppTheme.Colors.textTertiary)
-                                    .tracking(1.2)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.horizontal, AppTheme.Spacing.lg)
-                                    .padding(.top, index == 0 ? AppTheme.Spacing.xs : AppTheme.Spacing.md)
-                                    .padding(.bottom, AppTheme.Spacing.xxs)
-                                    .accessibilityAddTraits(.isHeader)
-                            }
-                            VStack(alignment: .leading, spacing: 2) {
-                                ConversationRow(
-                                    conversation: conversation,
-                                    isSelected: selectedConversationID == conversation.id,
-                                    isCompact: isCompact,
-                                    isGeneratingResponse: generationService.isStreaming(conversation.id),
-                                    hasUnseenReply: generationService.hasUnseenReply(conversation.id)
-                                ) {
-                                    // Opened from a search: the chat finds
-                                    // the words in it.
-                                    if !searchQuery.isEmpty {
-                                        PendingChatFind.queries[conversation.id] = searchQuery
-                                        NotificationCenter.default.post(name: .findInConversation, object: conversation.id)
-                                    }
-                                    withAnimation(AppTheme.Animations.quick) {
-                                        selectedConversationID = conversation.id
+                                        .foregroundStyle(AppTheme.Colors.textTertiary)
+                                        .multilineTextAlignment(.center)
+                                    // A tag filter that hides everything used to
+                                    // read "No conversations yet".
+                                    if searchQuery.isEmpty, activeTag != nil {
+                                        Button("Show all") { activeTag = nil }
+                                            .buttonStyle(.link)
+                                            .font(AppTheme.Typography.captionSecondary)
                                     }
                                 }
-                                if !isCompact, !searchQuery.isEmpty,
-                                   let snippet = dataStore.searchSnippet(for: conversation, query: searchQuery) {
-                                    SearchSnippetView(snippet: snippet, term: searchQuery)
-                                        .padding(.leading, AppTheme.Spacing.lg)
-                                        .padding(.trailing, AppTheme.Spacing.sm)
-                                }
+                                .padding(.top, AppTheme.Spacing.xl)
                             }
-                            .id(conversation.id)
-                            .padding(.horizontal, AppTheme.Spacing.sm)
-                            // Drag onto a project to move it there.
-                            .draggable(ConversationDrag.payload(for: conversation.id))
-                            .contextMenu {
-                                Button {
-                                    newTitle = conversation.title
-                                    renamingConversation = conversation
-                                } label: {
-                                    Label("Rename…", systemImage: "pencil")
+                        } else {
+                            // Headed by when each was last active; search results
+                            // aren't pinned first, so they're grouped by date alone.
+                            let grouper = Conversation.ListGrouper()
+                            let groups = conversations.map {
+                                grouper.group(lastActive: $0.updatedAt, isPinned: searchQuery.isEmpty && $0.isPinned)
+                            }
+                            ForEach(Array(conversations.enumerated()), id: \.element.id) { index, conversation in
+                                if !isCompact, index == 0 || groups[index] != groups[index - 1] {
+                                    Text(groups[index].uppercased())
+                                        .font(AppTheme.Typography.captionSecondary)
+                                        .foregroundStyle(AppTheme.Colors.textTertiary)
+                                        .tracking(1.2)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(.horizontal, AppTheme.Spacing.lg)
+                                        .padding(.top, index == 0 ? AppTheme.Spacing.xs : AppTheme.Spacing.md)
+                                        .padding(.bottom, AppTheme.Spacing.xxs)
+                                        .accessibilityAddTraits(.isHeader)
                                 }
-
-                                Button {
-                                    dataStore.togglePin(conversation)
-                                } label: {
-                                    Label(conversation.isPinned ? "Unpin" : "Pin to top",
-                                          systemImage: conversation.isPinned ? "pin.slash" : "pin")
-                                }
-
-                                Button {
-                                    dataStore.toggleArchive(conversation)
-                                } label: {
-                                    Label(conversation.isArchived ? "Unarchive" : "Archive",
-                                          systemImage: conversation.isArchived ? "tray.and.arrow.up" : "archivebox")
-                                }
-
-                                Divider()
-
-                                Menu {
-                                    // Existing tags first, so the vocabulary
-                                    // converges instead of every chat inventing
-                                    // its own spelling.
-                                    ForEach(dataStore.allTags, id: \.self) { tag in
-                                        Button {
-                                            if conversation.tags.contains(tag) {
-                                                dataStore.removeTag(tag, from: conversation)
-                                            } else {
-                                                dataStore.addTag(tag, to: conversation)
-                                            }
-                                        } label: {
-                                            Label(tag, systemImage: conversation.tags.contains(tag) ? "checkmark" : "tag")
+                                VStack(alignment: .leading, spacing: 2) {
+                                    ConversationRow(
+                                        conversation: conversation,
+                                        isSelected: selectedConversationID == conversation.id,
+                                        isCompact: isCompact,
+                                        isGeneratingResponse: generationService.isStreaming(conversation.id),
+                                        hasUnseenReply: generationService.hasUnseenReply(conversation.id)
+                                    ) {
+                                        // Opened from a search: the chat finds
+                                        // the words in it.
+                                        if !searchQuery.isEmpty {
+                                            PendingChatFind.queries[conversation.id] = searchQuery
+                                            NotificationCenter.default.post(name: .findInConversation, object: conversation.id)
+                                        }
+                                        withAnimation(AppTheme.Animations.quick) {
+                                            selectedConversationID = conversation.id
                                         }
                                     }
-                                    if !dataStore.allTags.isEmpty { Divider() }
-                                    Button {
-                                        taggingConversation = conversation
-                                        newTagName = ""
-                                    } label: {
-                                        Label("New Tag…", systemImage: "plus")
-                                    }
-                                } label: {
-                                    Label("Tags", systemImage: "tag")
-                                }
-
-                                Button {
-                                    selectedConversationID = dataStore.duplicateConversation(conversation).id
-                                } label: {
-                                    Label("Duplicate", systemImage: "plus.square.on.square")
-                                }
-
-                                Button {
-                                    mergeSource = conversation
-                                } label: {
-                                    Label("Merge into…", systemImage: "arrow.triangle.merge")
-                                }
-
-                                if !dataStore.projects.isEmpty {
-                                    Menu {
-                                        ForEach(dataStore.projects) { project in
-                                            Button {
-                                                dataStore.moveConversation(conversation, toProject: project.id)
-                                            } label: {
-                                                Label("\(project.emoji) \(project.name)",
-                                                      systemImage: conversation.projectID == project.id ? "checkmark" : "folder")
-                                            }
-                                            .disabled(conversation.projectID == project.id)
-                                        }
-                                        if conversation.projectID != nil {
-                                            Divider()
-                                            Button {
-                                                dataStore.moveConversation(conversation, toProject: nil)
-                                            } label: {
-                                                Label("Remove from Project", systemImage: "tray.and.arrow.up")
-                                            }
-                                        }
-                                    } label: {
-                                        Label("Move to Project", systemImage: "folder")
+                                    if !isCompact, !searchQuery.isEmpty,
+                                       let snippet = dataStore.searchSnippet(for: conversation, query: searchQuery) {
+                                        SearchSnippetView(snippet: snippet, term: searchQuery)
+                                            .padding(.leading, AppTheme.Spacing.lg)
+                                            .padding(.trailing, AppTheme.Spacing.sm)
                                     }
                                 }
-
-                                Divider()
-
-                                Button(role: .destructive) {
-                                    conversationPendingDeletion = conversation
-                                } label: {
-                                    Label("Delete", systemImage: "trash")
-                                }
-                            }
-                        }
-                    }
-
-                    // Archived chats stay out of the list but within reach;
-                    // archiving used to leave search as the only way back.
-                    let archived = searchQuery.isEmpty && !isCompact && activeTag == nil
-                        ? dataStore.archivedConversations(for: selectedSelection) : []
-                    if !archived.isEmpty {
-                        Button {
-                            withAnimation(AppTheme.Animations.quick) { showsArchived.toggle() }
-                        } label: {
-                            HStack(spacing: AppTheme.Spacing.xs) {
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 9, weight: .semibold))
-                                    .rotationEffect(.degrees(showsArchived ? 90 : 0))
-                                Text("ARCHIVED (\(archived.count))")
-                                    .tracking(1.2)
-                                Spacer()
-                            }
-                            .font(AppTheme.Typography.captionSecondary)
-                            .foregroundStyle(AppTheme.Colors.textTertiary)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.horizontal, AppTheme.Spacing.lg)
-                        .padding(.top, AppTheme.Spacing.md)
-                        .accessibilityLabel(showsArchived ? "Hide archived chats" : "Show \(archived.count) archived chats")
-
-                        if showsArchived {
-                            ForEach(archived) { conversation in
-                                ConversationRow(
-                                    conversation: conversation,
-                                    isSelected: selectedConversationID == conversation.id
-                                ) {
-                                    selectedConversationID = conversation.id
-                                }
+                                .id(conversation.id)
                                 .padding(.horizontal, AppTheme.Spacing.sm)
+                                // Drag onto a project to move it there.
+                                .draggable(ConversationDrag.payload(for: conversation.id))
                                 .contextMenu {
+                                    Button {
+                                        newTitle = conversation.title
+                                        renamingConversation = conversation
+                                    } label: {
+                                        Label("Rename…", systemImage: "pencil")
+                                    }
+
+                                    Button {
+                                        dataStore.togglePin(conversation)
+                                    } label: {
+                                        Label(conversation.isPinned ? "Unpin" : "Pin to top",
+                                              systemImage: conversation.isPinned ? "pin.slash" : "pin")
+                                    }
+
                                     Button {
                                         dataStore.toggleArchive(conversation)
                                     } label: {
-                                        Label("Unarchive", systemImage: "tray.and.arrow.up")
+                                        Label(conversation.isArchived ? "Unarchive" : "Archive",
+                                              systemImage: conversation.isArchived ? "tray.and.arrow.up" : "archivebox")
                                     }
+
                                     Divider()
+
+                                    Menu {
+                                        // Existing tags first, so the vocabulary
+                                        // converges instead of every chat inventing
+                                        // its own spelling.
+                                        ForEach(dataStore.allTags, id: \.self) { tag in
+                                            Button {
+                                                if conversation.tags.contains(tag) {
+                                                    dataStore.removeTag(tag, from: conversation)
+                                                } else {
+                                                    dataStore.addTag(tag, to: conversation)
+                                                }
+                                            } label: {
+                                                Label(tag, systemImage: conversation.tags.contains(tag) ? "checkmark" : "tag")
+                                            }
+                                        }
+                                        if !dataStore.allTags.isEmpty { Divider() }
+                                        Button {
+                                            taggingConversation = conversation
+                                            newTagName = ""
+                                        } label: {
+                                            Label("New Tag…", systemImage: "plus")
+                                        }
+                                    } label: {
+                                        Label("Tags", systemImage: "tag")
+                                    }
+
+                                    Button {
+                                        selectedConversationID = dataStore.duplicateConversation(conversation).id
+                                    } label: {
+                                        Label("Duplicate", systemImage: "plus.square.on.square")
+                                    }
+
+                                    Button {
+                                        mergeSource = conversation
+                                    } label: {
+                                        Label("Merge into…", systemImage: "arrow.triangle.merge")
+                                    }
+
+                                    if !dataStore.projects.isEmpty {
+                                        Menu {
+                                            ForEach(dataStore.projects) { project in
+                                                Button {
+                                                    dataStore.moveConversation(conversation, toProject: project.id)
+                                                } label: {
+                                                    Label("\(project.emoji) \(project.name)",
+                                                          systemImage: conversation.projectID == project.id ? "checkmark" : "folder")
+                                                }
+                                                .disabled(conversation.projectID == project.id)
+                                            }
+                                            if conversation.projectID != nil {
+                                                Divider()
+                                                Button {
+                                                    dataStore.moveConversation(conversation, toProject: nil)
+                                                } label: {
+                                                    Label("Remove from Project", systemImage: "tray.and.arrow.up")
+                                                }
+                                            }
+                                        } label: {
+                                            Label("Move to Project", systemImage: "folder")
+                                        }
+                                    }
+
+                                    Divider()
+
                                     Button(role: .destructive) {
                                         conversationPendingDeletion = conversation
                                     } label: {
@@ -778,9 +744,69 @@ struct SidebarView: View {
                                 }
                             }
                         }
+
+                        // Archived chats stay out of the list but within reach;
+                        // archiving used to leave search as the only way back.
+                        let archived = searchQuery.isEmpty && !isCompact && activeTag == nil
+                            ? dataStore.archivedConversations(for: selectedSelection) : []
+                        if !archived.isEmpty {
+                            Button {
+                                withAnimation(AppTheme.Animations.quick) { showsArchived.toggle() }
+                            } label: {
+                                HStack(spacing: AppTheme.Spacing.xs) {
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 9, weight: .semibold))
+                                        .rotationEffect(.degrees(showsArchived ? 90 : 0))
+                                    Text("ARCHIVED (\(archived.count))")
+                                        .tracking(1.2)
+                                    Spacer()
+                                }
+                                .font(AppTheme.Typography.captionSecondary)
+                                .foregroundStyle(AppTheme.Colors.textTertiary)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.horizontal, AppTheme.Spacing.lg)
+                            .padding(.top, AppTheme.Spacing.md)
+                            .accessibilityLabel(showsArchived ? "Hide archived chats" : "Show \(archived.count) archived chats")
+
+                            if showsArchived {
+                                ForEach(archived) { conversation in
+                                    ConversationRow(
+                                        conversation: conversation,
+                                        isSelected: selectedConversationID == conversation.id
+                                    ) {
+                                        selectedConversationID = conversation.id
+                                    }
+                                    .padding(.horizontal, AppTheme.Spacing.sm)
+                                    .contextMenu {
+                                        Button {
+                                            dataStore.toggleArchive(conversation)
+                                        } label: {
+                                            Label("Unarchive", systemImage: "tray.and.arrow.up")
+                                        }
+                                        Divider()
+                                        Button(role: .destructive) {
+                                            conversationPendingDeletion = conversation
+                                        } label: {
+                                            Label("Delete", systemImage: "trash")
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
+                    .padding(.bottom, AppTheme.Spacing.md)
                 }
-                .padding(.bottom, AppTheme.Spacing.md)
+                // ⌃Tab and ⇧⌃Tab step through the chats as listed, as they
+                // step through tabs in the tabbed layout.
+                .onChange(of: adjacentChatRequest) { _, request in
+                    guard let request,
+                          let id = ChatTabBar.tab(after: selectedConversationID, in: listedConversations.map(\.id), step: request.step)
+                    else { return }
+                    selectedConversationID = id
+                    withAnimation(AppTheme.Animations.quick) { listProxy.scrollTo(id) }
+                }
             }
         }
     }
@@ -1073,8 +1099,8 @@ struct SidebarView: View {
                     shortcutRow("⌘T", "Open conversation…")
                     shortcutRow("⌘W", "Close tab")
                     shortcutRow("⇧⌘T", "Reopen closed tab")
-                    shortcutRow("⌃⇥ / ⇧⌃⇥", "Next / previous tab")
                 }
+                shortcutRow("⌃⇥ / ⇧⌃⇥", layout == .tabbed ? "Next / previous tab" : "Next / previous chat")
                 shortcutRow("↩ or ⌘↩", "Send message")
                 shortcutRow("⌥↩", "New line in the message")
                 shortcutRow("Esc or ⌘.", "Stop the answer coming in")
@@ -1082,6 +1108,7 @@ struct SidebarView: View {
                 shortcutRow("⇧⌘C", "Copy the last answer")
                 shortcutRow("↑ ↓", "Cycle previous prompts")
                 shortcutRow("⌘F", "Search this conversation")
+                shortcutRow("⌘+ / ⌘− / ⌘0", "Bigger / smaller / standard text")
                 shortcutRow("⌥⌘F", "Search all chats")
                 shortcutRow("Esc", "Exit search")
                 shortcutRow("⌘P", "Print this conversation")

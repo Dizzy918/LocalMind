@@ -425,17 +425,18 @@ struct LocalMindApp: App {
                         NotificationCenter.default.post(name: .reopenClosedTab, object: nil)
                     }
                     .keyboardShortcut("t", modifiers: [.command, .shift])
-
-                    Button("Show Next Tab") {
-                        NotificationCenter.default.post(name: .selectAdjacentTab, object: 1)
-                    }
-                    .keyboardShortcut(.tab, modifiers: .control)
-
-                    Button("Show Previous Tab") {
-                        NotificationCenter.default.post(name: .selectAdjacentTab, object: -1)
-                    }
-                    .keyboardShortcut(.tab, modifiers: [.control, .shift])
                 }
+
+                // Through the tabs, or without tabs the chats in the sidebar.
+                Button(layout == .tabbed ? "Show Next Tab" : "Show Next Chat") {
+                    NotificationCenter.default.post(name: .selectAdjacentTab, object: 1)
+                }
+                .keyboardShortcut(.tab, modifiers: .control)
+
+                Button(layout == .tabbed ? "Show Previous Tab" : "Show Previous Chat") {
+                    NotificationCenter.default.post(name: .selectAdjacentTab, object: -1)
+                }
+                .keyboardShortcut(.tab, modifiers: [.control, .shift])
             }
 
             // Restores the way back to a window. Replacing `.newItem` above

@@ -207,6 +207,9 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       only it remains. ⇧⌘T brings the closed ones back one at a time.
 - [ ] With three tabs, ⌃Tab steps right and wraps from the last to the
       first; ⇧⌃Tab steps left. Both work while typing in the message box.
+- [ ] In the Classic layout, ⌃Tab opens the chat below the current one in the
+      sidebar and ⇧⌃Tab the one above, scrolling the list to keep it in view.
+      With a search or a tag filter on, they step through what's listed.
 - [ ] Switch profiles: the sidebar and tab strip show only that profile's chats.
 - [ ] Settings → General → Theme → **Match System**, then switch macOS between
       Light and Dark: every window, the quick panel and the bubble follow. The
