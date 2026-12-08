@@ -383,8 +383,17 @@ struct QuickActionPanel: View {
             }
             do {
                 // Pass the full conversation history to the model so it remembers the context
-                // Without failure notices or stop notes, as the main window sends it.
-                let history = (currentConversation?.messages ?? [userMessage])
+                // As the main window sends it: the recent messages that fit
+                // the context window, without failure notices or stop notes.
+                // A long chat continued here used to be sent whole.
+                let contextLimit = UserDefaults.standard.integer(forKey: "contextMessageLimit")
+                var window = aiManager.aiParameters.contextLength ?? 4096
+                if service.backend == .appleFoundationModels { window = min(window, 4096) }
+                let history = ChatGenerationService.selectContext(
+                    messages: currentConversation?.messages ?? [userMessage],
+                    maxMessages: contextLimit > 0 ? contextLimit : 10,
+                    tokenBudget: max(512, window - 1024)
+                ).included
                     .filter { !$0.isFailureNotice }
                     .map(\.forModel)
                 let started = Date()
