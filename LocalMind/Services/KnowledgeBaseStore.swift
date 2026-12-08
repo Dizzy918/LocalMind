@@ -61,7 +61,7 @@ private struct KnowledgeArchive: Codable {
 
 /// File collection + text extraction shared by manual imports and
 /// watched-folder syncing. Handles plain text, PDFs (with on-device OCR
-/// fallback for scans), Word, PowerPoint, OpenDocument and EPUB archives,
+/// fallback for scans), Word, PowerPoint, Excel, OpenDocument and EPUB archives,
 /// HTML, RTF, images (OCR), and common source-code files.
 ///
 /// `nonisolated` opts out of the module's MainActor default so extraction can
@@ -73,6 +73,8 @@ nonisolated enum DocumentImporter {
         "txt", "md", "markdown", "text", "csv", "tsv", "json", "log",
         // Documents
         "pdf", "rtf", "docx", "pptx", "odt", "odp", "epub", "html", "htm", "xml",
+        // Spreadsheets
+        "xlsx", "xlsm", "ods",
         // Images (indexed via on-device OCR)
         "png", "jpg", "jpeg", "heic", "tiff", "webp", "bmp",
         // Source code
@@ -194,9 +196,22 @@ nonisolated enum DocumentImporter {
 
         case "odt", "odp":
             // OpenDocument (Pages, LibreOffice and Keynote exports): the
-            // text is in content.xml.
-            guard let xml = unzippedContents(of: url, matching: { $0.hasSuffix("/content.xml") })?.first else { return nil }
+            // text is in content.xml. Only the root one: embedded charts and
+            // objects carry their own.
+            guard let xml = unzippedContents(of: url, matching: { $0 == "/content.xml" })?.first else { return nil }
             return strippingMarkup(xml, paragraphBreaks: ["</text:p>", "</text:h>"])
+
+        case "xlsx", "xlsm":
+            // The workbook (sheet names and order), shared strings, styles
+            // (which cells are dates) and one XML file per sheet.
+            guard let entries = unzippedEntries(of: url, matching: { path in
+                path.hasPrefix("/xl/") && (path.hasSuffix(".xml") || path == "/xl/_rels/workbook.xml.rels")
+            }) else { return nil }
+            return SpreadsheetText.xlsx(entries: Dictionary(entries.map { ($0.path, $0.text) }, uniquingKeysWith: { first, _ in first }))
+
+        case "ods":
+            guard let xml = unzippedContents(of: url, matching: { $0 == "/content.xml" })?.first else { return nil }
+            return SpreadsheetText.ods(content: xml)
 
         case "epub":
             // .epub is a zip of (x)html chapters.
@@ -255,12 +270,19 @@ nonisolated enum DocumentImporter {
         return pages.isEmpty ? nil : pages.joined(separator: "\n\n")
     }
 
-    // MARK: Archive formats (.docx, .epub)
+    // MARK: Archive formats (.docx, .xlsx, .epub, …)
 
     /// Extracts a zip-based document with the system unzip and returns the
-    /// contents of entries whose (lowercased) path matches, in Finder's
-    /// path order.
+    /// contents of entries whose path matches, in Finder's path order. The
+    /// predicate sees each path lowercased, from the archive's root, with a
+    /// leading slash ("/word/document.xml").
     private static func unzippedContents(of url: URL, matching predicate: (String) -> Bool) -> [String]? {
+        unzippedEntries(of: url, matching: predicate)?.map(\.text)
+    }
+
+    /// `unzippedContents` with each entry's path, lowercased and without the
+    /// leading slash ("xl/worksheets/sheet1.xml").
+    private static func unzippedEntries(of url: URL, matching predicate: (String) -> Bool) -> [(path: String, text: String)]? {
         let workDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("localmind-unzip-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: workDir) }
@@ -279,17 +301,21 @@ nonisolated enum DocumentImporter {
             return nil
         }
         guard process.terminationStatus == 0,
-              let enumerator = FileManager.default.enumerator(at: workDir, includingPropertiesForKeys: nil) else { return nil }
+              let enumerator = FileManager.default.enumerator(atPath: workDir.path) else { return nil }
 
-        var matches: [URL] = []
-        for case let file as URL in enumerator where predicate(file.path.lowercased()) {
-            matches.append(file)
+        var matches: [String] = []
+        for case let relative as String in enumerator where predicate("/" + relative.lowercased()) {
+            matches.append(relative)
         }
         // Finder's order, which reads numbers as numbers: slide10 comes
         // after slide9, not between slide1 and slide2.
-        matches.sort { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
-        let contents = matches.compactMap { try? String(contentsOf: $0, encoding: .utf8) }
-        return contents.isEmpty ? nil : contents
+        matches.sort { $0.localizedStandardCompare($1) == .orderedAscending }
+        let entries = matches.compactMap { relative -> (path: String, text: String)? in
+            let file = workDir.appendingPathComponent(relative)
+            guard let text = try? String(contentsOf: file, encoding: .utf8) else { return nil }
+            return (relative.lowercased(), text)
+        }
+        return entries.isEmpty ? nil : entries
     }
     #endif
 

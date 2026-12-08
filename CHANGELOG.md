@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- The knowledge base and chat attachments read **Excel (.xlsx, .xlsm)** and **OpenDocument spreadsheets (.ods)**: each sheet under its name, a row per line, with dates as dates rather than Excel's day numbers
 - The knowledge base reads **PowerPoint (.pptx)** and **OpenDocument (.odt, .odp)** files. Slides and EPUB chapters come out in their real order (slide 10 after slide 9, not after slide 1)
 - Custom tools can be edited (icon and system prompt) from Settings → Tools; the editor previews the SF Symbol and refuses a name that another tool already has, which used to replace that tool silently
 - The ⌘T conversation picker matches every word you type in any order, ignoring case and accents ("sort python" finds "Python Sorting Help")
