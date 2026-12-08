@@ -79,6 +79,8 @@ struct ModelManagerView: View {
                             Text("active")
                                 .font(AppTheme.Typography.captionSecondary)
                                 .foregroundStyle(AppTheme.Colors.statusOnline)
+                        } else {
+                            useButton(for: model.name, on: .ollama)
                         }
                         Button {
                             modelPendingDeletion = model
@@ -175,6 +177,15 @@ struct ModelManagerView: View {
         }
     }
 
+    /// Makes an installed model the one chats use, right from the list.
+    private func useButton(for name: String, on backend: AIBackend) -> some View {
+        Button("Use") {
+            Task { await aiManager.selectModel(name, for: backend) }
+        }
+        .controlSize(.mini)
+        .help("Use \(name) for chats")
+    }
+
     private func startPull() {
         let name = pullName.trimmingCharacters(in: .whitespaces)
         pull.start(name, aiManager: aiManager) {
@@ -208,6 +219,8 @@ struct ModelManagerView: View {
                             Text("active")
                                 .font(AppTheme.Typography.captionSecondary)
                                 .foregroundStyle(AppTheme.Colors.statusOnline)
+                        } else {
+                            useButton(for: model.id, on: .openAICompatible)
                         }
                     }
                 }
