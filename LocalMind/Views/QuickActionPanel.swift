@@ -384,6 +384,7 @@ struct QuickActionPanel: View {
             do {
                 // Pass the full conversation history to the model so it remembers the context
                 let history = currentConversation?.messages ?? [userMessage]
+                let started = Date()
                 
                 // The quick panel is the fastest way into the app, so it gets
                 // tools too — a menu-bar ask that can't check the calendar or
@@ -418,6 +419,13 @@ struct QuickActionPanel: View {
                 if !outcome.toolRuns.isEmpty { aiMessage.toolRuns = outcome.toolRuns }
                 aiMessage.promptTokens = outcome.usage?.promptTokens
                 aiMessage.completionTokens = outcome.usage?.completionTokens
+                // Timed like a chat answer, so the panel's answers show their
+                // speed and count in usage statistics.
+                let seconds = Date().timeIntervalSince(started)
+                aiMessage.generationSeconds = seconds
+                aiMessage.tokensPerSecond = ChatGenerationService.tokensPerSecond(
+                    usage: outcome.usage, wallSeconds: seconds, displayText: outcome.displayText
+                )
                 if outcome.usage?.reachedLengthLimit == true { aiMessage.stoppedAtLengthLimit = true }
                 // Deleted while it answered: show the answer, don't bring
                 // the chat back.

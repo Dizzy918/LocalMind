@@ -767,6 +767,23 @@ final class ThinkBlockStrippingTests: XCTestCase {
 
 final class BackendUsageDecodingTests: XCTestCase {
 
+    func testThroughputPrefersWhatTheBackendMeasured() throws {
+        // Count over the backend's own generation time beats wall-clock.
+        let measured = AIUsage(completionTokens: 100, generationSeconds: 2)
+        XCTAssertEqual(ChatGenerationService.tokensPerSecond(usage: measured, wallSeconds: 10, displayText: ""), 50)
+        // Count without a generation time: over wall-clock.
+        let counted = AIUsage(completionTokens: 100)
+        XCTAssertEqual(ChatGenerationService.tokensPerSecond(usage: counted, wallSeconds: 4, displayText: ""), 25)
+        // Nothing reported: an estimate from the text.
+        let estimated = try XCTUnwrap(
+            ChatGenerationService.tokensPerSecond(usage: nil, wallSeconds: 1, displayText: "one two three four")
+        )
+        XCTAssertGreaterThan(estimated, 0)
+        // Too quick to time, unless the backend timed it.
+        XCTAssertNil(ChatGenerationService.tokensPerSecond(usage: counted, wallSeconds: 0.1, displayText: "x"))
+        XCTAssertEqual(ChatGenerationService.tokensPerSecond(usage: measured, wallSeconds: 0.1, displayText: ""), 50)
+    }
+
     func testOllamaFinalChunkYieldsRealCounts() throws {
         // The shape Ollama actually sends on its last chunk. These fields were
         // previously dropped, so every tok/s figure came from a heuristic.
