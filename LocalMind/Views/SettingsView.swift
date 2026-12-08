@@ -7,6 +7,7 @@
 
 import SwiftUI
 import UniformTypeIdentifiers
+import AppKit
 
 /// App settings panel
 struct SettingsView: View {
@@ -18,6 +19,8 @@ struct SettingsView: View {
 
     @State private var selectedTab: SettingsTab = .general
     @State private var importStatus: String = ""
+    /// What the data folder takes on disk; nil until it's been measured.
+    @State private var dataFolderSize: Int64?
     @State private var confirmingClearHistory = false
 
     /// Optional deep-link tab. Anything in the app that wants Settings to
@@ -603,6 +606,25 @@ struct SettingsView: View {
                 Text("Adds conversations from a previously-exported JSON file. Existing conversations are kept; updates merge by most recent timestamp.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+
+            Section("Storage") {
+                LabeledContent("Data folder") {
+                    Text(dataFolderSize.map { $0.formatted(.byteCount(style: .file)) } ?? "Measuring…")
+                        .foregroundStyle(.secondary)
+                }
+                Button("Show in Finder") {
+                    NSWorkspace.shared.activateFileViewerSelecting([dataStore.baseDirectory])
+                }
+                Text("Conversations, agents, projects, the knowledge base and memory stay on this Mac, in Application Support → LocalMind. Back it up with the rest of your Mac, or copy it to move LocalMind to another one.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .task {
+                let folder = dataStore.baseDirectory
+                dataFolderSize = await Task.detached(priority: .utility) {
+                    DataStore.diskUsage(of: folder)
+                }.value
             }
 
             Section("Danger Zone") {

@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Settings → Data → **Storage** shows how much space LocalMind's data takes, with **Show in Finder** for its folder
 - When macOS runs critically low on memory and nothing is being answered, LocalMind asks Ollama to unload the models its chats loaded, instead of leaving them in memory for the rest of their keep-alive
 - **Keep in memory** in Settings → Providers → Ollama: how long a model stays loaded after an answer — 5 minutes to 4 hours, or until Ollama quits. It was always an hour, holding a big model's memory long after the chat
 - **Share** in a chat's export menu sends the conversation, as Markdown, to Mail, Messages, Notes or any other app in the share menu
