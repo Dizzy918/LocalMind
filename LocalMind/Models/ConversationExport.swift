@@ -17,6 +17,19 @@ nonisolated enum ConversationExport {
         messages.filter { $0.role == .user || $0.role == .assistant }
     }
 
+    /// What Find in Conversation looks for in a chat opened from a sidebar
+    /// search: the whole search when the chat shows it, otherwise the first
+    /// of its words that it shows. nil when only the title matched, or the
+    /// words are only in text the chat doesn't show.
+    static func findText(for query: String, in messages: [ChatMessage]) -> String? {
+        let whole = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let shown = visibleMessages(messages).map(visibleText(of:))
+        let candidates = [whole] + whole.split(whereSeparator: \.isWhitespace).map(String.init)
+        return candidates.first { candidate in
+            !candidate.isEmpty && shown.contains { $0.localizedStandardContains(candidate) }
+        }
+    }
+
     /// "You", "LocalMind", or the agent that answered, e.g. "🔎 Researcher".
     static func speaker(for message: ChatMessage) -> String {
         guard message.role == .assistant else { return "You" }
