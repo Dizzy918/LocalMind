@@ -54,7 +54,7 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **Cross-Chat Memory** — opt-in recall of relevant exchanges from your other conversations, embedded and searched entirely on-device
 - **In-App Model Manager** — pull Ollama models with a progress bar, delete them, and browse any backend's catalogue without touching a terminal (Settings → Providers)
 - **Hands-Free Voice Mode** — a full spoken conversation loop: talk, pause, and the answer is read back to you, then it listens again — all on-device
-- **Automation** — Shortcuts actions that return the answer to your workflow, plus `localmind://ask?prompt=…&agent=Coder` for scripts and other apps
+- **Automation** — Shortcuts actions that return the answer to your workflow, search your documents or add a web page to them, plus `localmind://ask?prompt=…&agent=Coder` for scripts and other apps
 - **Ask LocalMind Anywhere** — select text in any Mac app and right-click → Services → "Ask LocalMind" to send it straight to a chat
 - **Floating Bubble** — the global-hotkey quick-ask now routes through the same engine as the main window, so its answers get agents, memory, and context — and keep generating after you dismiss it
 - **Knowledge Collections** — group documents into named sets and point each agent at just the collections it needs; rename, merge or remove them from the Collections menu
