@@ -14,6 +14,19 @@ nonisolated struct ComposerAttachment: Identifiable, Equatable, Codable, Sendabl
     var id = UUID()
     let name: String
     let text: String
+    /// Roughly what the text costs a model. Worked out once: the chips are
+    /// redrawn with every keystroke in the message box.
+    let tokenEstimate: Int
+
+    private enum CodingKeys: String, CodingKey { case id, name, text }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        text = try container.decode(String.self, forKey: .text)
+        tokenEstimate = TokenEstimator.estimate(text)
+    }
 
     /// Longest text attached to one message. A whole book would swamp any
     /// model's context; the knowledge base is the place for those.
@@ -27,12 +40,39 @@ nonisolated struct ComposerAttachment: Identifiable, Equatable, Codable, Sendabl
         } else {
             text = fullText
         }
+        tokenEstimate = TokenEstimator.estimate(text)
     }
 
     /// One already cut to size: a sent message's attachment, taken back.
     private init(name: String, sentText: String) {
         self.name = name
         text = sentText
+        tokenEstimate = TokenEstimator.estimate(sentText)
+    }
+
+    /// A note under the chips when files are longer than the model reads at
+    /// once, which otherwise only showed as an answer about part of them.
+    /// nil when they fit, or for a server whose window LocalMind can't know.
+    static func contextWarning(attachmentTokens: Int, contextLength: Int, backend: AIBackend) -> String? {
+        let window: Int
+        switch backend {
+        case .ollama: window = contextLength
+        case .appleFoundationModels: window = min(contextLength, 4096)
+        case .openAICompatible, .none: return nil
+        }
+        // What's left once the answer has room, as when the chat is sent.
+        guard attachmentTokens > max(512, window - 1024) else { return nil }
+        let size = "These files come to about \(roundedThousands(attachmentTokens)) tokens, more than the \(roundedThousands(window)) the model reads at once, so only part of them will reach it."
+        let knowledgeBase = "the knowledge base, which sends only the passages a question needs"
+        if backend == .appleFoundationModels {
+            return "\(size) Add them to \(knowledgeBase), or use a model on Ollama."
+        }
+        return "\(size) Raise the context window in Settings → Chat → Generation Parameters, or add them to \(knowledgeBase)."
+    }
+
+    /// "25K", or the number itself below a thousand.
+    static func roundedThousands(_ tokens: Int) -> String {
+        tokens < 1000 ? "\(tokens)" : "\(Int((Double(tokens) / 1000).rounded()))K"
     }
 
     /// A paste at least this long into the message box waits as a chip
