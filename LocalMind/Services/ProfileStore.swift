@@ -12,6 +12,7 @@
 //
 
 import Foundation
+import os
 import SwiftUI
 
 @Observable
@@ -80,10 +81,14 @@ final class ProfileStore {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        if let data = try? encoder.encode(profile) {
-            try? data.write(to: profileURL(for: profile.id), options: .atomic)
+        do {
+            try encoder.encode(profile).write(to: profileURL(for: profile.id), options: .atomic)
+        } catch {
+            Self.logger.error("Profile not saved: \(error.localizedDescription, privacy: .public)")
         }
     }
+
+    nonisolated private static let logger = Logger(subsystem: "com.localmind.app", category: "Profiles")
 
     // MARK: - Mutations
 

@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import os
 
 /// A prompt that runs on a schedule — "every morning, summarize X". Results
 /// arrive as normal conversations with the sidebar's unread dot.
@@ -311,8 +312,12 @@ final class ScheduleService {
     }
 
     private func persist() {
-        if let data = try? JSONEncoder().encode(runs) {
-            try? data.write(to: fileURL, options: .atomic)
+        do {
+            try JSONEncoder().encode(runs).write(to: fileURL, options: .atomic)
+        } catch {
+            Self.logger.error("Automations not saved: \(error.localizedDescription, privacy: .public)")
         }
     }
+
+    nonisolated private static let logger = Logger(subsystem: "com.localmind.app", category: "Automations")
 }

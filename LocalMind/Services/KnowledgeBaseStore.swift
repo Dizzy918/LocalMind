@@ -12,6 +12,7 @@
 //
 
 import Foundation
+import os
 import CoreFoundation
 import CoreServices
 #if os(macOS)
@@ -1486,12 +1487,16 @@ final class KnowledgeBaseStore {
         // encoded and written off the main thread, in order.
         let url = fileURL, legacyURL = legacyFileURL
         Self.saveQueue.async {
-            if let data = try? JSONEncoder().encode(archive),
-               (try? data.write(to: url, options: .atomic)) != nil {
+            do {
+                try JSONEncoder().encode(archive).write(to: url, options: .atomic)
                 try? FileManager.default.removeItem(at: legacyURL)
+            } catch {
+                Self.logger.error("Knowledge base not saved: \(error.localizedDescription, privacy: .public)")
             }
         }
     }
+
+    nonisolated private static let logger = Logger(subsystem: "com.localmind.app", category: "KnowledgeBase")
 
     private nonisolated static let saveQueue = DispatchQueue(label: "com.localmind.knowledge-save", qos: .utility)
 
