@@ -1302,7 +1302,9 @@ struct ChatView: View {
                     }
                     .padding(.horizontal, AppTheme.Spacing.md)
                     .padding(.top, AppTheme.Spacing.md)
-                } else if let data = attachedImageData, let nsImage = NSImage(data: data) {
+                } else if let data = attachedImageData,
+                          // Decoded once, not on every keystroke in the field.
+                          let nsImage = DecodedImageCache.shared.image(forKey: "composer-\(data.count)-\(data.hashValue)", make: { NSImage(data: data) }) {
                     HStack(spacing: AppTheme.Spacing.md) {
                         Image(nsImage: nsImage)
                             .resizable()
