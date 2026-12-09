@@ -311,6 +311,12 @@ struct QuickActionPanel: View {
         .background(AppTheme.Colors.backgroundPrimary)
         .onAppear {
             isInputFocused = true
+            // Opened after a switch of profile: the last profile's answer
+            // isn't shown to the next one.
+            if !isGenerating, let id = currentConversation?.id, !dataStore.belongsToActiveProfile(id) {
+                currentConversation = nil
+                resultText = ""
+            }
             Task {
                 if aiManager.currentService == nil {
                     await aiManager.detectAndConnect()
@@ -506,10 +512,12 @@ struct QuickActionPanel: View {
     }
 
     /// Swaps the panel's copy of its chat for the stored one, or drops it if
-    /// the chat was deleted.
+    /// the chat was deleted or belongs to a profile no longer signed in.
     private func refreshCurrentConversation() {
         guard let id = currentConversation?.id else { return }
-        currentConversation = dataStore.conversations.first { $0.id == id }
+        currentConversation = dataStore.belongsToActiveProfile(id)
+            ? dataStore.conversations.first { $0.id == id }
+            : nil
     }
 
     
