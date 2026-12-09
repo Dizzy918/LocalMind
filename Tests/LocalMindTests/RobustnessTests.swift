@@ -162,6 +162,11 @@ final class StoreRobustnessTests: XCTestCase {
         XCTAssertEqual(store.searchSnippet(for: convo, query: "kyoto"), "Kyoto first")
     }
 
+    func testSearchSnippetLeavesOutMarkdown() {
+        let convo = saved("Trip", "Start in **Kyoto**, then [Nara](https://nara.jp).")
+        XCTAssertEqual(store.searchSnippet(for: convo, query: "kyoto"), "Start in Kyoto, then Nara (https://nara.jp).")
+    }
+
     func testSearchSnippetSurvivesTextThatChangesWhenLowercased() {
         // Dotted capital I lowercases to two scalars; offsets taken from a
         // lowercased copy used to be applied to the original.
