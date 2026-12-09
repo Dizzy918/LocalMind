@@ -56,7 +56,7 @@ final class DataStore {
 
     /// Persistence failures used to vanish into `try?` — a failed save meant
     /// silent data loss. They're at least visible in Console now.
-    private static let logger = Logger(subsystem: "com.localmind.app", category: "DataStore")
+    nonisolated private static let logger = Logger(subsystem: "com.localmind.app", category: "DataStore")
 
     private static let compressionThreshold = 50_000 // 50KB
     private let pageSize = 20
@@ -140,7 +140,7 @@ final class DataStore {
         return Data(bytes: destinationBuffer, count: compressedSize)
     }
 
-    private func decompressData(_ data: Data) -> Data? {
+    private nonisolated static func decompressData(_ data: Data) -> Data? {
         // Start at a multiple of the compressed size and grow on demand.
         // A fixed 10MB buffer used to be allocated for every read (even tiny
         // files) — and, worse, anything that decompressed past 10MB was
@@ -205,7 +205,7 @@ final class DataStore {
         // Try compressed first
         let compressedURL = url.deletingPathExtension().appendingPathExtension("json.gz")
         if let compressed = try? Data(contentsOf: compressedURL) {
-            return decompressData(compressed)
+            return Self.decompressData(compressed)
         }
         return try? Data(contentsOf: url)
     }
@@ -791,27 +791,49 @@ final class DataStore {
     }
 
     private func loadConversations() -> [Conversation] {
-        let dir = baseDirectory.appendingPathComponent("conversations")
-        guard let files = try? fileManager.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) else {
+        Self.loadConversations(in: baseDirectory.appendingPathComponent("conversations"))
+    }
+
+    /// Every saved conversation, read and decoded on all cores: at launch
+    /// with a long history this was most of the wait, one file at a time.
+    /// In the folder's order; unreadable files are skipped.
+    nonisolated static func loadConversations(in directory: URL) -> [Conversation] {
+        guard let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else {
             return []
         }
+        let urls = files.filter { $0.pathExtension == "json" || $0.lastPathComponent.hasSuffix(".json.gz") }
+        let results = LoadedConversations(count: urls.count)
+        DispatchQueue.concurrentPerform(iterations: urls.count) { index in
+            results.set(loadConversation(at: urls[index]), at: index)
+        }
+        return results.all
+    }
 
-        return files
-            .filter { $0.pathExtension == "json" || $0.lastPathComponent.hasSuffix(".json.gz") }
-            .compactMap { url -> Conversation? in
-                let data: Data?
-                if url.lastPathComponent.hasSuffix(".json.gz") {
-                    if let compressed = try? Data(contentsOf: url) {
-                        data = decompressData(compressed)
-                    } else {
-                        data = nil
-                    }
-                } else {
-                    data = try? Data(contentsOf: url)
-                }
-                guard let d = data else { return nil }
-                return try? JSONDecoder().decode(Conversation.self, from: d)
-            }
+    private nonisolated static func loadConversation(at url: URL) -> Conversation? {
+        guard let stored = try? Data(contentsOf: url) else { return nil }
+        let data = url.lastPathComponent.hasSuffix(".json.gz") ? decompressData(stored) : stored
+        guard let data else { return nil }
+        return try? JSONDecoder().decode(Conversation.self, from: data)
+    }
+
+    /// Slots filled from many threads at once, one each.
+    private nonisolated final class LoadedConversations: @unchecked Sendable {
+        private var slots: [Conversation?]
+        private let lock = NSLock()
+
+        init(count: Int) { slots = Array(repeating: nil, count: count) }
+
+        func set(_ conversation: Conversation?, at index: Int) {
+            lock.lock()
+            slots[index] = conversation
+            lock.unlock()
+        }
+
+        var all: [Conversation] {
+            lock.lock()
+            defer { lock.unlock() }
+            return slots.compactMap { $0 }
+        }
     }
 
     private func loadItems<T: Decodable>(from directory: String) -> [T] {

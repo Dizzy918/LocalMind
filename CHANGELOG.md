@@ -113,6 +113,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Launch reads saved chats on every core at once instead of one file at a time, so a long history opens faster.
 - Deleting a remote MCP server, or pointing it at another address, now signs it out and forgets its client registration. Its token used to stay in the Keychain and would have been sent to a server added later under the same name.
 - MCP servers' environment variables and HTTP headers — API keys and bearer tokens, often — are kept in the Keychain instead of in the clear in LocalMind's preferences. Keys saved by earlier versions move over on the next launch.
 - Delete Tag Everywhere… takes the tag off this profile's chats only, and counts only those; it used to strip it from every profile's.
