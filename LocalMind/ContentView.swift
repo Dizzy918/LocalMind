@@ -164,6 +164,7 @@ struct ContentView: View {
 
     private func registerWindow(_ window: NSWindow) {
         FrontWindow.register(window, for: windowToken)
+        MainWindowFrame.adopt(window)
     }
 
     private var isCommandTarget: Bool {
