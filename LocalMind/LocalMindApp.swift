@@ -40,6 +40,8 @@ extension Notification.Name {
     static let printConversation = Notification.Name("LocalMind.printConversation")
     /// Posted by Chat → Rename…; the chat in the key window asks for a name.
     static let renameConversation = Notification.Name("LocalMind.renameConversation")
+    /// Posted by File → Export As; the object is the format's raw value.
+    static let exportConversation = Notification.Name("LocalMind.exportConversation")
 }
 
 /// The chat the focused window shows, for the Chat menu.
@@ -60,6 +62,12 @@ struct ChatCommands: Commands {
     let dataStore: DataStore
     @FocusedValue(\.selectedConversationID) private var selectedID
 
+    private func exportButton(_ title: String, format: String) -> some View {
+        Button(title) {
+            NotificationCenter.default.post(name: .exportConversation, object: format)
+        }
+    }
+
     /// The chat as saved; a new chat not yet sent has nothing to act on.
     private var conversation: Conversation? {
         guard let selectedID else { return nil }
@@ -67,6 +75,19 @@ struct ChatCommands: Commands {
     }
 
     var body: some Commands {
+        // File → Export As, the chat's export menu for the front window.
+        CommandGroup(before: .printItem) {
+            Menu("Export As") {
+                exportButton("Markdown (.md)…", format: "markdown")
+                exportButton("Plain Text (.txt)…", format: "plainText")
+                exportButton("HTML (.html)…", format: "html")
+                exportButton("PDF (.pdf)…", format: "pdf")
+                exportButton("JSON (.json)…", format: "json")
+            }
+            .disabled(conversation?.messages.isEmpty ?? true)
+            Divider()
+        }
+
         CommandMenu("Chat") {
             let conversation = conversation
             Button("Rename…") {
