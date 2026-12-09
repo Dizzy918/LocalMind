@@ -17,6 +17,8 @@ struct BubbleView: View {
 
     @State private var inputText = ""
     @State private var attachedImageData: Data?
+    /// Why the last screenshot didn't come through, shown under the header.
+    @State private var screenshotNotice: String?
     @State private var pickedConversationID: UUID?
 
     /// The chat picked, while it's the signed-in profile's. After switching
@@ -113,6 +115,10 @@ struct BubbleView: View {
 
             Divider().overlay(AppTheme.Colors.divider)
 
+            if let screenshotNotice {
+                screenshotNoticeView(screenshotNotice)
+            }
+
             // Image Preview
             if let data = attachedImageData, let nsImage = NSImage(data: data) {
                 HStack {
@@ -190,7 +196,46 @@ struct BubbleView: View {
         )
     }
     
+    private func screenshotNoticeView(_ notice: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: AppTheme.Spacing.sm) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+                .accessibilityHidden(true)
+            Text(notice)
+                .font(AppTheme.Typography.caption)
+                .foregroundStyle(AppTheme.Colors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button("Open Settings") {
+                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+                    NSWorkspace.shared.open(url)
+                }
+            }
+            .controlSize(.small)
+            Button {
+                screenshotNotice = nil
+            } label: {
+                Image(systemName: "xmark")
+            }
+            .buttonStyle(.borderless)
+            .controlSize(.small)
+            .help("Dismiss")
+            .accessibilityLabel("Dismiss")
+        }
+        .padding(.horizontal, AppTheme.Spacing.md)
+        .padding(.vertical, AppTheme.Spacing.sm)
+        .background(AppTheme.Colors.backgroundPrimary.opacity(0.8))
+    }
+
     private func takeScreenshot() {
+        // Without Screen Recording access the capture shows only the
+        // desktop, or fails outright, and the button seemed to do nothing.
+        guard CGPreflightScreenCaptureAccess() else {
+            CGRequestScreenCaptureAccess()
+            screenshotNotice = "LocalMind needs Screen Recording access to take screenshots. Allow it in Privacy & Security, then try again."
+            return
+        }
+        screenshotNotice = nil
         // screencapture runs off the main thread, so the bubble doesn't
         // freeze while it works.
         Task {
@@ -205,6 +250,8 @@ struct BubbleView: View {
             inputIsFocused = true
             if let data {
                 attachedImageData = ModelImage.jpegData(from: data) ?? data
+            } else {
+                screenshotNotice = "The screenshot couldn't be taken. Check LocalMind's Screen Recording access in Privacy & Security."
             }
         }
     }
