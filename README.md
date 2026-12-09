@@ -332,6 +332,7 @@ Config/
 | `Cmd + T` / `Cmd + Shift + T` | Open a conversation in a tab / reopen the closed tab (tabbed layout) |
 | `Cmd + W` | Close the tab (tabbed layout) or the window |
 | `Ctrl + Tab` / `Ctrl + Shift + Tab` | Next / previous tab, or next / previous chat in the sidebar without tabs |
+| `Cmd + 1` … `Cmd + 9` | The tab at that place; `Cmd + 9` the last |
 | `Ctrl + Cmd + S` | Toggle the sidebar |
 | `Esc` or `Cmd + .` | Stop the answer that's coming in |
 | `Cmd + R` | Regenerate the last answer |

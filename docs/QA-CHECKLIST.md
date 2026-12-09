@@ -242,6 +242,8 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       tab in that place. Clicking a tab still selects it.
 - [ ] With three tabs, ⌃Tab steps right and wraps from the last to the
       first; ⇧⌃Tab steps left. Both work while typing in the message box.
+- [ ] With four tabs, ⌘2 shows the second, ⌘9 the fourth, and ⌘5 does
+      nothing. The Classic layout has no Show Tab menu.
 - [ ] ⌃⌘S (View → Toggle Sidebar) narrows the Classic sidebar to icons and
       widens it again; in the tabbed layout it opens and closes the drawer.
 - [ ] In the Classic layout, ⌃Tab opens the chat below the current one in the

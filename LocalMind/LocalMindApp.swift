@@ -26,6 +26,8 @@ extension Notification.Name {
     /// Posted by ⌃Tab (object 1) and ⇧⌃Tab (object -1); ContentView shows
     /// the next or previous tab.
     static let selectAdjacentTab = Notification.Name("LocalMind.selectAdjacentTab")
+    /// ⌘1…⌘9: the tab at that place, the object its number.
+    static let selectTabNumber = Notification.Name("LocalMind.selectTabNumber")
     /// View → Toggle Sidebar: widens or narrows the sidebar, or opens or
     /// closes the tabbed layout's drawer.
     static let toggleAppSidebar = Notification.Name("LocalMind.toggleAppSidebar")
@@ -465,6 +467,17 @@ struct LocalMindApp: App {
                     NotificationCenter.default.post(name: .selectAdjacentTab, object: -1)
                 }
                 .keyboardShortcut(.tab, modifiers: [.control, .shift])
+
+                if layout == .tabbed {
+                    Menu("Show Tab") {
+                        ForEach(1...9, id: \.self) { number in
+                            Button(number == 9 ? "Last Tab" : "Tab \(number)") {
+                                NotificationCenter.default.post(name: .selectTabNumber, object: number)
+                            }
+                            .keyboardShortcut(KeyEquivalent(Character(String(number))), modifiers: .command)
+                        }
+                    }
+                }
             }
 
             // Restores the way back to a window. Replacing `.newItem` above

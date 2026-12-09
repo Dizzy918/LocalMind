@@ -60,6 +60,13 @@ struct ChatTabBar: View {
         return ids[((index + step) % ids.count + ids.count) % ids.count]
     }
 
+    /// The tab ⌘1…⌘9 opens: the first eight by place, ⌘9 the last, as in Safari.
+    nonisolated static func tab(number: Int, in ids: [UUID]) -> UUID? {
+        guard (1...9).contains(number), !ids.isEmpty else { return nil }
+        if number == 9 { return ids.last }
+        return number <= ids.count ? ids[number - 1] : nil
+    }
+
     /// What "Close Other Tabs", or "Close Tabs to the Right", on `id` closes.
     nonisolated static func tabs(besides id: UUID, in ids: [UUID], rightOnly: Bool) -> [UUID] {
         guard let index = ids.firstIndex(of: id) else { return [] }
