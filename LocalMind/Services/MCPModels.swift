@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import Security
 
 // MARK: - JSON-RPC 2.0
 
@@ -426,5 +427,115 @@ nonisolated enum MCPRemoteText {
 
     static func formatHeaders(_ headers: [String: String]?) -> String {
         (headers ?? [:]).map { "\($0.key): \($0.value)" }.sorted().joined(separator: "\n")
+    }
+}
+
+// MARK: - Secrets
+
+/// A server's environment variable and header values: API keys and bearer
+/// tokens, as often as not. They're kept in the Keychain; the saved server
+/// list holds only their names.
+nonisolated struct MCPSecrets: Codable, Equatable, Sendable {
+    var env: [String: String] = [:]
+    var headers: [String: String] = [:]
+
+    var isEmpty: Bool {
+        env.values.allSatisfy(\.isEmpty) && headers.values.allSatisfy(\.isEmpty)
+    }
+}
+
+nonisolated extension MCPServerConfig {
+    /// The config with every environment and header value blanked, and the
+    /// values taken out.
+    func splittingSecrets() -> (config: MCPServerConfig, secrets: MCPSecrets) {
+        var stripped = self
+        var secrets = MCPSecrets()
+        switch transport {
+        case .stdio(let command, let args, let env):
+            secrets.env = env ?? [:]
+            stripped.transport = .stdio(command: command, args: args, env: env?.mapValues { _ in "" })
+        case .http(let url, let headers):
+            secrets.headers = headers ?? [:]
+            stripped.transport = .http(url: url, headers: headers?.mapValues { _ in "" })
+        }
+        return (stripped, secrets)
+    }
+
+    /// The config with its blank values filled from `secrets`. A value
+    /// already there wins: it's either from before secrets moved to the
+    /// Keychain, or newer than the Keychain's copy.
+    func fillingSecrets(_ secrets: MCPSecrets?) -> MCPServerConfig {
+        guard let secrets else { return self }
+        func fill(_ values: [String: String]?, from stored: [String: String]) -> [String: String]? {
+            guard var filled = values else { return nil }
+            for (key, value) in filled where value.isEmpty {
+                filled[key] = stored[key] ?? ""
+            }
+            return filled
+        }
+        var filled = self
+        switch transport {
+        case .stdio(let command, let args, let env):
+            filled.transport = .stdio(command: command, args: args, env: fill(env, from: secrets.env))
+        case .http(let url, let headers):
+            filled.transport = .http(url: url, headers: fill(headers, from: secrets.headers))
+        }
+        return filled
+    }
+
+    /// Whether any environment or header value is filled in.
+    var hasSecretValues: Bool { !splittingSecrets().secrets.isEmpty }
+}
+
+/// Every server's secrets as one Keychain item, so removing or renaming a
+/// server leaves nothing behind.
+nonisolated enum MCPSecretStore {
+    private static let service = "com.localmind.app.mcp-secrets"
+    private static let account = "servers"
+
+    enum Loaded {
+        case found([String: MCPSecrets])
+        case none
+        /// The Keychain couldn't be read; what it holds is left alone.
+        case unreadable
+    }
+
+    static func load() -> Loaded {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        if status == errSecItemNotFound { return .none }
+        guard status == errSecSuccess, let data = item as? Data,
+              let secrets = try? JSONDecoder().decode([String: MCPSecrets].self, from: data)
+        else { return .unreadable }
+        return .found(secrets)
+    }
+
+    /// Replaces what's stored. False when the Keychain refused.
+    @discardableResult
+    static func save(_ secrets: [String: MCPSecrets]) -> Bool {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account
+        ]
+        if secrets.isEmpty {
+            let status = SecItemDelete(query as CFDictionary)
+            return status == errSecSuccess || status == errSecItemNotFound
+        }
+        guard let data = try? JSONEncoder().encode(secrets) else { return false }
+        let update = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        if update == errSecSuccess { return true }
+        guard update == errSecItemNotFound else { return false }
+        var add = query
+        add[kSecValueData as String] = data
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
     }
 }

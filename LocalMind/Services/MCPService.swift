@@ -149,12 +149,22 @@ final class MCPService {
     private func loadConfigs() {
         if let data = UserDefaults.standard.data(forKey: "mcpServerConfigs"),
            let configs = try? JSONDecoder().decode([MCPServerConfig].self, from: data) {
-            serverConfigs = configs.map(Self.migrate)
+            let loaded = MCPSecretStore.load()
+            if case .unreadable = loaded { secretsUnreadable = true }
+            let secrets: [String: MCPSecrets]
+            if case .found(let stored) = loaded { secrets = stored } else { secrets = [:] }
+            serverConfigs = configs.map { Self.migrate($0).fillingSecrets(secrets[$0.name]) }
+            // Also moves keys saved in the clear by earlier versions into
+            // the Keychain.
             saveConfigs()
         } else {
             serverConfigs = []
         }
     }
+
+    /// Set when the Keychain couldn't be read at launch. Its copy of the
+    /// servers' keys is then left as it is, and the list is saved as before.
+    @ObservationIgnored private var secretsUnreadable = false
 
     /// Cleans up older saved entries that point at things that no longer
     /// work: hardcoded npx paths, and the npm packages that upstream MCP
@@ -205,8 +215,23 @@ final class MCPService {
         return fixed
     }
 
+    /// The server list goes to UserDefaults without its environment and
+    /// header values — API keys, often — which go to the Keychain. If the
+    /// Keychain refuses, they're saved with the list as before rather than
+    /// lost.
     private func saveConfigs() {
-        if let data = try? JSONEncoder().encode(serverConfigs) {
+        var toSave = serverConfigs
+        if !secretsUnreadable {
+            let split = serverConfigs.map { $0.splittingSecrets() }
+            var secrets: [String: MCPSecrets] = [:]
+            for (config, values) in split where !values.isEmpty {
+                secrets[config.name] = values
+            }
+            if MCPSecretStore.save(secrets) {
+                toSave = split.map(\.config)
+            }
+        }
+        if let data = try? JSONEncoder().encode(toSave) {
             UserDefaults.standard.set(data, forKey: "mcpServerConfigs")
         }
     }

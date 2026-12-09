@@ -427,3 +427,48 @@ final class MCPHTTPFailureMessageTests: XCTestCase {
         XCTAssertEqual(MCPClient.httpFailureMessage(status: 502, body: "<html>Bad gateway</html>"), "HTTP 502 from server")
     }
 }
+
+final class MCPSecretsTests: XCTestCase {
+
+    func testSplittingBlanksValuesAndKeepsNames() {
+        let config = MCPServerConfig(
+            name: "Todoist",
+            transport: .stdio(command: "npx", args: ["-y", "todoist"], env: ["TODOIST_API_TOKEN": "s3cret", "EMPTY": ""]),
+            enabled: true
+        )
+        let (stripped, secrets) = config.splittingSecrets()
+        XCTAssertEqual(stripped.transport, .stdio(command: "npx", args: ["-y", "todoist"], env: ["TODOIST_API_TOKEN": "", "EMPTY": ""]))
+        XCTAssertEqual(secrets.env["TODOIST_API_TOKEN"], "s3cret")
+        XCTAssertFalse(stripped.hasSecretValues, "nothing secret is left in what's saved")
+        XCTAssertEqual(stripped.fillingSecrets(secrets), config, "filling puts it back as it was")
+    }
+
+    func testHeadersRoundTrip() {
+        let config = MCPServerConfig(
+            name: "Remote",
+            transport: .http(url: "https://example.com/mcp", headers: ["Authorization": "Bearer abc"]),
+            enabled: true
+        )
+        let (stripped, secrets) = config.splittingSecrets()
+        XCTAssertEqual(stripped.transport, .http(url: "https://example.com/mcp", headers: ["Authorization": ""]))
+        XCTAssertEqual(stripped.fillingSecrets(secrets), config)
+    }
+
+    func testAValueSavedInTheClearWinsOverTheKeychain() {
+        // Saved by an older version, or while the Keychain was unreadable.
+        let config = MCPServerConfig(
+            name: "S",
+            transport: .stdio(command: "x", args: [], env: ["KEY": "newer", "OTHER": ""]),
+            enabled: true
+        )
+        let filled = config.fillingSecrets(MCPSecrets(env: ["KEY": "older", "OTHER": "kept"]))
+        XCTAssertEqual(filled.transport, .stdio(command: "x", args: [], env: ["KEY": "newer", "OTHER": "kept"]))
+        XCTAssertEqual(config.fillingSecrets(nil), config)
+    }
+
+    func testNoEnvironmentStaysNone() {
+        let config = MCPServerConfig(name: "N", transport: .stdio(command: "x", args: [], env: nil), enabled: false)
+        XCTAssertTrue(config.splittingSecrets().secrets.isEmpty)
+        XCTAssertEqual(config.fillingSecrets(MCPSecrets(env: ["A": "b"])), config)
+    }
+}
