@@ -826,6 +826,12 @@ struct SidebarView: View {
                           let id = ChatTabBar.tab(after: selectedConversationID, in: listedConversations.map(\.id), step: request.step)
                     else { return }
                     selectedConversationID = id
+                }
+                // A chat chosen anywhere else — ⌃Tab, ⌘T, a link, a
+                // notification, Undo — is brought into view in the list.
+                // Without an anchor a row already showing doesn't move.
+                .onChange(of: selectedConversationID) { _, id in
+                    guard let id, listedConversations.contains(where: { $0.id == id }) else { return }
                     withAnimation(AppTheme.Animations.quick) { listProxy.scrollTo(id) }
                 }
             }
