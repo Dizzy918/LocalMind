@@ -668,20 +668,47 @@ final class DataStore {
         guard !terms.isEmpty else { return [] }
 
         let activeID = activeProfileID()
-        return conversations
-            // Search must stay within the active profile — otherwise profile A
-            // could surface profile B's chats. Mirrors conversationsForSelection.
-            // Checked first: it's cheap, and other profiles' messages needn't
-            // be searched at all.
-            .filter { convo in
-                if let active = activeID {
-                    return convo.profileID == active
-                } else {
-                    return convo.profileID == nil
-                }
-            }
-            .filter { Self.matches($0, terms: terms) }
+        // Search must stay within the active profile — otherwise profile A
+        // could surface profile B's chats. Mirrors conversationsForSelection.
+        // Checked first: it's cheap, and other profiles' messages needn't
+        // be searched at all.
+        let candidates = conversations.filter { $0.profileID == activeID }
+        return Self.matching(candidates, terms: terms)
             .sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    /// The conversations whose title or messages hold every term. It runs on
+    /// every keystroke in the sidebar's search, over every message, so a
+    /// long history is searched on all cores.
+    nonisolated static func matching(_ conversations: [Conversation], terms: [String]) -> [Conversation] {
+        guard conversations.count > 64 else {
+            return conversations.filter { matches($0, terms: terms) }
+        }
+        let hits = SearchHits(count: conversations.count)
+        DispatchQueue.concurrentPerform(iterations: conversations.count) { index in
+            if matches(conversations[index], terms: terms) { hits.mark(index) }
+        }
+        return hits.indices.map { conversations[$0] }
+    }
+
+    /// Which conversations matched, marked from many threads at once.
+    private nonisolated final class SearchHits: @unchecked Sendable {
+        private var matched: [Bool]
+        private let lock = NSLock()
+
+        init(count: Int) { matched = Array(repeating: false, count: count) }
+
+        func mark(_ index: Int) {
+            lock.lock()
+            matched[index] = true
+            lock.unlock()
+        }
+
+        var indices: [Int] {
+            lock.lock()
+            defer { lock.unlock() }
+            return matched.indices.filter { matched[$0] }
+        }
     }
 
     /// Returns a short snippet around the first query match within a conversation's

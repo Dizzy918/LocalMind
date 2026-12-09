@@ -256,6 +256,18 @@ final class DataStoreTests: XCTestCase {
         XCTAssertEqual(loaded.first { $0.id == saved[0] }?.messages.first?.content.count, 72_000)
     }
 
+    func testSearchingAManyChatsFindsTheSameAsOneByOne() {
+        let chats = (0..<300).map { index in
+            Conversation(title: "Chat \(index)", messages: [
+                ChatMessage(role: .user, content: index % 7 == 0 ? "about Lisbon trams" : "nothing here \(index)")
+            ])
+        }
+        let found = DataStore.matching(chats, terms: ["lisbon", "TRAMS"])
+        XCTAssertEqual(found.map(\.id), chats.filter { $0.messages[0].content.contains("Lisbon") }.map(\.id),
+                       "the same chats, in the same order")
+        XCTAssertEqual(found.count, 43)
+    }
+
     func testUndoIsLetGoByForgettingAndByDeletingEverything() {
         let first = Conversation(title: "First")
         dataStore.saveConversation(first)
