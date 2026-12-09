@@ -27,7 +27,7 @@ LocalMind makes **no connections to the internet on its own** — only when you 
 
 4. **Web pages you add.** Adding a page to the knowledge base by its address, dropping a link into a chat, or the Shortcuts action that adds a page downloads that one page, once, when you ask; only its text is kept. Nothing else is fetched and the address isn't sent anywhere else.
 
-5. **Software updates.** Update checks fetch a static file from this repository's GitHub releases to compare version numbers. No identifier, no telemetry — a plain HTTPS GET that can be disabled in Settings.
+5. **Software updates.** Update checks fetch a static file from this repository's GitHub releases to compare version numbers. No identifier, no telemetry — a plain HTTPS GET that can be turned off in Settings → About → Check for updates automatically.
 
 That's the whole list.
 

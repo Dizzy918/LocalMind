@@ -39,6 +39,7 @@ struct SettingsView: View {
     @AppStorage("bubbleWindowAlwaysOnTop") private var bubbleWindowAlwaysOnTop: Bool = false
     @AppStorage("autoReadResponses") private var autoReadResponses: Bool = false
     @AppStorage(AnswerNotifier.enabledKey) private var notifyWhenAnswerReady: Bool = true
+    @AppStorage(UpdaterService.automaticChecksKey) private var automaticUpdateChecks: Bool = false
     @AppStorage("enableGlobalShortcut") private var enableGlobalShortcut: Bool = false
     @AppStorage("defaultSystemPrompt") private var defaultSystemPrompt: String = "You are LocalMind, a helpful, concise AI assistant. Provide clear, actionable responses. Use markdown formatting when appropriate."
     @AppStorage("contextMessageLimit") private var contextMessageLimit: Int = 10
@@ -806,9 +807,30 @@ struct SettingsView: View {
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 350)
             }
+            updateControls
             Spacer()
         }
         .padding(AppTheme.Spacing.xl)
+    }
+
+    /// The only connection LocalMind makes on its own: a check for a newer
+    /// version. PRIVACY.md promises it can be switched off here.
+    private var updateControls: some View {
+        VStack(spacing: AppTheme.Spacing.sm) {
+            Toggle("Check for updates automatically", isOn: $automaticUpdateChecks)
+                .onChange(of: automaticUpdateChecks) { _, enabled in
+                    UpdaterService.setAutomaticChecks(enabled)
+                }
+            Text("Fetches a small file from GitHub listing the latest version. Nothing about you or your Mac is sent.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 350)
+            Button("Check for Updates Now") {
+                UpdaterService.shared.checkForUpdates()
+            }
+            .controlSize(.small)
+        }
     }
 }
 
