@@ -320,15 +320,12 @@ final class DataStore {
         guard let deleted = recentlyDeleted else { return nil }
         recentlyDeleted = nil
         let conversation = deleted.conversation
-        saveConversation(conversation)
+        restore(conversation)
         if let draft = deleted.draft {
             defaults.set(draft, forKey: Self.draftKey(for: conversation.id))
         }
         if let attachments = deleted.draftAttachments {
             defaults.set(attachments, forKey: Self.draftAttachmentsKey(for: conversation.id))
-        }
-        Task { @MainActor in
-            await ChatMemoryStore.shared.indexConversation(conversation)
         }
         return conversation.id
     }
@@ -503,13 +500,49 @@ final class DataStore {
     /// message list is ordered by timestamp so the merged history reads
     /// chronologically even when the source conversation is the older one.
     /// (Swift's sort is stable, so same-timestamp messages keep their order.)
-    func mergeConversation(_ source: Conversation, into target: Conversation) {
-        guard source.id != target.id else { return }
+    ///
+    /// Works on the stored copies: the sidebar hands over the ones its rows
+    /// were drawn with, which can be missing an answer that came in since.
+    /// Returns what `undoMerge` needs to put both back.
+    @discardableResult
+    func mergeConversation(_ source: Conversation, into target: Conversation) -> MergeUndo? {
+        guard source.id != target.id else { return nil }
+        let source = stored(source)
+        let target = stored(target)
         var merged = target
         merged.messages = (target.messages + source.messages).sorted { $0.timestamp < $1.timestamp }
         merged.updatedAt = Date()
         saveConversation(merged)
         deleteConversation(source)
+        return MergeUndo(source: source, target: target, mergedMessageIDs: merged.messages.map(\.id))
+    }
+
+    /// The two chats as they were before a merge.
+    nonisolated struct MergeUndo {
+        let source: Conversation
+        let target: Conversation
+        let mergedMessageIDs: [UUID]
+    }
+
+    /// Splits a merge back into its two chats — unless the merged chat has
+    /// changed since, when putting it back would lose what was added.
+    /// Returns whether it did.
+    @discardableResult
+    func undoMerge(_ undo: MergeUndo) -> Bool {
+        guard let merged = conversations.first(where: { $0.id == undo.target.id }),
+              merged.messages.map(\.id) == undo.mergedMessageIDs,
+              !conversations.contains(where: { $0.id == undo.source.id }) else { return false }
+        restore(undo.target)
+        restore(undo.source)
+        return true
+    }
+
+    /// Saves a chat back as it was and lets memory index it again.
+    private func restore(_ conversation: Conversation) {
+        saveConversation(conversation)
+        Task { @MainActor in
+            await ChatMemoryStore.shared.indexConversation(conversation)
+        }
     }
 
     // MARK: - Tags

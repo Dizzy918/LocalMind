@@ -191,7 +191,9 @@ struct SidebarView: View {
                 source: source,
                 allConversations: dataStore.conversations,
                 onPick: { target in
-                    dataStore.mergeConversation(source, into: target)
+                    if let undo = dataStore.mergeConversation(source, into: target) {
+                        registerUndo(ofMerge: undo)
+                    }
                     if selectedConversationID == source.id {
                         selectedConversationID = target.id
                     }
@@ -943,6 +945,20 @@ struct SidebarView: View {
         withAnimation(AppTheme.Animations.quick) {
             selectedConversationID = id
         }
+    }
+
+    /// Puts "Undo Merge" in the Edit menu: both chats come back as they were.
+    private func registerUndo(ofMerge undo: DataStore.MergeUndo) {
+        undoManager?.registerUndo(withTarget: dataStore) { store in
+            MainActor.assumeIsolated {
+                if store.undoMerge(undo) {
+                    NotificationCenter.default.post(name: .openConversation, object: undo.source.id)
+                } else {
+                    NSSound.beep()
+                }
+            }
+        }
+        undoManager?.setActionName("Merge Chats")
     }
 
     /// Puts "Undo Delete Chat" in the Edit menu. It opens the chat it brings

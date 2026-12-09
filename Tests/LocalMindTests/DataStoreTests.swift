@@ -61,6 +61,48 @@ final class DataStoreTests: XCTestCase {
         XCTAssertFalse(dataStore.conversations.contains { $0.id == source.id })
     }
 
+    func testUndoingAMergeSplitsTheChatsBack() throws {
+        let source = Conversation(title: "Source", messages: [ChatMessage(role: .user, content: "from source")])
+        let target = Conversation(title: "Target", messages: [ChatMessage(role: .user, content: "from target")])
+        dataStore.saveConversation(source)
+        dataStore.saveConversation(target)
+
+        let undo = try XCTUnwrap(dataStore.mergeConversation(source, into: target))
+        XCTAssertTrue(dataStore.undoMerge(undo))
+        XCTAssertEqual(dataStore.conversations.first { $0.id == target.id }?.messages.map(\.content), ["from target"])
+        XCTAssertEqual(dataStore.conversations.first { $0.id == source.id }?.messages.map(\.content), ["from source"])
+        XCTAssertFalse(dataStore.undoMerge(undo), "already split")
+    }
+
+    func testAMergeIsntUndoneOnceTheMergedChatHasMoved() throws {
+        let source = Conversation(title: "Source", messages: [ChatMessage(role: .user, content: "a")])
+        let target = Conversation(title: "Target", messages: [ChatMessage(role: .user, content: "b")])
+        dataStore.saveConversation(source)
+        dataStore.saveConversation(target)
+        let undo = try XCTUnwrap(dataStore.mergeConversation(source, into: target))
+
+        var merged = try XCTUnwrap(dataStore.conversations.first { $0.id == target.id })
+        merged.messages.append(ChatMessage(role: .assistant, content: "new answer"))
+        dataStore.saveConversation(merged)
+
+        XCTAssertFalse(dataStore.undoMerge(undo), "undoing would lose the new answer")
+        XCTAssertEqual(dataStore.conversations.first { $0.id == target.id }?.messages.count, 3)
+    }
+
+    func testMergeUsesTheStoredChatNotAStaleCopy() {
+        var target = Conversation(title: "Target", messages: [ChatMessage(role: .user, content: "q")])
+        let stale = target
+        dataStore.saveConversation(target)
+        target.messages.append(ChatMessage(role: .assistant, content: "answer that came in"))
+        dataStore.saveConversation(target)
+        let source = Conversation(title: "Source", messages: [ChatMessage(role: .user, content: "s")])
+        dataStore.saveConversation(source)
+
+        dataStore.mergeConversation(source, into: stale)
+        XCTAssertTrue(dataStore.conversations.first { $0.id == target.id }?.messages
+            .contains { $0.content == "answer that came in" } ?? false)
+    }
+
     // MARK: - Compression round-trip
 
     func testLargeConversationSurvivesCompressionRoundTrip() {
