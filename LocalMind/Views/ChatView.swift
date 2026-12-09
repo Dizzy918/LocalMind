@@ -1720,7 +1720,9 @@ struct ChatView: View {
         for prefix in ["Title: ", "title: ", "Title - ", "**Title:** "] where title.hasPrefix(prefix) {
             title = String(title.dropFirst(prefix.count))
         }
-        // Quotes and markdown emphasis the prompt asked the model to leave out.
+        // Quotes and markdown emphasis the prompt asked the model to leave
+        // out, around the title or inside it ("Planning a **Kyoto** Trip").
+        title = MarkdownPlainText.inline(title)
         title = title.trimmingCharacters(in: CharacterSet(charactersIn: "\"'“”‘’*_#`").union(.whitespaces))
         if title.hasSuffix(".") { title.removeLast() }
         guard !title.isEmpty, title.count <= 60 else { return nil }
