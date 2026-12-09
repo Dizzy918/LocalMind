@@ -16,7 +16,14 @@ struct BubbleView: View {
 
     @State private var inputText = ""
     @State private var attachedImageData: Data?
-    @State private var selectedConversationID: UUID?
+    @State private var pickedConversationID: UUID?
+
+    /// The chat picked, while it's the signed-in profile's. After switching
+    /// profiles the bubble used to keep showing, and sending into, the last
+    /// profile's chat.
+    private var selectedConversationID: UUID? {
+        pickedConversationID.flatMap { dataStore.belongsToActiveProfile($0) ? $0 : nil }
+    }
     @FocusState private var inputIsFocused: Bool
 
     /// The bubble reflects the shared generation service, so an answer it
@@ -59,7 +66,10 @@ struct BubbleView: View {
         VStack(spacing: 0) {
             // Header
             HStack {
-                Picker("Conversation", selection: $selectedConversationID) {
+                Picker("Conversation", selection: Binding(
+                    get: { selectedConversationID },
+                    set: { pickedConversationID = $0 }
+                )) {
                     Text("New Conversation").tag(UUID?.none)
                     Divider()
                     ForEach(pickerConversations) { conversation in
@@ -237,7 +247,7 @@ struct BubbleView: View {
         targetConversation.updateTitleIfNeeded()
         targetConversation.updatedAt = Date()
         dataStore.saveConversation(targetConversation)
-        selectedConversationID = targetConversation.id
+        pickedConversationID = targetConversation.id
 
         inputText = ""
         attachedImageData = nil
