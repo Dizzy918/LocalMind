@@ -1498,6 +1498,7 @@ final class KnowledgeBaseStore {
                 try? FileManager.default.removeItem(at: legacyURL)
             } catch {
                 Self.logger.error("Knowledge base not saved: \(error.localizedDescription, privacy: .public)")
+                SaveFailureReporter.report(error)
             }
         }
     }

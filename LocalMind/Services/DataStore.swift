@@ -198,6 +198,7 @@ final class DataStore {
             return true
         } catch {
             Self.logger.error("Failed to write \(url.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            SaveFailureReporter.report(error)
             return false
         }
     }
