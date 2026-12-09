@@ -105,6 +105,7 @@ Notable changes to LocalMind. Dates are release dates.
 
 ### Fixed
 - Deleting a saved prompt from the Prompt Library asks first; one click on its trash button removed it
+- **Delete Tag Everywhere…** asks first, saying how many chats it comes off
 - **Delete Project…** asks first, and says its chats are kept; one click used to remove the project's instructions and defaults
 - A document's trash button in the knowledge base asks before removing it (and its right-click menu has Remove… too); one click took it and its index away, with no way back but adding and indexing it again
 - A generated chat title loses Markdown inside it too ("Planning a **Kyoto** Trip"), not only around it

@@ -72,6 +72,8 @@ struct SidebarView: View {
     @State private var editingProject: Project?
     /// A project waiting on "Delete?" — its instructions and defaults go.
     @State private var projectPendingDeletion: Project?
+    /// A tag waiting on "Delete everywhere?".
+    @State private var tagPendingDeletion: String?
     @State private var isCreatingProject = false
     /// Tag currently filtering the list; nil shows everything.
     @State private var activeTag: String?
@@ -275,10 +277,9 @@ struct SidebarView: View {
                     .buttonStyle(.plain)
                     .contextMenu {
                         Button(role: .destructive) {
-                            if activeTag == tag { activeTag = nil }
-                            dataStore.deleteTagEverywhere(tag)
+                            tagPendingDeletion = tag
                         } label: {
-                            Label("Delete tag everywhere", systemImage: "trash")
+                            Label("Delete Tag Everywhere…", systemImage: "trash")
                         }
                     }
                 }
@@ -289,6 +290,24 @@ struct SidebarView: View {
         // A filter that survives into a section with no matches looks like an
         // empty app, so it clears when the section changes.
         .onChange(of: selectedSelection) { _, _ in activeTag = nil }
+        .confirmationDialog(
+            "Delete the tag “\(tagPendingDeletion ?? "")” everywhere?",
+            isPresented: Binding(
+                get: { tagPendingDeletion != nil },
+                set: { if !$0 { tagPendingDeletion = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: tagPendingDeletion
+        ) { tag in
+            Button("Delete Tag", role: .destructive) {
+                if activeTag == tag { activeTag = nil }
+                dataStore.deleteTagEverywhere(tag)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { tag in
+            let count = dataStore.conversations.filter { $0.tags.contains(tag.lowercased()) }.count
+            Text("It comes off \(count == 1 ? "the chat" : "all \(count) chats") it's on. The chats are kept.")
+        }
     }
 
     // MARK: - App Header
