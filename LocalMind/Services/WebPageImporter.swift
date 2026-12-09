@@ -88,7 +88,7 @@ nonisolated enum WebPageImporter {
         request.setValue("text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8", forHTTPHeaderField: "Accept")
         let downloaded: (Data, URLResponse)
         do {
-            downloaded = try await session.data(for: request)
+            downloaded = try await download(request, session: session)
         } catch let error as URLError where error.code == .appTransportSecurityRequiresSecureConnection {
             guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false), parts.scheme == "http" else {
                 throw ImportError.insecure
@@ -105,6 +105,41 @@ nonisolated enum WebPageImporter {
         return try await Task.detached(priority: .utility) {
             try WebPageImporter.page(from: data, response: response, requestedURL: url)
         }.value
+    }
+
+    /// The response body, read as it arrives so an oversized download stops
+    /// at the limit instead of filling memory first. An error status is
+    /// reported without reading the body at all.
+    static func download(_ request: URLRequest, session: URLSession) async throws -> (Data, URLResponse) {
+        let (bytes, response) = try await session.bytes(for: request)
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            bytes.task.cancel()
+            throw ImportError.httpStatus(http.statusCode)
+        }
+        if response.expectedContentLength > Int64(maxBytes) {
+            bytes.task.cancel()
+            throw ImportError.tooLarge
+        }
+        var data = Data()
+        if response.expectedContentLength > 0 {
+            data.reserveCapacity(Int(response.expectedContentLength))
+        }
+        let chunkSize = 65_536
+        var chunk: [UInt8] = []
+        chunk.reserveCapacity(chunkSize)
+        for try await byte in bytes {
+            chunk.append(byte)
+            guard chunk.count == chunkSize else { continue }
+            data.append(contentsOf: chunk)
+            chunk.removeAll(keepingCapacity: true)
+            if data.count > maxBytes {
+                bytes.task.cancel()
+                throw ImportError.tooLarge
+            }
+        }
+        data.append(contentsOf: chunk)
+        guard data.count <= maxBytes else { throw ImportError.tooLarge }
+        return (data, response)
     }
 
     /// The page in a downloaded response: HTML is reduced to its readable

@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import os
 
 /// Every MCP child process currently running, so they can be stopped
 /// synchronously when the app quits.
@@ -118,6 +119,7 @@ nonisolated final class MCPProcessRegistry: @unchecked Sendable {
 
 actor MCPClient: Sendable {
     nonisolated let config: MCPServerConfig
+    nonisolated private static let logger = Logger(subsystem: "com.localmind.app", category: "MCP")
     nonisolated let transport: MCPTransport
 
     private var state: MCPConnectionState = .disconnected
@@ -497,7 +499,7 @@ actor MCPClient: Sendable {
         }
         guard finished.wait(timeout: .now() + 10) == .success else {
             proc.terminate()
-            print("MCPClient: login shell took too long to report PATH; using defaults")
+            Self.logger.notice("Login shell took too long to report PATH; using defaults")
             return fallback
         }
 
@@ -514,15 +516,15 @@ actor MCPClient: Sendable {
 
     private func startReadingStderr(_ pipe: Pipe) {
         // Capture server stderr into the per-client ring buffer so the UI
-        // can show it on demand. Also mirrors to Xcode console for the
-        // developer-debug case.
+        // can show it on demand. Also mirrored to the system log at debug
+        // level for developers.
         let lines = PipeLines.stream(from: pipe.fileHandleForReading)
         Task.detached(priority: .utility) { [weak self] in
             // Ends when the process exits and closes its end of the pipe.
             for await line in lines {
                 guard let self else { break }
                 await self.appendLog(.init(timestamp: Date(), source: .stderr, text: line))
-                print("[MCP \(self.config.name) stderr] \(line)")
+                Self.logger.debug("[\(self.config.name, privacy: .public) stderr] \(line)")
             }
         }
     }

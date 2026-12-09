@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import os
 #if os(macOS)
 import AppKit
 #endif
@@ -17,6 +18,7 @@ import AppKit
 @Observable
 @MainActor
 final class MCPService {
+    nonisolated private static let logger = Logger(subsystem: "com.localmind.app", category: "MCP")
     private var clients: [String: MCPClient] = [:]
     private var serverConfigs: [MCPServerConfig] = []
     private let dataStore: DataStore
@@ -431,7 +433,7 @@ final class MCPService {
                         ))
                     }
                 } catch {
-                    print("MCPService: Failed to list tools from \(serverName): \(error)")
+                    Self.logger.error("Couldn’t list tools from \(serverName, privacy: .public): \(error.localizedDescription, privacy: .public)")
                 }
             }
         }
