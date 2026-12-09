@@ -232,9 +232,9 @@ final class DataStoreTests: XCTestCase {
     }
 
     func testProfileDeletionSaysWhatGoes() {
-        XCTAssertEqual(SignInView.deletionMessage(chatCount: 0), "It has no chats. This can\u{2019}t be undone.")
-        XCTAssertEqual(SignInView.deletionMessage(chatCount: 1), "Its 1 chat will be deleted too. This can\u{2019}t be undone.")
-        XCTAssertEqual(SignInView.deletionMessage(chatCount: 12), "Its 12 chats will be deleted too. This can\u{2019}t be undone.")
+        XCTAssertEqual(SignInView.deletionMessage(chatCount: 0), "It has no chats. Its projects, automations and focus sessions go with it. This can\u{2019}t be undone.")
+        XCTAssertEqual(SignInView.deletionMessage(chatCount: 1), "Its 1 chat will be deleted too. Its projects, automations and focus sessions go with it. This can\u{2019}t be undone.")
+        XCTAssertEqual(SignInView.deletionMessage(chatCount: 12), "Its 12 chats will be deleted too. Its projects, automations and focus sessions go with it. This can\u{2019}t be undone.")
     }
 
     func testLaunchReadsEveryChatPlainOrCompressedAndSkipsBrokenFiles() throws {
