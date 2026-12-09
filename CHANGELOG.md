@@ -114,7 +114,7 @@ Notable changes to LocalMind. Dates are release dates.
 ### Fixed
 - Importing chats exported by another profile on this Mac puts them in the profile importing them; they used to go back to the old profile, unseen.
 - VoiceOver names the quick panel's gear menu "More", and pointing at it says so.
-- Plain-text copies no longer take a line like "|x| = 3" for a table row.
+- Plain-text copies find tables as the chat does — a header and an alignment row — so a line like "|x| = 3" is no longer taken for a row, and a table written without outer pipes still becomes columns.
 - A chat started with ⌘N, or opened from a notification, the menu bar panel or a link, brings its window to the front; with Settings or the Focus Timer in front it appeared behind them
 - In the tabbed layout, **⌘W** with Settings or the Focus Timer in front closes that window; it closed a chat tab in the window behind
 - A `localmind://open` link, or an answer's notification, for a chat of another profile on the Mac does nothing, rather than opening that profile's chat

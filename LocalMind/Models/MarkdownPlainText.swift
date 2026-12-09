@@ -24,7 +24,21 @@ nonisolated enum MarkdownPlainText {
                     return String(line.dropFirst(min(indent, fence.indent)))
                 }
             case .prose(let lines):
-                output += lines.compactMap(proseLine)
+                var index = 0
+                while index < lines.count {
+                    // A table as the chat shows one: a header, an alignment
+                    // row, then rows until a blank line.
+                    if let found = MessageMarkdownView.table(in: lines, at: index) {
+                        let indent = String(lines[index].prefix(while: { $0 == " " || $0 == "\t" }))
+                        output += ([found.0.header] + found.0.rows).map { cells in
+                            indent + cells.map(inline).joined(separator: "\t")
+                        }
+                        index = found.1
+                    } else {
+                        output.append(proseLine(lines[index]))
+                        index += 1
+                    }
+                }
             }
         }
         return output.joined(separator: "\n")
@@ -41,9 +55,8 @@ nonisolated enum MarkdownPlainText {
         return String(flattened.prefix(limit)).trimmingCharacters(in: .whitespaces) + "…"
     }
 
-    /// One line of prose, or nil for a line that's only Markdown (a table's
-    /// alignment row).
-    private static func proseLine(_ line: String) -> String? {
+    /// One line of prose.
+    private static func proseLine(_ line: String) -> String {
         let indent = String(line.prefix(while: { $0 == " " || $0 == "\t" }))
         var body = String(line.dropFirst(indent.count))
 
@@ -52,12 +65,6 @@ nonisolated enum MarkdownPlainText {
         if compact.count >= 3, let first = compact.first, "-*_".contains(first),
            compact.allSatisfy({ $0 == first }) {
             return ""
-        }
-
-        if isTableRow(body) {
-            let cells = tableCells(body)
-            if cells.allSatisfy(isAlignmentCell) { return nil }
-            return indent + cells.map(inline).joined(separator: "\t")
         }
 
         // Quote markers, as many as are nested.
@@ -77,32 +84,6 @@ nonisolated enum MarkdownPlainText {
         }
 
         return indent + inline(body)
-    }
-
-    /// A row between pipes, as models write tables. Pipes at both ends, so
-    /// "|x| = 3" stays maths.
-    private static func isTableRow(_ line: String) -> Bool {
-        let trimmed = line.trimmingCharacters(in: .whitespaces)
-        return trimmed.count > 2 && trimmed.hasPrefix("|") && trimmed.hasSuffix("|")
-            && trimmed.dropFirst().dropLast().contains("|")
-    }
-
-    private static func tableCells(_ line: String) -> [String] {
-        var trimmed = line.trimmingCharacters(in: .whitespaces)
-        if trimmed.hasPrefix("|") { trimmed.removeFirst() }
-        if trimmed.hasSuffix("|") && !trimmed.hasSuffix("\\|") { trimmed.removeLast() }
-        // "\|" is a pipe inside a cell.
-        let placeholder = "\u{0}"
-        return trimmed.replacingOccurrences(of: "\\|", with: placeholder)
-            .components(separatedBy: "|")
-            .map {
-                $0.replacingOccurrences(of: placeholder, with: "|")
-                    .trimmingCharacters(in: .whitespaces)
-            }
-    }
-
-    private static func isAlignmentCell(_ cell: String) -> Bool {
-        cell.range(of: #"^:?-{1,}:?$"#, options: .regularExpression) != nil
     }
 
     /// Inline Markdown: code spans first, so nothing inside them is touched.

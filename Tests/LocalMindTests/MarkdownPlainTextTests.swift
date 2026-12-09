@@ -75,6 +75,17 @@ final class MarkdownPlainTextTests: XCTestCase {
         XCTAssertEqual(MarkdownPlainText.convert(markdown), "Name\tScore\nAna\t3 | 4")
     }
 
+    func testATableWithoutOuterPipesStillBecomesColumns() {
+        let markdown = """
+        City | Rain
+        --- | ---
+        Oslo | *lots*
+
+        After.
+        """
+        XCTAssertEqual(MarkdownPlainText.convert(markdown), "City\tRain\nOslo\tlots\n\nAfter.")
+    }
+
     func testAbsoluteValuesArentTakenForATable() {
         XCTAssertEqual(MarkdownPlainText.convert("If |x| = 3, then x = ±3"), "If |x| = 3, then x = ±3")
         XCTAssertEqual(MarkdownPlainText.convert("|x| = 3"), "|x| = 3")
