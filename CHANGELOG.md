@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- **Undo** a chat deleted from the sidebar: for ten seconds after it goes, a bar under the list names it with an Undo button that brings it back with its unsent draft
 - **⌘1** to **⌘8** show the tab at that place and **⌘9** the last, as in Safari
 - **⌘L** puts the cursor in the message box, wherever focus is in the chat
 - **Copy Link** in a chat's right-click menu in the sidebar: a `localmind://open?id=…` link that opens the chat from Notes, a reminder or any other app

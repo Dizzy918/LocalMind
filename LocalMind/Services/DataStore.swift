@@ -31,6 +31,16 @@ final class DataStore {
     private(set) var promptSnippets: [PromptSnippet] = []
     private(set) var projects: [Project] = []
     private(set) var pipelines: [AgentPipeline] = []
+    /// The chat last deleted from the sidebar, kept so Undo can bring it back.
+    private(set) var recentlyDeleted: DeletedConversation?
+
+    /// A deleted chat with the unsent draft it had.
+    nonisolated struct DeletedConversation: Identifiable {
+        let conversation: Conversation
+        let draft: Any?
+        let draftAttachments: Any?
+        var id: UUID { conversation.id }
+    }
 
     private let fileManager = FileManager.default
     let baseDirectory: URL
@@ -272,7 +282,18 @@ final class DataStore {
         "draft_attachments_\(conversationID.uuidString)"
     }
 
-    func deleteConversation(_ conversation: Conversation) {
+    /// Deletes a chat. With `undoable`, it's kept in `recentlyDeleted` until
+    /// the next delete or `forgetRecentlyDeleted()`, for `undoDelete()`.
+    func deleteConversation(_ conversation: Conversation, undoable: Bool = false) {
+        if undoable {
+            recentlyDeleted = DeletedConversation(
+                conversation: stored(conversation),
+                draft: defaults.object(forKey: Self.draftKey(for: conversation.id)),
+                draftAttachments: defaults.object(forKey: Self.draftAttachmentsKey(for: conversation.id))
+            )
+        } else if recentlyDeleted?.id == conversation.id {
+            recentlyDeleted = nil
+        }
         conversations.removeAll { $0.id == conversation.id }
         // Unsent text typed into a deleted chat shouldn't outlive it.
         defaults.removeObject(forKey: Self.draftKey(for: conversation.id))
@@ -290,6 +311,31 @@ final class DataStore {
             ChatMemoryStore.shared.forget(conversationID: deletedID)
         }
         onConversationsDeleted?([deletedID])
+    }
+
+    /// Brings back the chat last deleted with `undoable`, with its draft, and
+    /// lets memory index it again. Returns its ID.
+    @discardableResult
+    func undoDelete() -> UUID? {
+        guard let deleted = recentlyDeleted else { return nil }
+        recentlyDeleted = nil
+        let conversation = deleted.conversation
+        saveConversation(conversation)
+        if let draft = deleted.draft {
+            defaults.set(draft, forKey: Self.draftKey(for: conversation.id))
+        }
+        if let attachments = deleted.draftAttachments {
+            defaults.set(attachments, forKey: Self.draftAttachmentsKey(for: conversation.id))
+        }
+        Task { @MainActor in
+            await ChatMemoryStore.shared.indexConversation(conversation)
+        }
+        return conversation.id
+    }
+
+    /// Lets go of the chat Undo could bring back.
+    func forgetRecentlyDeleted() {
+        recentlyDeleted = nil
     }
 
     /// Imports a JSON file produced by either `Export All` (an array of conversations)
@@ -346,6 +392,7 @@ final class DataStore {
     }
 
     func deleteAllConversations() {
+        recentlyDeleted = nil
         let deletedIDs = conversations.map(\.id)
         conversations.removeAll()
         for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("draft_") {
