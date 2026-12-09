@@ -254,6 +254,12 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       sidebar and ⇧⌃Tab the one above, scrolling the list to keep it in view.
       With a search or a tag filter on, they step through what's listed.
 - [ ] Switch profiles: the sidebar and tab strip show only that profile's chats.
+- [ ] Turn on Reduce Motion in System Settings → Accessibility → Display and
+      send a message: the typing dots brighten in turn without moving, and
+      the sidebar's generating dot fades without changing size.
+- [ ] In the Classic layout, with enough chats to scroll the sidebar, open
+      one far down the list from a Copy Link link: the list scrolls to show it. Clicking a
+      row that's already showing doesn't move the list.
 - [ ] Type a draft in a chat, then delete the chat from the sidebar: "Deleted
       …" with Undo shows under the list. Undo brings the chat back, selected,
       with its draft. Left alone, the bar goes after ten seconds.
