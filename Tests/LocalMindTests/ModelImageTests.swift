@@ -83,3 +83,14 @@ final class DecodedImageCacheTests: XCTestCase {
         XCTAssertNil(cache.image(for: Data("not an image".utf8), messageID: UUID()))
     }
 }
+
+final class ImageFingerprintTests: XCTestCase {
+    func testSameStartAndSizeButDifferentEndsDiffer() {
+        var a = Data(repeating: 7, count: 10_000)
+        var b = a
+        a[9_999] = 1
+        b[9_999] = 2
+        XCTAssertNotEqual(DecodedImageCache.fingerprint(of: a), DecodedImageCache.fingerprint(of: b))
+        XCTAssertEqual(DecodedImageCache.fingerprint(of: a), DecodedImageCache.fingerprint(of: a))
+    }
+}

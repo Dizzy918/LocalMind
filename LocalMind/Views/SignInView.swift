@@ -427,7 +427,7 @@ struct AvatarCircle: View {
     var body: some View {
         ZStack {
             if let data = imageData,
-               let nsImage = DecodedImageCache.shared.image(forKey: "avatar-\(data.count)-\(data.hashValue)", make: { NSImage(data: data) }) {
+               let nsImage = DecodedImageCache.shared.image(forKey: "avatar-" + DecodedImageCache.fingerprint(of: data), make: { NSImage(data: data) }) {
                 // Render uploaded avatar — cropped to a circle. We resize on
                 // import (see ProfileSettingsView.optimizeAvatar) so the
                 // SwiftUI Image doesn't need to scale down a huge bitmap on
