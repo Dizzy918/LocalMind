@@ -5,6 +5,7 @@
 //  Created by Radoslav Slavov on 20.06.26.
 //
 
+import AppKit
 import SwiftUI
 import UserNotifications
 
@@ -37,6 +38,69 @@ extension Notification.Name {
     static let bubbleDidShow = Notification.Name("LocalMind.bubbleDidShow")
     /// Posted by File → Print…; the chat in the key window prints itself.
     static let printConversation = Notification.Name("LocalMind.printConversation")
+    /// Posted by Chat → Rename…; the chat in the key window asks for a name.
+    static let renameConversation = Notification.Name("LocalMind.renameConversation")
+}
+
+/// The chat the focused window shows, for the Chat menu.
+struct SelectedConversationKey: FocusedValueKey {
+    typealias Value = UUID
+}
+
+extension FocusedValues {
+    var selectedConversationID: UUID? {
+        get { self[SelectedConversationKey.self] }
+        set { self[SelectedConversationKey.self] = newValue }
+    }
+}
+
+/// The Chat menu: what a chat's right-click menu in the sidebar offers, for
+/// the chat the front window shows, so it's there without the sidebar.
+struct ChatCommands: Commands {
+    let dataStore: DataStore
+    @FocusedValue(\.selectedConversationID) private var selectedID
+
+    /// The chat as saved; a new chat not yet sent has nothing to act on.
+    private var conversation: Conversation? {
+        guard let selectedID else { return nil }
+        return dataStore.conversations.first { $0.id == selectedID }
+    }
+
+    var body: some Commands {
+        CommandMenu("Chat") {
+            let conversation = conversation
+            Button("Rename…") {
+                NotificationCenter.default.post(name: .renameConversation, object: nil)
+            }
+            .disabled(conversation == nil)
+
+            Button(conversation?.isPinned == true ? "Unpin" : "Pin") {
+                if let conversation { dataStore.togglePin(conversation) }
+            }
+            .disabled(conversation == nil)
+
+            Button(conversation?.isArchived == true ? "Unarchive" : "Archive") {
+                if let conversation { dataStore.toggleArchive(conversation) }
+            }
+            .disabled(conversation == nil)
+
+            Divider()
+
+            Button("Duplicate") {
+                guard let conversation else { return }
+                let copy = dataStore.duplicateConversation(conversation)
+                NotificationCenter.default.post(name: .openConversation, object: copy.id)
+            }
+            .disabled(conversation == nil)
+
+            Button("Copy Link") {
+                guard let conversation else { return }
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(ConversationLink.url(for: conversation.id).absoluteString, forType: .string)
+            }
+            .disabled(conversation == nil)
+        }
+    }
 }
 
 /// Adds "New Window" back to the File menu, and Window → Focus Timer.
@@ -486,6 +550,7 @@ struct LocalMindApp: App {
             // could end up running with no window and no way to open one —
             // state restoration then reopens it that way on the next launch too.
             NewWindowCommand()
+            ChatCommands(dataStore: sharedDataStore)
 
             // AppKit's own Print… sent print: to whatever had focus, which
             // printed the message field. This prints the conversation, on the

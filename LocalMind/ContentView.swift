@@ -145,6 +145,8 @@ struct ContentView: View {
             case .tabbed:  tabbedLayout
             }
         }
+        // For the Chat menu, which acts on the front window's chat.
+        .focusedSceneValue(\.selectedConversationID, selectedConversationID)
         // NOTE: do not put .animation(_:value:) on this Group. Animating the
         // whole shell on selectedConversationID puts the tab strip inside an
         // animated ancestor that competes with its own

@@ -254,6 +254,11 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       sidebar and ⇧⌃Tab the one above, scrolling the list to keep it in view.
       With a search or a tag filter on, they step through what's listed.
 - [ ] Switch profiles: the sidebar and tab strip show only that profile's chats.
+- [ ] With a chat showing, the menu bar's Chat menu: Rename… asks for a name;
+      Pin moves it under Pinned and the item then reads Unpin; Archive hides
+      it from the list; Duplicate opens the copy; Copy Link puts a
+      localmind://open link on the clipboard. On a new chat not yet sent, and
+      with only Settings open, every item is dimmed.
 - [ ] Turn on Reduce Motion in System Settings → Accessibility → Display and
       send a message: the typing dots brighten in turn without moving, and
       the sidebar's generating dot fades without changing size.
