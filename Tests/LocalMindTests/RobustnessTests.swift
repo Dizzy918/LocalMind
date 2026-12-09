@@ -496,3 +496,17 @@ final class LatestTicketTests: XCTestCase {
         XCTAssertTrue(tickets.isLatest(second))
     }
 }
+
+final class KeyedLatestTicketTests: XCTestCase {
+    func testKeysAreIndependentAndOnlyTheNewestClaims() {
+        let tickets = KeyedLatestTicket<String>()
+        let a1 = tickets.issue(for: "a")
+        let b1 = tickets.issue(for: "b")
+        let a2 = tickets.issue(for: "a")
+        XCTAssertFalse(tickets.claimIfLatest(a1, for: "a"))
+        XCTAssertTrue(tickets.claimIfLatest(b1, for: "b"))
+        XCTAssertTrue(tickets.claimIfLatest(a2, for: "a"))
+        // Claimed once; a later save of the same file starts afresh.
+        XCTAssertTrue(tickets.claimIfLatest(tickets.issue(for: "a"), for: "a"))
+    }
+}

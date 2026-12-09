@@ -118,7 +118,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
-- Adding many documents to the knowledge base at once no longer writes its file once per document: a save still waiting when a newer one is asked for is skipped. Chat memory does the same while it indexes a long history. Each write re-encoded the whole archive, which can run to tens of megabytes.
+- Adding many documents to the knowledge base at once no longer writes its file once per document: a save still waiting when a newer one is asked for is skipped. Chat memory does the same while it indexes a long history. So do chats: one answer saved its chat three times within moments (the answer, its title, its emoji), each a full rewrite of the file. Each write re-encoded the whole archive, which can run to tens of megabytes.
 - Images in messages are decoded once instead of on every redraw. Hovering over a message with a photo in it decoded the whole photo again each time, so chats with images stuttered. VoiceOver also announces them as attached images now. The same goes for an image waiting in the message field, which was decoded on every keystroke, and for profile pictures.
 - Export All Conversations opens its save panel right away and writes the file in the background; with a long history the panel used to take seconds to appear. The file is now named with the date, e.g. "LocalMind Export 2026-03-14.json".
 - Export as Markdown Files writes in the background, so a long history no longer stalls the Settings window while it exports.
