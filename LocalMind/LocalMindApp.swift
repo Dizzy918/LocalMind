@@ -406,7 +406,7 @@ struct LocalMindApp: App {
                         generationService: sharedGenerationService
                     )
                 } else {
-                    SignInView(profileStore: sharedProfileStore)
+                    SignInView(profileStore: sharedProfileStore, dataStore: sharedDataStore)
                 }
             }
                 .frame(minWidth: AppTheme.Dimensions.minWindowWidth, minHeight: AppTheme.Dimensions.minWindowHeight)

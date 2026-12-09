@@ -256,10 +256,8 @@ struct ProfileSettingsView: View {
 
     private var deleteProfileMessage: String {
         guard let id = profile?.id else { return "" }
-        let count = dataStore.conversationCount(ownedBy: id)
-        let chats = count == 0 ? "It has no chats."
-            : "Its \(count) chat\(count == 1 ? "" : "s") will be deleted too."
-        return "\(chats) This can\u{2019}t be undone. Consider exporting first."
+        let message = SignInView.deletionMessage(chatCount: dataStore.conversationCount(ownedBy: id))
+        return "\(message) Consider exporting first."
     }
 
     private func deleteProfile() {

@@ -8,7 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
-- Settings → Profile → Delete Profile… removes a profile and its chats, after saying how many will go. Profiles could not be deleted before.
+- Settings → Profile → Delete Profile… removes a profile and its chats, after saying how many will go; so does Delete Profile… in a profile's context menu on the sign-in screen. Profiles could not be deleted before.
 - `localmind://ask?prompt=…&id=…` asks in the chat with that id (the one Copy Link gives), so a script can carry on a conversation; without an id, or for a chat that's gone, it starts a new one as before
 - **Ask LocalMind** in Shortcuts can ask in one of your chats (its new **Chat** option), so the answer builds on that conversation, instead of starting a new one each time
 - An **Open LocalMind Chat** action in Shortcuts picks one of your chats — the most recent listed, or any found by typing words of its title — and opens it, for a shortcut that goes straight back to a chat you keep returning to
