@@ -37,6 +37,9 @@ struct KnowledgeBaseView: View {
     @State private var collectionRenameText = ""
     /// A collection waiting on "Delete its documents?".
     @State private var collectionPendingDeletion: String?
+    /// A document waiting on "Remove?": its text and embeddings go, and
+    /// bringing it back means adding and indexing it again.
+    @State private var documentPendingDeletion: KnowledgeDocument?
 
     /// Documents shown in the list: filtered by the search field and sorted
     /// newest-first so recent imports are visible without scrolling.
@@ -503,7 +506,7 @@ struct KnowledgeBaseView: View {
                         }
                         Spacer()
                         Button {
-                            store.deleteDocument(document)
+                            documentPendingDeletion = document
                         } label: {
                             Image(systemName: "trash").font(.system(size: 12))
                         }
@@ -542,9 +545,31 @@ struct KnowledgeBaseView: View {
                             }
                         }
                         #endif
+                        Divider()
+                        Button("Remove…", role: .destructive) {
+                            documentPendingDeletion = document
+                        }
                     }
                 }
             }
+        }
+        .confirmationDialog(
+            "Remove “\(documentPendingDeletion?.name ?? "this document")” from the knowledge base?",
+            isPresented: Binding(
+                get: { documentPendingDeletion != nil },
+                set: { if !$0 { documentPendingDeletion = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: documentPendingDeletion
+        ) { document in
+            Button("Remove", role: .destructive) {
+                store.deleteDocument(document)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { document in
+            Text(document.sourcePath != nil
+                 ? "Answers stop drawing on it. It stays out while it's in the watched folder; the file on disk isn't touched."
+                 : "Answers stop drawing on it, and adding it back means indexing it again. The file on disk isn't touched.")
         }
     }
 
