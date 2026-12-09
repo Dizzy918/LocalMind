@@ -217,7 +217,7 @@ struct SignInView: View {
     nonisolated static func deletionMessage(chatCount: Int) -> String {
         let chats = chatCount == 0 ? "It has no chats."
             : "Its \(chatCount) chat\(chatCount == 1 ? "" : "s") will be deleted too."
-        return "\(chats) This can\u{2019}t be undone."
+        return "\(chats) Its projects, automations and focus sessions go with it. This can\u{2019}t be undone."
     }
 
     // MARK: - Email form
