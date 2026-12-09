@@ -394,10 +394,20 @@ Tests cover the core models, DataStore (save / load / search / compression), and
 All data is stored locally at:
 ```
 ~/Library/Application Support/LocalMind/
-├── conversations/    # Chat history (JSON, gzip-compressed if >50KB)
-├── focus_sessions/   # Focus timer records
-└── custom_tools/     # User-defined tools
+├── conversations/         # Chat history (JSON, gzip-compressed if >50KB)
+├── agents/                # Your agents
+├── pipelines/             # Agent pipelines
+├── projects/              # Projects
+├── prompt_snippets/       # Snippets
+├── custom_tools/          # User-defined tools
+├── focus_sessions/        # Focus timer records
+├── profiles/              # One file per profile
+├── knowledge-base.json    # Indexed documents and their vectors
+├── chat_memory.json       # What "Remember past chats" has indexed
+└── scheduled_runs.json    # Automations
 ```
+
+Settings live in the app's preferences, and keys for MCP servers and their sign-ins in the macOS Keychain. If one of the single files above can't be read, it's moved aside as `<name>.unreadable-<time>` rather than overwritten, so it can still be recovered.
 
 No data ever leaves your machine.
 
