@@ -36,7 +36,7 @@ struct AutomationsSettingsView: View {
                 }
             }
 
-            if scheduleService.runs.isEmpty {
+            if scheduleService.visibleRuns.isEmpty {
                 VStack(spacing: AppTheme.Spacing.sm) {
                     Image(systemName: "clock.badge")
                         .font(.system(size: 30))
@@ -49,7 +49,7 @@ struct AutomationsSettingsView: View {
                 .padding(.vertical, AppTheme.Spacing.xl)
             } else {
                 List {
-                    ForEach(scheduleService.runs) { run in
+                    ForEach(scheduleService.visibleRuns) { run in
                         runRow(run)
                     }
                 }

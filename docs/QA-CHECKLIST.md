@@ -254,6 +254,7 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       sidebar and ⇧⌃Tab the one above, scrolling the list to keep it in view.
       With a search or a tag filter on, they step through what's listed.
 - [ ] Switch profiles: the sidebar and tab strip show only that profile's chats.
+- [ ] Make an automation in one profile, switch profiles: Settings → Automations doesn't list it, and it doesn't fire until the first profile signs in again.
 - [ ] Chat → Copy Chat → As Plain Text, paste into TextEdit: the title, each speaker and their words, with no Markdown symbols in the answers.
 - [ ] Quit (⌘Q) mid-answer and relaunch: the chat has the answer as far as it got, marked stopped.
 - [ ] Chat → Delete… with the sidebar hidden: it asks, deletes, and ⌘Z brings the chat back. In the message box ⌘⌫ still deletes to the start of the line.

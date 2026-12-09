@@ -36,6 +36,11 @@ final class AnswerNotifier {
     func answerFinished(in conversation: Conversation, answer: String) {
         // Under test the runner is never the active app.
         guard !NSApplication.shared.isActive, NSClassFromString("XCTestCase") == nil else { return }
+        // An answer that finished after its profile signed out isn't shown
+        // to whoever is signed in now: the notification would give away the
+        // chat's title and the answer's first line.
+        if let owner = conversation.profileID,
+           owner.uuidString != UserDefaults.standard.string(forKey: "activeProfileID") { return }
         finishedWhileAway.insert(conversation.id)
         NSApplication.shared.dockTile.badgeLabel = String(finishedWhileAway.count)
 
