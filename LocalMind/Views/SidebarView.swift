@@ -189,7 +189,9 @@ struct SidebarView: View {
         .sheet(item: $mergeSource) { source in
             MergeTargetPicker(
                 source: source,
-                allConversations: dataStore.conversations,
+                // Only this profile's: merging into another's moved the chat
+                // out of sight, into a profile it didn't belong to.
+                allConversations: dataStore.conversationsForActiveProfile(includeArchived: true),
                 onPick: { target in
                     if let undo = dataStore.mergeConversation(source, into: target) {
                         registerUndo(ofMerge: undo)
