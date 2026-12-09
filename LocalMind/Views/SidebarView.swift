@@ -63,7 +63,7 @@ struct SidebarView: View {
     @State private var isSearching = false
     @FocusState private var isSearchFocused: Bool
     @State private var mergeSource: Conversation?
-    /// A chat waiting on "Delete?" — deleting can't be undone.
+    /// A chat waiting on "Delete?"; Undo under the list brings it back for a while.
     @State private var conversationPendingDeletion: Conversation?
     /// Whether the archived chats under the list are showing.
     @State private var showsArchived = false
