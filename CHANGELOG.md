@@ -116,7 +116,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
-- **Always Allow** for an MCP tool now holds only for the profile that chose it; another profile is still asked before the tool runs. Revoke in Settings → MCP Servers clears your own approvals.
+- **Always allow this tool** for an MCP tool now holds only for the profile that chose it; another profile is still asked before the tool runs. Revoke in Settings → MCP Servers clears your own approvals.
 - Saving a chat no longer holds up the window: conversations are encoded, compressed and written in the background, in order, and LocalMind waits for the last of them when it quits.
 - Searching a large knowledge base, and recalling past chats, is faster and no longer stalls the window: similarity scoring uses Accelerate's vector routines instead of a plain loop, and scoring and keyword indexing run in the background.
 - Settings → Chat → Memory counts and forgets only the signed-in profile's remembered exchanges; **Forget everything** used to erase every profile's memory.
