@@ -29,6 +29,20 @@ nonisolated final class DecodedImageCache: @unchecked Sendable {
         return image
     }
 
+    /// A key for image data not tied to a message (an avatar, a picture
+    /// waiting in the message field). Data's own hash reads only its first
+    /// bytes, and photos from one camera begin alike; this adds samples from
+    /// the middle and the end.
+    static func fingerprint(of data: Data) -> String {
+        var hasher = Hasher()
+        hasher.combine(data.count)
+        // Every byte of each sample, read directly.
+        for sample in [data.prefix(256), data.dropFirst(data.count / 2).prefix(1024), data.suffix(4096)] {
+            sample.withUnsafeBytes { hasher.combine(bytes: $0) }
+        }
+        return "\(data.count)-\(hasher.finalize())"
+    }
+
     /// A message's image: keyed by the message and the data's size, so a
     /// message whose image changes doesn't show the old one.
     func image(for data: Data, messageID: UUID) -> NSImage? {

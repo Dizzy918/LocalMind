@@ -122,7 +122,7 @@ struct BubbleView: View {
             // Image Preview
             if let data = attachedImageData,
                // Decoded once, not on every keystroke in the field.
-               let nsImage = DecodedImageCache.shared.image(forKey: "composer-\(data.count)-\(data.hashValue)", make: { NSImage(data: data) }) {
+               let nsImage = DecodedImageCache.shared.image(forKey: "composer-" + DecodedImageCache.fingerprint(of: data), make: { NSImage(data: data) }) {
                 HStack {
                     Image(nsImage: nsImage)
                         .resizable()
