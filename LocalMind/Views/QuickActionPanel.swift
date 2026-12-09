@@ -252,6 +252,8 @@ struct QuickActionPanel: View {
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
+                .help("More")
+                .accessibilityLabel("More")
                 
                 Button {
                     // Hold the appearance not on screen, leaving "Match System".
