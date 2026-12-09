@@ -121,7 +121,7 @@ Notable changes to LocalMind. Dates are release dates.
 - Export All Conversations opens its save panel right away and writes the file in the background; with a long history the panel used to take seconds to appear. The file is now named with the date, e.g. "LocalMind Export 2026-03-14.json".
 - Export as Markdown Files writes in the background, so a long history no longer stalls the Settings window while it exports.
 - The Usage screen counts in the background, so a long history no longer makes it stall as it opens or as chats change. It shows a spinner instead of a brief "no usage yet" while it first counts.
-- A text file over 50 MB (a log or a data dump, usually) is no longer read into memory and indexed. A growing log in a watched folder used to be re-read whole on every change.
+- A text file over 50 MB (a log or a data dump, usually) is no longer read into memory and indexed. Attaching one to a chat says it's too large, instead of that it has no text. A growing log in a watched folder used to be re-read whole on every change.
 - When a save fails (for example, the disk is full), an alert now says so, instead of the failure only going to the log. A run of failures shows one alert every 10 minutes at most.
 - VoiceOver reads the tool names in the collapsed sidebar, and which one is selected, instead of the icons' names.
 - If the saved MCP server list can't be read, a copy is now kept before the list is next saved.

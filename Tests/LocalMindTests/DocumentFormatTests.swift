@@ -394,6 +394,7 @@ final class OversizedTextFileTests: XCTestCase {
 
         XCTAssertNil(DocumentImporter.readText(at: url))
         XCTAssertNil(DocumentImporter.extractText(from: url))
+        XCTAssertTrue(DocumentImporter.isTooLargeToRead(url))
     }
 
     func testTextFileUnderTheCapIsRead() throws {
@@ -402,5 +403,6 @@ final class OversizedTextFileTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: url) }
         try Data("hello".utf8).write(to: url)
         XCTAssertEqual(DocumentImporter.readText(at: url), "hello")
+        XCTAssertFalse(DocumentImporter.isTooLargeToRead(url))
     }
 }

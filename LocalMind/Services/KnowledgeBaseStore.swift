@@ -185,6 +185,22 @@ nonisolated enum DocumentImporter {
     /// folder with a growing log in it did that on every change.
     static let maxTextFileBytes = 50 * 1024 * 1024
 
+    /// Formats with a reader of their own, which the cap above doesn't
+    /// apply to.
+    static let formatsWithOwnReader: Set<String> = [
+        "pdf", "png", "jpg", "jpeg", "heic", "tiff", "webp", "bmp",
+        "docx", "pptx", "odt", "odp", "xlsx", "xlsm", "ods", "epub",
+        "ipynb", "eml", "html", "htm", "xhtml", "rtf"
+    ]
+
+    /// Whether `url` is read as text and is over the cap, so an import that
+    /// failed can say why.
+    static func isTooLargeToRead(_ url: URL) -> Bool {
+        guard !formatsWithOwnReader.contains(url.pathExtension.lowercased()),
+              let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize else { return false }
+        return size > maxTextFileBytes
+    }
+
     /// A text file's contents in whatever encoding it uses. Plenty of older
     /// .txt and .csv files are Latin-1 or Windows-1252, or UTF-16 from
     /// Windows tools; reading them strictly as UTF-8 failed the import.
