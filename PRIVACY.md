@@ -25,7 +25,7 @@ LocalMind makes **no connections to the internet on its own** — only when you 
 
 3. **MCP servers you install.** MCP tools run as local processes you configure (typically via `npx`, which downloads the server package from the npm registry on first run). A tool like "Web Search" will, obviously, search the web when an agent calls it. A *remote* MCP server you add by URL is reached over HTTPS, and signing in to it talks to that server's own sign-in pages. MCP tools are off by default, opt-in per agent, and every configured server is visible in Settings → MCP Servers.
 
-4. **Web pages you add to the knowledge base.** Adding a page by its address downloads that one page, once, when you ask; only its text is kept. Nothing else is fetched and the address isn't sent anywhere else.
+4. **Web pages you add.** Adding a page to the knowledge base by its address, dropping a link into a chat, or the Shortcuts action that adds a page downloads that one page, once, when you ask; only its text is kept. Nothing else is fetched and the address isn't sent anywhere else.
 
 5. **Software updates.** Update checks fetch a static file from this repository's GitHub releases to compare version numbers. No identifier, no telemetry — a plain HTTPS GET that can be disabled in Settings.
 
