@@ -219,6 +219,22 @@ final class StoreRobustnessTests: XCTestCase {
                       "an imported chat must be visible, not owned by an unknown profile")
     }
 
+    func testAChatFromAnotherProfileHereJoinsTheImporter() throws {
+        let other = UUID(), me = UUID()
+        let profiles = testDir.appendingPathComponent("profiles", isDirectory: true)
+        try FileManager.default.createDirectory(at: profiles, withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: profiles.appendingPathComponent("\(other.uuidString).json"))
+        store.defaults.set(me.uuidString, forKey: "activeProfileID")
+
+        var convo = Conversation(title: "Theirs")
+        convo.messages.append(ChatMessage(role: .user, content: "hi"))
+        convo.profileID = other
+        _ = store.importConversations(from: try JSONEncoder().encode([convo]))
+
+        XCTAssertEqual(store.conversations.first { $0.id == convo.id }?.profileID, me,
+                       "a chat imported in this profile shows up in it")
+    }
+
     func testDecodeRejectsNonExports() {
         XCTAssertNil(DataStore.decodeConversationExport(Data("{\"a\":1}".utf8)))
         XCTAssertEqual(DataStore.decodeConversationExport(Data("[]".utf8))?.count, 0)

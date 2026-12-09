@@ -353,13 +353,11 @@ final class DataStore {
                     added += 1
                 }
             } else {
-                // A chat exported on another Mac belongs to a profile that
-                // doesn't exist here, which left it invisible under every
-                // profile. It joins the active profile instead (saving
-                // stamps unowned conversations).
-                if let owner = incoming.profileID, !profileExists(owner) {
-                    incoming.profileID = nil
-                }
+                // A new chat joins the profile importing it (saving stamps
+                // unowned conversations). Keeping its old owner left a chat
+                // from another Mac, or from another profile here, invisible
+                // to whoever imported it.
+                incoming.profileID = nil
                 saveConversation(incoming)
                 added += 1
             }
@@ -379,13 +377,6 @@ final class DataStore {
             if let one = try? decoder.decode(Conversation.self, from: data) { return [one] }
         }
         return nil
-    }
-
-    private func profileExists(_ id: UUID) -> Bool {
-        let file = baseDirectory
-            .appendingPathComponent("profiles", isDirectory: true)
-            .appendingPathComponent("\(id.uuidString).json")
-        return fileManager.fileExists(atPath: file.path)
     }
 
     func deleteAllConversations() {
