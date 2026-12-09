@@ -308,6 +308,11 @@ struct ContentView: View {
             guard let id = ChatTabBar.tab(after: selectedConversationID, in: openTabIDs, step: step) else { return }
             DispatchQueue.main.async { select(id) }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .selectTabNumber)) { note in
+            guard isCommandTarget, layout == .tabbed, let number = note.object as? Int,
+                  let id = ChatTabBar.tab(number: number, in: openTabIDs) else { return }
+            DispatchQueue.main.async { select(id) }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .showTabPicker)) { _ in
             guard isCommandTarget, layout == .tabbed else { return }
             DispatchQueue.main.async { showingTabPicker = true }

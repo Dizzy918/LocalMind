@@ -52,4 +52,14 @@ final class TabPickerTests: XCTestCase {
         XCTAssertEqual(ChatTabBar.moving(fromSidebar, onto: c, in: ids), [a, b, fromSidebar, c, d], "a chat not open goes in before the target")
         XCTAssertEqual(ChatTabBar.moving(a, onto: UUID(), in: ids), ids, "no target, no move")
     }
+
+    func testCommandNumberPicksATabByPlaceAndNineTheLast() {
+        let ids = (0..<4).map { _ in UUID() }
+        XCTAssertEqual(ChatTabBar.tab(number: 1, in: ids), ids[0])
+        XCTAssertEqual(ChatTabBar.tab(number: 4, in: ids), ids[3])
+        XCTAssertNil(ChatTabBar.tab(number: 5, in: ids), "no fifth tab")
+        XCTAssertEqual(ChatTabBar.tab(number: 9, in: ids), ids[3], "⌘9 is the last tab")
+        XCTAssertNil(ChatTabBar.tab(number: 0, in: ids))
+        XCTAssertNil(ChatTabBar.tab(number: 9, in: []))
+    }
 }
