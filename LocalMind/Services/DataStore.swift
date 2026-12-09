@@ -219,10 +219,18 @@ final class DataStore {
         }
     }
 
+    private nonisolated static let writeTickets = KeyedLatestTicket<String>()
+
     /// Queues a conversation to be written; see `conversationWrites`.
     private func enqueueWrite(_ conversation: Conversation) {
         let url = conversationURL(for: conversation.id)
+        let ticket = Self.writeTickets.issue(for: url.path)
         Self.conversationWrites.async {
+            // One answer saves its chat several times within moments (the
+            // answer, then its title, then its emoji). Each save holds the
+            // whole chat, so one with a newer save of the same file queued
+            // behind it is skipped.
+            guard Self.writeTickets.claimIfLatest(ticket, for: url.path) else { return }
             guard let data = try? JSONEncoder().encode(conversation) else {
                 Self.logger.error("Couldn’t encode a conversation for saving")
                 return
