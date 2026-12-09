@@ -10,6 +10,42 @@ import SwiftUI
 import AppKit
 #endif
 
+/// The main window that menu commands and hand-offs (⌘N, ⌘W, opening a chat
+/// from the bubble or a shortcut) go to: the one in front, or the one most
+/// recently in front while another kind of window — Settings, the Focus
+/// Timer — has focus.
+@MainActor
+enum FrontWindow {
+    static var token: UUID?
+    /// The chat window that's key right now; nil while another window —
+    /// Settings, the Focus Timer — is in front.
+    static var keyToken: UUID?
+    /// A chat to show in the next window that opens: "Open in New Window".
+    static var pendingConversationID: UUID?
+
+    /// Each chat window, by its token, to bring forward.
+    private static var windows: [UUID: WeakWindow] = [:]
+
+    private final class WeakWindow {
+        weak var window: NSWindow?
+        init(_ window: NSWindow) { self.window = window }
+    }
+
+    static func register(_ window: NSWindow, for token: UUID) {
+        guard windows[token]?.window !== window else { return }
+        windows = windows.filter { $0.value.window != nil }
+        windows[token] = WeakWindow(window)
+    }
+
+    /// Puts the token's window in front: a chat started or opened from the
+    /// menu with Settings in front used to appear behind it.
+    static func bringForward(_ token: UUID) {
+        guard let window = windows[token]?.window, !window.isKeyWindow else { return }
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
+    }
+}
+
 struct ContentView: View {
     let aiManager: AIServiceManager
     let dataStore: DataStore
@@ -17,6 +53,16 @@ struct ContentView: View {
     let generationService: ChatGenerationService
 
     @State private var selectedSelection: SidebarSelection = .chat
+    /// Bumped by ⌥⌘F; the sidebar opens its search field.
+    @State private var sidebarSearchRequest = 0
+    /// ⌃Tab or ⇧⌃Tab without tabs: the sidebar selects the chat after or before.
+    @State private var adjacentChatRequest: AdjacentChatRequest?
+    @Environment(\.controlActiveState) private var controlActiveState
+    @Environment(\.undoManager) private var undoManager
+    /// The chat Chat → Delete… is asking about.
+    @State private var conversationPendingDeletion: Conversation?
+    /// Identifies this window to `FrontWindow`.
+    @State private var windowToken = UUID()
     @State private var selectedConversationID: UUID?
     /// Unsent conversations, keyed by id — they have nothing on disk yet, so
     /// the tab strip and the chat binding both resolve them from here.
@@ -116,13 +162,61 @@ struct ContentView: View {
         )
     }
 
-    var body: some View {
+    private func registerWindow(_ window: NSWindow) {
+        FrontWindow.register(window, for: windowToken)
+    }
+
+    private var isCommandTarget: Bool {
+        FrontWindow.token == nil || FrontWindow.token == windowToken
+    }
+
+    /// The window's layout. Its own property: one more modifier in `body`
+    /// was more than the type checker would take.
+    private var currentLayout: some View {
         Group {
             switch layout {
             case .classic: classicLayout
             case .tabbed:  tabbedLayout
             }
         }
+        // For the Chat menu, which acts on the front window's chat.
+        .focusedSceneValue(\.selectedConversationID, selectedConversationID)
+        .onReceive(NotificationCenter.default.publisher(for: .deleteConversation)) { note in
+            guard isCommandTarget, let id = note.object as? UUID,
+                  let conversation = dataStore.conversations.first(where: { $0.id == id }) else { return }
+            DispatchQueue.main.async { conversationPendingDeletion = conversation }
+        }
+        .confirmationDialog(
+            "Delete \u{201C}\(conversationPendingDeletion?.title ?? "this chat")\u{201D}?",
+            isPresented: Binding(
+                get: { conversationPendingDeletion != nil },
+                set: { if !$0 { conversationPendingDeletion = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: conversationPendingDeletion
+        ) { conversation in
+            Button("Delete", role: .destructive) { deleteFromMenu(conversation) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("The chat and everything LocalMind remembers from it are removed. Edit \u{2192} Undo brings it back.")
+        }
+    }
+
+    /// Chat → Delete…, confirmed. With tabs the strip moves to a neighbour
+    /// when the chat goes; without, a new chat takes its place.
+    private func deleteFromMenu(_ conversation: Conversation) {
+        dataStore.deleteConversation(conversation, undoable: true)
+        SidebarView.registerUndo(ofDeleting: conversation.id, in: dataStore, with: undoManager)
+        if layout == .classic, selectedConversationID == conversation.id {
+            selectedConversationID = nil
+        }
+    }
+
+    /// The window: layout, lifecycle and sheets. The menu commands are
+    /// attached in `body`; as one modifier chain the two were too long for
+    /// the type checker (Xcode 27 gave up on it).
+    private var shell: some View {
+        currentLayout
         // NOTE: do not put .animation(_:value:) on this Group. Animating the
         // whole shell on selectedConversationID puts the tab strip inside an
         // animated ancestor that competes with its own
@@ -130,7 +224,7 @@ struct ContentView: View {
         // invalidation — it renders one interaction behind, so closing a tab
         // appears to do nothing until the next click. The pane crossfade is
         // scoped to detailView instead.
-        .background(WindowChrome(mergesTitleBar: layout == .tabbed))
+        .background(WindowChrome(mergesTitleBar: layout == .tabbed, onWindow: registerWindow))
         .onAppear {
             // Clamp any previously-persisted width to the current cap, so a
             // value saved before the cap existed can't reopen the sidebar wide.
@@ -139,6 +233,13 @@ struct ContentView: View {
             // Bring back last session's tabs before seeding, so a restored
             // strip isn't clobbered by a fresh draft.
             restoreOpenTabs()
+            // Opened with "Open in New Window": this window shows that chat.
+            if let pending = FrontWindow.pendingConversationID {
+                FrontWindow.pendingConversationID = nil
+                selectedSelection = dataStore.conversations.first { $0.id == pending }
+                    .map(SidebarSelection.init(for:)) ?? .chat
+                selectedConversationID = pending
+            }
             select(selectedConversationID)
             if !hasCompletedOnboarding {
                 if dataStore.conversations.isEmpty {
@@ -168,6 +269,9 @@ struct ContentView: View {
                 openTabIDs: Set(openTabIDs),
                 onPick: { id in
                     showingTabPicker = false
+                    // The sidebar shows the list the chat is in, as a link does.
+                    selectedSelection = dataStore.conversations.first { $0.id == id }
+                        .map(SidebarSelection.init(for:)) ?? .chat
                     select(id)
                 },
                 onNewChat: {
@@ -209,28 +313,101 @@ struct ContentView: View {
         // ⌘W would close a tab but the strip wouldn't repaint until the next
         // click. Hopping to the next main-queue tick puts the mutation in a
         // clean turn so it renders immediately.
+        //
+        // Every main window hears every one of these, so each acts only if
+        // it's the window commands are meant for. Otherwise, with two windows
+        // open, ⌘W closed a tab in both and ⌘N started a chat in each.
+        .onChange(of: controlActiveState, initial: true) { _, state in
+            if state == .key || FrontWindow.token == nil {
+                FrontWindow.token = windowToken
+            }
+            if state == .key {
+                FrontWindow.keyToken = windowToken
+            } else if FrontWindow.keyToken == windowToken {
+                FrontWindow.keyToken = nil
+            }
+        }
+        .onDisappear {
+            if FrontWindow.token == windowToken { FrontWindow.token = nil }
+            if FrontWindow.keyToken == windowToken { FrontWindow.keyToken = nil }
+        }
+    }
+
+    var body: some View {
+        shell
         .onReceive(NotificationCenter.default.publisher(for: .newConversation)) { _ in
-            DispatchQueue.main.async { startNewConversation() }
+            guard isCommandTarget else { return }
+            DispatchQueue.main.async {
+                startNewConversation()
+                FrontWindow.bringForward(windowToken)
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .openConversation)) { note in
             // The Agent Team panel saves a run as a conversation and asks us
             // to show it so the user can keep talking to that agent.
-            guard let id = note.object as? UUID else { return }
+            // Not another profile's chat — a notification for one of its
+            // answers, say.
+            guard isCommandTarget, let id = note.object as? UUID,
+                  dataStore.belongsToActiveProfile(id) else { return }
             DispatchQueue.main.async {
-                selectedSelection = .chat
+                // The list the chat is in — a copy of a project chat stays
+                // in the project.
+                selectedSelection = dataStore.conversations.first { $0.id == id }
+                    .map(SidebarSelection.init(for:)) ?? .chat
                 select(id)
+                FrontWindow.bringForward(windowToken)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .closeCurrentTab)) { _ in
+            guard isCommandTarget else { return }
             DispatchQueue.main.async {
                 if let id = selectedConversationID { closeTab(id) }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .reopenClosedTab)) { _ in
+            guard isCommandTarget else { return }
             DispatchQueue.main.async { reopenLastClosedTab() }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .searchChats)) { _ in
+            guard isCommandTarget else { return }
+            DispatchQueue.main.async {
+                // A sidebar to search in: the drawer open, the rail widened.
+                if layout == .tabbed {
+                    withAnimation(AppTheme.Animations.drawer) { isTabbedSidebarVisible = true }
+                } else if isSidebarCompact.wrappedValue {
+                    isSidebarCompact.wrappedValue = false
+                }
+                sidebarSearchRequest += 1
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .toggleAppSidebar)) { _ in
+            guard isCommandTarget else { return }
+            DispatchQueue.main.async {
+                if layout == .tabbed {
+                    withAnimation(AppTheme.Animations.drawer) { isTabbedSidebarVisible.toggle() }
+                } else {
+                    isSidebarCompact.wrappedValue = !isSidebarCompact.wrappedValue
+                }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .selectAdjacentTab)) { note in
+            guard isCommandTarget, let step = note.object as? Int else { return }
+            // Without tabs, the next or previous chat in the sidebar's list.
+            guard layout == .tabbed else {
+                DispatchQueue.main.async { adjacentChatRequest = AdjacentChatRequest(step: step) }
+                return
+            }
+            guard let id = ChatTabBar.tab(after: selectedConversationID, in: openTabIDs, step: step) else { return }
+            DispatchQueue.main.async { select(id) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .selectTabNumber)) { note in
+            guard isCommandTarget, layout == .tabbed, let number = note.object as? Int,
+                  let id = ChatTabBar.tab(number: number, in: openTabIDs) else { return }
+            DispatchQueue.main.async { select(id) }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .showTabPicker)) { _ in
-            guard layout == .tabbed else { return }
+            // Without tabs it's a quick way to any chat by name too.
+            guard isCommandTarget else { return }
             DispatchQueue.main.async { showingTabPicker = true }
         }
     }
@@ -259,7 +436,19 @@ struct ContentView: View {
                 onSelect: { select($0) },
                 onClose: closeTab,
                 onNewTab: startNewConversation,
-                onBrowseAll: { showingTabPicker = true }
+                onBrowseAll: { showingTabPicker = true },
+                onCloseTabs: { keeping, closing in
+                    // The kept tab first, so focus doesn't pass through tabs
+                    // about to close.
+                    select(keeping)
+                    closing.forEach(closeTab)
+                },
+                onDropTab: { dragged, target in
+                    withAnimation(AppTheme.Animations.tab) {
+                        openTabIDs = ChatTabBar.moving(dragged, onto: target, in: openTabIDs)
+                    }
+                    select(dragged)
+                }
             )
 
             Divider()
@@ -301,7 +490,9 @@ struct ContentView: View {
             aiManager: aiManager,
             profileStore: profileStore,
             generationService: generationService,
-            onNewConversation: startNewConversation
+            onNewConversation: startNewConversation,
+            searchRequest: sidebarSearchRequest,
+            adjacentChatRequest: adjacentChatRequest
         )
     }
 
@@ -495,7 +686,9 @@ struct ContentView: View {
         guard layout == .tabbed else { return }
         while let id = recentlyClosedIDs.popLast() {
             guard dataStore.conversations.contains(where: { $0.id == id }) else { continue }
-            selectedConversationID = id
+            // Through `select`, so the tab comes back too — setting the
+            // selection alone showed the chat with no tab for it.
+            select(id)
             return
         }
     }

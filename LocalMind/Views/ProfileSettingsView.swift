@@ -12,6 +12,9 @@ import AppKit
 
 struct ProfileSettingsView: View {
     let profileStore: ProfileStore
+    let dataStore: DataStore
+
+    @State private var confirmingDeleteProfile = false
 
     @State private var personalContextDraft: String = ""
     @State private var displayNameDraft: String = ""
@@ -94,6 +97,7 @@ struct ProfileSettingsView: View {
                     }
                     .buttonStyle(.plain)
                     .help("Change profile picture")
+                    .accessibilityLabel("Change profile picture")
                 }
 
                 VStack(alignment: .leading, spacing: 3) {
@@ -134,16 +138,20 @@ struct ProfileSettingsView: View {
                 TextField("Your name", text: $displayNameDraft)
                     .textFieldStyle(.plain)
                     .multilineTextAlignment(.leading)
+                    .onSubmit(saveDisplayName)
 
                 if isDisplayNameDirty {
-                    Button("Save") {
-                        profileStore.updateCurrentDisplayName(displayNameDraft.trimmingCharacters(in: .whitespaces))
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
+                    Button("Save", action: saveDisplayName)
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
                 }
             }
         }
+    }
+
+    private func saveDisplayName() {
+        guard isDisplayNameDirty else { return }
+        profileStore.updateCurrentDisplayName(displayNameDraft.trimmingCharacters(in: .whitespaces))
     }
 
     private var isDisplayNameDirty: Bool {
@@ -186,7 +194,8 @@ struct ProfileSettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
-                if !saveStatus.isEmpty {
+                // "Saved." stops showing once the text is edited again.
+                if !saveStatus.isEmpty, !isPersonalContextDirty {
                     Text(saveStatus)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -196,9 +205,13 @@ struct ProfileSettingsView: View {
                     profileStore.updateCurrentPersonalContext(personalContextDraft)
                     saveStatus = "Saved."
                 }
-                .disabled(personalContextDraft == (profile?.personalContext ?? ""))
+                .disabled(!isPersonalContextDirty)
             }
         }
+    }
+
+    private var isPersonalContextDirty: Bool {
+        personalContextDraft != (profile?.personalContext ?? "")
     }
 
     private var memoryImportSection: some View {
@@ -220,7 +233,37 @@ struct ProfileSettingsView: View {
                 profileStore.signOut()
             }
             .foregroundStyle(AppTheme.Colors.statusOffline)
+
+            Button("Delete Profile…") {
+                confirmingDeleteProfile = true
+            }
+            .foregroundStyle(AppTheme.Colors.statusOffline)
+            Text("Removes this profile and its chats from this Mac. Other profiles keep theirs.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
+        .confirmationDialog(
+            "Delete the profile \u{201C}\(profile?.displayName ?? "")\u{201D}?",
+            isPresented: $confirmingDeleteProfile,
+            titleVisibility: .visible
+        ) {
+            Button("Delete Profile and Chats", role: .destructive, action: deleteProfile)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(deleteProfileMessage)
+        }
+    }
+
+    private var deleteProfileMessage: String {
+        guard let id = profile?.id else { return "" }
+        let message = SignInView.deletionMessage(chatCount: dataStore.conversationCount(ownedBy: id))
+        return "\(message) Consider exporting first."
+    }
+
+    private func deleteProfile() {
+        guard let id = profile?.id else { return }
+        dataStore.deleteConversations(ownedBy: id)
+        profileStore.deleteProfile(id)
     }
 
     private func methodLabel(_ method: SignInMethod) -> String {
@@ -505,5 +548,44 @@ struct ImportedMemory: Codable {
             for item in do_not { lines.append("- \(item)") }
         }
         return lines.joined(separator: "\n")
+    }
+}
+
+extension ImportedMemory {
+    /// Other AIs don't always keep to the schema: a field left out, `null`,
+    /// one string where a list belongs, or a list where a string belongs.
+    /// Any of those used to fail the whole import as "Invalid JSON".
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        name = Self.text(container, .name)
+        role = Self.text(container, .role)
+        facts = Self.list(container, .facts)
+        preferences = Self.list(container, .preferences)
+        communication_style = Self.text(container, .communication_style)
+        ongoing_projects = Self.list(container, .ongoing_projects)
+        do_not = Self.list(container, .do_not)
+    }
+
+    private static func text<Key: CodingKey>(_ container: KeyedDecodingContainer<Key>, _ key: Key) -> String {
+        if let value = try? container.decodeIfPresent(String.self, forKey: key) {
+            return value.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        if let values = try? container.decodeIfPresent([String].self, forKey: key) {
+            return values.joined(separator: "; ")
+        }
+        return ""
+    }
+
+    private static func list<Key: CodingKey>(_ container: KeyedDecodingContainer<Key>, _ key: Key) -> [String] {
+        if let values = try? container.decodeIfPresent([String].self, forKey: key) {
+            return values
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+        }
+        if let value = try? container.decodeIfPresent(String.self, forKey: key) {
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? [] : [trimmed]
+        }
+        return []
     }
 }

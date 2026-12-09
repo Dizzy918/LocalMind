@@ -31,9 +31,23 @@ final class DataStore {
     private(set) var promptSnippets: [PromptSnippet] = []
     private(set) var projects: [Project] = []
     private(set) var pipelines: [AgentPipeline] = []
+    /// The chat last deleted from the sidebar, kept so Undo can bring it back.
+    private(set) var recentlyDeleted: DeletedConversation?
+
+    /// A deleted chat with the unsent draft it had.
+    nonisolated struct DeletedConversation: Identifiable {
+        let conversation: Conversation
+        let draft: Any?
+        let draftAttachments: Any?
+        var id: UUID { conversation.id }
+    }
 
     private let fileManager = FileManager.default
     let baseDirectory: URL
+
+    /// Told which conversations were just deleted, so work still running for
+    /// them (an answer being written) can be dropped rather than saved back.
+    @ObservationIgnored var onConversationsDeleted: (([UUID]) -> Void)?
 
     /// Where profile scoping reads `activeProfileID`. Production uses
     /// `.standard`; tests inject an isolated suite so the profile filter can't
@@ -42,9 +56,21 @@ final class DataStore {
 
     /// Persistence failures used to vanish into `try?` — a failed save meant
     /// silent data loss. They're at least visible in Console now.
-    private static let logger = Logger(subsystem: "com.localmind.app", category: "DataStore")
+    nonisolated private static let logger = Logger(subsystem: "com.localmind.app", category: "DataStore")
 
-    private static let compressionThreshold = 50_000 // 50KB
+    nonisolated private static let compressionThreshold = 50_000 // 50KB
+
+    /// Conversation files are encoded, compressed and written here, off the
+    /// main thread: a long chat with pictures is megabytes, and each answer
+    /// saved it on the main thread. Deletions go through the same queue, so
+    /// a delete can't be overtaken by a save of the chat still on its way.
+    nonisolated private static let conversationWrites = DispatchQueue(label: "com.localmind.conversation-writes", qos: .utility)
+
+    /// Blocks until every queued conversation write and delete has reached
+    /// the disk: at quit, and before conversations are read back.
+    nonisolated static func waitForPendingSaves() {
+        conversationWrites.sync {}
+    }
     private let pageSize = 20
 
     // MARK: - Initialization
@@ -68,6 +94,7 @@ final class DataStore {
         loadAll()
         adoptOrphansForExistingProfile()
         seedDefaultAgentsIfNeeded()
+        observeProfileDeletion()
     }
 
     /// Test-only initializer that lets the suite point at an isolated
@@ -82,6 +109,19 @@ final class DataStore {
         baseDirectory = baseDirectoryOverride
         ensureDirectories()
         loadAll()
+        observeProfileDeletion()
+    }
+
+    /// A deleted profile's focus sessions and projects go with it. Its chats are deleted
+    /// by whoever deletes the profile, before it goes.
+    private func observeProfileDeletion() {
+        NotificationCenter.default.addObserver(forName: .profileDeleted, object: nil, queue: .main) { [weak self] note in
+            guard let id = note.object as? UUID else { return }
+            MainActor.assumeIsolated {
+                self?.deleteFocusSessions(ownedBy: id)
+                self?.deleteProjects(ownedBy: id)
+            }
+        }
     }
 
     /// Upgrade path: if profiles already exist (user signed in on a prior
@@ -109,7 +149,7 @@ final class DataStore {
 
     // MARK: - Compression
 
-    private func compressData(_ data: Data) -> Data? {
+    private nonisolated static func compressData(_ data: Data) -> Data? {
         let destinationBuffer = UnsafeMutablePointer<UInt8>.allocate(capacity: data.count)
         defer { destinationBuffer.deallocate() }
 
@@ -126,7 +166,7 @@ final class DataStore {
         return Data(bytes: destinationBuffer, count: compressedSize)
     }
 
-    private func decompressData(_ data: Data) -> Data? {
+    private nonisolated static func decompressData(_ data: Data) -> Data? {
         // Start at a multiple of the compressed size and grow on demand.
         // A fixed 10MB buffer used to be allocated for every read (even tiny
         // files) — and, worse, anything that decompressed past 10MB was
@@ -162,43 +202,74 @@ final class DataStore {
     /// Writes with atomic semantics and logs failures instead of dropping them.
     @discardableResult
     private func writeOrLog(_ data: Data, to url: URL) -> Bool {
+        Self.writeOrLog(data, to: url)
+    }
+
+    @discardableResult
+    private nonisolated static func writeOrLog(_ data: Data, to url: URL) -> Bool {
         do {
             try data.write(to: url, options: .atomic)
             return true
         } catch {
             Self.logger.error("Failed to write \(url.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            SaveFailureReporter.report(error)
             return false
         }
     }
 
-    /// Writes a conversation as `.json` or, past the threshold, `.json.gz`,
-    /// removing the other form — but only once the new one is safely on
-    /// disk. Removing it unconditionally meant a failed write (disk full,
-    /// permissions) deleted the previous good copy too, so saving a
-    /// conversation could destroy it.
-    private func writeWithCompression(_ data: Data, to url: URL) {
+    /// Writes the new copy, then removes the other format's copy — only once
+    /// the write succeeded. Removing it regardless meant a failed write (disk
+    /// full) deleted the last good copy of the conversation.
+    private nonisolated static func writeWithCompression(_ data: Data, to url: URL) {
         let compressedURL = url.deletingPathExtension().appendingPathExtension("json.gz")
-        if data.count > Self.compressionThreshold, let compressed = compressData(data) {
+        if data.count > compressionThreshold, let compressed = compressData(data) {
             if writeOrLog(compressed, to: compressedURL) {
-                try? fileManager.removeItem(at: url)
+                try? FileManager.default.removeItem(at: url)
             }
         } else {
             if writeOrLog(data, to: url) {
-                try? fileManager.removeItem(at: compressedURL)
+                try? FileManager.default.removeItem(at: compressedURL)
             }
         }
     }
 
-    private func readWithDecompression(from url: URL) -> Data? {
-        // Try compressed first
-        let compressedURL = url.deletingPathExtension().appendingPathExtension("json.gz")
-        if let compressed = try? Data(contentsOf: compressedURL) {
-            return decompressData(compressed)
+    private nonisolated static let writeTickets = KeyedLatestTicket<String>()
+
+    /// Queues a conversation to be written; see `conversationWrites`.
+    private func enqueueWrite(_ conversation: Conversation) {
+        let url = conversationURL(for: conversation.id)
+        let ticket = Self.writeTickets.issue(for: url.path)
+        Self.conversationWrites.async {
+            // Each save holds the whole chat, so one with a newer save of
+            // the same file queued behind it (a long chat still being
+            // written when it changes again) has nothing to add.
+            guard Self.writeTickets.claimIfLatest(ticket, for: url.path) else { return }
+            guard let data = try? JSONEncoder().encode(conversation) else {
+                Self.logger.error("Couldn’t encode a conversation for saving")
+                return
+            }
+            Self.writeWithCompression(data, to: url)
         }
-        return try? Data(contentsOf: url)
+    }
+
+    /// Queues the removal of a conversation's file, plain or compressed.
+    private func enqueueRemoval(of id: UUID) {
+        let url = conversationURL(for: id)
+        Self.conversationWrites.async {
+            try? FileManager.default.removeItem(at: url)
+            try? FileManager.default.removeItem(at: url.deletingPathExtension().appendingPathExtension("json.gz"))
+        }
     }
 
     // MARK: - Conversations
+
+    /// The stored copy of a conversation. Sidebar actions (pin, archive, tag,
+    /// move) receive the copy the row was drawn with; saving that whole copy
+    /// back could roll back an answer that streamed in since, so they change
+    /// the stored one instead. Falls back to the given copy if it isn't stored.
+    func stored(_ conversation: Conversation) -> Conversation {
+        conversations.first { $0.id == conversation.id } ?? conversation
+    }
 
     func saveConversation(_ conversation: Conversation) {
         // Stamp the current profile onto unstamped conversations so they
@@ -211,15 +282,22 @@ final class DataStore {
             stamped.profileID = uuid
         }
         if let index = conversations.firstIndex(where: { $0.id == stamped.id }) {
+            // The rolling summary stands in for the oldest messages. If an
+            // edit, delete, merge or branch switch changed any of them, it
+            // describes a conversation that no longer exists — drop it and
+            // let the next answer rebuild it.
+            if stamped.summarizedMessageCount > 0,
+               !Conversation.sharePrefix(conversations[index].messages, stamped.messages,
+                                         count: stamped.summarizedMessageCount) {
+                stamped.contextSummary = nil
+                stamped.summarizedMessageCount = 0
+            }
             conversations[index] = stamped
         } else {
             conversations.insert(stamped, at: 0)
         }
 
-        let url = conversationURL(for: stamped.id)
-        if let data = try? JSONEncoder().encode(stamped) {
-            writeWithCompression(data, to: url)
-        }
+        enqueueWrite(stamped)
     }
 
     /// One-time migration: when the user creates their first profile, claim
@@ -231,10 +309,7 @@ final class DataStore {
             var updated = convo
             updated.profileID = profileID
             conversations[idx] = updated
-            let url = conversationURL(for: updated.id)
-            if let data = try? JSONEncoder().encode(updated) {
-                writeWithCompression(data, to: url)
-            }
+            enqueueWrite(updated)
             changed += 1
         }
         if changed > 0 {
@@ -242,13 +317,34 @@ final class DataStore {
         }
     }
 
-    func deleteConversation(_ conversation: Conversation) {
-        conversations.removeAll { $0.id == conversation.id }
+    /// Where a chat's unsent text is kept until it's sent.
+    nonisolated static func draftKey(for conversationID: UUID) -> String {
+        "draft_\(conversationID.uuidString)"
+    }
 
-        let url = conversationURL(for: conversation.id)
-        try? fileManager.removeItem(at: url)
-        let compressedURL = url.deletingPathExtension().appendingPathExtension("json.gz")
-        try? fileManager.removeItem(at: compressedURL)
+    /// Where files waiting in a chat's message box are kept until it's sent.
+    nonisolated static func draftAttachmentsKey(for conversationID: UUID) -> String {
+        "draft_attachments_\(conversationID.uuidString)"
+    }
+
+    /// Deletes a chat. With `undoable`, it's kept in `recentlyDeleted` until
+    /// the next delete or `forgetRecentlyDeleted()`, for `undoDelete()`.
+    func deleteConversation(_ conversation: Conversation, undoable: Bool = false) {
+        if undoable {
+            recentlyDeleted = DeletedConversation(
+                conversation: stored(conversation),
+                draft: defaults.object(forKey: Self.draftKey(for: conversation.id)),
+                draftAttachments: defaults.object(forKey: Self.draftAttachmentsKey(for: conversation.id))
+            )
+        } else if recentlyDeleted?.id == conversation.id {
+            recentlyDeleted = nil
+        }
+        conversations.removeAll { $0.id == conversation.id }
+        // Unsent text typed into a deleted chat shouldn't outlive it.
+        defaults.removeObject(forKey: Self.draftKey(for: conversation.id))
+        defaults.removeObject(forKey: Self.draftAttachmentsKey(for: conversation.id))
+
+        enqueueRemoval(of: conversation.id)
 
         // Deleting a chat must also delete what the memory index remembers of
         // it — otherwise "deleted" conversations would keep resurfacing.
@@ -256,6 +352,29 @@ final class DataStore {
         Task { @MainActor in
             ChatMemoryStore.shared.forget(conversationID: deletedID)
         }
+        onConversationsDeleted?([deletedID])
+    }
+
+    /// Brings back the chat last deleted with `undoable`, with its draft, and
+    /// lets memory index it again. Returns its ID.
+    @discardableResult
+    func undoDelete() -> UUID? {
+        guard let deleted = recentlyDeleted else { return nil }
+        recentlyDeleted = nil
+        let conversation = deleted.conversation
+        restore(conversation)
+        if let draft = deleted.draft {
+            defaults.set(draft, forKey: Self.draftKey(for: conversation.id))
+        }
+        if let attachments = deleted.draftAttachments {
+            defaults.set(attachments, forKey: Self.draftAttachmentsKey(for: conversation.id))
+        }
+        return conversation.id
+    }
+
+    /// Lets go of the chat Undo could bring back.
+    func forgetRecentlyDeleted() {
+        recentlyDeleted = nil
     }
 
     /// Imports a JSON file produced by either `Export All` (an array of conversations)
@@ -264,25 +383,23 @@ final class DataStore {
     /// is replaced only if the incoming `updatedAt` is newer.
     @discardableResult
     func importConversations(from data: Data) -> Int {
-        let decoder = JSONDecoder()
-        var imported: [Conversation] = []
-        if let many = try? decoder.decode([Conversation].self, from: data) {
-            imported = many
-        } else if let one = try? decoder.decode(Conversation.self, from: data) {
-            imported = [one]
-        } else {
-            return 0
-        }
+        guard let imported = Self.decodeConversationExport(data) else { return 0 }
 
         var added = 0
-        for incoming in imported {
+        for var incoming in imported {
             if let existingIndex = conversations.firstIndex(where: { $0.id == incoming.id }) {
                 if incoming.updatedAt > conversations[existingIndex].updatedAt {
+                    incoming.profileID = conversations[existingIndex].profileID
                     conversations[existingIndex] = incoming
                     saveConversation(incoming)
                     added += 1
                 }
             } else {
+                // A new chat joins the profile importing it (saving stamps
+                // unowned conversations). Keeping its old owner left a chat
+                // from another Mac, or from another profile here, invisible
+                // to whoever imported it.
+                incoming.profileID = nil
                 saveConversation(incoming)
                 added += 1
             }
@@ -290,15 +407,59 @@ final class DataStore {
         return added
     }
 
+    /// Decodes a conversation export: an array (Export All) or a single chat
+    /// (the chat menu's JSON export), in either date format. The chat menu
+    /// writes ISO 8601 dates, which a plain decoder rejects, so its exports
+    /// could never be imported back. nil when the data isn't an export.
+    static func decodeConversationExport(_ data: Data) -> [Conversation]? {
+        let iso = JSONDecoder()
+        iso.dateDecodingStrategy = .iso8601
+        for decoder in [JSONDecoder(), iso] {
+            if let many = try? decoder.decode([Conversation].self, from: data) { return many }
+            if let one = try? decoder.decode(Conversation.self, from: data) { return [one] }
+        }
+        return nil
+    }
+
     func deleteAllConversations() {
+        recentlyDeleted = nil
+        let deletedIDs = conversations.map(\.id)
         conversations.removeAll()
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("draft_") {
+            defaults.removeObject(forKey: key)
+        }
 
         let dir = baseDirectory.appendingPathComponent("conversations")
-        if let files = try? fileManager.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
+        Self.conversationWrites.async {
+            let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
             for file in files {
-                try? fileManager.removeItem(at: file)
+                try? FileManager.default.removeItem(at: file)
             }
         }
+
+        // As with a single delete, what memory remembers goes too. It used to
+        // survive, so wiped conversations kept being recalled into new chats.
+        Task { @MainActor in
+            ChatMemoryStore.shared.forgetEverything()
+        }
+        onConversationsDeleted?(deletedIDs)
+    }
+
+    /// Deletes every chat a profile owns, archived ones too, for when the
+    /// profile itself goes. Returns how many went.
+    @discardableResult
+    func deleteConversations(ownedBy profileID: UUID) -> Int {
+        let owned = conversations.filter { $0.profileID == profileID }
+        if let deleted = recentlyDeleted, deleted.conversation.profileID == profileID {
+            recentlyDeleted = nil
+        }
+        for conversation in owned { deleteConversation(conversation) }
+        return owned.count
+    }
+
+    /// How many chats a profile owns, archived ones too.
+    func conversationCount(ownedBy profileID: UUID) -> Int {
+        conversations.filter { $0.profileID == profileID }.count
     }
 
     func conversationsForSelection(_ selection: SidebarSelection, includeArchived: Bool = false, tag: String? = nil) -> [Conversation] {
@@ -356,6 +517,13 @@ final class DataStore {
             .sorted { $0.updatedAt > $1.updatedAt }
     }
 
+    /// Whether a saved chat is the signed-in profile's, as the sidebar
+    /// decides it.
+    func belongsToActiveProfile(_ id: UUID) -> Bool {
+        guard let conversation = conversations.first(where: { $0.id == id }) else { return false }
+        return conversation.profileID == activeProfileID()
+    }
+
     private func activeProfileID() -> UUID? {
         guard let raw = defaults.string(forKey: "activeProfileID") else { return nil }
         return UUID(uuidString: raw)
@@ -390,13 +558,49 @@ final class DataStore {
     /// message list is ordered by timestamp so the merged history reads
     /// chronologically even when the source conversation is the older one.
     /// (Swift's sort is stable, so same-timestamp messages keep their order.)
-    func mergeConversation(_ source: Conversation, into target: Conversation) {
-        guard source.id != target.id else { return }
+    ///
+    /// Works on the stored copies: the sidebar hands over the ones its rows
+    /// were drawn with, which can be missing an answer that came in since.
+    /// Returns what `undoMerge` needs to put both back.
+    @discardableResult
+    func mergeConversation(_ source: Conversation, into target: Conversation) -> MergeUndo? {
+        guard source.id != target.id else { return nil }
+        let source = stored(source)
+        let target = stored(target)
         var merged = target
         merged.messages = (target.messages + source.messages).sorted { $0.timestamp < $1.timestamp }
         merged.updatedAt = Date()
         saveConversation(merged)
         deleteConversation(source)
+        return MergeUndo(source: source, target: target, mergedMessageIDs: merged.messages.map(\.id))
+    }
+
+    /// The two chats as they were before a merge.
+    nonisolated struct MergeUndo {
+        let source: Conversation
+        let target: Conversation
+        let mergedMessageIDs: [UUID]
+    }
+
+    /// Splits a merge back into its two chats — unless the merged chat has
+    /// changed since, when putting it back would lose what was added.
+    /// Returns whether it did.
+    @discardableResult
+    func undoMerge(_ undo: MergeUndo) -> Bool {
+        guard let merged = conversations.first(where: { $0.id == undo.target.id }),
+              merged.messages.map(\.id) == undo.mergedMessageIDs,
+              !conversations.contains(where: { $0.id == undo.source.id }) else { return false }
+        restore(undo.target)
+        restore(undo.source)
+        return true
+    }
+
+    /// Saves a chat back as it was and lets memory index it again.
+    private func restore(_ conversation: Conversation) {
+        saveConversation(conversation)
+        Task { @MainActor in
+            await ChatMemoryStore.shared.indexConversation(conversation)
+        }
     }
 
     // MARK: - Tags
@@ -420,35 +624,66 @@ final class DataStore {
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
             .filter { !$0.isEmpty && seen.insert($0).inserted }
 
-        var updated = conversation
+        var updated = stored(conversation)
         updated.tags = normalized
         saveConversation(updated)
     }
 
     func addTag(_ tag: String, to conversation: Conversation) {
-        setTags(conversation.tags + [tag], for: conversation)
+        setTags(stored(conversation).tags + [tag], for: conversation)
     }
 
     func removeTag(_ tag: String, from conversation: Conversation) {
-        setTags(conversation.tags.filter { $0 != tag.lowercased() }, for: conversation)
+        setTags(stored(conversation).tags.filter { $0 != tag.lowercased() }, for: conversation)
     }
 
     /// Drops a tag from every conversation that carries it.
+    /// Takes a tag off every chat of the active profile. Tags are each
+    /// profile's own: another profile's chats keep theirs.
     func deleteTagEverywhere(_ tag: String) {
         let target = tag.lowercased()
-        for conversation in conversations where conversation.tags.contains(target) {
+        for conversation in conversationsTagged(target) {
             removeTag(target, from: conversation)
         }
     }
 
+    /// How many of the active profile's chats, archived ones too, carry a tag.
+    func conversationCount(taggedWith tag: String) -> Int {
+        conversationsTagged(tag.lowercased()).count
+    }
+
+    private func conversationsTagged(_ tag: String) -> [Conversation] {
+        let activeID = activeProfileID()
+        return conversations.filter { convo in
+            convo.tags.contains(tag) && convo.profileID == activeID
+        }
+    }
+
+    /// Saves a copy of a chat — all of it, or up to and including one
+    /// message — and returns it.
+    @discardableResult
+    func duplicateConversation(_ conversation: Conversation, through messageID: UUID? = nil) -> Conversation {
+        let copy = stored(conversation).copy(through: messageID)
+        saveConversation(copy)
+        return copy
+    }
+
+    /// Gives a chat the name the user chose. A blank name changes nothing.
+    func renameConversation(_ conversation: Conversation, to title: String) {
+        guard let name = Conversation.chosenName(title) else { return }
+        var updated = stored(conversation)
+        updated.title = name
+        saveConversation(updated)
+    }
+
     func togglePin(_ conversation: Conversation) {
-        var updated = conversation
+        var updated = stored(conversation)
         updated.isPinned.toggle()
         saveConversation(updated)
     }
 
     func toggleArchive(_ conversation: Conversation) {
-        var updated = conversation
+        var updated = stored(conversation)
         updated.isArchived.toggle()
         // Unpinning while archiving keeps the sidebar clean
         if updated.isArchived { updated.isPinned = false }
@@ -471,50 +706,83 @@ final class DataStore {
 
     func searchConversations(query: String) -> [Conversation] {
         let terms = query
-            .split(separator: " ")
+            .split(whereSeparator: \.isWhitespace)
             .map(String.init)
-            .filter { !$0.isEmpty }
         guard !terms.isEmpty else { return [] }
 
         let activeID = activeProfileID()
-        return conversations
-            .filter { Self.matches($0, terms: terms) }
-            // Search must stay within the active profile — otherwise profile A
-            // could surface profile B's chats. Mirrors conversationsForSelection.
-            .filter { convo in
-                if let active = activeID {
-                    return convo.profileID == active
-                } else {
-                    return convo.profileID == nil
-                }
-            }
+        // Search must stay within the active profile — otherwise profile A
+        // could surface profile B's chats. Mirrors conversationsForSelection.
+        // Checked first: it's cheap, and other profiles' messages needn't
+        // be searched at all.
+        let candidates = conversations.filter { $0.profileID == activeID }
+        return Self.matching(candidates, terms: terms)
             .sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    /// The conversations whose title or messages hold every term. It runs on
+    /// every keystroke in the sidebar's search, over every message, so a
+    /// long history is searched on all cores.
+    nonisolated static func matching(_ conversations: [Conversation], terms: [String]) -> [Conversation] {
+        guard conversations.count > 64 else {
+            return conversations.filter { matches($0, terms: terms) }
+        }
+        let hits = SearchHits(count: conversations.count)
+        DispatchQueue.concurrentPerform(iterations: conversations.count) { index in
+            if matches(conversations[index], terms: terms) { hits.mark(index) }
+        }
+        return hits.indices.map { conversations[$0] }
+    }
+
+    /// Which conversations matched, marked from many threads at once.
+    private nonisolated final class SearchHits: @unchecked Sendable {
+        private var matched: [Bool]
+        private let lock = NSLock()
+
+        init(count: Int) { matched = Array(repeating: false, count: count) }
+
+        func mark(_ index: Int) {
+            lock.lock()
+            matched[index] = true
+            lock.unlock()
+        }
+
+        var indices: [Int] {
+            lock.lock()
+            defer { lock.unlock() }
+            return matched.indices.filter { matched[$0] }
+        }
     }
 
     /// Returns a short snippet around the first query match within a conversation's
     /// message text. Returns nil when no message contains the term (e.g. title-only matches).
     func searchSnippet(for conversation: Conversation, query: String) -> String? {
-        let firstTerm = query.lowercased()
-            .split(separator: " ")
+        let firstTerm = query
+            .split(whereSeparator: \.isWhitespace)
             .first
             .map(String.init) ?? ""
         guard !firstTerm.isEmpty else { return nil }
 
         for message in conversation.messages {
             let content = message.content
-            let lower = content.lowercased()
-            guard let range = lower.range(of: firstTerm) else { continue }
+            // Found in the text itself, the way `matches` compares (localized,
+            // case-insensitive). Offsets measured in a lowercased copy were
+            // applied to the original, and lowercasing can change a string's
+            // length — enough to step past its end and crash.
+            guard let range = content.range(of: firstTerm, options: .caseInsensitive,
+                                            range: nil, locale: .current) else { continue }
             let radius = 40
-            let startOffset = max(0, lower.distance(from: lower.startIndex, to: range.lowerBound) - radius)
-            let matchEndOffset = lower.distance(from: lower.startIndex, to: range.upperBound)
-            let endOffset = min(content.count, matchEndOffset + radius)
-            let startIdx = content.index(content.startIndex, offsetBy: startOffset)
-            let endIdx = content.index(content.startIndex, offsetBy: endOffset)
-            let prefix = startOffset > 0 ? "…" : ""
-            let suffix = endOffset < content.count ? "…" : ""
-            return prefix + content[startIdx..<endIdx]
-                .replacingOccurrences(of: "\n", with: " ")
-                .trimmingCharacters(in: .whitespaces) + suffix
+            let start = content.index(range.lowerBound, offsetBy: -radius, limitedBy: content.startIndex)
+                ?? content.startIndex
+            let end = content.index(range.upperBound, offsetBy: radius, limitedBy: content.endIndex)
+                ?? content.endIndex
+            let prefix = start > content.startIndex ? "…" : ""
+            let suffix = end < content.endIndex ? "…" : ""
+            // Read as the chat shows it: "**Kyoto**" without its asterisks.
+            let excerpt = MarkdownPlainText.inline(
+                content[start..<end].replacingOccurrences(of: "\n", with: " ")
+            )
+            return prefix + excerpt.trimmingCharacters(in: .whitespaces) + suffix
         }
         return nil
     }
@@ -536,6 +804,9 @@ final class DataStore {
     /// Diacritic insensitivity is deliberately not used: it costs that 16×
     /// and the app never had it — the lowercased index didn't fold accents
     /// either, so "cafe" never matched "café" and still doesn't.
+    /// Every term somewhere in the title or the messages, ignoring case.
+    /// Accents count: folding them costs about 16 times as much per message,
+    /// on every keystroke (see DataStoreTests).
     nonisolated private static func matches(_ conversation: Conversation, terms: [String]) -> Bool {
         terms.allSatisfy { term in
             if conversation.title.localizedCaseInsensitiveContains(term) { return true }
@@ -544,6 +815,26 @@ final class DataStore {
     }
 
     // MARK: - Focus Sessions
+
+    /// The signed-in profile's focus sessions, and those from before
+    /// profiles kept them apart.
+    var focusSessionsForActiveProfile: [FocusSession] {
+        let profile = activeProfileID()
+        return focusSessions.filter { $0.profileID == nil || $0.profileID == profile }
+    }
+
+    func deleteFocusSessions(ownedBy profileID: UUID) {
+        let owned = focusSessions.filter { $0.profileID == profileID }
+        guard !owned.isEmpty else { return }
+        focusSessions.removeAll { $0.profileID == profileID }
+        let dir = baseDirectory.appendingPathComponent("focus_sessions")
+        for session in owned {
+            try? fileManager.removeItem(at: dir.appendingPathComponent("\(session.id.uuidString).json"))
+        }
+    }
+
+    /// For a session being started now.
+    var activeProfileIDForNewItems: UUID? { activeProfileID() }
 
     func saveFocusSession(_ session: FocusSession) {
         if let index = focusSessions.firstIndex(where: { $0.id == session.id }) {
@@ -568,10 +859,7 @@ final class DataStore {
 
         self.conversations = allConversations.filter { conversation in
             if conversation.messages.isEmpty {
-                let url = conversationURL(for: conversation.id)
-                try? fileManager.removeItem(at: url)
-                let compressedURL = url.deletingPathExtension().appendingPathExtension("json.gz")
-                try? fileManager.removeItem(at: compressedURL)
+                enqueueRemoval(of: conversation.id)
                 return false
             }
             return true
@@ -590,27 +878,51 @@ final class DataStore {
     }
 
     private func loadConversations() -> [Conversation] {
-        let dir = baseDirectory.appendingPathComponent("conversations")
-        guard let files = try? fileManager.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) else {
+        Self.loadConversations(in: baseDirectory.appendingPathComponent("conversations"))
+    }
+
+    /// Every saved conversation, read and decoded on all cores: at launch
+    /// with a long history this was most of the wait, one file at a time.
+    /// In the folder's order; unreadable files are skipped.
+    nonisolated static func loadConversations(in directory: URL) -> [Conversation] {
+        // Not before what's still being saved has landed.
+        waitForPendingSaves()
+        guard let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else {
             return []
         }
+        let urls = files.filter { $0.pathExtension == "json" || $0.lastPathComponent.hasSuffix(".json.gz") }
+        let results = LoadedConversations(count: urls.count)
+        DispatchQueue.concurrentPerform(iterations: urls.count) { index in
+            results.set(loadConversation(at: urls[index]), at: index)
+        }
+        return results.all
+    }
 
-        return files
-            .filter { $0.pathExtension == "json" || $0.lastPathComponent.hasSuffix(".json.gz") }
-            .compactMap { url -> Conversation? in
-                let data: Data?
-                if url.lastPathComponent.hasSuffix(".json.gz") {
-                    if let compressed = try? Data(contentsOf: url) {
-                        data = decompressData(compressed)
-                    } else {
-                        data = nil
-                    }
-                } else {
-                    data = try? Data(contentsOf: url)
-                }
-                guard let d = data else { return nil }
-                return try? JSONDecoder().decode(Conversation.self, from: d)
-            }
+    private nonisolated static func loadConversation(at url: URL) -> Conversation? {
+        guard let stored = try? Data(contentsOf: url) else { return nil }
+        let data = url.lastPathComponent.hasSuffix(".json.gz") ? decompressData(stored) : stored
+        guard let data else { return nil }
+        return try? JSONDecoder().decode(Conversation.self, from: data)
+    }
+
+    /// Slots filled from many threads at once, one each.
+    private nonisolated final class LoadedConversations: @unchecked Sendable {
+        private var slots: [Conversation?]
+        private let lock = NSLock()
+
+        init(count: Int) { slots = Array(repeating: nil, count: count) }
+
+        func set(_ conversation: Conversation?, at index: Int) {
+            lock.lock()
+            slots[index] = conversation
+            lock.unlock()
+        }
+
+        var all: [Conversation] {
+            lock.lock()
+            defer { lock.unlock() }
+            return slots.compactMap { $0 }
+        }
     }
 
     private func loadItems<T: Decodable>(from directory: String) -> [T] {
@@ -625,6 +937,18 @@ final class DataStore {
                 guard let data = try? Data(contentsOf: url) else { return nil }
                 return try? JSONDecoder().decode(T.self, from: data)
             }
+    }
+
+    /// The space the files under `directory` take on disk, in bytes.
+    nonisolated static func diskUsage(of directory: URL) -> Int64 {
+        let keys: Set<URLResourceKey> = [.totalFileAllocatedSizeKey, .fileAllocatedSizeKey, .isRegularFileKey]
+        guard let files = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: Array(keys)) else { return 0 }
+        var total: Int64 = 0
+        for case let url as URL in files {
+            guard let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true else { continue }
+            total += Int64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0)
+        }
+        return total
     }
 
     private func conversationURL(for id: UUID) -> URL {
@@ -731,12 +1055,38 @@ final class DataStore {
         return imported.count
     }
 
+    /// Points agents and projects that retrieve from a knowledge collection
+    /// at its new name, so renaming it doesn't quietly cut them off.
+    func renameKnowledgeCollection(_ old: String, to new: String) {
+        for agent in agents where agent.knowledgeCollections?.contains(old) == true {
+            var updated = agent
+            updated.knowledgeCollections = KnowledgeBaseStore.renamingSubscription(updated.knowledgeCollections, from: old, to: new)
+            saveAgent(updated)
+        }
+        for project in projects where project.knowledgeCollections?.contains(old) == true {
+            var updated = project
+            updated.knowledgeCollections = KnowledgeBaseStore.renamingSubscription(updated.knowledgeCollections, from: old, to: new)
+            saveProject(updated)
+        }
+    }
+
     // MARK: - Projects
 
+    /// The signed-in profile's projects, and those from before profiles
+    /// kept them apart. Their names and standing instructions can be
+    /// personal, and every profile used to see every one.
+    var projectsForActiveProfile: [Project] {
+        let profile = activeProfileID()
+        return projects.filter { $0.profileID == nil || $0.profileID == profile }
+    }
+
     func saveProject(_ project: Project) {
+        var project = project
         if let index = projects.firstIndex(where: { $0.id == project.id }) {
             projects[index] = project
         } else {
+            // A new project belongs to whoever made it.
+            if project.profileID == nil { project.profileID = activeProfileID() }
             projects.append(project)
         }
         let url = baseDirectory
@@ -761,6 +1111,22 @@ final class DataStore {
             freed.projectID = nil
             saveConversation(freed)
         }
+    }
+
+    func deleteProjects(ownedBy profileID: UUID) {
+        for project in projects where project.profileID == profileID {
+            deleteProject(project)
+        }
+    }
+
+    /// Moves a conversation into a project, or back to the loose chats with
+    /// nil. There was no way to do this: only a chat started inside a project
+    /// ever belonged to one.
+    func moveConversation(_ conversation: Conversation, toProject projectID: UUID?) {
+        var moved = stored(conversation)
+        guard moved.projectID != projectID else { return }
+        moved.projectID = projectID
+        saveConversation(moved)
     }
 
     func project(withID id: UUID?) -> Project? {

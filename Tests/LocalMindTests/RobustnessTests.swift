@@ -109,6 +109,12 @@ final class StoreRobustnessTests: XCTestCase {
         XCTAssertFalse(store.searchConversations(query: "🚀").isEmpty)
     }
 
+    func testSearchTermsAreSplitOnAnyWhitespace() {
+        let convo = saved("Job hunt", "I updated my résumé and the cover letter today.")
+        XCTAssertEqual(store.searchConversations(query: "RÉSUMÉ\tcover\nletter").map(\.id), [convo.id])
+        XCTAssertEqual(store.searchSnippet(for: convo, query: " résumé"), "I updated my résumé and the cover letter today.")
+    }
+
     func testSearchTermsWithRegexMetacharactersAreLiteral() {
         _ = saved("Regexy", "cost is $5.00 (approx) [see notes] a+b")
         // These must be treated as text, not patterns — and must not throw.
@@ -140,6 +146,34 @@ final class StoreRobustnessTests: XCTestCase {
         XCTAssertEqual(store.conversations.first { $0.id == convo.id }?.tags.count, 2)
     }
 
+    // MARK: - Search snippets
+
+    func testSearchSnippetShowsTheMatchInContext() throws {
+        let text = String(repeating: "padding ", count: 20) + "the Kyoto itinerary" + String(repeating: " more", count: 20)
+        let convo = saved("Notes", text)
+        let snippet = try XCTUnwrap(store.searchSnippet(for: convo, query: "kyoto"))
+        XCTAssertTrue(snippet.contains("Kyoto"))
+        XCTAssertTrue(snippet.hasPrefix("…"))
+        XCTAssertTrue(snippet.hasSuffix("…"))
+    }
+
+    func testSearchSnippetAtTheStartHasNoLeadingEllipsis() throws {
+        let convo = saved("Short", "Kyoto first")
+        XCTAssertEqual(store.searchSnippet(for: convo, query: "kyoto"), "Kyoto first")
+    }
+
+    func testSearchSnippetLeavesOutMarkdown() {
+        let convo = saved("Trip", "Start in **Kyoto**, then [Nara](https://nara.jp).")
+        XCTAssertEqual(store.searchSnippet(for: convo, query: "kyoto"), "Start in Kyoto, then Nara (https://nara.jp).")
+    }
+
+    func testSearchSnippetSurvivesTextThatChangesWhenLowercased() {
+        // Dotted capital I lowercases to two scalars; offsets taken from a
+        // lowercased copy used to be applied to the original.
+        let convo = saved("Turkish", String(repeating: "İ", count: 120) + " Ankara")
+        XCTAssertNotNil(store.searchSnippet(for: convo, query: "ankara"))
+    }
+
     // MARK: - Import
 
     func testImportRejectsGarbageWithoutThrowing() {
@@ -161,7 +195,69 @@ final class StoreRobustnessTests: XCTestCase {
         XCTAssertEqual(store.conversations.count, afterFirst)
     }
 
+    func testASingleChatExportWithISODatesImports() throws {
+        // The chat menu's "Export as JSON" writes ISO 8601 dates; import
+        // used to reject them, so those exports could never come back.
+        var convo = Conversation(title: "From the chat menu")
+        convo.messages.append(ChatMessage(role: .user, content: "hello"))
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(convo)
+
+        XCTAssertNotNil(DataStore.decodeConversationExport(data))
+        XCTAssertEqual(store.importConversations(from: data), 1)
+        XCTAssertEqual(store.conversations.first { $0.id == convo.id }?.messages.first?.content, "hello")
+    }
+
+    func testAChatFromAnotherMacJoinsTheActiveProfile() throws {
+        var convo = Conversation(title: "Elsewhere")
+        convo.messages.append(ChatMessage(role: .user, content: "hi"))
+        convo.profileID = UUID() // a profile that doesn't exist on this Mac
+        _ = store.importConversations(from: try JSONEncoder().encode([convo]))
+
+        XCTAssertTrue(store.conversationsForActiveProfile().contains { $0.id == convo.id },
+                      "an imported chat must be visible, not owned by an unknown profile")
+    }
+
+    func testAChatFromAnotherProfileHereJoinsTheImporter() throws {
+        let other = UUID(), me = UUID()
+        let profiles = testDir.appendingPathComponent("profiles", isDirectory: true)
+        try FileManager.default.createDirectory(at: profiles, withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: profiles.appendingPathComponent("\(other.uuidString).json"))
+        store.defaults.set(me.uuidString, forKey: "activeProfileID")
+
+        var convo = Conversation(title: "Theirs")
+        convo.messages.append(ChatMessage(role: .user, content: "hi"))
+        convo.profileID = other
+        _ = store.importConversations(from: try JSONEncoder().encode([convo]))
+
+        XCTAssertEqual(store.conversations.first { $0.id == convo.id }?.profileID, me,
+                       "a chat imported in this profile shows up in it")
+    }
+
+    func testDecodeRejectsNonExports() {
+        XCTAssertNil(DataStore.decodeConversationExport(Data("{\"a\":1}".utf8)))
+        XCTAssertEqual(DataStore.decodeConversationExport(Data("[]".utf8))?.count, 0)
+    }
+
     // MARK: - Deletion
+
+    func testDeletingAChatDropsItsUnsentDraft() {
+        let convo = saved("Draft", "x")
+        store.defaults.set("half-typed secret", forKey: DataStore.draftKey(for: convo.id))
+        store.deleteConversation(convo)
+        XCTAssertNil(store.defaults.string(forKey: DataStore.draftKey(for: convo.id)))
+    }
+
+    func testClearingAllHistoryDropsEveryDraft() {
+        let a = saved("A", "x")
+        let b = saved("B", "y")
+        store.defaults.set("one", forKey: DataStore.draftKey(for: a.id))
+        store.defaults.set("two", forKey: DataStore.draftKey(for: b.id))
+        store.deleteAllConversations()
+        XCTAssertNil(store.defaults.string(forKey: DataStore.draftKey(for: a.id)))
+        XCTAssertNil(store.defaults.string(forKey: DataStore.draftKey(for: b.id)))
+    }
 
     func testDeleteRemovesBothPlainAndCompressedFiles() throws {
         let paragraph = String(repeating: "compress me ", count: 6000)
@@ -169,6 +265,7 @@ final class StoreRobustnessTests: XCTestCase {
         convo.messages.append(ChatMessage(role: .user, content: paragraph))
         store.saveConversation(convo)
         store.deleteConversation(convo)
+        DataStore.waitForPendingSaves()
 
         let remaining = try FileManager.default.contentsOfDirectory(at: conversationsDir, includingPropertiesForKeys: nil)
             .filter { $0.lastPathComponent.contains(convo.id.uuidString) }
@@ -275,9 +372,141 @@ final class MessageRobustnessTests: XCTestCase {
         XCTAssertEqual(selection.excludedCount, 0)
     }
 
+    func testTokenEstimatorCountsChineseJapaneseAndKoreanByCharacter() {
+        // About a token a character; counted by word length these came out
+        // at half that and history trimming let the context overflow.
+        XCTAssertGreaterThanOrEqual(TokenEstimator.estimate("我今天去商店买了很多水果和蔬菜"), 15)
+        XCTAssertGreaterThanOrEqual(TokenEstimator.estimate("東京タワーに行きました"), 11)
+        XCTAssertGreaterThanOrEqual(TokenEstimator.estimate("오늘 날씨가 정말 좋네요"), 10)
+        // English is unchanged.
+        XCTAssertEqual(TokenEstimator.estimate("The cat sat on the mat"), 6)
+    }
+
+    func testTheChatTokenCountFollowsItsMessages() {
+        let counter = ConversationTokenCounter()
+        var messages = [ChatMessage(role: .user, content: "How do I sort a list in Python?")]
+        XCTAssertEqual(counter.tokens(in: messages), TokenEstimator.estimate("How do I sort a list in Python?"))
+        messages.append(ChatMessage(role: .assistant, content: "Use sorted(items)."))
+        XCTAssertEqual(counter.tokens(in: messages), TokenEstimator.estimate("How do I sort a list in Python? Use sorted(items)."))
+        messages[1].content = "Call sorted(items), or items.sort() to sort in place."
+        XCTAssertEqual(counter.tokens(in: messages), TokenEstimator.estimate("How do I sort a list in Python? Call sorted(items), or items.sort() to sort in place."))
+        XCTAssertEqual(counter.tokens(in: []), 0)
+    }
+
     func testTokenEstimatorHandlesExtremes() {
         XCTAssertEqual(TokenEstimator.estimate(""), 0)
         XCTAssertGreaterThan(TokenEstimator.estimate("🚀🚀🚀"), 0)
         XCTAssertGreaterThan(TokenEstimator.estimate(String(repeating: "a", count: 10_000)), 0)
+    }
+}
+
+final class MemoryPressureTransitionTests: XCTestCase {
+
+    func testOnlyARiseIsAnnounced() {
+        var result = MemoryPressureMonitor.transition(from: .normal, event: .warning)
+        XCTAssertEqual(result.level, .warning)
+        XCTAssertTrue(result.announce)
+
+        result = MemoryPressureMonitor.transition(from: .warning, event: .warning)
+        XCTAssertFalse(result.announce, "a repeat warning shouldn't notify again")
+
+        result = MemoryPressureMonitor.transition(from: .warning, event: .critical)
+        XCTAssertEqual(result.level, .critical)
+        XCTAssertTrue(result.announce)
+    }
+
+    func testRecoveryClearsThePressure() {
+        let result = MemoryPressureMonitor.transition(from: .critical, event: .normal)
+        XCTAssertEqual(result.level, .normal)
+        XCTAssertFalse(result.announce)
+    }
+}
+
+/// A damaged single-file store is moved aside, not overwritten by the next save.
+final class UnreadableFileTests: XCTestCase {
+
+    private var dir: URL!
+
+    override func setUp() {
+        super.setUp()
+        dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LocalMindTests-unreadable-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() {
+        ChatMemoryStore.waitForPendingSaves()
+        try? FileManager.default.removeItem(at: dir)
+        super.tearDown()
+    }
+
+    private func asideCopies(of url: URL) -> [URL] {
+        let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+        return files.filter { $0.lastPathComponent.hasPrefix(url.lastPathComponent + ".unreadable-") }
+    }
+
+    @MainActor
+    func testDamagedMemoryFileIsKeptAside() throws {
+        let url = dir.appendingPathComponent("memory.json")
+        let garbage = Data("{ not json".utf8)
+        try garbage.write(to: url)
+
+        let store = ChatMemoryStore(fileURLOverride: url)
+        XCTAssertTrue(store.entries.isEmpty)
+
+        let copies = asideCopies(of: url)
+        XCTAssertEqual(copies.count, 1)
+        XCTAssertEqual(try Data(contentsOf: copies[0]), garbage)
+    }
+
+    func testSecondFailureDoesNotReplaceFirstCopy() throws {
+        let url = dir.appendingPathComponent("runs.json")
+        let when = Date(timeIntervalSince1970: 1_700_000_000)
+        struct Damaged: Error {}
+
+        try Data("first".utf8).write(to: url)
+        let first = try XCTUnwrap(UnreadableFile.setAside(url, error: Damaged(), at: when))
+        try Data("second".utf8).write(to: url)
+        let second = try XCTUnwrap(UnreadableFile.setAside(url, error: Damaged(), at: when))
+
+        XCTAssertNotEqual(first, second)
+        XCTAssertEqual(try Data(contentsOf: first), Data("first".utf8))
+        XCTAssertEqual(try Data(contentsOf: second), Data("second".utf8))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
+}
+
+final class SaveFailureReporterTests: XCTestCase {
+    func testFirstFailureShowsAndRepeatsWaitForTheQuietPeriod() {
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        XCTAssertTrue(SaveFailureReporter.shouldShow(lastShown: nil, now: start))
+        XCTAssertFalse(SaveFailureReporter.shouldShow(lastShown: start, now: start.addingTimeInterval(30)))
+        XCTAssertTrue(SaveFailureReporter.shouldShow(
+            lastShown: start, now: start.addingTimeInterval(SaveFailureReporter.quietPeriod)))
+    }
+}
+
+final class LatestTicketTests: XCTestCase {
+    func testOnlyTheNewestTicketIsLatest() {
+        let tickets = LatestTicket()
+        let first = tickets.issue()
+        XCTAssertTrue(tickets.isLatest(first))
+        let second = tickets.issue()
+        XCTAssertFalse(tickets.isLatest(first))
+        XCTAssertTrue(tickets.isLatest(second))
+    }
+}
+
+final class KeyedLatestTicketTests: XCTestCase {
+    func testKeysAreIndependentAndOnlyTheNewestClaims() {
+        let tickets = KeyedLatestTicket<String>()
+        let a1 = tickets.issue(for: "a")
+        let b1 = tickets.issue(for: "b")
+        let a2 = tickets.issue(for: "a")
+        XCTAssertFalse(tickets.claimIfLatest(a1, for: "a"))
+        XCTAssertTrue(tickets.claimIfLatest(b1, for: "b"))
+        XCTAssertTrue(tickets.claimIfLatest(a2, for: "a"))
+        // Claimed once; a later save of the same file starts afresh.
+        XCTAssertTrue(tickets.claimIfLatest(tickets.issue(for: "a"), for: "a"))
     }
 }

@@ -21,6 +21,9 @@ actor OpenAICompatibleService: AIServiceProtocol {
     /// servers that don't check it ignore the header.
     private let apiKey: String?
 
+    /// Whether requests carry an API token (a blank one counts as none).
+    nonisolated var sendsToken: Bool { apiKey != nil }
+
     /// What a probe of `/v1/models` found.
     enum ProbeResult: Sendable, Equatable {
         case available
@@ -45,11 +48,36 @@ actor OpenAICompatibleService: AIServiceProtocol {
         displayName: String = "LM Studio",
         apiKey: String? = nil
     ) {
-        self.baseURL = baseURL
+        self.baseURL = Self.baseURL(from: baseURL.absoluteString) ?? baseURL
         self.selectedModel = model
         self.backendName = displayName
         let trimmed = apiKey?.trimmingCharacters(in: .whitespacesAndNewlines)
         self.apiKey = (trimmed?.isEmpty ?? true) ? nil : trimmed
+    }
+
+    /// The server's root URL from what the user typed.
+    ///
+    /// People paste the address LM Studio displays ("http://localhost:1234/v1"),
+    /// or leave off the scheme ("localhost:1234"). Requests append "v1/…" to
+    /// the root, so the first became /v1/v1/models and the second wasn't an
+    /// HTTP URL at all — either way the server looked offline.
+    nonisolated static func baseURL(from text: String) -> URL? {
+        var trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if !trimmed.contains("://") { trimmed = "http://" + trimmed }
+        while trimmed.hasSuffix("/") { trimmed.removeLast() }
+        if trimmed.lowercased().hasSuffix("/v1") { trimmed.removeLast(3) }
+        guard let url = URL(string: trimmed), url.host != nil else { return nil }
+        return url
+    }
+
+    /// What to tell the user when the server refuses us (HTTP 401/403):
+    /// a missing token and a wrong one need different fixes.
+    nonisolated static func authFailureMessage(backendName: String, sentToken: Bool) -> String {
+        let place = "Settings → Providers → OpenAI-Compatible Server"
+        return sentToken
+            ? "\(backendName) rejected the API token. Check it in \(place)."
+            : "\(backendName) needs an API token. Add it in \(place)."
     }
 
     /// A request to `path` on this server, carrying the API token if one is set.
@@ -66,13 +94,9 @@ actor OpenAICompatibleService: AIServiceProtocol {
     }
 
     func probe() async -> ProbeResult {
-        // A short, explicit timeout: this is a liveness probe against a local
-        // server, and URLSession's 60-second default meant a hung (rather than
-        // stopped) server held detection — and the "Checking…" status — for a
-        // full minute. Busy-but-alive servers are covered by the manager's
-        // two-strike rule and by pausing probes during generation.
         var request = Self.request("v1/models", baseURL: baseURL, apiKey: apiKey)
-        request.timeoutInterval = 5
+        // Fail fast: detection probes several ports in a row.
+        request.timeoutInterval = 10
         do {
             let (_, response) = try await URLSession.shared.data(for: request)
             switch (response as? HTTPURLResponse)?.statusCode {
@@ -93,9 +117,10 @@ actor OpenAICompatibleService: AIServiceProtocol {
               httpResponse.statusCode == 200
         else {
             if let status = (response as? HTTPURLResponse)?.statusCode, status == 401 || status == 403 {
-                throw AIServiceError.serverError("\(backendName) needs an API token. Add it in Settings → OpenAI-Compatible Server.")
+                throw AIServiceError.serverError(Self.authFailureMessage(backendName: backendName, sentToken: apiKey != nil))
             }
-            throw AIServiceError.serverError("Failed to fetch models from OpenAI-compatible server")
+            let detail = ServerErrorText.message(in: String(decoding: data.prefix(4096), as: UTF8.self))
+            throw AIServiceError.serverError(detail ?? "Failed to fetch models from \(backendName)")
         }
 
         let modelsResponse = try JSONDecoder().decode(OpenAIModelsResponse.self, from: data)
@@ -128,22 +153,6 @@ actor OpenAICompatibleService: AIServiceProtocol {
         return loaded.first?.id
     }
 
-    /// The human-readable part of an error response: OpenAI-style
-    /// `{"error":{"message":…}}`, a plain `{"error":"…"}`, or the raw text.
-    nonisolated static func errorMessage(fromBody body: String) -> String {
-        let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let data = trimmed.data(using: .utf8),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return String(trimmed.prefix(300))
-        }
-        if let error = json["error"] as? [String: Any], let message = error["message"] as? String {
-            return message
-        }
-        if let message = json["error"] as? String { return message }
-        if let message = json["message"] as? String { return message }
-        return String(trimmed.prefix(300))
-    }
-
     func getModel() -> String {
         selectedModel
     }
@@ -165,7 +174,10 @@ actor OpenAICompatibleService: AIServiceProtocol {
                     var request = Self.request("v1/chat/completions", baseURL: baseURL, apiKey: apiKey)
                     request.httpMethod = "POST"
                     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-                    request.timeoutInterval = 120
+                    // How long to wait between bytes, not for the whole answer.
+                    // Nothing arrives while a large model loads from disk or
+                    // reads a long prompt, which can take minutes on its own.
+                    request.timeoutInterval = 300
 
                     var apiMessages: [[String: Any]] = []
 
@@ -204,7 +216,7 @@ actor OpenAICompatibleService: AIServiceProtocol {
                                 ["type": "text", "text": msg.content],
                                 [
                                     "type": "image_url",
-                                    "image_url": ["url": "data:image/png;base64,\(base64)"],
+                                    "image_url": ["url": "data:\(ModelImage.mimeType(of: imgData));base64,\(base64)"],
                                 ],
                             ] as [[String: Any]]
                         }
@@ -272,21 +284,21 @@ actor OpenAICompatibleService: AIServiceProtocol {
 
                     guard status == 200 else {
                         if status == 401 || status == 403 {
-                            throw AIServiceError.serverError("\(backendName) needs an API token. Add it in Settings → OpenAI-Compatible Server.")
+                            throw AIServiceError.serverError(Self.authFailureMessage(backendName: backendName, sentToken: apiKey != nil))
                         }
-                        // Keep the server's own explanation — "context length
-                        // exceeded", "model not loaded" — instead of a bare
-                        // status the user can't act on.
+                        // The body says what went wrong (no model loaded, an
+                        // unknown model, a prompt past the context length);
+                        // a bare status code left the user guessing.
                         var errorBody = ""
                         for try await line in bytes.lines {
-                            errorBody += line
-                            if errorBody.count > 600 { break }
+                            errorBody += line + "\n"
+                            if errorBody.utf8.count > 4096 { break }
                         }
-                        let detail = Self.errorMessage(fromBody: errorBody)
+                        let detail = ServerErrorText.message(in: errorBody)
                         if status == 404 {
-                            throw AIServiceError.modelNotFound("Model '\(actualModel)' wasn't found on the server. \(detail)")
+                            throw AIServiceError.modelNotFound(detail ?? "\(backendName) doesn't know the model '\(actualModel)'.")
                         }
-                        throw AIServiceError.serverError("Server returned HTTP \(status)\(detail.isEmpty ? "" : ": \(detail)")")
+                        throw AIServiceError.serverError(detail ?? "\(backendName) returned HTTP \(status).")
                     }
 
                     // OpenAI streams tool calls as deltas keyed by `index`: the
@@ -296,47 +308,66 @@ actor OpenAICompatibleService: AIServiceProtocol {
                     // raw fragment (as the old code did) produced calls with
                     // empty names and truncated JSON.
                     var assembler = OpenAIToolCallAssembler()
-                    var tagger = ReasoningTagger()
+                    var reasoning = ReasoningTagger()
 
                     for try await line in bytes.lines {
                         if Task.isCancelled { break }
 
-                        // SSE lines are prefixed with "data: "
-                        guard line.hasPrefix("data: ") else { continue }
+                        // SSE lines are prefixed with "data:"; the space
+                        // after the colon is optional and some servers omit it.
+                        guard line.hasPrefix("data:") else { continue }
 
-                        let payload = String(line.dropFirst(6))
+                        var field = line.dropFirst(5)
+                        if field.first == " " { field = field.dropFirst() }
+                        let payload = String(field)
 
                         // Stream termination signal
                         if payload == "[DONE]" {
                             break
                         }
 
-                        guard let data = payload.data(using: .utf8),
-                              let chunk = try? JSONDecoder().decode(OpenAIStreamChunk.self, from: data)
-                        else {
+                        guard let data = payload.data(using: .utf8) else { continue }
+
+                        // A failure after the stream has started (the model
+                        // crashed, the context overflowed) arrives as an
+                        // error frame. It decodes as an empty chunk, so it
+                        // used to be skipped and the answer just ended blank.
+                        if let failure = ServerErrorText.streamedError(in: payload) {
+                            throw AIServiceError.serverError(failure)
+                        }
+
+                        guard let chunk = try? JSONDecoder().decode(OpenAIStreamChunk.self, from: data) else {
                             continue
                         }
 
                         if let usage = chunk.usage?.asUsage {
                             continuation.yield(.usage(usage))
                         }
+                        if chunk.choices?.first?.finishReason == "length" {
+                            continuation.yield(.usage(AIUsage(reachedLengthLimit: true)))
+                        }
+
+                        guard let delta = chunk.choices?.first?.delta else { continue }
+
+                        // Reasoning split out by the server comes first.
+                        let thought = reasoning.reasoning(delta.reasoningContent ?? delta.reasoning ?? "")
+                        if !thought.isEmpty {
+                            continuation.yield(.text(thought))
+                        }
 
                         // Accumulate streamed tool-call fragments by index.
-                        if let toolCalls = chunk.choices?.first?.delta.toolCalls {
+                        if let toolCalls = delta.toolCalls {
                             assembler.ingest(toolCalls)
                         }
 
-                        if let delta = chunk.choices?.first?.delta {
-                            if let thought = delta.reasoningContent ?? delta.reasoning, !thought.isEmpty {
-                                continuation.yield(.text(tagger.reasoning(thought)))
-                            }
-                            if let content = delta.content, !content.isEmpty {
-                                continuation.yield(.text(tagger.content(content)))
-                            }
+                        let answer = reasoning.answer(delta.content ?? "")
+                        if !answer.isEmpty {
+                            continuation.yield(.text(answer))
                         }
                     }
-                    if let close = tagger.finish() {
-                        continuation.yield(.text(close))
+                    let closing = reasoning.close()
+                    if !closing.isEmpty {
+                        continuation.yield(.text(closing))
                     }
 
                     // Flush the reassembled tool calls, in index order.
@@ -365,9 +396,8 @@ actor OpenAICompatibleService: AIServiceProtocol {
                 result += text
             }
         }
-        // One-shot callers (titles, emoji, summaries, routing) want the
-        // answer only. A thinking model's reasoning came back too, and a
-        // title taken from the first line of that read "<think>".
+        // One-shot callers (titles, emoji, routing, summaries) want the
+        // answer alone, never a thinking model's reasoning.
         return result.strippingThinkBlocks
     }
 }
@@ -376,7 +406,7 @@ actor OpenAICompatibleService: AIServiceProtocol {
 
 /// Mutable accumulator for a tool call being streamed in `index`-keyed
 /// fragments across many SSE chunks.
-private struct PartialToolCall {
+private nonisolated struct PartialToolCall {
     var id: String?
     var name: String?
     var arguments: String = ""
@@ -387,7 +417,7 @@ private struct PartialToolCall {
 /// `id` + `name`, later ones append a few characters of `arguments`. Extracted
 /// from the stream loop so the merge logic is unit-testable without a live
 /// server. Fragments with no usable name are dropped.
-struct OpenAIToolCallAssembler {
+nonisolated struct OpenAIToolCallAssembler {
     private var byIndex: [Int: PartialToolCall] = [:]
     /// First-seen order of indices, so calls come out the way they arrived
     /// even if a server numbers them oddly.
@@ -449,7 +479,9 @@ nonisolated struct OpenAIStreamChunk: Decodable, Sendable {
 
     nonisolated struct OpenAIStreamChoice: Decodable, Sendable {
         let index: Int?
-        let delta: OpenAIStreamDelta
+        /// Optional: some servers send the closing `finish_reason` chunk
+        /// with no delta at all, and failing to decode it lost the reason.
+        let delta: OpenAIStreamDelta?
         let finishReason: String?
 
         enum CodingKeys: String, CodingKey {
@@ -463,15 +495,16 @@ nonisolated struct OpenAIStreamChunk: Decodable, Sendable {
         let role: String?
         let content: String?
         let toolCalls: [OpenAIToolCall]?
-        /// A thinking model's reasoning, streamed apart from the answer.
-        /// `reasoning_content` is LM Studio / llama.cpp / vLLM; `reasoning`
-        /// is the newer spelling some servers use.
+        /// Reasoning sent apart from the answer: `reasoning_content` from
+        /// llama.cpp, LM Studio and DeepSeek; `reasoning` from Ollama's
+        /// OpenAI endpoint and vLLM.
         let reasoningContent: String?
         let reasoning: String?
 
         enum CodingKeys: String, CodingKey {
             case role, content, toolCalls = "tool_calls"
-            case reasoningContent = "reasoning_content", reasoning
+            case reasoningContent = "reasoning_content"
+            case reasoning
         }
     }
 

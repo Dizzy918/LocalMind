@@ -20,15 +20,78 @@ nonisolated enum ModelRecommender {
         let reason: String
     }
 
+    /// What runs the model. Speed is set by memory bandwidth as much as by
+    /// memory size, and Ollama has no GPU on Intel Macs.
+    enum Processor: Sendable, Equatable {
+        /// Runs on the CPU, several times slower than Apple silicon.
+        case intel
+        /// M1, M2, M3, M4 …: a big model fits in memory but answers slowly.
+        case appleSiliconBase
+        /// Pro, Max and Ultra chips, with the bandwidth for larger models.
+        case appleSiliconPro
+    }
+
+    /// Reads the processor from its brand string ("Apple M2 Pro",
+    /// "Intel(R) Core(TM) i7-8850H CPU @ 2.60GHz").
+    static func processor(fromBrand brand: String, isAppleSilicon: Bool) -> Processor {
+        guard isAppleSilicon else { return .intel }
+        let words = brand.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map { $0.lowercased() }
+        return words.contains(where: { ["pro", "max", "ultra"].contains($0) }) ? .appleSiliconPro : .appleSiliconBase
+    }
+
+    /// The chip's marketing name, e.g. "Apple M2 Pro"; nil if unreadable.
+    static var chipName: String? {
+        var size = 0
+        guard sysctlbyname("machdep.cpu.brand_string", nil, &size, nil, 0) == 0, size > 1 else { return nil }
+        var bytes = [CChar](repeating: 0, count: size)
+        guard sysctlbyname("machdep.cpu.brand_string", &bytes, &size, nil, 0) == 0 else { return nil }
+        let name = bytes.withUnsafeBufferPointer { buffer in
+            buffer.baseAddress.map { String(cString: $0) } ?? ""
+        }.trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? nil : name
+    }
+
+    /// True on Apple silicon, including an Intel build running under Rosetta.
+    static var isAppleSilicon: Bool {
+        #if arch(arm64)
+        return true
+        #else
+        var translated: Int32 = 0
+        var size = MemoryLayout<Int32>.size
+        return sysctlbyname("sysctl.proc_translated", &translated, &size, nil, 0) == 0 && translated == 1
+        #endif
+    }
+
+    static var thisProcessor: Processor {
+        processor(fromBrand: chipName ?? "", isAppleSilicon: isAppleSilicon)
+    }
+
     /// The installed physical memory, in whole gigabytes.
     static var installedMemoryGB: Int {
         Int(ProcessInfo.processInfo.physicalMemory / 1_073_741_824)
     }
 
     /// Maps installed RAM to a first model that runs comfortably — roughly
-    /// half of memory left free for the system and other apps. Conservative
-    /// on purpose: a fast good-enough first answer beats a slow great one.
-    static func recommendation(forMemoryGB memoryGB: Int) -> Recommendation {
+    /// half of memory left free for the system and other apps — then caps it
+    /// by what the processor can run quickly. Conservative on purpose: a fast
+    /// good-enough first answer beats a slow great one.
+    static func recommendation(forMemoryGB memoryGB: Int, processor: Processor = .appleSiliconPro) -> Recommendation {
+        switch processor {
+        case .intel:
+            return Recommendation(
+                modelID: "qwen3:4b",
+                downloadSize: "2.6 GB",
+                reason: "On an Intel Mac models run on the processor alone, so a small one keeps answers quick."
+            )
+        case .appleSiliconBase where memoryGB >= 24:
+            return Recommendation(
+                modelID: "qwen3:8b",
+                downloadSize: "5.2 GB",
+                reason: "Larger models fit in \(memoryGB) GB but answer slowly on this chip; this one stays fast."
+            )
+        case .appleSiliconBase, .appleSiliconPro:
+            break
+        }
         switch memoryGB {
         case ..<12:
             return Recommendation(
@@ -59,6 +122,25 @@ nonisolated enum ModelRecommender {
 
     /// Convenience for the current machine.
     static func recommendationForThisMac() -> Recommendation {
-        recommendation(forMemoryGB: installedMemoryGB)
+        recommendation(forMemoryGB: installedMemoryGB, processor: thisProcessor)
+    }
+
+    /// "Apple M2, 16 GB memory", or just the memory when the chip is unknown.
+    static var thisMacDescription: String {
+        let memory = "\(installedMemoryGB) GB memory"
+        guard let chip = chipName.map(displayName(forBrand:)), !chip.isEmpty else { return memory }
+        return "\(chip), \(memory)"
+    }
+
+    /// The brand string without trademark marks or clock speed:
+    /// "Intel(R) Core(TM) i7-8850H CPU @ 2.60GHz" → "Intel Core i7-8850H".
+    static func displayName(forBrand brand: String) -> String {
+        var name = brand
+            .replacingOccurrences(of: "(R)", with: "")
+            .replacingOccurrences(of: "(TM)", with: "")
+        if let cut = name.range(of: " CPU") ?? name.range(of: " @") {
+            name = String(name[..<cut.lowerBound])
+        }
+        return name.split(separator: " ").joined(separator: " ")
     }
 }

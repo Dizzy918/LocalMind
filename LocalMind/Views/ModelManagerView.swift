@@ -16,12 +16,12 @@ struct ModelManagerView: View {
     let aiManager: AIServiceManager
 
     @State private var pullName = ""
-    @State private var isPulling = false
-    @State private var pullStatus = ""
-    @State private var pullFraction: Double?
-    @State private var pullError: String?
-    @State private var pullTask: Task<Void, Never>?
     @State private var modelPendingDeletion: OllamaModel?
+    /// The download in progress. It lives outside this view so switching
+    /// Settings tabs or closing the window doesn't stop it.
+    private let pull = ModelPullModel.shared
+
+    private var isPulling: Bool { pull.isPulling }
 
     /// Common starter models, so pulling doesn't require knowing exact tags.
     private static let suggestedModels: [(name: String, blurb: String)] = [
@@ -29,7 +29,8 @@ struct ModelManagerView: View {
         ("qwen3:8b", "Balanced default for chat"),
         ("qwen2.5-coder:7b", "Tuned for code"),
         ("qwen3:14b", "Stronger reasoning, needs 16 GB+"),
-        ("llava:7b", "Vision — required for image analysis"),
+        ("gemma3:4b", "Reads images you attach; small and quick"),
+        ("qwen2.5vl:7b", "Vision — stronger at documents and screenshots"),
         ("nomic-embed-text", "Embeddings for the knowledge base")
     ]
 
@@ -50,7 +51,6 @@ struct ModelManagerView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .onDisappear { pullTask?.cancel() }
     }
 
     // MARK: - Ollama
@@ -79,6 +79,8 @@ struct ModelManagerView: View {
                             Text("active")
                                 .font(AppTheme.Typography.captionSecondary)
                                 .foregroundStyle(AppTheme.Colors.statusOnline)
+                        } else {
+                            useButton(for: model.name, on: .ollama)
                         }
                         Button {
                             modelPendingDeletion = model
@@ -89,6 +91,7 @@ struct ModelManagerView: View {
                         .foregroundStyle(.secondary)
                         .disabled(isPulling)
                         .help("Delete this model from disk")
+                        .accessibilityLabel("Delete \(model.name)")
                     }
                 }
             }
@@ -117,6 +120,7 @@ struct ModelManagerView: View {
                 .menuStyle(.borderlessButton)
                 .fixedSize()
                 .help("Suggested models")
+                .accessibilityLabel("Suggested models")
                 .disabled(isPulling)
 
                 if isPulling {
@@ -131,19 +135,19 @@ struct ModelManagerView: View {
 
             if isPulling {
                 VStack(alignment: .leading, spacing: 4) {
-                    if let fraction = pullFraction {
+                    if let fraction = pull.fraction {
                         ProgressView(value: fraction)
                     } else {
                         ProgressView()
                             .controlSize(.small)
                     }
-                    Text(pullStatus.isEmpty ? "Starting download…" : pullStatus)
+                    Text("\(pull.modelName): \(pull.status.isEmpty ? "starting download…" : pull.status)")
                         .font(AppTheme.Typography.captionSecondary)
                         .foregroundStyle(.secondary)
                 }
             }
 
-            if let pullError {
+            if let pullError = pull.errorMessage {
                 Label(pullError, systemImage: "exclamationmark.triangle")
                     .font(.caption)
                     .foregroundStyle(AppTheme.Colors.accentOrange)
@@ -162,7 +166,7 @@ struct ModelManagerView: View {
                     do {
                         try await aiManager.deleteOllamaModel(model.name)
                     } catch {
-                        pullError = error.localizedDescription
+                        pull.errorMessage = error.localizedDescription
                     }
                 }
                 modelPendingDeletion = nil
@@ -173,45 +177,24 @@ struct ModelManagerView: View {
         }
     }
 
+    /// Makes an installed model the one chats use, right from the list.
+    private func useButton(for name: String, on backend: AIBackend) -> some View {
+        Button("Use") {
+            Task { await aiManager.selectModel(name, for: backend) }
+        }
+        .controlSize(.mini)
+        .help("Use \(name) for chats")
+    }
+
     private func startPull() {
         let name = pullName.trimmingCharacters(in: .whitespaces)
-        guard !name.isEmpty, !isPulling else { return }
-        isPulling = true
-        pullError = nil
-        pullStatus = ""
-        pullFraction = nil
-
-        pullTask = Task {
-            do {
-                for try await progress in aiManager.pullOllamaModel(name) {
-                    if Task.isCancelled { break }
-                    pullStatus = progress.status
-                    if let fraction = progress.fraction {
-                        pullFraction = fraction
-                        if let total = progress.total, let done = progress.completed {
-                            let gb = { (bytes: Int64) in String(format: "%.1f GB", Double(bytes) / 1_073_741_824) }
-                            pullStatus = "\(progress.status) — \(gb(done)) of \(gb(total))"
-                        }
-                    }
-                }
-                if !Task.isCancelled {
-                    pullName = ""
-                    await aiManager.refreshModelList()
-                }
-            } catch {
-                if !Task.isCancelled {
-                    pullError = error.localizedDescription
-                }
-            }
-            isPulling = false
+        pull.start(name, aiManager: aiManager) {
+            if pullName.trimmingCharacters(in: .whitespaces) == name { pullName = "" }
         }
     }
 
     private func cancelPull() {
-        pullTask?.cancel()
-        pullTask = nil
-        isPulling = false
-        pullStatus = ""
+        pull.cancel()
     }
 
     // MARK: - OpenAI-compatible
@@ -236,6 +219,8 @@ struct ModelManagerView: View {
                             Text("active")
                                 .font(AppTheme.Typography.captionSecondary)
                                 .foregroundStyle(AppTheme.Colors.statusOnline)
+                        } else {
+                            useButton(for: model.id, on: .openAICompatible)
                         }
                     }
                 }

@@ -52,6 +52,17 @@ final class ContextSelectionTests: XCTestCase {
         XCTAssertEqual(result.excludedCount, 0)
     }
 
+    func testPicturesCountAgainstTheBudget() {
+        let messages = [
+            ChatMessage(role: .user, content: "what is this?", imageData: Data([1, 2, 3])),
+            ChatMessage(role: .assistant, content: "a cat"),
+            ChatMessage(role: .user, content: "and this?", imageData: Data([4, 5, 6]))
+        ]
+        let result = ChatGenerationService.selectContext(messages: messages, maxMessages: 10, tokenBudget: 1000)
+        XCTAssertEqual(result.included.map(\.content), ["a cat", "and this?"])
+        XCTAssertEqual(result.excludedCount, 1)
+    }
+
     func testEverythingFitsNothingExcluded() {
         let messages = (0..<4).map { ChatMessage(role: .user, content: "msg \($0)") }
         let result = ChatGenerationService.selectContext(messages: messages, maxMessages: 10, tokenBudget: 1000)
@@ -116,6 +127,9 @@ final class ChatMemoryStoreTests: XCTestCase {
 
     override func tearDown() {
         UserDefaults.standard.set(savedFlag, forKey: "rememberPastChats")
+        // Saves land in the background; one still queued would write the
+        // file again after it's removed.
+        ChatMemoryStore.waitForPendingSaves()
         try? FileManager.default.removeItem(at: fileURL)
         store = nil
         super.tearDown()
@@ -132,6 +146,17 @@ final class ChatMemoryStoreTests: XCTestCase {
         XCTAssertEqual(exchanges.count, 2)
         XCTAssertTrue(exchanges[0].contains("How do I sort in Swift?"))
         XCTAssertTrue(exchanges[0].contains("Use sorted()."))
+    }
+
+    func testExchangesLeaveOutTheModelsThinking() {
+        let reasoning = String(repeating: "Let me think about sorting. ", count: 30)
+        let messages = [
+            ChatMessage(role: .user, content: "How do I sort in Swift?"),
+            ChatMessage(role: .assistant, content: "<think>\(reasoning)</think>\n\nUse sorted().")
+        ]
+        let exchange = ChatMemoryStore.exchanges(from: messages)[0]
+        XCTAssertTrue(exchange.hasSuffix("Assistant: Use sorted()."), exchange)
+        XCTAssertFalse(exchange.contains("Let me think"))
     }
 
     func testIndexAndRecallAcrossConversations() async throws {
@@ -191,6 +216,22 @@ final class ChatMemoryStoreTests: XCTestCase {
         XCTAssertEqual(store.entryCount, 2)
     }
 
+    func testOverlappingIndexingOfOneChatDoesNotDuplicate() async throws {
+        guard EmbeddingService.isAvailable else {
+            throw XCTSkip("On-device embeddings unavailable on this machine")
+        }
+        // The launch backfill and a just-finished answer can index the same
+        // chat at once; each must not embed the same exchange.
+        let convo = Conversation(title: "Chat", messages: [
+            ChatMessage(role: .user, content: "How do tides work?"),
+            ChatMessage(role: .assistant, content: "The moon's gravity pulls the oceans.")
+        ])
+        async let first: Void = store.indexConversation(convo)
+        async let second: Void = store.indexConversation(convo)
+        _ = await (first, second)
+        XCTAssertEqual(store.entryCount, 1)
+    }
+
     func testEditingAnEarlierTurnReindexesInsteadOfGoingStale() async throws {
         guard EmbeddingService.isAvailable else {
             throw XCTSkip("On-device embeddings unavailable on this machine")
@@ -233,6 +274,52 @@ final class ChatMemoryStoreTests: XCTestCase {
         XCTAssertEqual(store.entryCount, 0)
     }
 
+    func testForgettingOneProfilesChatsKeepsTheRest() async throws {
+        guard EmbeddingService.isAvailable else {
+            throw XCTSkip("On-device embeddings unavailable on this machine")
+        }
+        let mine = Conversation(title: "Mine", messages: [
+            ChatMessage(role: .user, content: "Remember my bike is blue"),
+            ChatMessage(role: .assistant, content: "Noted.")
+        ])
+        let theirs = Conversation(title: "Theirs", messages: [
+            ChatMessage(role: .user, content: "Remember my car is red"),
+            ChatMessage(role: .assistant, content: "Noted.")
+        ])
+        await store.indexConversation(mine)
+        await store.indexConversation(theirs)
+        let theirCount = store.entryCount(within: [theirs.id])
+        XCTAssertGreaterThan(store.entryCount(within: [mine.id]), 0)
+        XCTAssertGreaterThan(theirCount, 0)
+
+        store.forget(conversations: [mine.id])
+        XCTAssertEqual(store.entryCount(within: [mine.id]), 0)
+        XCTAssertEqual(store.entryCount(within: [theirs.id]), theirCount)
+        XCTAssertEqual(store.entryCount, theirCount)
+    }
+
+    func testRecallStaysWithinTheAllowedConversations() async throws {
+        guard EmbeddingService.isAvailable else {
+            throw XCTSkip("On-device embeddings unavailable on this machine")
+        }
+        // Another profile's chat about the same topic must not be recalled.
+        let mine = Conversation(title: "Mine", messages: [
+            ChatMessage(role: .user, content: "How do I sort an array of numbers in Swift?"),
+            ChatMessage(role: .assistant, content: "Call sorted() for a new array.")
+        ])
+        let theirs = Conversation(title: "Theirs", messages: [
+            ChatMessage(role: .user, content: "Sorting arrays of numbers in Swift, how?"),
+            ChatMessage(role: .assistant, content: "Use sort() to sort in place.")
+        ])
+        await store.indexConversation(mine)
+        await store.indexConversation(theirs)
+
+        let hits = await store.recall("sorting arrays in Swift", excluding: UUID(), within: [mine.id], topK: 5)
+        XCTAssertFalse(hits.contains { $0.title == "Theirs" })
+        let none = await store.recall("sorting arrays in Swift", excluding: UUID(), within: [], topK: 5)
+        XCTAssertTrue(none.isEmpty)
+    }
+
     func testDisabledFeatureIndexesNothing() async {
         UserDefaults.standard.set(false, forKey: "rememberPastChats")
         let conversation = Conversation(
@@ -247,6 +334,19 @@ final class ChatMemoryStoreTests: XCTestCase {
 // MARK: - New persistence fields
 
 final class NewFieldPersistenceTests: XCTestCase {
+
+    func testCitationsAndDocumentsFromBeforeWebPagesStillDecode() throws {
+        let source = try JSONDecoder().decode(
+            MessageSource.self,
+            from: Data(#"{"id":"\#(UUID().uuidString)","documentName":"a.pdf","snippet":"text"}"#.utf8)
+        )
+        XCTAssertNil(source.webAddress)
+        let document = try JSONDecoder().decode(
+            KnowledgeDocument.self,
+            from: Data(#"{"id":"\#(UUID().uuidString)","name":"a.pdf","addedAt":0,"chunkCount":2}"#.utf8)
+        )
+        XCTAssertNil(document.webAddress)
+    }
 
     func testConversationSummaryFieldsRoundtrip() throws {
         var conversation = Conversation(title: "Long chat")
@@ -369,5 +469,100 @@ final class PromptSnippetAndCatalogTests: XCTestCase {
                 XCTFail("\(entry.id): catalog entries should be stdio-launched")
             }
         }
+    }
+}
+
+// MARK: - Rolling summary invalidation
+
+final class RollingSummaryInvalidationTests: XCTestCase {
+
+    var dataStore: DataStore!
+    var testDir: URL!
+
+    override func setUp() {
+        super.setUp()
+        testDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LocalMindTests-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: testDir, withIntermediateDirectories: true)
+        dataStore = DataStore(baseDirectoryOverride: testDir)
+    }
+
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: testDir)
+        dataStore = nil
+        super.tearDown()
+    }
+
+    /// A conversation of `count` messages whose first `summarized` are
+    /// covered by a saved summary.
+    private func summarizedConversation(count: Int = 6, summarized: Int = 4) -> Conversation {
+        var conversation = Conversation(title: "Long")
+        conversation.messages = (0..<count).map {
+            ChatMessage(role: $0 % 2 == 0 ? .user : .assistant, content: "message \($0)")
+        }
+        conversation.contextSummary = "They talked about messages 0 to 3."
+        conversation.summarizedMessageCount = summarized
+        dataStore.saveConversation(conversation)
+        return dataStore.conversations.first { $0.id == conversation.id }!
+    }
+
+    func testAppendingKeepsTheSummary() {
+        var conversation = summarizedConversation()
+        conversation.messages.append(ChatMessage(role: .user, content: "new"))
+        dataStore.saveConversation(conversation)
+        let saved = dataStore.conversations.first { $0.id == conversation.id }!
+        XCTAssertEqual(saved.summarizedMessageCount, 4)
+        XCTAssertNotNil(saved.contextSummary)
+    }
+
+    func testEditingAfterTheSummarizedStretchKeepsTheSummary() {
+        var conversation = summarizedConversation()
+        conversation.messages[5].content = "changed"
+        dataStore.saveConversation(conversation)
+        XCTAssertEqual(dataStore.conversations.first { $0.id == conversation.id }?.summarizedMessageCount, 4)
+    }
+
+    func testEditingASummarizedMessageDropsTheSummary() {
+        var conversation = summarizedConversation()
+        conversation.messages[1].content = "something else entirely"
+        dataStore.saveConversation(conversation)
+        let saved = dataStore.conversations.first { $0.id == conversation.id }!
+        XCTAssertNil(saved.contextSummary)
+        XCTAssertEqual(saved.summarizedMessageCount, 0)
+    }
+
+    func testTruncatingIntoTheSummarizedStretchDropsTheSummary() {
+        var conversation = summarizedConversation()
+        conversation.messages = Array(conversation.messages.prefix(2))
+        dataStore.saveConversation(conversation)
+        let saved = dataStore.conversations.first { $0.id == conversation.id }!
+        XCTAssertNil(saved.contextSummary)
+        XCTAssertEqual(saved.summarizedMessageCount, 0)
+    }
+
+    func testDeletingASummarizedMessageDropsTheSummary() {
+        var conversation = summarizedConversation()
+        conversation.messages.remove(at: 0)
+        dataStore.saveConversation(conversation)
+        XCTAssertEqual(dataStore.conversations.first { $0.id == conversation.id }?.summarizedMessageCount, 0)
+    }
+
+    func testSharePrefix() {
+        let a = ChatMessage(role: .user, content: "a")
+        let b = ChatMessage(role: .assistant, content: "b")
+        XCTAssertTrue(Conversation.sharePrefix([a, b], [a, b], count: 2))
+        XCTAssertTrue(Conversation.sharePrefix([a, b], [a], count: 1))
+        XCTAssertTrue(Conversation.sharePrefix([], [], count: 0))
+        XCTAssertFalse(Conversation.sharePrefix([a, b], [a], count: 2))
+        XCTAssertFalse(Conversation.sharePrefix([a, b], [b, a], count: 1))
+    }
+
+    func testTheTokenCountWarnsOnceTheChatOutgrowsTheContextWindow() {
+        XCTAssertNil(TokenEstimator.contextNote(tokens: 3_000, window: 4_096))
+        XCTAssertNil(TokenEstimator.contextNote(tokens: 4_096, window: 4_096))
+        let note = TokenEstimator.contextNote(tokens: 9_000, window: 8_192)
+        XCTAssertNotNil(note)
+        XCTAssertTrue(note?.contains("8K") == true, note ?? "")
+        XCTAssertNil(TokenEstimator.contextNote(tokens: 9_000, window: 0))
     }
 }

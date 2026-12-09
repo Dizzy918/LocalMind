@@ -270,6 +270,7 @@ struct MCPServerRowView: View {
     /// True while the browser is open for sign-in, so the menu offers Cancel
     /// instead of starting a second attempt.
     @State private var isSigningIn = false
+    @State private var confirmingDelete = false
 
     var body: some View {
         HStack(spacing: AppTheme.Spacing.md) {
@@ -314,6 +315,7 @@ struct MCPServerRowView: View {
                 set: { _ in Task { await onToggle() } }
             ))
             .labelsHidden()
+            .accessibilityLabel("Enable \(config.name)")
 
             Menu {
                 if case .failed = state {
@@ -371,7 +373,7 @@ struct MCPServerRowView: View {
                 }
                 Button("Edit", action: onEdit)
                 Button("Delete", role: .destructive) {
-                    Task { await onDelete() }
+                    confirmingDelete = true
                 }
             } label: {
                 Image(systemName: "ellipsis.circle")
@@ -379,6 +381,14 @@ struct MCPServerRowView: View {
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
+            .accessibilityLabel("More for \(config.name)")
+        }
+        .confirmationDialog("Delete \(config.name)?", isPresented: $confirmingDelete) {
+            Button("Delete", role: .destructive) {
+                Task { await onDelete() }
+            }
+        } message: {
+            Text("Its settings, including any keys in its environment or headers, are removed.")
         }
         .padding(AppTheme.Spacing.md)
         .background(
@@ -390,7 +400,7 @@ struct MCPServerRowView: View {
     private var transportDescription: String {
         switch config.transport {
         case .stdio(let command, let args, _):
-            return "\(command) \(args.joined(separator: " "))"
+            return "\(command) \(MCPCommandLine.join(args))"
         case .http(let url, _):
             return url
         }
@@ -432,15 +442,79 @@ struct ConnectionStatusBadge: View {
 
 // MARK: - Custom Server Sheet
 
+/// How a server is reached: a program LocalMind starts, or a URL.
+enum MCPServerKind: String, CaseIterable, Identifiable {
+    case command = "Command"
+    case remote = "URL"
+    var id: String { rawValue }
+}
+
+/// The fields shared by the add and edit sheets, for either kind of server.
+struct MCPServerFields: View {
+    let kind: MCPServerKind
+    @Binding var command: String
+    @Binding var args: String
+    @Binding var envVars: String
+    @Binding var url: String
+    @Binding var headers: String
+
+    var body: some View {
+        switch kind {
+        case .command:
+            TextField("Command", text: $command)
+                .help("npx, uvx, node, python, or an absolute path")
+            TextField("Arguments", text: $args)
+                .help("Separated by spaces, as in Terminal. Quote an argument that contains spaces: \"~/My Notes\"")
+            TextField("Environment (KEY=value, one per line)", text: $envVars, axis: .vertical)
+                .lineLimit(3...8)
+        case .remote:
+            TextField("URL", text: $url, prompt: Text("https://example.com/mcp"))
+                .help("The server's MCP endpoint (Streamable HTTP), often ending in /mcp")
+            TextField("Headers (Name: value, one per line)", text: $headers, axis: .vertical)
+                .lineLimit(2...6)
+                .help("Only if the server takes an API key in a header. Servers that use sign-in don't need one: choose Sign In… from the server's menu after adding it.")
+        }
+    }
+
+    /// The transport the fields describe, or nil while they're incomplete.
+    var transport: MCPTransport? {
+        switch kind {
+        case .command:
+            let trimmed = command.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.isEmpty else { return nil }
+            let env = MCPEnvironmentText.parse(envVars)
+            return .stdio(command: trimmed, args: MCPCommandLine.split(args), env: env.isEmpty ? nil : env)
+        case .remote:
+            guard let parsed = MCPRemoteText.url(url) else { return nil }
+            let parsedHeaders = MCPRemoteText.parseHeaders(headers)
+            return .http(url: parsed.absoluteString, headers: parsedHeaders.isEmpty ? nil : parsedHeaders)
+        }
+    }
+}
+
 struct AddCustomServerView: View {
     let mcpService: MCPService
     let onDismiss: () -> Void
 
     @State private var name = ""
+    @State private var kind: MCPServerKind = .command
     @State private var command = "npx"
     @State private var args = "-y @modelcontextprotocol/server-filesystem ~/Documents"
     @State private var envVars = ""
+    @State private var url = ""
+    @State private var headers = ""
     @State private var enabled = true
+
+    private var trimmedName: String { name.trimmingCharacters(in: .whitespaces) }
+
+    /// Adding under a name that's taken would replace that server.
+    private var nameIsTaken: Bool {
+        mcpService.allConfigs.contains { $0.name.caseInsensitiveCompare(trimmedName) == .orderedSame }
+    }
+
+    private var fields: MCPServerFields {
+        MCPServerFields(kind: kind, command: $command, args: $args, envVars: $envVars, url: $url, headers: $headers)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.lg) {
@@ -450,52 +524,46 @@ struct AddCustomServerView: View {
             Form {
                 TextField("Name", text: $name)
                     .help("Friendly label shown in the sidebar")
-                TextField("Command", text: $command)
-                    .help("npx, node, python, or any absolute path")
-                TextField("Arguments", text: $args)
-                    .help("Space-separated arguments to pass to the command")
-                TextField("Environment (KEY=value, one per line)", text: $envVars, axis: .vertical)
-                    .lineLimit(3...5)
+                Picker("Runs as", selection: $kind) {
+                    ForEach(MCPServerKind.allCases) { kind in
+                        Text(kind == .command ? "A command on this Mac" : "A remote server (URL)").tag(kind)
+                    }
+                }
+                .pickerStyle(.segmented)
+                fields
                 Toggle("Enable after adding", isOn: $enabled)
             }
             .formStyle(.grouped)
+
+            if nameIsTaken {
+                Text("A server named \"\(trimmedName)\" is already installed. Choose another name, or edit that one.")
+                    .font(AppTheme.Typography.captionSecondary)
+                    .foregroundStyle(AppTheme.Colors.accentOrange)
+            } else if kind == .remote, !url.trimmingCharacters(in: .whitespaces).isEmpty, fields.transport == nil {
+                Text("Enter the full address, starting with https://")
+                    .font(AppTheme.Typography.captionSecondary)
+                    .foregroundStyle(AppTheme.Colors.accentOrange)
+            }
 
             HStack {
                 Button("Cancel", action: onDismiss)
                     .keyboardShortcut(.cancelAction)
                 Spacer()
                 Button("Add") {
-                    let argsList = args.split(separator: " ").map(String.init)
-                    let envDict = parseEnv(envVars)
-                    let transport: MCPTransport = .stdio(
-                        command: command,
-                        args: argsList,
-                        env: envDict.isEmpty ? nil : envDict
-                    )
-                    let config = MCPServerConfig(name: name, transport: transport, enabled: enabled)
+                    guard let transport = fields.transport else { return }
+                    let config = MCPServerConfig(name: trimmedName, transport: transport, enabled: enabled)
                     Task {
                         await mcpService.addServer(config)
                         onDismiss()
                     }
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(name.isEmpty || command.isEmpty)
+                .disabled(trimmedName.isEmpty || nameIsTaken || fields.transport == nil)
                 .keyboardShortcut(.defaultAction)
             }
         }
         .padding(AppTheme.Spacing.xl)
         .frame(width: 520)
-    }
-
-    private func parseEnv(_ raw: String) -> [String: String] {
-        var result: [String: String] = [:]
-        for line in raw.split(separator: "\n") {
-            let parts = line.split(separator: "=", maxSplits: 1).map(String.init)
-            if parts.count == 2 {
-                result[parts[0].trimmingCharacters(in: .whitespaces)] = parts[1].trimmingCharacters(in: .whitespaces)
-            }
-        }
-        return result
     }
 }
 
@@ -506,28 +574,38 @@ struct EditMCPServerView: View {
     let config: MCPServerConfig
     let onDismiss: () -> Void
 
-    @State private var command: String
-    @State private var args: String
-    @State private var envVars: String
+    private let kind: MCPServerKind
+    @State private var command = ""
+    @State private var args = ""
+    @State private var envVars = ""
+    @State private var url = ""
+    @State private var headers = ""
 
     init(mcpService: MCPService, config: MCPServerConfig, onDismiss: @escaping () -> Void) {
         self.mcpService = mcpService
         self.config = config
         self.onDismiss = onDismiss
 
+        // A remote server is edited as one: this sheet used to show its URL
+        // as a command and save it back as a program to run, breaking it.
         switch config.transport {
         case .stdio(let cmd, let argList, let env):
+            kind = .command
             _command = State(initialValue: cmd)
-            _args = State(initialValue: argList.joined(separator: " "))
+            _args = State(initialValue: MCPCommandLine.join(argList))
             _envVars = State(initialValue: (env ?? [:])
                 .map { "\($0.key)=\($0.value)" }
                 .sorted()
                 .joined(separator: "\n"))
-        case .http(let url, _):
-            _command = State(initialValue: url)
-            _args = State(initialValue: "")
-            _envVars = State(initialValue: "")
+        case .http(let address, let headerValues):
+            kind = .remote
+            _url = State(initialValue: address)
+            _headers = State(initialValue: MCPRemoteText.formatHeaders(headerValues))
         }
+    }
+
+    private var fields: MCPServerFields {
+        MCPServerFields(kind: kind, command: $command, args: $args, envVars: $envVars, url: $url, headers: $headers)
     }
 
     var body: some View {
@@ -536,10 +614,7 @@ struct EditMCPServerView: View {
                 .font(AppTheme.Typography.title2)
 
             Form {
-                TextField("Command", text: $command)
-                TextField("Arguments", text: $args)
-                TextField("Environment (KEY=value)", text: $envVars, axis: .vertical)
-                    .lineLimit(3...8)
+                fields
             }
             .formStyle(.grouped)
 
@@ -548,13 +623,7 @@ struct EditMCPServerView: View {
                     .keyboardShortcut(.cancelAction)
                 Spacer()
                 Button("Save") {
-                    let argsList = args.split(separator: " ").map(String.init)
-                    let envDict = parseEnv(envVars)
-                    let transport: MCPTransport = .stdio(
-                        command: command,
-                        args: argsList,
-                        env: envDict.isEmpty ? nil : envDict
-                    )
+                    guard let transport = fields.transport else { return }
                     let newConfig = MCPServerConfig(name: config.name, transport: transport, enabled: config.enabled)
                     Task {
                         await mcpService.addServer(newConfig)
@@ -562,22 +631,12 @@ struct EditMCPServerView: View {
                     }
                 }
                 .buttonStyle(.borderedProminent)
+                .disabled(fields.transport == nil)
                 .keyboardShortcut(.defaultAction)
             }
         }
         .padding(AppTheme.Spacing.xl)
         .frame(width: 520)
-    }
-
-    private func parseEnv(_ raw: String) -> [String: String] {
-        var result: [String: String] = [:]
-        for line in raw.split(separator: "\n") {
-            let parts = line.split(separator: "=", maxSplits: 1).map(String.init)
-            if parts.count == 2 {
-                result[parts[0].trimmingCharacters(in: .whitespaces)] = parts[1].trimmingCharacters(in: .whitespaces)
-            }
-        }
-        return result
     }
 }
 
@@ -650,7 +709,9 @@ struct MCPLogSheet: View {
                         RoundedRectangle(cornerRadius: 6)
                             .fill(AppTheme.Colors.backgroundSecondary)
                     )
-                    .onChange(of: lines.count) { _, _ in
+                    // The newest line, not the count: once the log is at its
+                    // cap the count stops changing while lines keep coming.
+                    .onChange(of: lines.last?.id) { _, _ in
                         if let last = lines.last {
                             withAnimation(.easeOut(duration: 0.15)) {
                                 proxy.scrollTo(last.id, anchor: .bottom)
@@ -681,10 +742,15 @@ struct MCPLogSheet: View {
         lines = await mcpService.recentLogs(for: serverName)
     }
 
-    private func timeString(_ date: Date) -> String {
+    /// One formatter for every row, instead of one per row per refresh.
+    private static let timeFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateFormat = "HH:mm:ss"
-        return formatter.string(from: date)
+        return formatter
+    }()
+
+    private func timeString(_ date: Date) -> String {
+        Self.timeFormatter.string(from: date)
     }
 }
 
@@ -748,6 +814,7 @@ struct MCPToolsSheet: View {
                                     }
                                 ))
                                 .labelsHidden()
+                                .accessibilityLabel("Offer \(tool.name) to the model")
                             }
                             .padding(10)
                             .background(

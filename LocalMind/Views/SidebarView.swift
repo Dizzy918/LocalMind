@@ -7,11 +7,30 @@
 
 import SwiftUI
 import UniformTypeIdentifiers
+import AppKit
 
-enum SidebarSelection: Hashable {
+nonisolated enum SidebarSelection: Hashable, Sendable {
     case chat
     case customTool(String)
     case project(UUID)
+
+    /// The list a conversation is shown in.
+    init(for conversation: Conversation) {
+        if let projectID = conversation.projectID {
+            self = .project(projectID)
+        } else if let toolID = conversation.customToolID {
+            self = .customTool(toolID)
+        } else {
+            self = .chat
+        }
+    }
+}
+
+/// A request to select the chat `step` places down the sidebar's list (up,
+/// when negative). Each is new, so the same step twice moves twice.
+nonisolated struct AdjacentChatRequest: Equatable {
+    let id = UUID()
+    let step: Int
 }
 
 /// Main sidebar with tool navigation and conversation history
@@ -25,10 +44,20 @@ struct SidebarView: View {
     let profileStore: ProfileStore
     let generationService: ChatGenerationService
     let onNewConversation: () -> Void
+    /// Bumped by ⌥⌘F to open the search field.
+    var searchRequest: Int = 0
+    /// Set by ⌃Tab and ⇧⌃Tab to select the next or previous chat listed.
+    var adjacentChatRequest: AdjacentChatRequest? = nil
 
     @Environment(\.openSettings) private var openSettingsAction
+    @Environment(\.openWindow) private var openWindow
+    /// The window's: Edit → Undo Delete Chat (⌘Z) brings a deleted chat back.
+    @Environment(\.undoManager) private var undoManager
 
-    @AppStorage("isDarkMode") private var isDarkMode: Bool = true
+    @AppStorage(AppAppearance.darkModeKey) private var isDarkMode: Bool = true
+    @AppStorage(AppAppearance.matchSystemKey) private var matchSystemAppearance: Bool = false
+    /// What's on screen, which under "Match System" can differ from `isDarkMode`.
+    @Environment(\.colorScheme) private var colorScheme
     @AppStorage("enableGlobalShortcut") private var globalShortcutEnabled: Bool = false
     @AppStorage(AppLayout.storageKey) private var layoutRaw: String = AppLayout.classic.rawValue
     private var layout: AppLayout { AppLayout(rawValue: layoutRaw) ?? .classic }
@@ -36,15 +65,46 @@ struct SidebarView: View {
     @State private var isSearching = false
     @FocusState private var isSearchFocused: Bool
     @State private var mergeSource: Conversation?
+    /// A chat waiting on "Delete?"; Undo under the list brings it back for a while.
+    @State private var conversationPendingDeletion: Conversation?
+    /// Whether the archived chats under the list are showing.
+    @State private var showsArchived = false
+    /// The archived chats Delete All Archived… is asking about.
+    @State private var archivedPendingDeletion: [Conversation] = []
     @State private var showingProfileMenu = false
     @State private var showingHelp = false
     @State private var editingProject: Project?
+    /// A project waiting on "Delete?" — its instructions and defaults go.
+    @State private var projectPendingDeletion: Project?
+    /// A tag waiting on "Delete everywhere?".
+    @State private var tagPendingDeletion: String?
+    /// The deleted chat whose Undo bar has had its time. ⌘Z still brings it
+    /// back until another chat is deleted.
+    @State private var undoBarDismissedID: UUID?
     @State private var isCreatingProject = false
     /// Tag currently filtering the list; nil shows everything.
     @State private var activeTag: String?
     /// Conversation awaiting a new tag name, and the name being typed.
     @State private var taggingConversation: Conversation?
+    @State private var renamingConversation: Conversation?
+    @State private var newTitle = ""
     @State private var newTagName = ""
+    /// Project row a conversation is being dragged over, for its highlight.
+    @State private var dropTargetProjectID: UUID?
+
+    /// The chats the list shows, in its order: the selected section's, or
+    /// the search's results.
+    private var listedConversations: [Conversation] {
+        searchQuery.isEmpty
+            ? dataStore.conversationsForSelection(selectedSelection, tag: activeTag)
+            : dataStore.searchConversations(query: searchQuery)
+    }
+
+    private var emptyListMessage: String {
+        if !searchQuery.isEmpty { return "No results found" }
+        if let activeTag { return "No conversations tagged “\(activeTag)” here" }
+        return "No conversations yet"
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -89,6 +149,10 @@ struct SidebarView: View {
                 .padding(.vertical, AppTheme.Spacing.xs)
             }
 
+            if let deleted = dataStore.recentlyDeleted, deleted.id != undoBarDismissedID {
+                undoDeleteBar(deleted)
+            }
+
             Divider()
                 .overlay(AppTheme.Colors.divider)
 
@@ -97,6 +161,7 @@ struct SidebarView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(AppTheme.Colors.sidebarBackground)
+        .onChange(of: searchRequest) { _, _ in openSearch() }
         .sheet(isPresented: $isCreatingProject) {
             ProjectEditorView(
                 project: nil,
@@ -126,9 +191,13 @@ struct SidebarView: View {
         .sheet(item: $mergeSource) { source in
             MergeTargetPicker(
                 source: source,
-                allConversations: dataStore.conversations,
+                // Only this profile's: merging into another's moved the chat
+                // out of sight, into a profile it didn't belong to.
+                allConversations: dataStore.conversationsForActiveProfile(includeArchived: true),
                 onPick: { target in
-                    dataStore.mergeConversation(source, into: target)
+                    if let undo = dataStore.mergeConversation(source, into: target) {
+                        registerUndo(ofMerge: undo)
+                    }
                     if selectedConversationID == source.id {
                         selectedConversationID = target.id
                     }
@@ -136,6 +205,24 @@ struct SidebarView: View {
                 },
                 onCancel: { mergeSource = nil }
             )
+        }
+        .confirmationDialog(
+            "Delete \"\(conversationPendingDeletion?.title ?? "this chat")\"?",
+            isPresented: Binding(
+                get: { conversationPendingDeletion != nil },
+                set: { if !$0 { conversationPendingDeletion = nil } }
+            ),
+            presenting: conversationPendingDeletion
+        ) { conversation in
+            Button("Delete", role: .destructive) {
+                dataStore.deleteConversation(conversation, undoable: true)
+                registerUndo(ofDeleting: conversation.id)
+                if selectedConversationID == conversation.id {
+                    selectedConversationID = nil
+                }
+            }
+        } message: { _ in
+            Text("The chat and everything LocalMind remembers from it are removed. Edit → Undo brings it back.")
         }
         .alert("New Tag", isPresented: Binding(
             get: { taggingConversation != nil },
@@ -155,6 +242,19 @@ struct SidebarView: View {
             }
         } message: {
             Text("Tags group loose chats without moving them into a project.")
+        }
+        .alert("Rename Chat", isPresented: Binding(
+            get: { renamingConversation != nil },
+            set: { if !$0 { renamingConversation = nil } }
+        )) {
+            TextField("Name", text: $newTitle)
+            Button("Rename") {
+                if let conversation = renamingConversation {
+                    dataStore.renameConversation(conversation, to: newTitle)
+                }
+                renamingConversation = nil
+            }
+            Button("Cancel", role: .cancel) { renamingConversation = nil }
         }
     }
 
@@ -189,10 +289,9 @@ struct SidebarView: View {
                     .buttonStyle(.plain)
                     .contextMenu {
                         Button(role: .destructive) {
-                            if activeTag == tag { activeTag = nil }
-                            dataStore.deleteTagEverywhere(tag)
+                            tagPendingDeletion = tag
                         } label: {
-                            Label("Delete tag everywhere", systemImage: "trash")
+                            Label("Delete Tag Everywhere…", systemImage: "trash")
                         }
                     }
                 }
@@ -203,6 +302,75 @@ struct SidebarView: View {
         // A filter that survives into a section with no matches looks like an
         // empty app, so it clears when the section changes.
         .onChange(of: selectedSelection) { _, _ in activeTag = nil }
+        .confirmationDialog(
+            "Delete the tag “\(tagPendingDeletion ?? "")” everywhere?",
+            isPresented: Binding(
+                get: { tagPendingDeletion != nil },
+                set: { if !$0 { tagPendingDeletion = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: tagPendingDeletion
+        ) { tag in
+            Button("Delete Tag", role: .destructive) {
+                if activeTag == tag { activeTag = nil }
+                dataStore.deleteTagEverywhere(tag)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { tag in
+            let count = dataStore.conversationCount(taggedWith: tag)
+            Text("It comes off \(count == 1 ? "the chat" : "all \(count) chats") it's on. The chats are kept.")
+        }
+    }
+
+    /// The fold-out header over archived chats; its context menu deletes
+    /// them all.
+    private func archivedHeader(_ archived: [Conversation]) -> some View {
+        Button {
+            withAnimation(AppTheme.Animations.quick) { showsArchived.toggle() }
+        } label: {
+            HStack(spacing: AppTheme.Spacing.xs) {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .rotationEffect(.degrees(showsArchived ? 90 : 0))
+                Text("ARCHIVED (\(archived.count))")
+                    .tracking(1.2)
+                Spacer()
+            }
+            .font(AppTheme.Typography.captionSecondary)
+            .foregroundStyle(AppTheme.Colors.textTertiary)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, AppTheme.Spacing.lg)
+        .padding(.top, AppTheme.Spacing.md)
+        .accessibilityLabel(showsArchived ? "Hide archived chats" : "Show \(archived.count) archived chats")
+        .contextMenu {
+            Button("Delete All Archived\u{2026}", role: .destructive) {
+                archivedPendingDeletion = archived
+            }
+        }
+        .confirmationDialog(
+            "Delete \(archivedPendingDeletion.count) archived chat\(archivedPendingDeletion.count == 1 ? "" : "s")?",
+            isPresented: Binding(
+                get: { !archivedPendingDeletion.isEmpty },
+                set: { if !$0 { archivedPendingDeletion = [] } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Delete", role: .destructive, action: deleteArchivedPendingDeletion)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("They\u{2019}re deleted for good, with what memory recalls of them. This can\u{2019}t be undone.")
+        }
+    }
+
+    private func deleteArchivedPendingDeletion() {
+        let doomed = archivedPendingDeletion
+        archivedPendingDeletion = []
+        if let selected = selectedConversationID, doomed.contains(where: { $0.id == selected }) {
+            selectedConversationID = nil
+        }
+        for conversation in doomed { dataStore.deleteConversation(conversation) }
     }
 
     // MARK: - App Header
@@ -286,6 +454,10 @@ struct SidebarView: View {
                 }
             }
             .padding(.horizontal, AppTheme.Spacing.sm)
+            // Dropping a project's conversation here takes it out of the project.
+            .dropDestination(for: String.self) { payloads, _ in
+                moveDroppedConversations(payloads, toProject: nil)
+            }
             
             ForEach(dataStore.customTools) { customTool in
                 ToolButton(
@@ -309,7 +481,7 @@ struct SidebarView: View {
 
     @ViewBuilder
     private var projectsSection: some View {
-        if !dataStore.projects.isEmpty || !isCompact {
+        if !dataStore.projectsForActiveProfile.isEmpty || !isCompact {
             VStack(spacing: AppTheme.Spacing.xs) {
                 if !isCompact {
                     HStack {
@@ -332,14 +504,37 @@ struct SidebarView: View {
                     .padding(.top, AppTheme.Spacing.md)
                 }
 
-                ForEach(dataStore.projects) { project in
+                ForEach(dataStore.projectsForActiveProfile) { project in
                     projectRow(project)
                         .padding(.horizontal, AppTheme.Spacing.sm)
                 }
             }
-            .padding(.bottom, dataStore.projects.isEmpty ? 0 : AppTheme.Spacing.sm)
+            .padding(.bottom, dataStore.projectsForActiveProfile.isEmpty ? 0 : AppTheme.Spacing.sm)
+            .confirmationDialog(
+                "Delete the project “\(projectPendingDeletion?.name ?? "")”?",
+                isPresented: Binding(
+                    get: { projectPendingDeletion != nil },
+                    set: { if !$0 { projectPendingDeletion = nil } }
+                ),
+                titleVisibility: .visible,
+                presenting: projectPendingDeletion
+            ) { project in
+                Button("Delete Project", role: .destructive) {
+                    if selectedSelection == .project(project.id) {
+                        selectedSelection = .chat
+                        selectedConversationID = nil
+                    }
+                    dataStore.deleteProject(project)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { project in
+                let count = dataStore.conversations.filter { $0.projectID == project.id }.count
+                Text(count == 0
+                     ? "Its instructions and defaults are removed."
+                     : "Its instructions and defaults are removed. Its \(count == 1 ? "chat moves" : "\(count) chats move") to Chats; none are deleted.")
+            }
 
-            if !dataStore.projects.isEmpty {
+            if !dataStore.projectsForActiveProfile.isEmpty {
                 Divider().overlay(AppTheme.Colors.divider)
             }
         }
@@ -377,10 +572,25 @@ struct SidebarView: View {
                 RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusSmall)
                     .fill(isSelected ? AppTheme.Colors.accentPrimary.opacity(0.12) : Color.clear)
             }
+            .overlay {
+                if dropTargetProjectID == project.id {
+                    RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusSmall)
+                        .strokeBorder(AppTheme.Colors.accentPrimary, lineWidth: 1.5)
+                }
+            }
             .contentShape(Rectangle())
             .help(isCompact ? project.name : "")
         }
         .buttonStyle(.plain)
+        .dropDestination(for: String.self) { payloads, _ in
+            moveDroppedConversations(payloads, toProject: project.id)
+        } isTargeted: { targeted in
+            if targeted {
+                dropTargetProjectID = project.id
+            } else if dropTargetProjectID == project.id {
+                dropTargetProjectID = nil
+            }
+        }
         .contextMenu {
             Button {
                 editingProject = project
@@ -389,13 +599,9 @@ struct SidebarView: View {
             }
             Divider()
             Button(role: .destructive) {
-                if selectedSelection == .project(project.id) {
-                    selectedSelection = .chat
-                    selectedConversationID = nil
-                }
-                dataStore.deleteProject(project)
+                projectPendingDeletion = project
             } label: {
-                Label("Delete Project", systemImage: "trash")
+                Label("Delete Project…", systemImage: "trash")
             }
         }
     }
@@ -433,6 +639,8 @@ struct SidebarView: View {
                                 .foregroundStyle(AppTheme.Colors.textTertiary)
                         }
                         .buttonStyle(.plain)
+                        .help("Close search (Esc)")
+                        .accessibilityLabel("Close search")
                     } else {
                         Text("RECENT")
                             .font(AppTheme.Typography.captionSecondary)
@@ -446,15 +654,9 @@ struct SidebarView: View {
                             size: 12,
                             baseColor: AppTheme.Colors.textTertiary,
                             hoverColor: AppTheme.Colors.textPrimary,
-                            helpText: "Search"
-                        ) {
-                            withAnimation(AppTheme.Animations.quick) {
-                                isSearching = true
-                            }
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                                isSearchFocused = true
-                            }
-                        }
+                            helpText: "Search chats (⌥⌘F)",
+                            action: openSearch
+                        )
 
                         HoverIconButton(
                             systemName: "plus.circle.fill",
@@ -485,112 +687,337 @@ struct SidebarView: View {
                 tagFilterBar
             }
 
-            ScrollView {
-                LazyVStack(spacing: AppTheme.Spacing.xxs) {
-                    let conversations = searchQuery.isEmpty
-                        ? dataStore.conversationsForSelection(selectedSelection, tag: activeTag)
-                        : dataStore.searchConversations(query: searchQuery)
+            ScrollViewReader { listProxy in
+                ScrollView {
+                    LazyVStack(spacing: AppTheme.Spacing.xxs) {
+                        let conversations = listedConversations
 
-                    if conversations.isEmpty {
-                        if !isCompact {
-                            Text(searchQuery.isEmpty ? "No conversations yet" : "No results found")
-                                .font(AppTheme.Typography.captionSecondary)
-                                .foregroundStyle(AppTheme.Colors.textTertiary)
-                                .padding(.top, AppTheme.Spacing.xl)
-                        }
-                    } else {
-                        ForEach(conversations) { conversation in
-                            VStack(alignment: .leading, spacing: 2) {
-                                ConversationRow(
-                                    conversation: conversation,
-                                    isSelected: selectedConversationID == conversation.id,
-                                    isCompact: isCompact,
-                                    isGeneratingResponse: generationService.isStreaming(conversation.id),
-                                    hasUnseenReply: generationService.hasUnseenReply(conversation.id)
-                                ) {
-                                    withAnimation(AppTheme.Animations.quick) {
-                                        selectedConversationID = conversation.id
+                        if conversations.isEmpty {
+                            if !isCompact {
+                                VStack(spacing: AppTheme.Spacing.xs) {
+                                    Text(emptyListMessage)
+                                        .font(AppTheme.Typography.captionSecondary)
+                                        .foregroundStyle(AppTheme.Colors.textTertiary)
+                                        .multilineTextAlignment(.center)
+                                    // A tag filter that hides everything used to
+                                    // read "No conversations yet".
+                                    if searchQuery.isEmpty, activeTag != nil {
+                                        Button("Show all") { activeTag = nil }
+                                            .buttonStyle(.link)
+                                            .font(AppTheme.Typography.captionSecondary)
                                     }
                                 }
-                                if !isCompact, !searchQuery.isEmpty,
-                                   let snippet = dataStore.searchSnippet(for: conversation, query: searchQuery) {
-                                    SearchSnippetView(snippet: snippet, term: searchQuery)
-                                        .padding(.leading, AppTheme.Spacing.lg)
-                                        .padding(.trailing, AppTheme.Spacing.sm)
-                                }
+                                .padding(.top, AppTheme.Spacing.xl)
                             }
-                            .id(conversation.id)
-                            .padding(.horizontal, AppTheme.Spacing.sm)
-                            .contextMenu {
-                                Button {
-                                    dataStore.togglePin(conversation)
-                                } label: {
-                                    Label(conversation.isPinned ? "Unpin" : "Pin to top",
-                                          systemImage: conversation.isPinned ? "pin.slash" : "pin")
+                        } else {
+                            // Headed by when each was last active; search results
+                            // aren't pinned first, so they're grouped by date alone.
+                            let grouper = Conversation.ListGrouper()
+                            let groups = conversations.map {
+                                grouper.group(lastActive: $0.updatedAt, isPinned: searchQuery.isEmpty && $0.isPinned)
+                            }
+                            ForEach(Array(conversations.enumerated()), id: \.element.id) { index, conversation in
+                                if !isCompact, index == 0 || groups[index] != groups[index - 1] {
+                                    Text(groups[index].uppercased())
+                                        .font(AppTheme.Typography.captionSecondary)
+                                        .foregroundStyle(AppTheme.Colors.textTertiary)
+                                        .tracking(1.2)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(.horizontal, AppTheme.Spacing.lg)
+                                        .padding(.top, index == 0 ? AppTheme.Spacing.xs : AppTheme.Spacing.md)
+                                        .padding(.bottom, AppTheme.Spacing.xxs)
+                                        .accessibilityAddTraits(.isHeader)
                                 }
-
-                                Button {
-                                    dataStore.toggleArchive(conversation)
-                                } label: {
-                                    Label(conversation.isArchived ? "Unarchive" : "Archive",
-                                          systemImage: conversation.isArchived ? "tray.and.arrow.up" : "archivebox")
-                                }
-
-                                Divider()
-
-                                Menu {
-                                    // Existing tags first, so the vocabulary
-                                    // converges instead of every chat inventing
-                                    // its own spelling.
-                                    ForEach(dataStore.allTags, id: \.self) { tag in
-                                        Button {
-                                            if conversation.tags.contains(tag) {
-                                                dataStore.removeTag(tag, from: conversation)
-                                            } else {
-                                                dataStore.addTag(tag, to: conversation)
-                                            }
-                                        } label: {
-                                            Label(tag, systemImage: conversation.tags.contains(tag) ? "checkmark" : "tag")
+                                VStack(alignment: .leading, spacing: 2) {
+                                    ConversationRow(
+                                        conversation: conversation,
+                                        isSelected: selectedConversationID == conversation.id,
+                                        isCompact: isCompact,
+                                        isGeneratingResponse: generationService.isStreaming(conversation.id),
+                                        hasUnseenReply: generationService.hasUnseenReply(conversation.id)
+                                    ) {
+                                        // Opened from a search: the chat finds
+                                        // the words in it.
+                                        if !searchQuery.isEmpty {
+                                            PendingChatFind.queries[conversation.id] = searchQuery
+                                            NotificationCenter.default.post(name: .findInConversation, object: conversation.id)
+                                        }
+                                        withAnimation(AppTheme.Animations.quick) {
+                                            selectedConversationID = conversation.id
                                         }
                                     }
-                                    if !dataStore.allTags.isEmpty { Divider() }
+                                    if !isCompact, !searchQuery.isEmpty,
+                                       let snippet = dataStore.searchSnippet(for: conversation, query: searchQuery) {
+                                        SearchSnippetView(snippet: snippet, term: searchQuery)
+                                            .padding(.leading, AppTheme.Spacing.lg)
+                                            .padding(.trailing, AppTheme.Spacing.sm)
+                                    }
+                                }
+                                .id(conversation.id)
+                                .padding(.horizontal, AppTheme.Spacing.sm)
+                                // Drag onto a project to move it there.
+                                .draggable(ConversationDrag.payload(for: conversation.id))
+                                .contextMenu {
                                     Button {
-                                        taggingConversation = conversation
-                                        newTagName = ""
+                                        newTitle = conversation.title
+                                        renamingConversation = conversation
                                     } label: {
-                                        Label("New Tag…", systemImage: "plus")
+                                        Label("Rename…", systemImage: "pencil")
                                     }
-                                } label: {
-                                    Label("Tags", systemImage: "tag")
-                                }
 
-                                Button {
-                                    mergeSource = conversation
-                                } label: {
-                                    Label("Merge into…", systemImage: "arrow.triangle.merge")
-                                }
-
-                                Divider()
-
-                                Button(role: .destructive) {
-                                    dataStore.deleteConversation(conversation)
-                                    if selectedConversationID == conversation.id {
-                                        selectedConversationID = nil
+                                    Button {
+                                        dataStore.togglePin(conversation)
+                                    } label: {
+                                        Label(conversation.isPinned ? "Unpin" : "Pin to top",
+                                              systemImage: conversation.isPinned ? "pin.slash" : "pin")
                                     }
-                                } label: {
-                                    Label("Delete", systemImage: "trash")
+
+                                    Button {
+                                        dataStore.toggleArchive(conversation)
+                                    } label: {
+                                        Label(conversation.isArchived ? "Unarchive" : "Archive",
+                                              systemImage: conversation.isArchived ? "tray.and.arrow.up" : "archivebox")
+                                    }
+
+                                    Divider()
+
+                                    Menu {
+                                        // Existing tags first, so the vocabulary
+                                        // converges instead of every chat inventing
+                                        // its own spelling.
+                                        ForEach(dataStore.allTags, id: \.self) { tag in
+                                            Button {
+                                                if conversation.tags.contains(tag) {
+                                                    dataStore.removeTag(tag, from: conversation)
+                                                } else {
+                                                    dataStore.addTag(tag, to: conversation)
+                                                }
+                                            } label: {
+                                                Label(tag, systemImage: conversation.tags.contains(tag) ? "checkmark" : "tag")
+                                            }
+                                        }
+                                        if !dataStore.allTags.isEmpty { Divider() }
+                                        Button {
+                                            taggingConversation = conversation
+                                            newTagName = ""
+                                        } label: {
+                                            Label("New Tag…", systemImage: "plus")
+                                        }
+                                    } label: {
+                                        Label("Tags", systemImage: "tag")
+                                    }
+
+                                    Button {
+                                        selectedConversationID = dataStore.duplicateConversation(conversation).id
+                                    } label: {
+                                        Label("Duplicate", systemImage: "plus.square.on.square")
+                                    }
+
+                                    Button {
+                                        FrontWindow.pendingConversationID = conversation.id
+                                        openWindow(id: "main")
+                                    } label: {
+                                        Label("Open in New Window", systemImage: "macwindow.badge.plus")
+                                    }
+
+                                    Button {
+                                        let link = ConversationLink.url(for: conversation.id)
+                                        NSPasteboard.general.clearContents()
+                                        NSPasteboard.general.setString(link.absoluteString, forType: .string)
+                                    } label: {
+                                        Label("Copy Link", systemImage: "link")
+                                    }
+
+                                    Button {
+                                        mergeSource = conversation
+                                    } label: {
+                                        Label("Merge into…", systemImage: "arrow.triangle.merge")
+                                    }
+
+                                    if !dataStore.projectsForActiveProfile.isEmpty {
+                                        Menu {
+                                            ForEach(dataStore.projectsForActiveProfile) { project in
+                                                Button {
+                                                    dataStore.moveConversation(conversation, toProject: project.id)
+                                                } label: {
+                                                    Label("\(project.emoji) \(project.name)",
+                                                          systemImage: conversation.projectID == project.id ? "checkmark" : "folder")
+                                                }
+                                                .disabled(conversation.projectID == project.id)
+                                            }
+                                            if conversation.projectID != nil {
+                                                Divider()
+                                                Button {
+                                                    dataStore.moveConversation(conversation, toProject: nil)
+                                                } label: {
+                                                    Label("Remove from Project", systemImage: "tray.and.arrow.up")
+                                                }
+                                            }
+                                        } label: {
+                                            Label("Move to Project", systemImage: "folder")
+                                        }
+                                    }
+
+                                    Divider()
+
+                                    Button(role: .destructive) {
+                                        conversationPendingDeletion = conversation
+                                    } label: {
+                                        Label("Delete", systemImage: "trash")
+                                    }
+                                }
+                            }
+                        }
+
+                        // Archived chats stay out of the list but within reach;
+                        // archiving used to leave search as the only way back.
+                        let archived = searchQuery.isEmpty && !isCompact && activeTag == nil
+                            ? dataStore.archivedConversations(for: selectedSelection) : []
+                        if !archived.isEmpty {
+                            archivedHeader(archived)
+
+                            if showsArchived {
+                                ForEach(archived) { conversation in
+                                    ConversationRow(
+                                        conversation: conversation,
+                                        isSelected: selectedConversationID == conversation.id
+                                    ) {
+                                        selectedConversationID = conversation.id
+                                    }
+                                    .padding(.horizontal, AppTheme.Spacing.sm)
+                                    .contextMenu {
+                                        Button {
+                                            dataStore.toggleArchive(conversation)
+                                        } label: {
+                                            Label("Unarchive", systemImage: "tray.and.arrow.up")
+                                        }
+                                        Divider()
+                                        Button(role: .destructive) {
+                                            conversationPendingDeletion = conversation
+                                        } label: {
+                                            Label("Delete", systemImage: "trash")
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
+                    .padding(.bottom, AppTheme.Spacing.md)
                 }
-                .padding(.bottom, AppTheme.Spacing.md)
+                // ⌃Tab and ⇧⌃Tab step through the chats as listed, as they
+                // step through tabs in the tabbed layout.
+                .onChange(of: adjacentChatRequest) { _, request in
+                    guard let request,
+                          let id = ChatTabBar.tab(after: selectedConversationID, in: listedConversations.map(\.id), step: request.step)
+                    else { return }
+                    selectedConversationID = id
+                }
+                // A chat chosen anywhere else — ⌃Tab, ⌘T, a link, a
+                // notification, Undo — is brought into view in the list.
+                // Without an anchor a row already showing doesn't move.
+                .onChange(of: selectedConversationID) { _, id in
+                    guard let id, listedConversations.contains(where: { $0.id == id }) else { return }
+                    withAnimation(AppTheme.Animations.quick) { listProxy.scrollTo(id) }
+                }
             }
         }
     }
     
+    private func openSearch() {
+        withAnimation(AppTheme.Animations.quick) {
+            isSearching = true
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            isSearchFocused = true
+        }
+    }
+
     // MARK: - Status Footer
     
+    /// "Deleted …  Undo" under the list for a few seconds after a delete.
+    private func undoDeleteBar(_ deleted: DataStore.DeletedConversation) -> some View {
+        Group {
+            if isCompact {
+                HoverIconButton(
+                    systemName: "arrow.uturn.backward",
+                    size: 14,
+                    baseColor: AppTheme.Colors.textSecondary,
+                    hoverColor: AppTheme.Colors.textPrimary,
+                    helpText: "Undo Delete of \"\(deleted.conversation.title)\""
+                ) {
+                    undoDelete()
+                }
+                .padding(.vertical, AppTheme.Spacing.xs)
+            } else {
+                HStack(spacing: AppTheme.Spacing.sm) {
+                    Image(systemName: "trash")
+                        .font(.system(size: 11))
+                        .foregroundStyle(AppTheme.Colors.textTertiary)
+                    Text("Deleted \"\(deleted.conversation.title)\"")
+                        .font(AppTheme.Typography.captionSecondary)
+                        .foregroundStyle(AppTheme.Colors.textSecondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer()
+                    Button("Undo") { undoDelete() }
+                        .controlSize(.small)
+                }
+                .padding(.horizontal, AppTheme.Spacing.lg)
+                .padding(.vertical, AppTheme.Spacing.xs)
+            }
+        }
+        .transition(.opacity)
+        // Offered for a while; after that, Edit → Undo is the way back.
+        .task(id: deleted.id) {
+            try? await Task.sleep(for: .seconds(10))
+            guard !Task.isCancelled else { return }
+            withAnimation(AppTheme.Animations.quick) { undoBarDismissedID = deleted.id }
+        }
+    }
+
+    private func undoDelete() {
+        // The Edit menu's Undo would now restore nothing.
+        undoManager?.removeAllActions(withTarget: dataStore)
+        guard let id = dataStore.undoDelete() else { return }
+        withAnimation(AppTheme.Animations.quick) {
+            selectedConversationID = id
+        }
+    }
+
+    /// Puts "Undo Merge" in the Edit menu: both chats come back as they were.
+    private func registerUndo(ofMerge undo: DataStore.MergeUndo) {
+        undoManager?.registerUndo(withTarget: dataStore) { store in
+            MainActor.assumeIsolated {
+                if store.undoMerge(undo) {
+                    NotificationCenter.default.post(name: .openConversation, object: undo.source.id)
+                } else {
+                    NSSound.beep()
+                }
+            }
+        }
+        undoManager?.setActionName("Merge Chats")
+    }
+
+    /// Puts "Undo Delete Chat" in the Edit menu. It opens the chat it brings
+    /// back in the front window, as the Undo button does.
+    private func registerUndo(ofDeleting id: UUID) {
+        Self.registerUndo(ofDeleting: id, in: dataStore, with: undoManager)
+    }
+
+    /// Edit → Undo Delete Chat, for the chat just deleted with `undoable`.
+    static func registerUndo(ofDeleting id: UUID, in dataStore: DataStore, with undoManager: UndoManager?) {
+        guard let undoManager else { return }
+        // Only the latest delete can be undone.
+        undoManager.removeAllActions(withTarget: dataStore)
+        undoManager.registerUndo(withTarget: dataStore) { store in
+            MainActor.assumeIsolated {
+                guard store.recentlyDeleted?.id == id, let restored = store.undoDelete() else { return }
+                NotificationCenter.default.post(name: .openConversation, object: restored)
+            }
+        }
+        undoManager.setActionName("Delete Chat")
+    }
+
     private var statusFooter: some View {
         Group {
             if isCompact {
@@ -604,13 +1031,13 @@ struct SidebarView: View {
                     helpButton(size: 14)
 
                     HoverIconButton(
-                        systemName: isDarkMode ? "moon.fill" : "sun.max.fill",
+                        systemName: colorScheme == .dark ? "moon.fill" : "sun.max.fill",
                         size: 14,
                         baseColor: AppTheme.Colors.textTertiary,
                         hoverColor: AppTheme.Colors.textPrimary,
-                        helpText: isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"
+                        helpText: colorScheme == .dark ? "Switch to Light Mode" : "Switch to Dark Mode"
                     ) {
-                        isDarkMode.toggle()
+                        switchAppearance()
                     }
 
                     StatusBadge(
@@ -631,13 +1058,13 @@ struct SidebarView: View {
                     helpButton(size: 12)
 
                     HoverIconButton(
-                        systemName: isDarkMode ? "moon.fill" : "sun.max.fill",
+                        systemName: colorScheme == .dark ? "moon.fill" : "sun.max.fill",
                         size: 12,
                         baseColor: AppTheme.Colors.textTertiary,
                         hoverColor: AppTheme.Colors.textPrimary,
-                        helpText: isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"
+                        helpText: colorScheme == .dark ? "Switch to Light Mode" : "Switch to Dark Mode"
                     ) {
-                        isDarkMode.toggle()
+                        switchAppearance()
                     }
 
                     Spacer()
@@ -676,8 +1103,7 @@ struct SidebarView: View {
             Picker("", selection: Binding(
                 get: { aiManager.selectedOllamaModel },
                 set: { newValue in
-                    aiManager.selectedOllamaModel = newValue
-                    Task { await aiManager.detectAndConnect() }
+                    Task { await aiManager.selectModel(newValue, for: .ollama) }
                 }
             )) {
                 ForEach(aiManager.availableModels, id: \.name) { model in
@@ -692,8 +1118,7 @@ struct SidebarView: View {
             Picker("", selection: Binding(
                 get: { aiManager.selectedOpenAIModel },
                 set: { newValue in
-                    aiManager.selectedOpenAIModel = newValue
-                    Task { await aiManager.detectAndConnect() }
+                    Task { await aiManager.selectModel(newValue, for: .openAICompatible) }
                 }
             )) {
                 ForEach(aiManager.availableOpenAIModels) { model in
@@ -705,6 +1130,18 @@ struct SidebarView: View {
             .controlSize(.small)
             .frame(maxWidth: 120)
         }
+    }
+
+    /// Moves the conversations named by dropped drag payloads. Returns whether
+    /// anything was moved, which tells the drop whether it was accepted.
+    private func moveDroppedConversations(_ payloads: [String], toProject projectID: UUID?) -> Bool {
+        var moved = false
+        for id in payloads.compactMap(ConversationDrag.conversationID(from:)) {
+            guard let conversation = dataStore.conversations.first(where: { $0.id == id }) else { continue }
+            dataStore.moveConversation(conversation, toProject: projectID)
+            moved = true
+        }
+        return moved
     }
 
     /// Collapses the search bar back to the "RECENT" header. Used by both
@@ -736,6 +1173,15 @@ struct SidebarView: View {
     /// Sign Out. Falls back to a generic icon when no profile is signed in
     /// (shouldn't happen here since we gate the whole app on sign-in, but
     /// keeps the view defensible).
+    /// Flips to the appearance not on screen and holds it, leaving "Match
+    /// System" if it was on.
+    private func switchAppearance() {
+        let target = AppAppearance.opposite(of: colorScheme)
+        let stored = target.storedValues(currentDarkMode: isDarkMode)
+        matchSystemAppearance = stored.matchSystem
+        isDarkMode = stored.isDarkMode
+    }
+
     private func profileButton(size: CGFloat) -> some View {
         Button {
             showingProfileMenu.toggle()
@@ -752,6 +1198,7 @@ struct SidebarView: View {
             .help(profileStore.currentProfile?.displayName ?? "Profile")
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("Profile: \(profileStore.currentProfile?.displayName ?? "not signed in")")
         .popover(isPresented: $showingProfileMenu, arrowEdge: .top) {
             profileMenu
         }
@@ -841,17 +1288,32 @@ struct SidebarView: View {
 
             VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
                 shortcutRow("⌘N", layout == .tabbed ? "New tab" : "New conversation")
+                shortcutRow("⇧⌘N", "New window")
                 // Only advertise the tab bindings where they exist — in the
                 // sidebar layout ⌘W still closes the window.
+                shortcutRow("⌘T", "Open conversation…")
                 if layout == .tabbed {
-                    shortcutRow("⌘T", "Open conversation…")
                     shortcutRow("⌘W", "Close tab")
                     shortcutRow("⇧⌘T", "Reopen closed tab")
+                    shortcutRow("⌘1…⌘9", "Tab at that place; ⌘9 the last")
                 }
-                shortcutRow("⌘↩", "Send message")
+                shortcutRow("⌃⇥ / ⇧⌃⇥", layout == .tabbed ? "Next / previous tab" : "Next / previous chat")
+                shortcutRow("⌃⌘S", "Toggle the sidebar")
+                shortcutRow("↩ or ⌘↩", "Send message")
+                shortcutRow("⌥↩", "New line in the message")
+                shortcutRow("Esc or ⌘.", "Stop the answer coming in")
+                shortcutRow("⌘R", "Regenerate the last answer")
+                shortcutRow("⇧⌘C", "Copy the last answer")
                 shortcutRow("↑ ↓", "Cycle previous prompts")
+                shortcutRow("⌘F", "Search this conversation")
+                shortcutRow("⌘G / ⇧⌘G", "Next / previous match")
+                shortcutRow("⌘L", "Go to the message box")
+                shortcutRow("⌘+ / ⌘− / ⌘0", "Bigger / smaller / standard text")
+                shortcutRow("⌥⌘F", "Search all chats")
                 shortcutRow("Esc", "Exit search")
+                shortcutRow("⌘P", "Print this conversation")
                 shortcutRow("⌘V", "Paste an image or text")
+                shortcutRow("⇧⌘F", "Focus Timer")
                 // Only advertise the global hotkey when it's actually armed —
                 // otherwise the row would lie. Shows the user's real binding.
                 if globalShortcutEnabled {
@@ -862,7 +1324,8 @@ struct SidebarView: View {
             Divider()
 
             VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
-                tipRow("doc.badge.plus", "Drag & drop an image, PDF, or text file into the chat")
+                tipRow("doc.badge.plus", "Drop files, a folder, an image or a web link into the chat")
+                tipRow("arrow.triangle.branch", "Right-click an answer → New Chat from Here to try another direction")
                 tipRow("circle.fill", "Click the status dot for connection details")
                 tipRow("slider.horizontal.3", "Set custom instructions per conversation from the chat header")
             }
@@ -916,6 +1379,22 @@ struct SidebarView: View {
                 openSettings()
             }
         }
+    }
+}
+
+/// A conversation dragged in the sidebar travels as plain text with a prefix.
+/// Text needs no custom type declared in Info.plist, and the prefix keeps an
+/// unrelated text drop from being mistaken for a conversation.
+nonisolated enum ConversationDrag {
+    static let prefix = "localmind-conversation:"
+
+    static func payload(for id: UUID) -> String {
+        prefix + id.uuidString
+    }
+
+    static func conversationID(from payload: String) -> UUID? {
+        guard payload.hasPrefix(prefix) else { return nil }
+        return UUID(uuidString: String(payload.dropFirst(prefix.count)))
     }
 }
 

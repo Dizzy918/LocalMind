@@ -9,6 +9,7 @@
 //
 
 import Foundation
+import os
 
 nonisolated struct ChatMemoryEntry: Codable, Sendable, Identifiable {
     let id: UUID
@@ -17,6 +18,40 @@ nonisolated struct ChatMemoryEntry: Codable, Sendable, Identifiable {
     let text: String
     let embedding: [Double]
     let updatedAt: Date
+
+    enum CodingKeys: String, CodingKey {
+        case id, conversationID, title, text, updatedAt
+        /// Written out as numbers, as before; still read.
+        case embedding
+        /// Packed, as saved now.
+        case vector
+    }
+}
+
+nonisolated extension ChatMemoryEntry {
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        conversationID = try container.decode(UUID.self, forKey: .conversationID)
+        title = try container.decode(String.self, forKey: .title)
+        text = try container.decode(String.self, forKey: .text)
+        updatedAt = try container.decode(Date.self, forKey: .updatedAt)
+        if let packed = try container.decodeIfPresent(Data.self, forKey: .vector) {
+            embedding = EmbeddingService.unpack(packed)
+        } else {
+            embedding = try container.decode([Double].self, forKey: .embedding)
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(conversationID, forKey: .conversationID)
+        try container.encode(title, forKey: .title)
+        try container.encode(text, forKey: .text)
+        try container.encode(updatedAt, forKey: .updatedAt)
+        try container.encode(EmbeddingService.pack(embedding), forKey: .vector)
+    }
 }
 
 nonisolated struct ChatMemoryHit: Sendable {
@@ -25,7 +60,7 @@ nonisolated struct ChatMemoryHit: Sendable {
     let date: Date
 }
 
-private struct ChatMemoryArchive: Codable {
+private nonisolated struct ChatMemoryArchive: Codable, Sendable {
     var entries: [ChatMemoryEntry]
     var indexedExchangeCounts: [UUID: Int]
     /// Signature of the already-indexed exchange prefix per conversation, so an
@@ -48,6 +83,14 @@ final class ChatMemoryStore {
     /// an *edit* to an old turn apart from an *append* of a new one.
     private var contentSignatures: [UUID: Int] = [:]
     private let fileURL: URL
+    /// Conversations being embedded right now. A second request for one of
+    /// them (launch backfill racing an answer finishing) waits its turn in
+    /// `queuedWhileIndexing` instead of embedding the same exchanges twice.
+    private var indexing: Set<UUID> = []
+    private var queuedWhileIndexing: [UUID: Conversation] = [:]
+    /// Bumped by every forget, so an indexing pass that was mid-embed when
+    /// its chat was deleted throws its results away instead of resurrecting it.
+    private var forgetEpoch = 0
 
     /// Uses Apple embeddings unconditionally: always available, on-device,
     /// and immune to the knowledge base's provider lock.
@@ -72,12 +115,32 @@ final class ChatMemoryStore {
 
     var entryCount: Int { entries.count }
 
+    /// How many exchanges are remembered from these conversations — one
+    /// profile's, say, since the index is shared by every profile.
+    func entryCount(within conversations: Set<UUID>) -> Int {
+        entries.filter { conversations.contains($0.conversationID) }.count
+    }
+
     // MARK: - Indexing
 
     /// Indexes any exchanges of this conversation that aren't embedded yet.
     /// Cheap when nothing changed; call after every completed generation.
     func indexConversation(_ conversation: Conversation) async {
         guard Self.isEnabled else { return }
+        guard !indexing.contains(conversation.id) else {
+            queuedWhileIndexing[conversation.id] = conversation
+            return
+        }
+        indexing.insert(conversation.id)
+        await index(conversation)
+        indexing.remove(conversation.id)
+        if let next = queuedWhileIndexing.removeValue(forKey: conversation.id) {
+            await indexConversation(next)
+        }
+    }
+
+    private func index(_ conversation: Conversation) async {
+        let epoch = forgetEpoch
         let exchanges = Self.exchanges(from: conversation.messages)
         var alreadyIndexed = indexedExchangeCounts[conversation.id] ?? 0
 
@@ -104,9 +167,10 @@ final class ChatMemoryStore {
         }
         guard await provider.probe() else { return }
 
+        var embedded: [ChatMemoryEntry] = []
         for exchange in exchanges[alreadyIndexed...] {
             guard let embedding = await provider.embed(exchange) else { continue }
-            entries.append(ChatMemoryEntry(
+            embedded.append(ChatMemoryEntry(
                 id: UUID(),
                 conversationID: conversation.id,
                 title: conversation.title,
@@ -115,6 +179,10 @@ final class ChatMemoryStore {
                 updatedAt: conversation.updatedAt
             ))
         }
+        // Forgotten while embedding (the chat was deleted, or memory wiped):
+        // keep nothing. Anything still wanted is picked up next time.
+        guard epoch == forgetEpoch else { return }
+        entries.append(contentsOf: embedded)
         indexedExchangeCounts[conversation.id] = exchanges.count
         contentSignatures[conversation.id] = Self.signature(of: exchanges[...])
         refreshTitle(conversation)
@@ -146,6 +214,8 @@ final class ChatMemoryStore {
 
     /// Drops everything remembered from one conversation (called on delete).
     func forget(conversationID: UUID) {
+        forgetEpoch += 1
+        queuedWhileIndexing[conversationID] = nil
         let before = entries.count
         entries.removeAll { $0.conversationID == conversationID }
         indexedExchangeCounts[conversationID] = nil
@@ -153,8 +223,24 @@ final class ChatMemoryStore {
         if entries.count != before { save() }
     }
 
+    /// Drops everything remembered from these conversations, leaving other
+    /// profiles' memory alone.
+    func forget(conversations ids: Set<UUID>) {
+        forgetEpoch += 1
+        for id in ids { queuedWhileIndexing[id] = nil }
+        let before = entries.count
+        entries.removeAll { ids.contains($0.conversationID) }
+        for id in ids {
+            indexedExchangeCounts[id] = nil
+            contentSignatures[id] = nil
+        }
+        if entries.count != before { save() }
+    }
+
     /// Wipes the whole memory index.
     func forgetEverything() {
+        forgetEpoch += 1
+        queuedWhileIndexing.removeAll()
         entries.removeAll()
         indexedExchangeCounts.removeAll()
         contentSignatures.removeAll()
@@ -164,23 +250,41 @@ final class ChatMemoryStore {
     // MARK: - Recall
 
     /// The most similar past exchanges from *other* conversations.
-    func recall(_ query: String, excluding conversationID: UUID, topK: Int = 3, threshold: Double = 0.25) async -> [ChatMemoryHit] {
+    ///
+    /// - Parameter allowed: when given, only these conversations may be
+    ///   recalled. The index is shared by every profile on the Mac, so
+    ///   without this one profile's chats were recalled into another's.
+    func recall(
+        _ query: String,
+        excluding conversationID: UUID,
+        within allowed: Set<UUID>? = nil,
+        topK: Int = 3,
+        threshold: Double = 0.25
+    ) async -> [ChatMemoryHit] {
         guard Self.isEnabled, !entries.isEmpty,
               await provider.probe(),
               let queryVector = await provider.embed(query) else { return [] }
-        return entries
-            .filter { $0.conversationID != conversationID }
-            .map { (entry: $0, score: EmbeddingService.cosineSimilarity(queryVector, $0.embedding)) }
-            .filter { $0.score >= threshold }
-            .sorted { $0.score > $1.score }
-            .prefix(topK)
-            .map { ChatMemoryHit(title: $0.entry.title, text: $0.entry.text, date: $0.entry.updatedAt) }
+        // Scored off the main actor, as the knowledge base is: years of
+        // chats are a lot of vectors.
+        let candidates = entries
+        return await Task.detached(priority: .userInitiated) {
+            candidates
+                .filter { $0.conversationID != conversationID }
+                .filter { allowed?.contains($0.conversationID) ?? true }
+                .map { (entry: $0, score: EmbeddingService.cosineSimilarity(queryVector, $0.embedding)) }
+                .filter { $0.score >= threshold }
+                .sorted { $0.score > $1.score }
+                .prefix(topK)
+                .map { ChatMemoryHit(title: $0.entry.title, text: $0.entry.text, date: $0.entry.updatedAt) }
+        }.value
     }
 
     // MARK: - Chunking
 
     /// One memory unit per user↔assistant exchange, truncated so a recall
-    /// snippet stays compact in the prompt.
+    /// snippet stays compact in the prompt. Answers normally keep their
+    /// thinking apart already; any still inline is left out so the snippet
+    /// is the answer.
     nonisolated static func exchanges(from messages: [ChatMessage]) -> [String] {
         var result: [String] = []
         var index = 0
@@ -188,7 +292,9 @@ final class ChatMemoryStore {
             if messages[index].role == .user {
                 var text = "User: \(messages[index].content.prefix(300))"
                 if index + 1 < messages.count, messages[index + 1].role == .assistant {
-                    text += "\nAssistant: \(messages[index + 1].content.prefix(400))"
+                    let answer = messages[index + 1].content.strippingThinkBlocks
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                    text += "\nAssistant: \(answer.prefix(400))"
                     index += 1
                 }
                 result.append(text)
@@ -213,21 +319,50 @@ final class ChatMemoryStore {
     // MARK: - Persistence
 
     private func load() {
-        guard let data = try? Data(contentsOf: fileURL),
-              let archive = try? JSONDecoder().decode(ChatMemoryArchive.self, from: data) else { return }
+        guard let data = try? Data(contentsOf: fileURL) else { return }
+        let archive: ChatMemoryArchive
+        do {
+            archive = try JSONDecoder().decode(ChatMemoryArchive.self, from: data)
+        } catch {
+            UnreadableFile.setAside(fileURL, error: error)
+            return
+        }
         entries = archive.entries
         indexedExchangeCounts = archive.indexedExchangeCounts
         contentSignatures = archive.contentSignatures ?? [:]
     }
 
+    /// Saves after every answer, so the encoding and writing happen off the
+    /// main thread, in order. `waitForPendingSaves` lets them finish at quit.
     private func save() {
         let archive = ChatMemoryArchive(
             entries: entries,
             indexedExchangeCounts: indexedExchangeCounts,
             contentSignatures: contentSignatures
         )
-        if let data = try? JSONEncoder().encode(archive) {
-            try? data.write(to: fileURL, options: .atomic)
+        let url = fileURL
+        let tickets = saveTickets, ticket = tickets.issue()
+        Self.saveQueue.async {
+            // Indexing a long history saves after each chat; a save with a
+            // newer one queued behind it has nothing left to write.
+            guard tickets.isLatest(ticket) else { return }
+            do {
+                try JSONEncoder().encode(archive).write(to: url, options: .atomic)
+            } catch {
+                Self.logger.error("Chat memory not saved: \(error.localizedDescription, privacy: .public)")
+                SaveFailureReporter.report(error)
+            }
         }
+    }
+
+    nonisolated private static let logger = Logger(subsystem: "com.localmind.app", category: "ChatMemory")
+
+    private nonisolated static let saveQueue = DispatchQueue(label: "com.localmind.chat-memory-save", qos: .utility)
+    /// One per store: each writes its own file.
+    private let saveTickets = LatestTicket()
+
+    /// Blocks until every save asked for so far is on disk.
+    nonisolated static func waitForPendingSaves() {
+        saveQueue.sync {}
     }
 }

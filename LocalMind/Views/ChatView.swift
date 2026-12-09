@@ -22,6 +22,10 @@ struct ChatView: View {
 
     @State private var inputText = ""
     @State private var scrollProxy: ScrollViewProxy?
+    /// Whether the newest text stays in view. Scrolling up to read stops it,
+    /// so an answer coming in doesn't pull the chat back down a token at a
+    /// time; scrolling back down, sending, or the jump button resumes it.
+    @State private var isFollowingLatest = true
 
     /// Streaming state lives in the generation service (keyed by conversation
     /// ID) so an in-flight answer survives switching conversations.
@@ -29,14 +33,17 @@ struct ChatView: View {
         generationService.isStreaming(conversation.id)
     }
 
-    private var streamingContent: String {
-        generationService.streamingText(conversation.id)
-    }
     
     // Vision / Drop states
     @State private var attachedImageData: Data?
+    /// Files' text waiting to go with the next message, shown as chips.
+    @State private var pendingAttachments: [ComposerAttachment] = []
+    @State private var tokenCounter = ConversationTokenCounter()
+    @State private var dayDividerCache = ChatDayDividers()
     @State private var isTargetedByDrop = false
     @State private var isProcessingImage = false
+    /// Name of a dropped or picked document being read into the message.
+    @State private var readingAttachmentName: String?
     
     // Prompt History state (0 means current empty input, 1 means last sent message, etc.)
     @State private var historyOffset: Int = 0
@@ -44,12 +51,21 @@ struct ChatView: View {
     // Voice Dictation
     @State private var voiceManager = VoiceManager()
     @State private var preDictationText = "" // Saves text that existed before hitting record
+    /// Whether the composer's mic started the current recording. Voice Mode
+    /// shares the VoiceManager, and its utterances used to pile up in the
+    /// message box behind the sheet.
+    @State private var isDictating = false
+    /// What dictation last put in the box, so the recognizer's final words
+    /// (they arrive just after Stop) land only if the user hasn't typed since.
+    @State private var dictatedInput: String?
 
     // Draft Recovery
     @State private var draftSaveTask: Task<Void, Never>?
 
     // System prompt editor
     @State private var showingSystemPromptEditor = false
+    @State private var isRenaming = false
+    @State private var renameText = ""
 
     // Per-conversation model & generation parameters
     @State private var showingModelSettings = false
@@ -84,15 +100,23 @@ struct ChatView: View {
 
     // Prompt library (saved snippets, inserted from the input bar)
     @State private var showingSnippets = false
+    /// A saved prompt waiting on "Delete?".
+    @State private var snippetPendingDeletion: PromptSnippet?
     @State private var newSnippetTitle = ""
 
     @Environment(\.openSettings) private var openSettingsAction
+    /// .key in the window menu commands are meant for.
+    @Environment(\.controlActiveState) private var controlActiveState
+    /// The window's: Edit → Undo Delete Message puts a deleted message back.
+    @Environment(\.undoManager) private var undoManager
 
     // One-time onboarding hint shown on the empty welcome screen.
     @AppStorage("hasSeenWelcomeHint") private var hasSeenWelcomeHint = false
 
     @FocusState private var isInputFocused: Bool
-    
+    @AppStorage(MessageTextSize.storageKey) private var storedTextSize = MessageTextSize.standard
+    @Environment(\.messageTextSize) private var textSize
+
     var body: some View {
         ZStack {
             // Invisible background buttons for Up / Down prompt history
@@ -113,6 +137,41 @@ struct ChatView: View {
             Button("") { openChatSearch() }
                 .keyboardShortcut("f", modifiers: .command)
                 .opacity(0)
+
+            // ⌘L puts the cursor back in the message box, from a message,
+            // the find field or anywhere else in the chat.
+            Button("") { isInputFocused = true }
+                .keyboardShortcut("l", modifiers: .command)
+                .opacity(0)
+
+            // ⌘G and ⇧⌘G go to the next and previous match, as across macOS.
+            Button("") { if isChatSearching { stepMatch(1) } }
+                .keyboardShortcut("g", modifiers: .command)
+                .opacity(0)
+
+            Button("") { if isChatSearching { stepMatch(-1) } }
+                .keyboardShortcut("g", modifiers: [.command, .shift])
+                .opacity(0)
+
+            // ⌘. stops an answer, as it stops things across macOS.
+            Button("") { if isStreaming { stopStreaming() } }
+                .keyboardShortcut(".", modifiers: .command)
+                .opacity(0)
+
+            // ⌘R asks again for the last answer; ⇧⌘C copies it.
+            Button("") { regenerateLastAnswer() }
+                .keyboardShortcut("r", modifiers: .command)
+                .opacity(0)
+
+            Button("") { copyLastAnswer() }
+                .keyboardShortcut("c", modifiers: [.command, .shift])
+                .opacity(0)
+
+            // View → Bigger Text is ⌘+, which takes Shift on most keyboards;
+            // ⌘= does the same, as in Safari and TextEdit.
+            Button("") { storedTextSize = MessageTextSize.bigger(than: storedTextSize) }
+                .keyboardShortcut("=", modifiers: .command)
+                .opacity(0)
             
             VStack(spacing: 0) {
                 if conversation.messages.isEmpty && !isStreaming {
@@ -130,52 +189,43 @@ struct ChatView: View {
                 }
             }
             .background(AppTheme.Colors.backgroundPrimary)
+            // The window is named after the chat in it, so windows can be
+            // told apart in the Window menu, Mission Control and ⌘`.
+            .navigationTitle(conversation.messages.isEmpty ? "LocalMind" : conversation.title)
             // Global drop zone for the entire chat view
-            .onDrop(of: [.image, .pdf, .plainText], isTargeted: $isTargetedByDrop) { providers in
-                if let provider = providers.first(where: { $0.canLoadObject(ofClass: NSImage.self) }) {
-                    isProcessingImage = true // Show loading indicator
-                    
-                    provider.loadObject(ofClass: NSImage.self) { image, error in
-                        if let nsImage = image as? NSImage {
-                            // Explicitly hop back to the MainActor
-                            Task { @MainActor in
-                                let optimizedData = optimizeImageForAI(nsImage)
-                                self.attachedImageData = optimizedData
-                                self.isProcessingImage = false
-                            }
-                        } else {
-                            Task { @MainActor in
-                                self.isProcessingImage = false
-                            }
+            .onDrop(of: [.fileURL, .image, .url], isTargeted: $isTargetedByDrop) { providers in
+                // Files first, so a dropped Word or PDF document is read the
+                // way the knowledge base reads it; image data (dragged out of
+                // a browser, say) has no file behind it.
+                let fileProviders = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
+                if !fileProviders.isEmpty {
+                    for provider in fileProviders {
+                        _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                            guard let url else { return }
+                            Task { @MainActor in attachFile(at: url) }
                         }
                     }
                     return true
-                } else if let provider = providers.first {
-                    // Try to load as a file URL for PDF/Text
-                    provider.loadItem(forTypeIdentifier: UTType.item.identifier, options: nil) { (item, error) in
-                        guard let data = item as? Data,
-                              let url = URL(dataRepresentation: data, relativeTo: nil) else { return }
-                        
+                }
+                if let provider = providers.first(where: { $0.canLoadObject(ofClass: NSImage.self) }) {
+                    isProcessingImage = true // Show loading indicator
+                    provider.loadObject(ofClass: NSImage.self) { image, _ in
+                        let nsImage = image as? NSImage
                         Task { @MainActor in
-                            do {
-                                let fileExtension = url.pathExtension.lowercased()
-                                var extractedText = ""
-                                
-                                if fileExtension == "pdf" {
-                                    if let pdfDocument = PDFDocument(url: url) {
-                                        extractedText = (0..<pdfDocument.pageCount).compactMap { pdfDocument.page(at: $0)?.string }.joined(separator: "\n")
-                                    }
-                                } else {
-                                    extractedText = try String(contentsOf: url, encoding: .utf8)
-                                }
-                                
-                                if !extractedText.isEmpty {
-                                    if !self.inputText.isEmpty { self.inputText += "\n\n" }
-                                    self.inputText += "📄 \(url.lastPathComponent):\n```\n\(extractedText)\n```\n"
-                                }
-                            } catch {
-                                print("Failed to read dropped file: \(error)")
-                            }
+                            if let nsImage { self.attachedImageData = optimizeImageForAI(nsImage) }
+                            self.isProcessingImage = false
+                        }
+                    }
+                    return true
+                }
+                // A link dragged out of a browser: the page's text is
+                // attached, as a dropped file's is.
+                let linkProviders = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.url.identifier) }
+                if !linkProviders.isEmpty {
+                    for provider in linkProviders {
+                        _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                            guard let url, url.scheme == "http" || url.scheme == "https" else { return }
+                            Task { @MainActor in attachWebPage(url) }
                         }
                     }
                     return true
@@ -190,7 +240,7 @@ struct ChatView: View {
                             Image(systemName: "doc.badge.plus")
                                 .font(.system(size: 64))
                                 .foregroundStyle(AppTheme.Colors.accentPrimary)
-                            Text("Drop image or document to analyze")
+                            Text("Drop an image, document or web link")
                                 .font(AppTheme.Typography.title)
                                 .foregroundStyle(AppTheme.Colors.textPrimary)
                         }
@@ -200,19 +250,61 @@ struct ChatView: View {
             }
         }
         .onAppear {
+            // This view shows tool-approval prompts; while none is on screen
+            // the MCP service shows them as standalone alerts.
+            aiManager.mcpService?.approvalPresenters += 1
             restoreDraft()
+            startPendingFind()
             generationService.markSeen(conversation.id)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                 isInputFocused = true
             }
         }
+        .onDisappear {
+            if let mcp = aiManager.mcpService {
+                mcp.approvalPresenters = max(0, mcp.approvalPresenters - 1)
+            }
+            saveDraftNow()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+            saveDraftNow()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .findInConversation)) { note in
+            // The chat was already open when it was picked from a search.
+            guard note.object as? UUID == conversation.id else { return }
+            startPendingFind()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .exportConversation)) { note in
+            guard controlActiveState == .key, !conversation.messages.isEmpty,
+                  let raw = note.object as? String, let format = ExportFormat(rawValue: raw) else { return }
+            exportChat(as: format)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .renameConversation)) { _ in
+            guard controlActiveState == .key else { return }
+            beginRenaming()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .printConversation)) { _ in
+            // Every window's chat hears it; the one in the key window prints.
+            guard controlActiveState == .key else { return }
+            printChat()
+        }
         .onChange(of: conversation.messages.count) { oldCount, newCount in
             // A background generation just delivered into the visible chat.
             generationService.markSeen(conversation.id)
-            if newCount > oldCount,
+            // Voice Mode reads its own answers; speaking here too would
+            // restart the same utterance and could reopen its mic mid-answer.
+            if newCount > oldCount, !showingVoiceMode,
                let last = conversation.messages.last, last.role == .assistant,
                UserDefaults.standard.bool(forKey: "autoReadResponses") {
                 voiceManager.speak(text: last.content)
+            }
+        }
+        .onChange(of: pendingAttachments) { _, newValue in
+            let key = DataStore.draftAttachmentsKey(for: conversation.id)
+            if newValue.isEmpty {
+                UserDefaults.standard.removeObject(forKey: key)
+            } else if let data = try? JSONEncoder().encode(newValue) {
+                UserDefaults.standard.set(data, forKey: key)
             }
         }
         .onChange(of: inputText) { _, newValue in
@@ -225,7 +317,12 @@ struct ChatView: View {
             draftSaveTask = Task {
                 try? await Task.sleep(for: .seconds(2))
                 guard !Task.isCancelled else { return }
-                UserDefaults.standard.set(newValue, forKey: "draft_\(conversationID.uuidString)")
+                // An emptied box clears the draft rather than saving "".
+                if newValue.isEmpty {
+                    UserDefaults.standard.removeObject(forKey: DataStore.draftKey(for: conversationID))
+                } else {
+                    UserDefaults.standard.set(newValue, forKey: DataStore.draftKey(for: conversationID))
+                }
             }
         }
         .sheet(item: $comparison) { request in
@@ -233,9 +330,15 @@ struct ChatView: View {
                 request: request,
                 aiManager: aiManager,
                 candidateModels: aiManager.allAvailableModelIDs,
-                onReplace: { newText in
+                onReplace: { newText, model in
                     if let idx = conversation.messages.firstIndex(where: { $0.id == request.messageID }) {
-                        conversation.messages[idx].content = newText
+                        // The answer moves to its own text field and its
+                        // reasoning to the disclosure, like any other answer.
+                        // It's added as a new version: it used to overwrite
+                        // the original, which was then gone for good.
+                        let (reasoning, answer) = newText.separatingThinkBlocks
+                        conversation.messages[idx] = conversation.messages[idx]
+                            .addingVersion(answer, reasoning: reasoning, model: model)
                         conversation.updatedAt = Date()
                     }
                     comparison = nil
@@ -262,7 +365,7 @@ struct ChatView: View {
             Text("\(request.serverName) wants to run “\(request.toolName)”.\n\n\(request.argumentsPreview)")
         }
         .sheet(isPresented: $showingKnowledgeBase) {
-            KnowledgeBaseView(store: KnowledgeBaseStore.shared) {
+            KnowledgeBaseView(store: KnowledgeBaseStore.shared, dataStore: dataStore) {
                 showingKnowledgeBase = false
             }
         }
@@ -402,18 +505,39 @@ struct ChatView: View {
                 .font(AppTheme.Typography.headline)
                 .foregroundStyle(AppTheme.Colors.textPrimary)
                 .lineLimit(1)
+                .onTapGesture(count: 2) { beginRenaming() }
+                .contextMenu {
+                    Button("Rename…") { beginRenaming() }
+                    Button("Duplicate") {
+                        let copy = dataStore.duplicateConversation(conversation)
+                        NotificationCenter.default.post(name: .openConversation, object: copy.id)
+                    }
+                    Button(conversation.isPinned ? "Unpin" : "Pin to Top") {
+                        dataStore.togglePin(conversation)
+                    }
+                }
+                .help("Double-click to rename")
+                .alert("Rename Chat", isPresented: $isRenaming) {
+                    TextField("Name", text: $renameText)
+                    Button("Rename") { rename(to: renameText) }
+                    Button("Cancel", role: .cancel) {}
+                }
 
             if !conversation.messages.isEmpty {
+                let contextNote = TokenEstimator.contextNote(
+                    tokens: tokenCounter.tokens(in: conversation.messages),
+                    window: aiManager.aiParameters.contextLength ?? 4096
+                )
                 Text(tokenCountLabel)
                     .font(AppTheme.Typography.captionSecondary)
-                    .foregroundStyle(AppTheme.Colors.textTertiary)
+                    .foregroundStyle(contextNote == nil ? AppTheme.Colors.textTertiary : Color.orange)
                     .padding(.horizontal, AppTheme.Spacing.sm)
                     .padding(.vertical, 2)
                     .background {
                         Capsule()
-                            .fill(AppTheme.Colors.backgroundTertiary.opacity(0.6))
+                            .fill(contextNote == nil ? AppTheme.Colors.backgroundTertiary.opacity(0.6) : Color.orange.opacity(0.12))
                     }
-                    .help("Approximate token count for this conversation")
+                    .help(contextNote ?? "Approximate token count for this conversation")
             }
 
             Spacer()
@@ -444,6 +568,8 @@ struct ChatView: View {
 
             // Hands-free voice conversation.
             Button {
+                if voiceManager.isRecording { voiceManager.stopRecording() }
+                isDictating = false
                 showingVoiceMode = true
             } label: {
                 Image(systemName: "waveform.circle")
@@ -452,6 +578,7 @@ struct ChatView: View {
             }
             .buttonStyle(.plain)
             .help("Hands-free voice mode")
+            .accessibilityLabel("Voice mode")
 
             // Knowledge base — "chat with your documents". Filled when active.
             Button {
@@ -463,6 +590,8 @@ struct ChatView: View {
             }
             .buttonStyle(.plain)
             .help(useKnowledgeBase ? "Your documents are being used in chats" : "Chat with your documents")
+            .accessibilityLabel("Chat with your documents")
+            .accessibilityValue(useKnowledgeBase ? "On" : "Off")
 
             // Per-conversation model & generation parameters. "cpu" reads as
             // "which model / how it generates" for this chat specifically.
@@ -476,6 +605,7 @@ struct ChatView: View {
             }
             .buttonStyle(.plain)
             .help(hasModelParamOverride ? "Custom model / temperature set for this conversation" : "Set model & temperature for this conversation")
+            .accessibilityLabel("Model and temperature for this conversation")
             .popover(isPresented: $showingModelSettings, arrowEdge: .bottom) {
                 modelSettingsPopover
             }
@@ -493,6 +623,7 @@ struct ChatView: View {
             }
             .buttonStyle(.plain)
             .help(conversation.systemPromptOverride != nil ? "Custom instructions set for this conversation" : "Set custom instructions for this conversation")
+            .accessibilityLabel("Custom instructions for this conversation")
 
             // Export menu — kept furthest right.
             Menu {
@@ -521,6 +652,36 @@ struct ChatView: View {
                 } label: {
                     Label("PDF (.pdf)", systemImage: "doc.richtext")
                 }
+                Divider()
+                Button {
+                    printChat()
+                } label: {
+                    Label("Print…", systemImage: "printer")
+                }
+                Button {
+                    // For pasting into notes or an email without a file.
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(renderMarkdown(), forType: .string)
+                } label: {
+                    Label("Copy as Markdown", systemImage: "doc.on.doc")
+                }
+                Button {
+                    // Answers without their asterisks and pound signs.
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(
+                        ConversationExport.plainText(title: conversation.title, messages: conversation.messages),
+                        forType: .string
+                    )
+                } label: {
+                    Label("Copy as Plain Text", systemImage: "doc.plaintext")
+                }
+                // Mail, Messages, Notes and the rest of the share menu.
+                ShareLink(
+                    item: SharedConversation(title: conversation.title, messages: conversation.messages),
+                    preview: SharePreview(conversation.title)
+                ) {
+                    Label("Share", systemImage: "square.and.arrow.up")
+                }
             } label: {
                 Image(systemName: "square.and.arrow.up")
                     .font(.system(size: 14))
@@ -531,6 +692,7 @@ struct ChatView: View {
             .fixedSize()
             .disabled(conversation.messages.isEmpty)
             .help("Export conversation")
+            .accessibilityLabel("Export conversation")
         }
         .padding(.horizontal, AppTheme.Spacing.xl)
         .padding(.vertical, AppTheme.Spacing.sm)
@@ -546,14 +708,26 @@ struct ChatView: View {
         }
     }
 
+    private func beginRenaming() {
+        renameText = conversation.title
+        isRenaming = true
+    }
+
+    /// A chat not yet sent stays unsaved; the name goes with it when it is.
+    private func rename(to input: String) {
+        guard let name = Conversation.chosenName(input) else { return }
+        if conversation.messages.isEmpty {
+            conversation.title = name
+        } else {
+            dataStore.renameConversation(conversation, to: name)
+        }
+    }
+
     /// Hybrid token estimate: word count × 1.33 for natural language,
     /// plus char/4 for non-word characters (punctuation, code symbols).
     /// Matches GPT-style BPE counts within ~10% for both prose and code.
     private var tokenCountLabel: String {
-        // Strip hidden <think> blocks (present in messages saved by older
-        // builds) so the count reflects what the user actually sees.
-        let full = conversation.messages.map(\.content).joined(separator: " ").strippingThinkBlocks
-        let tokens = TokenEstimator.estimate(full)
+        let tokens = tokenCounter.tokens(in: conversation.messages)
         if tokens >= 1000 {
             return "\(String(format: "%.1f", Double(tokens) / 1000))k tokens"
         }
@@ -689,7 +863,7 @@ struct ChatView: View {
                 Text(branch.label)
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(AppTheme.Colors.textPrimary)
-                Text("\(branch.messages.count) messages" + (branch.messages.last.map { " · \($0.content.prefix(48))" } ?? ""))
+                Text("\(branch.messages.count) messages" + (branch.messages.last.map { " · " + MarkdownPlainText.oneLine($0.content.strippingThinkBlocks, limit: 48) } ?? ""))
                     .font(AppTheme.Typography.captionSecondary)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -705,6 +879,7 @@ struct ChatView: View {
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
             .help("Delete this saved version")
+            .accessibilityLabel("Delete saved version")
         }
         .padding(AppTheme.Spacing.sm)
         .background(
@@ -715,13 +890,23 @@ struct ChatView: View {
 
     // MARK: - In-conversation Search
 
-    /// IDs of messages containing the search text, in conversation order.
+    /// IDs of messages containing the search text, in conversation order,
+    /// ignoring case and accents. Only what the chat shows is searched: a hit
+    /// in a hidden tool turn, or in an attached file's text an older chat
+    /// kept in the message, used to count as a match with nothing to show.
     private var searchMatches: [UUID] {
         let query = chatSearchQuery.trimmingCharacters(in: .whitespaces)
         guard !query.isEmpty else { return [] }
-        return conversation.messages
-            .filter { $0.content.localizedCaseInsensitiveContains(query) }
+        return ConversationExport.visibleMessages(conversation.messages)
+            .filter { ConversationExport.visibleText(of: $0).localizedStandardContains(query) }
             .map(\.id)
+    }
+
+    /// The search text for the message holding the current match, so its
+    /// folded files can open to show it; nil for every other message.
+    private func revealedText(in messageID: UUID, spotlightID: UUID?) -> String? {
+        guard spotlightID == messageID else { return nil }
+        return chatSearchQuery.trimmingCharacters(in: .whitespaces)
     }
 
     private var currentMatchID: UUID? {
@@ -767,6 +952,8 @@ struct ChatView: View {
             .buttonStyle(.plain)
             .foregroundStyle(AppTheme.Colors.textTertiary)
             .disabled(searchMatches.isEmpty)
+            .help("Previous match (⇧⌘G)")
+            .accessibilityLabel("Previous match")
 
             Button { stepMatch(1) } label: {
                 Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold))
@@ -774,6 +961,8 @@ struct ChatView: View {
             .buttonStyle(.plain)
             .foregroundStyle(AppTheme.Colors.textTertiary)
             .disabled(searchMatches.isEmpty)
+            .help("Next match (↩ or ⌘G)")
+            .accessibilityLabel("Next match")
 
             Button { closeChatSearch() } label: {
                 Image(systemName: "xmark").font(.system(size: 10, weight: .semibold))
@@ -781,6 +970,7 @@ struct ChatView: View {
             .buttonStyle(.plain)
             .foregroundStyle(AppTheme.Colors.textTertiary)
             .help("Close search (Esc)")
+            .accessibilityLabel("Close search")
         }
         .padding(.horizontal, AppTheme.Spacing.xl)
         .padding(.vertical, AppTheme.Spacing.sm)
@@ -793,6 +983,18 @@ struct ChatView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
             isChatSearchFocused = true
         }
+    }
+
+    /// Opens Find on the words this chat was found by in the sidebar, at
+    /// the first place they appear.
+    private func startPendingFind() {
+        guard let query = PendingChatFind.queries.removeValue(forKey: conversation.id),
+              let text = ConversationExport.findText(for: query, in: conversation.messages) else { return }
+        isChatSearching = true
+        chatSearchQuery = text
+        currentMatchIndex = 0
+        // Once the chat has laid out.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { jumpToCurrentMatch() }
     }
 
     private func closeChatSearch() {
@@ -826,21 +1028,37 @@ struct ChatView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: AppTheme.Spacing.xl) {
+                    // Worked out once, not per message: each lookup filters
+                    // the whole conversation.
+                    let spotlightID = isChatSearching ? currentMatchID : nil
+                    let dayDividers = dayDividerCache.dividers(in: conversation.messages)
                     ForEach(conversation.messages) { message in
+                        if let day = dayDividers[message.id] {
+                            Text(day)
+                                .font(AppTheme.Typography.captionSecondary)
+                                .foregroundStyle(AppTheme.Colors.textTertiary)
+                                .frame(maxWidth: .infinity)
+                                .accessibilityAddTraits(.isHeader)
+                        }
                         MessageBubble(
                             message: message,
                             isStreaming: false,
-                            onPlay: { voiceManager.speak(text: message.content) },
+                            onPlay: { voiceManager.speak(text: message.forModel.content) },
                             onDelete: { deleteMessage(message) },
-                            onEdit: message.role == .user ? { newContent in editAndResend(message: message, newContent: newContent) } : nil,
+                            onEdit: editAction(for: message),
                             onRegenerate: message.role == .assistant ? { regenerate(from: message) } : nil,
                             onCompare: message.role == .assistant ? { startComparison(for: message) } : nil,
-                            onSelectVariant: message.role == .assistant ? { index in selectVariant(for: message, index: index) } : nil
+                            onSelectVariant: message.role == .assistant ? { index in selectVariant(for: message, index: index) } : nil,
+                            onContinue: continueAction(for: message),
+                            onRetry: retryAction(for: message),
+                            onQuote: quoteAction(for: message),
+                            onNewChatFromHere: newChatAction(for: message)
                         )
                         .id(message.id)
+                        .environment(\.revealedText, revealedText(in: message.id, spotlightID: spotlightID))
                         .background {
                             // Spotlight the active search match.
-                            if isChatSearching, currentMatchID == message.id {
+                            if spotlightID == message.id {
                                 RoundedRectangle(cornerRadius: 10)
                                     .fill(AppTheme.Colors.accentPrimary.opacity(0.08))
                                     .padding(-6)
@@ -849,27 +1067,14 @@ struct ChatView: View {
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                     }
 
-                    if isStreaming && !streamingContent.isEmpty {
-                        MessageBubble(
-                            message: streamingPreviewMessage,
-                            isStreaming: true,
-                            onPlay: { voiceManager.speak(text: streamingContent) }
+                    if isStreaming {
+                        StreamingAnswerView(
+                            generationService: generationService,
+                            conversationID: conversation.id,
+                            voiceManager: voiceManager,
+                            isFollowingLatest: isFollowingLatest,
+                            proxy: proxy
                         )
-                        .id("streaming")
-                    } else if isStreaming {
-                        HStack(spacing: AppTheme.Spacing.md) {
-                            Image(systemName: "sparkles")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(AppTheme.Colors.accentPrimary)
-                                .frame(width: 28, height: 28)
-                                .background {
-                                    Circle()
-                                        .fill(AppTheme.Colors.accentPrimary.opacity(0.12))
-                                }
-                            TypingIndicator()
-                            Spacer()
-                        }
-                        .id("typing")
                     }
                 }
                 .frame(maxWidth: 720)
@@ -877,25 +1082,43 @@ struct ChatView: View {
                 .padding(.horizontal, AppTheme.Spacing.xl)
                 .padding(.vertical, AppTheme.Spacing.lg)
             }
+            // A chat opens at its latest message, not its first.
+            .defaultScrollAnchor(.bottom, for: .initialOffset)
+            .onScrollGeometryChange(for: ChatScrollSpot.self, of: { ChatScrollSpot($0) }) { old, new in
+                let follows = ChatScrollSpot.follows(was: isFollowingLatest, from: old, to: new)
+                if follows != isFollowingLatest {
+                    withAnimation(AppTheme.Animations.quick) { isFollowingLatest = follows }
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if !isFollowingLatest {
+                    Button {
+                        isFollowingLatest = true
+                        scrollToBottom(proxy: proxy)
+                    } label: {
+                        Image(systemName: "arrow.down")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(AppTheme.Colors.textPrimary)
+                            .frame(width: 30, height: 30)
+                            .background(.regularMaterial, in: Circle())
+                            .overlay(Circle().strokeBorder(AppTheme.Colors.divider))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Jump to the latest message")
+                    .accessibilityLabel("Jump to the latest message")
+                    .padding(.bottom, AppTheme.Spacing.md)
+                    .transition(.opacity)
+                }
+            }
             .onAppear { scrollProxy = proxy }
-            .onChange(of: conversation.messages.count) { _, _ in scrollToBottom(proxy: proxy) }
-            .onChange(of: streamingContent) { _, _ in scrollToBottom(proxy: proxy) }
+            .onChange(of: conversation.messages.count) { _, _ in
+                // A message just sent: show it, wherever the chat was.
+                if conversation.messages.last?.role == .user { isFollowingLatest = true }
+                if isFollowingLatest { scrollToBottom(proxy: proxy) }
+            }
         }
     }
 
-    /// The in-progress answer as a message, carrying the answering agent's
-    /// attribution so the streaming bubble is labeled like the final one.
-    /// Reasoning is split out live, so while the model is still inside a
-    /// <think> block the bubble shows a "Thinking…" disclosure, not raw tags.
-    private var streamingPreviewMessage: ChatMessage {
-        let (reasoning, answer) = streamingContent.separatingThinkBlocks
-        var message = ChatMessage(role: .assistant, content: answer)
-        message.reasoning = reasoning
-        let attribution = generationService.liveAttribution(conversation.id)
-        message.agentName = attribution.name
-        message.agentEmoji = attribution.emoji
-        return message
-    }
     
     // MARK: - Welcome Layout (centered input like ChatGPT/Claude)
 
@@ -944,21 +1167,26 @@ struct ChatView: View {
             VStack(spacing: AppTheme.Spacing.md) {
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: AppTheme.Spacing.sm) {
                     SuggestionChip(icon: "pencil.and.outline", text: "Help me write an email", color: .blue) {
-                        inputText = "Help me write a professional email about "
+                        startSuggestion("Help me write a professional email about ")
                     }
                     SuggestionChip(icon: "lightbulb", text: "Brainstorm ideas", color: .orange) {
-                        inputText = "Help me brainstorm ideas for "
+                        startSuggestion("Help me brainstorm ideas for ")
                     }
                     SuggestionChip(icon: "doc.text.magnifyingglass", text: "Summarize a document", color: .purple) {
-                        inputText = "Can you summarize this for me: "
+                        // The document is what's missing: ask for it first.
+                        if pickFile() {
+                            startSuggestion("Summarize this.")
+                        } else {
+                            startSuggestion("Can you summarize this for me: ")
+                        }
                     }
                     SuggestionChip(icon: "chevron.left.forwardslash.chevron.right", text: "Help me code", color: .green) {
-                        inputText = "Help me write code that "
+                        startSuggestion("Help me write code that ")
                     }
                 }
                 .frame(maxWidth: 600)
 
-                Text("Drop or paste (Cmd+V) an image to analyze it")
+                Text("Drop files, a folder, an image or a web link here, or paste them with ⌘V")
                     .font(AppTheme.Typography.captionSecondary)
                     .foregroundStyle(AppTheme.Colors.textTertiary)
             }
@@ -990,6 +1218,7 @@ struct ChatView: View {
             }
             .buttonStyle(.plain)
             .help("Dismiss")
+            .accessibilityLabel("Dismiss")
         }
         .padding(.horizontal, AppTheme.Spacing.lg)
         .padding(.vertical, AppTheme.Spacing.md)
@@ -1045,7 +1274,24 @@ struct ChatView: View {
         VStack(spacing: 0) {
             starPromptBanner
             VStack(spacing: 0) {
+                // "/" and part of a saved prompt's name: the prompts that
+                // match, and Return takes the first.
+                if !slashSuggestions.isEmpty {
+                    slashSuggestionList
+                }
                 // Attachment preview inside the pill
+                if let name = readingAttachmentName {
+                    HStack(spacing: AppTheme.Spacing.sm) {
+                        ProgressView().controlSize(.small)
+                        Text("Reading \(name)…")
+                            .font(AppTheme.Typography.caption)
+                            .foregroundStyle(AppTheme.Colors.textSecondary)
+                            .lineLimit(1)
+                        Spacer()
+                    }
+                    .padding(.horizontal, AppTheme.Spacing.md)
+                    .padding(.top, AppTheme.Spacing.md)
+                }
                 if isProcessingImage {
                     HStack(spacing: AppTheme.Spacing.sm) {
                         ProgressView().controlSize(.small)
@@ -1056,7 +1302,9 @@ struct ChatView: View {
                     }
                     .padding(.horizontal, AppTheme.Spacing.md)
                     .padding(.top, AppTheme.Spacing.md)
-                } else if let data = attachedImageData, let nsImage = NSImage(data: data) {
+                } else if let data = attachedImageData,
+                          // Decoded once, not on every keystroke in the field.
+                          let nsImage = DecodedImageCache.shared.image(forKey: "composer-" + DecodedImageCache.fingerprint(of: data), make: { NSImage(data: data) }) {
                     HStack(spacing: AppTheme.Spacing.md) {
                         Image(nsImage: nsImage)
                             .resizable()
@@ -1070,7 +1318,7 @@ struct ChatView: View {
                                 .foregroundStyle(AppTheme.Colors.textPrimary)
 
                             if !isVisionCompatible {
-                                Text("This model can't read images — pick a vision model (e.g. llava, llama3.2-vision)")
+                                Text("This model may not read images. Try gemma3, qwen2.5vl or llava.")
                                     .font(AppTheme.Typography.captionSecondary)
                                     .foregroundStyle(AppTheme.Colors.accentOrange)
                             }
@@ -1086,9 +1334,14 @@ struct ChatView: View {
                                 .foregroundStyle(AppTheme.Colors.textTertiary)
                         }
                         .buttonStyle(.plain)
+                        .help("Remove image")
+                        .accessibilityLabel("Remove image")
                     }
                     .padding(.horizontal, AppTheme.Spacing.md)
                     .padding(.top, AppTheme.Spacing.md)
+                }
+                if !pendingAttachments.isEmpty {
+                    attachmentChips
                 }
 
                 // Text field row
@@ -1098,8 +1351,8 @@ struct ChatView: View {
                         HoverIconButton(
                             systemName: "paperclip",
                             size: 16,
-                            helpText: "Attach file",
-                            action: pickFile
+                            helpText: "Attach files or a folder",
+                            action: { pickFile() }
                         )
 
                         HoverIconButton(
@@ -1119,7 +1372,14 @@ struct ChatView: View {
                                 baseColor: voiceManager.isRecording ? .red : AppTheme.Colors.textTertiary,
                                 hoverColor: voiceManager.isRecording ? .red : AppTheme.Colors.textPrimary,
                                 helpText: voiceManager.isRecording ? "Stop" : "Dictate",
-                                action: { voiceManager.toggleRecording() }
+                                action: {
+                                    if !voiceManager.isRecording {
+                                        preDictationText = inputText
+                                        dictatedInput = inputText
+                                        isDictating = true
+                                    }
+                                    voiceManager.toggleRecording()
+                                }
                             )
 
                             if voiceManager.isRecording {
@@ -1132,34 +1392,41 @@ struct ChatView: View {
 
                     // Text input
                     ZStack(alignment: .topLeading) {
-                        if voiceManager.isRecording {
+                        if isDictating && voiceManager.isRecording {
                             let prefix = preDictationText.trimmingCharacters(in: .whitespaces)
                             let space = prefix.isEmpty || voiceManager.transcribedText.isEmpty ? "" : " "
                             Text(dictationAttributedString(prefix: prefix, space: space, dictated: voiceManager.transcribedText))
-                                .font(AppTheme.Typography.body)
+                                .font(MessageMarkdownView.bodyFont(textSize))
                                 .multilineTextAlignment(.leading)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
 
                         TextField("Message LocalMind...", text: $inputText, axis: .vertical)
                             .textFieldStyle(.plain)
-                            .font(AppTheme.Typography.body)
+                            .font(MessageMarkdownView.bodyFont(textSize))
                             .foregroundStyle(AppTheme.Colors.textPrimary)
                             .lineLimit(1...8)
-                            .opacity(voiceManager.isRecording ? 0 : 1)
+                            .opacity(isDictating && voiceManager.isRecording ? 0 : 1)
                             .focused($isInputFocused)
-                    }
-                    .onChange(of: voiceManager.isRecording) { _, isRecording in
-                        if isRecording { preDictationText = inputText }
+                            // Esc in the message box stops an answer coming in.
+                            .onKeyPress(.escape) {
+                                guard isStreaming else { return .ignored }
+                                stopStreaming()
+                                return .handled
+                            }
                     }
                     .onChange(of: voiceManager.transcribedText) { _, newText in
-                        if voiceManager.isRecording {
-                            let prefix = preDictationText.trimmingCharacters(in: .whitespaces)
-                            inputText = prefix.isEmpty ? newText : (newText.isEmpty ? prefix : prefix + " " + newText)
-                        }
+                        guard isDictating, voiceManager.isRecording || inputText == dictatedInput else { return }
+                        let prefix = preDictationText.trimmingCharacters(in: .whitespaces)
+                        inputText = prefix.isEmpty ? newText : (newText.isEmpty ? prefix : prefix + " " + newText)
+                        dictatedInput = inputText
                     }
                     .onSubmit {
-                        if canSend { sendMessage() }
+                        if let snippet = slashSuggestions.first {
+                            takeSlashSuggestion(snippet)
+                        } else if canSend {
+                            sendMessage()
+                        }
                     }
 
                     // Send button — icon must contrast with accentPrimary which
@@ -1183,6 +1450,8 @@ struct ChatView: View {
                     }
                     .buttonStyle(.plain)
                     .focusable(false)
+                    .help(isStreaming ? "Stop (Esc)" : "Send (⌘↩)")
+                    .accessibilityLabel(isStreaming ? "Stop" : "Send")
                     .disabled(!canSend && !isStreaming)
                     .keyboardShortcut(.return, modifiers: .command)
                     .symbolEffect(.bounce, value: isStreaming)
@@ -1216,7 +1485,7 @@ struct ChatView: View {
                 .font(AppTheme.Typography.headline)
 
             if dataStore.promptSnippets.isEmpty {
-                Text("Save prompts you reuse — they'll be one click away in any chat.")
+                Text("Save prompts you reuse — they'll be one click away in any chat, or type / and part of a name in the message box.")
                     .font(AppTheme.Typography.captionSecondary)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1245,12 +1514,14 @@ struct ChatView: View {
                                 .help(snippet.text)
 
                                 Button {
-                                    dataStore.deletePromptSnippet(snippet)
+                                    snippetPendingDeletion = snippet
                                 } label: {
                                     Image(systemName: "trash").font(.system(size: 10))
                                 }
                                 .buttonStyle(.plain)
                                 .foregroundStyle(.secondary)
+                                .help("Delete snippet")
+                                .accessibilityLabel("Delete snippet")
                             }
                             .padding(6)
                             .background(
@@ -1292,6 +1563,72 @@ struct ChatView: View {
         }
         .padding(AppTheme.Spacing.lg)
         .frame(width: 320)
+        .confirmationDialog(
+            "Delete the saved prompt “\(snippetPendingDeletion?.title ?? "")”?",
+            isPresented: Binding(
+                get: { snippetPendingDeletion != nil },
+                set: { if !$0 { snippetPendingDeletion = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: snippetPendingDeletion
+        ) { snippet in
+            Button("Delete", role: .destructive) {
+                dataStore.deletePromptSnippet(snippet)
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    /// The saved prompts offered for a "/" typed in the message box.
+    private var slashSuggestions: [PromptSnippet] {
+        PromptSnippet.matching(slashCommand: inputText, in: dataStore.promptSnippets)
+    }
+
+    private var slashSuggestionList: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(Array(slashSuggestions.enumerated()), id: \.element.id) { index, snippet in
+                Button {
+                    takeSlashSuggestion(snippet)
+                } label: {
+                    HStack(spacing: AppTheme.Spacing.sm) {
+                        Image(systemName: "book")
+                            .font(.system(size: 11))
+                            .foregroundStyle(AppTheme.Colors.accentPrimary)
+                        Text(snippet.title)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(AppTheme.Colors.textPrimary)
+                            .lineLimit(1)
+                        Text(snippet.text)
+                            .font(AppTheme.Typography.captionSecondary)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        Spacer(minLength: 0)
+                        if index == 0 {
+                            Text("↩")
+                                .font(AppTheme.Typography.captionSecondary)
+                                .foregroundStyle(AppTheme.Colors.textTertiary)
+                        }
+                    }
+                    .padding(.horizontal, AppTheme.Spacing.sm)
+                    .padding(.vertical, 4)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(index == 0 ? AppTheme.Colors.accentPrimary.opacity(0.1) : Color.clear)
+                    )
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(snippet.text)
+            }
+        }
+        .padding(.horizontal, AppTheme.Spacing.sm)
+        .padding(.top, AppTheme.Spacing.sm)
+    }
+
+    /// The "/" and name typed are replaced by the prompt.
+    private func takeSlashSuggestion(_ snippet: PromptSnippet) {
+        inputText = ""
+        insertSnippet(snippet)
     }
 
     private func insertSnippet(_ snippet: PromptSnippet) {
@@ -1310,21 +1647,21 @@ struct ChatView: View {
 
     // MARK: - Actions
 
+    /// Whether the model this conversation will use looks able to read
+    /// images. Only a hint: it used to block sending unless the model's name
+    /// contained "llava", which shut out gemma3, qwen2.5vl, llama3.2-vision
+    /// and every other vision model. The server has the final word.
     private var isVisionCompatible: Bool {
-        // The model this conversation will actually use — its own pin wins
-        // over the global selection.
-        aiManager.supportsVision(model: conversation.modelOverride)
+        // The model this conversation will actually use: its own pin, then
+        // its agent's, then the global selection.
+        aiManager.supportsVision(model: conversation.modelOverride ?? currentAgent?.modelID)
     }
     
     private var canSend: Bool {
         let hasText = !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let hasImage = attachedImageData != nil
         
-        if hasImage && !isVisionCompatible {
-            return false
-        }
-        
-        return (hasText || hasImage)
+        return (hasText || hasImage || !pendingAttachments.isEmpty)
         && !isStreaming
         && aiManager.currentService != nil
     }
@@ -1337,37 +1674,102 @@ struct ChatView: View {
             voiceManager.stopRecording()
         }
         
-        let content = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let content = ComposerAttachment.message(text: inputText, attachments: pendingAttachments)
         let finalContent = (content.isEmpty && attachedImageData != nil) ? "Please describe this image." : content
         
         let userMessage = ChatMessage(role: .user, content: finalContent, imageData: attachedImageData)
         conversation.messages.append(userMessage)
         conversation.updateTitleIfNeeded()
         conversation.updatedAt = Date()
+        // Picked up again: back in the list, under Today.
+        conversation.isArchived = false
         
         inputText = ""
         attachedImageData = nil
+        pendingAttachments = []
         historyOffset = 0
         clearDraft()
         
         dataStore.saveConversation(conversation)
-        
-        // Trigger a background task to guess the icon and title if this is the first message
-        if conversation.messages.filter({ $0.role == .user }).count == 1 {
-            generateEmojiIfNeeded()
-            generateTitleIfNeeded()
-        }
 
+        let isFirstMessage = conversation.messages.filter({ $0.role == .user }).count == 1
         generationService.start(conversationID: conversation.id)
+
+        // Name the chat once the first answer is in. Sent first, the title
+        // and emoji requests queued ahead of the answer on servers that run
+        // one request at a time (Ollama's default), so the first reply waited
+        // for two extra generations — long ones with a reasoning model.
+        if isFirstMessage {
+            let conversationID = conversation.id
+            Task {
+                await generationService.waitUntilFinished(conversationID)
+                generateEmojiIfNeeded()
+                generateTitleIfNeeded()
+            }
+        }
     }
     
+    /// Continue is offered on the last answer, when it was cut off and the
+    /// chat can send.
+    /// A failed answer at the end of the chat can be asked for again in a click.
+    private func retryAction(for message: ChatMessage) -> (() -> Void)? {
+        guard message.isFailureNotice, message.id == conversation.messages.last?.id, !isStreaming else { return nil }
+        return { regenerate(from: message) }
+    }
+
+    private func continueAction(for message: ChatMessage) -> (() -> Void)? {
+        guard message.stoppedAtLengthLimit == true || message.wasStopped,
+              message.id == conversation.messages.last?.id,
+              !isStreaming, aiManager.currentService != nil else { return nil }
+        return { continueAnswer() }
+    }
+
+    /// Asks for the rest of an answer that stopped at the length limit, as
+    /// the user would by typing it.
+    private func continueAnswer() {
+        guard !isStreaming, aiManager.currentService != nil else { return }
+        conversation.messages.append(ChatMessage(
+            role: .user,
+            content: "Continue exactly where you stopped, without repeating what you already wrote."
+        ))
+        conversation.updatedAt = Date()
+        dataStore.saveConversation(conversation)
+        generationService.start(conversationID: conversation.id)
+    }
+
+    /// The title in a model's reply, or nil if there isn't a usable one.
+    /// A reasoning model's reply starts with its thinking, whose first line
+    /// ("<think>") used to become the chat's title.
+    nonisolated static func cleanedTitle(from response: String) -> String? {
+        var title = response.strippingThinkBlocks
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .first { !$0.isEmpty } ?? ""
+        for prefix in ["Title: ", "title: ", "Title - ", "**Title:** "] where title.hasPrefix(prefix) {
+            title = String(title.dropFirst(prefix.count))
+        }
+        // Quotes and markdown emphasis the prompt asked the model to leave
+        // out, around the title or inside it ("Planning a **Kyoto** Trip").
+        title = MarkdownPlainText.inline(title)
+        title = title.trimmingCharacters(in: CharacterSet(charactersIn: "\"'“”‘’*_#`").union(.whitespaces))
+        if title.hasSuffix(".") { title.removeLast() }
+        guard !title.isEmpty, title.count <= 60 else { return nil }
+        return title
+    }
+
     /// Asks the AI to generate a title for the conversation
     private func generateTitleIfNeeded() {
         guard let firstMessage = conversation.messages.first(where: { $0.role == .user }),
               let service = aiManager.currentService else { return }
-        
+        // A name the user gave the chat (renamed before or while it was
+        // answered) stays; only the stand-in title is replaced.
+        let titleAtStart = conversation.title
+        guard Conversation.isStandInTitle(titleAtStart, firstMessage: firstMessage.content) else { return }
+
         Task { @MainActor in
-            let truncated = String(firstMessage.content.prefix(300))
+            // The question, then the start of any attached file: a message
+            // opens with its files, and the title is about the question.
+            let truncated = ChatGenerationService.retrievalQuery(from: firstMessage.content, limit: 300)
             let prompt = """
             Generate a short, specific title (3-6 words) for a conversation that starts with this message:
 
@@ -1392,30 +1794,18 @@ struct ChatView: View {
                     tools: nil
                 )
 
-                var title = response
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                    .trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
-                    .components(separatedBy: .newlines).first ?? ""
-
-                // Strip common preamble patterns the model might add
-                for prefix in ["Title: ", "title: ", "Title - "] {
-                    if title.hasPrefix(prefix) {
-                        title = String(title.dropFirst(prefix.count))
-                    }
-                }
-
-                if title.isEmpty || title.count > 60 {
-                    title = String(firstMessage.content.prefix(40)).trimmingCharacters(in: .whitespacesAndNewlines)
-                    if title.count == 40 { title += "..." }
-                }
-
+                let title = Self.cleanedTitle(from: response)
+                    ?? Conversation.provisionalTitle(from: firstMessage.content)
+                    ?? conversation.title
+                guard conversation.title == titleAtStart else { return }
                 conversation.title = title
                 dataStore.saveConversation(conversation)
             } catch {
-                var fallback = String(firstMessage.content.prefix(40)).trimmingCharacters(in: .whitespacesAndNewlines)
-                if fallback.count == 40 { fallback += "..." }
-                conversation.title = fallback
-                dataStore.saveConversation(conversation)
+                if conversation.title == titleAtStart,
+                   let fallback = Conversation.provisionalTitle(from: firstMessage.content) {
+                    conversation.title = fallback
+                    dataStore.saveConversation(conversation)
+                }
             }
         }
     }
@@ -1427,8 +1817,10 @@ struct ChatView: View {
               let service = aiManager.currentService else { return }
         
         Task { @MainActor in
+            // The topic is in the opening lines; a pasted document needn't be
+            // sent again in full just to pick an icon.
             let prompt = """
-            Pick ONE emoji that best represents this topic: "\(firstMessage.content)"
+            Pick ONE emoji that best represents this topic: "\(ChatGenerationService.retrievalQuery(from: firstMessage.content, limit: 300))"
             Reply with EXACTLY one emoji character. Nothing else.
             """
             
@@ -1443,8 +1835,9 @@ struct ChatView: View {
                     tools: nil
                 )
                 
-                // Extract the first emoji from the response
-                let emoji = extractFirstEmoji(from: response)
+                // Extract the first emoji from the answer — not from a
+                // reasoning model's thinking, which can mention several.
+                let emoji = extractFirstEmoji(from: response.strippingThinkBlocks)
                 
                 if let emoji {
                     conversation.emoji = String(emoji)
@@ -1474,7 +1867,42 @@ struct ChatView: View {
 
     /// Delete a single message from the conversation.
     private func deleteMessage(_ message: ChatMessage) {
-        conversation.messages.removeAll { $0.id == message.id }
+        guard let index = conversation.messages.firstIndex(where: { $0.id == message.id }) else { return }
+        conversation.messages.remove(at: index)
+        conversation.updatedAt = Date()
+        dataStore.saveConversation(conversation)
+
+        // Edit → Undo Delete Message puts it back where it was.
+        let conversationID = conversation.id
+        undoManager?.registerUndo(withTarget: dataStore) { store in
+            MainActor.assumeIsolated {
+                guard var restored = store.conversations.first(where: { $0.id == conversationID }),
+                      !restored.messages.contains(where: { $0.id == message.id }) else { return }
+                restored.messages.insert(message, at: min(index, restored.messages.count))
+                store.saveConversation(restored)
+            }
+        }
+        undoManager?.setActionName("Delete Message")
+    }
+
+    /// Editing a question asks it again. Editing an answer keeps the change
+    /// as a new version of it, which what's asked next builds on.
+    private func editAction(for message: ChatMessage) -> ((String) -> Void)? {
+        switch message.role {
+        case .user:
+            return { editAndResend(message: message, newContent: $0) }
+        case .assistant where !message.isFailureNotice:
+            return { saveEditedAnswer(message, as: $0) }
+        default:
+            return nil
+        }
+    }
+
+    private func saveEditedAnswer(_ message: ChatMessage, as edited: String) {
+        guard let index = conversation.messages.firstIndex(where: { $0.id == message.id }) else { return }
+        let current = conversation.messages[index]
+        guard let updated = current.editedAnswer(edited) else { return }
+        conversation.messages[index] = updated
         conversation.updatedAt = Date()
         dataStore.saveConversation(conversation)
     }
@@ -1510,7 +1938,7 @@ struct ChatView: View {
         if index == conversation.messages.count - 1 {
             // Re-rolling the latest answer: keep the existing answer(s) as
             // switchable variants of this turn (the ‹ i/n › navigator).
-            carryVariants = message.variants ?? [message.content]
+            carryVariants = message.versionsToKeep
             conversation.messages = Array(conversation.messages[..<index])
         } else {
             // Mid-conversation: the tail below would be invalidated, so snapshot
@@ -1522,6 +1950,19 @@ struct ChatView: View {
         dataStore.saveConversation(conversation)
 
         generationService.start(conversationID: conversation.id, carryVariants: carryVariants)
+    }
+
+    /// ⌘R: another try at the answer the chat ends with.
+    private func regenerateLastAnswer() {
+        guard !isStreaming, let last = conversation.messages.last, last.role == .assistant else { return }
+        regenerate(from: last)
+    }
+
+    /// ⇧⌘C: the latest answer as it reads, on the clipboard.
+    private func copyLastAnswer() {
+        guard let answer = conversation.messages.last(where: { $0.role == .assistant && !$0.isFailureNotice }) else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(ConversationExport.copiedText(of: answer), forType: .string)
     }
 
     /// Switch which stored variant of an assistant turn is displayed.
@@ -1570,6 +2011,33 @@ struct ChatView: View {
         conversation.branches.removeAll { $0.id == branch.id }
     }
 
+    /// A ⚠️ notice isn't something to answer.
+    private func quoteAction(for message: ChatMessage) -> (() -> Void)? {
+        guard !message.isFailureNotice else { return nil }
+        return { quoteInReply(message) }
+    }
+
+    /// The message, quoted, above whatever is already in the message box.
+    private func quoteInReply(_ message: ChatMessage) {
+        let quote = ConversationExport.quote(of: message)
+        guard !quote.isEmpty else { return }
+        let typed = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
+        inputText = quote + "\n\n" + typed
+        isInputFocused = true
+    }
+
+    private func newChatAction(for message: ChatMessage) -> (() -> Void)? {
+        guard message.role == .assistant else { return nil }
+        return { newChat(from: message) }
+    }
+
+    /// A new chat with this one's messages up to and including `message`,
+    /// opened in its place, to take the conversation another way from there.
+    private func newChat(from message: ChatMessage) {
+        let copy = dataStore.duplicateConversation(conversation, through: message.id)
+        NotificationCenter.default.post(name: .openConversation, object: copy.id)
+    }
+
     /// Opens the side-by-side compare sheet for an assistant message, capturing
     /// the same prior context that produced it so a different model answers the
     /// identical prompt. The result is non-destructive until the user chooses.
@@ -1577,7 +2045,10 @@ struct ChatView: View {
         guard let index = conversation.messages.firstIndex(where: { $0.id == message.id }) else { return }
         let contextLimit = UserDefaults.standard.integer(forKey: "contextMessageLimit")
         let limit = contextLimit > 0 ? contextLimit : 10
-        let context = Array(conversation.messages[..<index].suffix(limit))
+        // As the chat itself sends it: without failure notices or stop notes.
+        let context = conversation.messages[..<index].suffix(limit)
+            .filter { !$0.isFailureNotice }
+            .map(\.forModel)
         comparison = ModelComparisonRequest(
             messageID: message.id,
             contextMessages: context,
@@ -1600,42 +2071,81 @@ struct ChatView: View {
         }
     }
     
-    // Cycles through previously sent prompts
+    /// ↑/↓ cycle through previously sent prompts — but only from the message
+    /// box, and only while it's empty or still showing a recalled prompt.
+    /// Otherwise the key does what it normally does: these shortcuts used to
+    /// fire everywhere in the chat, so ↑ in a multi-line draft replaced the
+    /// whole draft with the last prompt instead of moving the cursor up.
     private func navigateHistory(up: Bool) {
         let userMessages = conversation.messages.filter { $0.role == .user }
-        guard !userMessages.isEmpty else { return }
-        
+        let showingRecalled = historyOffset > 0
+            && historyOffset <= userMessages.count
+            && ComposerAttachment.message(text: inputText, attachments: pendingAttachments)
+                == userMessages[userMessages.count - historyOffset].content
+        // Files waiting as chips count as a draft: recalling would drop them.
+        let isEmpty = inputText.isEmpty && pendingAttachments.isEmpty
+        guard isInputFocused, !userMessages.isEmpty, isEmpty || showingRecalled else {
+            #if os(macOS)
+            let movement = up ? #selector(NSResponder.moveUp(_:)) : #selector(NSResponder.moveDown(_:))
+            NSApp.sendAction(movement, to: nil, from: nil)
+            #endif
+            return
+        }
+        // Cleared by hand: start again from the most recent prompt.
+        if !showingRecalled { historyOffset = 0 }
+
         if up {
             if historyOffset < userMessages.count {
                 historyOffset += 1
-                inputText = userMessages[userMessages.count - historyOffset].content
+                recall(userMessages[userMessages.count - historyOffset].content)
             }
         } else {
             if historyOffset > 1 {
                 historyOffset -= 1
-                inputText = userMessages[userMessages.count - historyOffset].content
+                recall(userMessages[userMessages.count - historyOffset].content)
             } else if historyOffset == 1 {
                 historyOffset = 0
                 inputText = ""
+                pendingAttachments = []
             }
         }
     }
+
+    /// A sent prompt back in the message box, its files back as chips.
+    private func recall(_ content: String) {
+        let parts = ComposerAttachment.split(content)
+        inputText = parts.text
+        pendingAttachments = parts.attachments
+    }
     
-    // Reads an image from the clipboard if one exists
+    /// ⌘V. Files copied in Finder are attached as if dropped, and a bare
+    /// image (a screenshot, Copy Image) is attached for vision; anything
+    /// with text is pasted normally, into whichever field has focus.
+    ///
+    /// Text used to be appended to the end of the message, wherever the
+    /// cursor was and even when the find bar or a message being edited had
+    /// focus; and a file copied in Finder attached its icon.
     private func pasteImageFromClipboard() {
         #if os(macOS)
         let pasteboard = NSPasteboard.general
-        if let images = pasteboard.readObjects(forClasses: [NSImage.self], options: nil) as? [NSImage],
-           let image = images.first {
-            
+        if let files = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
+           !files.isEmpty {
+            for url in files { attachFile(at: url) }
+        } else if pasteboard.string(forType: .string) == nil,
+                  let images = pasteboard.readObjects(forClasses: [NSImage.self], options: nil) as? [NSImage],
+                  let image = images.first {
             isProcessingImage = true
             Task { @MainActor in
                 let optimizedData = optimizeImageForAI(image)
                 self.attachedImageData = optimizedData
                 self.isProcessingImage = false
             }
-        } else if let string = pasteboard.string(forType: .string) {
-            // Fallback: If it's just text, paste the text normally
+        } else if isInputFocused, let string = pasteboard.string(forType: .string),
+                  string.count >= ComposerAttachment.pasteThreshold {
+            pendingAttachments.append(ComposerAttachment(name: ComposerAttachment.pastedTextName, fullText: string))
+        } else if !NSApp.sendAction(#selector(NSText.paste(_:)), to: nil, from: nil),
+                  let string = pasteboard.string(forType: .string) {
+            // No text field has focus: the message box is the obvious target.
             inputText += string
         }
         #endif
@@ -1643,7 +2153,8 @@ struct ChatView: View {
     
     // MARK: - Export
 
-    enum ExportFormat {
+    /// The raw values are what File → Export As sends.
+    enum ExportFormat: String {
         case markdown, json, plainText, html, pdf
 
         var fileExtension: String {
@@ -1668,13 +2179,9 @@ struct ChatView: View {
     }
 
     private func exportChat(as format: ExportFormat) {
-        let safeTitle = conversation.title
-            .replacingOccurrences(of: "/", with: "_")
-            .replacingOccurrences(of: " ", with: "_")
-
         let savePanel = NSSavePanel()
         savePanel.allowedContentTypes = [format.utType]
-        savePanel.nameFieldStringValue = "\(safeTitle).\(format.fileExtension)"
+        savePanel.nameFieldStringValue = "\(ConversationExport.fileName(for: conversation.title)).\(format.fileExtension)"
 
         savePanel.begin { response in
             guard response == .OK, let url = savePanel.url else { return }
@@ -1689,38 +2196,33 @@ struct ChatView: View {
                 case .html: content = self.renderHTML()
                 case .pdf: return
                 }
-                try? content.write(to: url, atomically: true, encoding: .utf8)
+                do {
+                    try content.write(to: url, atomically: true, encoding: .utf8)
+                } catch {
+                    ChatExportFailure.show(error)
+                }
             }
         }
     }
 
     private func exportPDF(to url: URL) {
-        let html = renderHTML()
-        let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 800, height: 1100))
-        let coordinator = PDFExportCoordinator(targetURL: url)
-        webView.navigationDelegate = coordinator
-        // Retain the coordinator until the navigation completes
-        objc_setAssociatedObject(webView, &PDFExportCoordinator.associationKey, coordinator, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-        webView.loadHTMLString(html, baseURL: nil)
+        PDFExportCoordinator.export(html: renderHTML(), to: url)
+    }
+
+    private func printChat() {
+        guard !conversation.messages.isEmpty else {
+            NSSound.beep()
+            return
+        }
+        PDFExportCoordinator.printChat(html: renderHTML(), title: conversation.title)
     }
 
     private func renderMarkdown() -> String {
-        var output = "# \(conversation.title)\n\n"
-        output += "_Exported \(Date().formatted(date: .abbreviated, time: .shortened))_\n\n---\n\n"
-        for message in conversation.messages {
-            let roleName = message.role == .user ? "You" : "LocalMind"
-            output += "### \(roleName)\n\n\(message.content)\n\n"
-        }
-        return output
+        ConversationExport.markdown(title: conversation.title, messages: conversation.messages)
     }
 
     private func renderPlainText() -> String {
-        var output = "\(conversation.title)\n\(String(repeating: "=", count: conversation.title.count))\n\n"
-        for message in conversation.messages {
-            let roleName = message.role == .user ? "YOU" : "LOCALMIND"
-            output += "[\(roleName)]\n\(message.content)\n\n"
-        }
-        return output
+        ConversationExport.plainText(title: conversation.title, messages: conversation.messages)
     }
 
     private func renderJSON() -> String {
@@ -1736,18 +2238,7 @@ struct ChatView: View {
 
     private func renderHTML() -> String {
         let escapedTitle = conversation.title.htmlEscaped
-        var body = ""
-        for message in conversation.messages {
-            let role = message.role == .user ? "user" : "assistant"
-            let label = message.role == .user ? "You" : "LocalMind"
-            body += """
-            <div class="message \(role)">
-              <div class="role">\(label)</div>
-              <div class="content">\(message.content.htmlEscaped.replacingOccurrences(of: "\n", with: "<br>"))</div>
-            </div>
-
-            """
-        }
+        let body = ConversationExport.htmlBody(messages: conversation.messages)
         return """
         <!DOCTYPE html>
         <html lang="en">
@@ -1764,6 +2255,28 @@ struct ChatView: View {
             .role { font-size: 13px; font-weight: 600; color: #6e6e73; margin-bottom: 4px; }
             .user .content { background: #f0f3f9; padding: 12px 16px; border-radius: 12px; color: #1d1d1f; }
             .assistant .content { padding: 4px 0; color: #1d1d1f; }
+            .content p { margin: 0 0 10px; }
+            .content > :last-child { margin-bottom: 0; }
+            h2, h3, h4, h5, h6 { margin: 16px 0 8px; line-height: 1.3; }
+            code { font-family: ui-monospace, Menlo, monospace; font-size: 0.9em; }
+            p code, .item code, td code, blockquote code { background: #f0f0f2; padding: 1px 4px; border-radius: 4px; }
+            pre { background: #f5f5f7; padding: 12px 14px; border-radius: 8px; white-space: pre-wrap; word-wrap: break-word; margin: 0 0 10px; }
+            .hl-k { color: #9b2393; }
+            .hl-s { color: #c41a16; }
+            .hl-c { color: #6e6e73; }
+            .hl-n { color: #1c00cf; }
+            table { border-collapse: collapse; margin: 0 0 10px; }
+            th, td { border: 1px solid #d2d2d7; padding: 6px 10px; vertical-align: top; }
+            th { background: #f5f5f7; }
+            blockquote { margin: 0 0 10px; padding-left: 12px; border-left: 3px solid #d2d2d7; color: #515154; }
+            .list { margin: 0 0 10px; }
+            .item { display: flex; gap: 6px; margin: 2px 0; }
+            .marker { flex: none; min-width: 1em; color: #6e6e73; }
+            hr { border: none; border-top: 1px solid #d2d2d7; margin: 12px 0; }
+            img { max-width: 100%; max-height: 900px; }
+            .user img { max-width: 320px; border-radius: 8px; }
+            .attachment { font-size: 13px; color: #515154; }
+            .sources { font-size: 12px; color: #6e6e73; }
             @media print {
               body { margin: 0; padding: 24px; }
               .message { page-break-inside: avoid; }
@@ -1782,14 +2295,96 @@ struct ChatView: View {
     // MARK: - Draft Recovery
 
     private func restoreDraft() {
-        let key = "draft_\(conversation.id.uuidString)"
+        let key = DataStore.draftKey(for: conversation.id)
         if let saved = UserDefaults.standard.string(forKey: key), !saved.isEmpty {
             inputText = saved
+        }
+        if let data = UserDefaults.standard.data(forKey: DataStore.draftAttachmentsKey(for: conversation.id)),
+           let saved = try? JSONDecoder().decode([ComposerAttachment].self, from: data) {
+            pendingAttachments = saved
+        }
+    }
+
+    /// The typed text saved at once rather than after the pause in typing:
+    /// switching chats or quitting within it used to lose the last words.
+    private func saveDraftNow() {
+        draftSaveTask?.cancel()
+        // A deleted chat's draft went with it.
+        guard conversation.messages.isEmpty
+                || dataStore.conversations.contains(where: { $0.id == conversation.id }) else { return }
+        let key = DataStore.draftKey(for: conversation.id)
+        if inputText.isEmpty {
+            UserDefaults.standard.removeObject(forKey: key)
+        } else {
+            UserDefaults.standard.set(inputText, forKey: key)
         }
     }
 
     private func clearDraft() {
-        UserDefaults.standard.removeObject(forKey: "draft_\(conversation.id.uuidString)")
+        UserDefaults.standard.removeObject(forKey: DataStore.draftKey(for: conversation.id))
+        UserDefaults.standard.removeObject(forKey: DataStore.draftAttachmentsKey(for: conversation.id))
+    }
+
+    /// Files waiting to go with the next message, each removable.
+    private var attachmentChips: some View {
+        VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
+            ForEach(pendingAttachments) { attachment in
+                HStack(spacing: AppTheme.Spacing.sm) {
+                    Image(systemName: "doc.text")
+                        .foregroundStyle(AppTheme.Colors.accentPrimary)
+                    Text(attachment.name)
+                        .font(AppTheme.Typography.caption)
+                        .foregroundStyle(AppTheme.Colors.textPrimary)
+                        .lineLimit(1)
+                    Text(attachment.sizeLabel)
+                        .font(AppTheme.Typography.captionSecondary)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button {
+                        pendingAttachments.removeAll { $0.id == attachment.id }
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 14))
+                            .foregroundStyle(AppTheme.Colors.textTertiary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Remove \(attachment.name)")
+                    .accessibilityLabel("Remove \(attachment.name)")
+                }
+                .contextMenu {
+                    if attachment.source != nil {
+                        Button("Add to Knowledge Base Instead") { addToKnowledgeBase(attachment) }
+                    }
+                    Button("Put in Message Box") { moveToMessageBox(attachment) }
+                    Button("Remove", role: .destructive) {
+                        pendingAttachments.removeAll { $0.id == attachment.id }
+                    }
+                }
+            }
+            if let warning = ComposerAttachment.contextWarning(
+                attachmentTokens: pendingAttachments.reduce(0) { $0 + $1.tokenEstimate },
+                contextLength: aiManager.aiParameters.contextLength ?? 4096,
+                backend: aiManager.currentBackend
+            ) {
+                VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
+                    Label(warning, systemImage: "exclamationmark.triangle")
+                        .font(AppTheme.Typography.captionSecondary)
+                        .foregroundStyle(AppTheme.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if pendingAttachments.contains(where: { $0.source != nil }) {
+                        Button("Add to Knowledge Base Instead") {
+                            for attachment in pendingAttachments where attachment.source != nil {
+                                addToKnowledgeBase(attachment)
+                            }
+                        }
+                        .buttonStyle(.link)
+                        .font(AppTheme.Typography.captionSecondary)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, AppTheme.Spacing.md)
+        .padding(.top, AppTheme.Spacing.md)
     }
 
     private func dictationAttributedString(prefix: String, space: String, dictated: String) -> AttributedString {
@@ -1804,48 +2399,224 @@ struct ChatView: View {
 
     // MARK: - File Attachment
     
-    private func pickFile() {
+    /// A suggestion's opening words in the message box, ready to finish.
+    private func startSuggestion(_ text: String) {
+        inputText = text
+        isInputFocused = true
+    }
+
+    /// Whether anything was picked.
+    @discardableResult
+    private func pickFile() -> Bool {
         let openPanel = NSOpenPanel()
-        openPanel.allowedContentTypes = [.image, .pdf, .plainText]
-        openPanel.allowsMultipleSelection = false
-        openPanel.canChooseDirectories = false
+        openPanel.allowedContentTypes = [.image, .folder]
+            + DocumentImporter.supportedExtensions.compactMap { UTType(filenameExtension: $0) }
+        openPanel.allowsMultipleSelection = true
+        openPanel.canChooseDirectories = true
         openPanel.canCreateDirectories = false
-        openPanel.title = "Select a file to attach"
-        
-        if openPanel.runModal() == .OK, let url = openPanel.url {
-            Task { @MainActor in
-                do {
-                    let fileExtension = url.pathExtension.lowercased()
-                    
-                    if let type = try? url.resourceValues(forKeys: [.contentTypeKey]).contentType, type.conforms(to: .image) {
-                        if let nsImage = NSImage(contentsOf: url) {
-                            self.isProcessingImage = true
-                            let optimizedData = optimizeImageForAI(nsImage)
-                            self.attachedImageData = optimizedData
-                            self.isProcessingImage = false
-                        }
-                        return
-                    }
-                    
-                    var extractedText = ""
-                    
-                    if fileExtension == "pdf" {
-                        if let pdfDocument = PDFDocument(url: url) {
-                            extractedText = (0..<pdfDocument.pageCount).compactMap { pdfDocument.page(at: $0)?.string }.joined(separator: "\n")
-                        }
-                    } else {
-                        extractedText = try String(contentsOf: url, encoding: .utf8)
-                    }
-                    
-                    if !extractedText.isEmpty {
-                        if !self.inputText.isEmpty { self.inputText += "\n\n" }
-                        self.inputText += "📄 \(url.lastPathComponent):\n```\n\(extractedText)\n```\n"
-                    }
-                } catch {
-                    print("Failed to read selected file: \(error)")
+        openPanel.title = "Select files or a folder to attach"
+
+        guard openPanel.runModal() == .OK, !openPanel.urls.isEmpty else { return false }
+        for url in openPanel.urls { attachFile(at: url) }
+        return true
+    }
+
+    /// Attaches a picked or dropped file. Images go to the model's vision
+    /// input; anything else is read as the knowledge base reads it (PDF, with
+    /// OCR for scans, Office and OpenDocument files, EPUB, HTML, RTF, code,
+    /// plain text) and added to the message. Only images, PDFs and plain text
+    /// used to be accepted, a scanned PDF came through empty, and failures
+    /// went unreported.
+    private func attachFile(at url: URL) {
+        let type = try? url.resourceValues(forKeys: [.contentTypeKey]).contentType
+        if type?.conforms(to: .image) == true, let image = NSImage(contentsOf: url) {
+            attachedImageData = optimizeImageForAI(image)
+            return
+        }
+        if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true,
+           type?.conforms(to: .package) != true {
+            attachFolder(at: url)
+            return
+        }
+        let name = url.lastPathComponent
+        readingAttachmentName = name
+        Task { @MainActor in
+            let text = await DocumentImporter.extractTextInBackground(from: url)?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if readingAttachmentName == name { readingAttachmentName = nil }
+            guard let text, !text.isEmpty else {
+                ChatAttachmentFailure.show(
+                    fileName: name,
+                    reason: DocumentImporter.isTooLargeToRead(url)
+                        ? "It’s over 50 MB, more than LocalMind reads as text. Attach part of it instead."
+                        : nil
+                )
+                return
+            }
+            appendAttachment(named: name, text: text, source: url)
+        }
+    }
+
+    /// A dropped folder: the files in it LocalMind reads, as one attachment,
+    /// each under its path. A folder used to fail as having no text.
+    /// Pictures are left out; reading each one's text would take minutes.
+    private func attachFolder(at url: URL) {
+        let name = url.lastPathComponent
+        readingAttachmentName = name
+        Task { @MainActor in
+            defer { if readingAttachmentName == name { readingAttachmentName = nil } }
+            let found = await Task.detached(priority: .userInitiated) {
+                DocumentImporter.collectSupportedFiles(from: [url]).filter {
+                    UTType(filenameExtension: $0.pathExtension)?.conforms(to: .image) != true
                 }
+            }.value
+            var files: [(path: String, text: String)] = []
+            var characters = 0
+            var read = 0
+            for file in found.prefix(ComposerAttachment.folderFileLimit) {
+                guard characters < ComposerAttachment.characterLimit else { break }
+                read += 1
+                guard let text = await DocumentImporter.extractTextInBackground(from: file)?
+                    .trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { continue }
+                files.append((ComposerAttachment.relativePath(of: file, in: url), text))
+                characters += text.count
+            }
+            guard !files.isEmpty else {
+                ChatAttachmentFailure.show(fileName: name, reason: "There's nothing in it LocalMind can read. It reads documents, emails, subtitles, notebooks, code and plain-text files; pictures in a folder are left out.")
+                return
+            }
+            pendingAttachments = ComposerAttachment.adding(
+                .folder(named: name, files: files, skipped: found.count - read, source: url),
+                to: pendingAttachments
+            )
+        }
+    }
+
+    /// Downloads a dropped web link and attaches the page's readable text.
+    private func attachWebPage(_ url: URL) {
+        let name = url.host ?? url.absoluteString
+        readingAttachmentName = name
+        Task { @MainActor in
+            defer { if readingAttachmentName == name { readingAttachmentName = nil } }
+            do {
+                let page = try await WebPageImporter.fetch(url)
+                appendAttachment(named: page.name, text: page.text, source: url)
+            } catch {
+                ChatAttachmentFailure.show(fileName: url.absoluteString, reason: error.localizedDescription)
             }
         }
+    }
+
+    /// Turns a chip back into text in the message box, to edit it.
+    private func moveToMessageBox(_ attachment: ComposerAttachment) {
+        pendingAttachments.removeAll { $0.id == attachment.id }
+        if !inputText.isEmpty, !inputText.hasSuffix("\n") { inputText += "\n\n" }
+        inputText += attachment.editableText
+        isInputFocused = true
+    }
+
+    /// Puts an attachment's text with the message being written, as a chip.
+    private func appendAttachment(named name: String, text: String, source: URL? = nil) {
+        pendingAttachments = ComposerAttachment.adding(
+            ComposerAttachment(name: name, fullText: text, source: source),
+            to: pendingAttachments
+        )
+    }
+
+    /// Puts a chip's file or page, all of it, into the knowledge base and
+    /// turns the knowledge base on, so a question gets the passages that
+    /// matter instead of as much of the file as fits.
+    private func addToKnowledgeBase(_ attachment: ComposerAttachment) {
+        guard let source = attachment.source else { return }
+        pendingAttachments.removeAll { $0.id == attachment.id }
+        let name = attachment.name
+        readingAttachmentName = name
+        Task { @MainActor in
+            defer { if readingAttachmentName == name { readingAttachmentName = nil } }
+            var added = false
+            if source.hasDirectoryPath || (try? source.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+                let files = await Task.detached(priority: .userInitiated) {
+                    DocumentImporter.collectSupportedFiles(from: [source])
+                }.value
+                // Named by path, so two README.md files don't replace each
+                // other.
+                let folderName = source.lastPathComponent
+                for file in files {
+                    let documentName = folderName + "/" + ComposerAttachment.relativePath(of: file, in: source)
+                    if let text = await DocumentImporter.extractTextInBackground(from: file),
+                       !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                       await KnowledgeBaseStore.shared.addDocument(name: documentName, text: text) > 0 {
+                        added = true
+                    }
+                }
+            } else if source.isFileURL {
+                if let text = await DocumentImporter.extractTextInBackground(from: source),
+                   !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    added = await KnowledgeBaseStore.shared.addDocument(name: name, text: text) > 0
+                }
+            } else if let page = try? await WebPageImporter.fetch(source) {
+                added = await KnowledgeBaseStore.shared.addDocument(
+                    name: page.name, text: page.text, webAddress: source.absoluteString
+                ) > 0
+            }
+            if added {
+                useKnowledgeBase = true
+            } else {
+                pendingAttachments.append(attachment)
+                ChatAttachmentFailure.show(
+                    fileName: name,
+                    reason: "The embedding model may not be available right now, or the file or page can't be read any more. It's still attached to your message.",
+                    headline: "“\(name)” couldn't be added to the knowledge base"
+                )
+            }
+        }
+    }
+}
+
+/// The header's token count, kept until the messages change. It tokenizes
+/// every message, and worked out in the view's body it ran again with each
+/// keystroke in the message box: a chat holding a long file made typing lag.
+/// The day headings in a chat, worked out again only when its messages
+/// change or the day turns, not on every keystroke.
+final class ChatDayDividers {
+    private var key: Int?
+    private var cached: [UUID: String] = [:]
+
+    func dividers(in messages: [ChatMessage]) -> [UUID: String] {
+        var hasher = Hasher()
+        hasher.combine(messages.count)
+        hasher.combine(messages.first?.id)
+        hasher.combine(messages.last?.id)
+        hasher.combine(Calendar.current.startOfDay(for: Date()))
+        let key = hasher.finalize()
+        if key != self.key {
+            self.key = key
+            cached = Conversation.dayDividers(in: messages)
+        }
+        return cached
+    }
+}
+
+final class ConversationTokenCounter {
+    private var key: Int?
+    private var cachedTokens = 0
+
+    func tokens(in messages: [ChatMessage]) -> Int {
+        var hasher = Hasher()
+        for message in messages {
+            hasher.combine(message.id)
+            hasher.combine(message.content.utf8.count)
+        }
+        let key = hasher.finalize()
+        if key != self.key {
+            self.key = key
+            // Without hidden <think> blocks (in messages saved by older
+            // builds), so the count reflects what the user actually sees.
+            cachedTokens = TokenEstimator.estimate(
+                messages.map(\.content).joined(separator: " ").strippingThinkBlocks
+            )
+        }
+        return cachedTokens
     }
 }
 
@@ -1864,53 +2635,156 @@ private extension String {
 
 // MARK: - Image Optimization Helper
 
-/// Aggressively resizes images so they process near-instantly when sent to Local Vision models.
+/// An attached image the way vision models get it — see `ModelImage`.
 @MainActor
 private func optimizeImageForAI(_ image: NSImage) -> Data? {
-    let maxDimension: CGFloat = 800.0 // Vision models don't need 4K images
-    var targetSize = image.size
-    
-    // Calculate new aspect-ratio-preserved size if it's too big
-    if targetSize.width > maxDimension || targetSize.height > maxDimension {
-        let ratio = min(maxDimension / targetSize.width, maxDimension / targetSize.height)
-        targetSize = NSSize(width: targetSize.width * ratio, height: targetSize.height * ratio)
-    }
-    
-    let newImage = NSImage(size: targetSize)
-    newImage.lockFocus()
-    // Draw the image scaled down
-    image.draw(in: NSRect(origin: .zero, size: targetSize),
-               from: NSRect(origin: .zero, size: image.size),
-               operation: .copy,
-               fraction: 1.0)
-    newImage.unlockFocus()
-    
-    guard let tiff = newImage.tiffRepresentation,
-          let rep = NSBitmapImageRep(data: tiff) else { return nil }
-    
-    // Compress it aggressively (0.6 is plenty for AI extraction)
-    return rep.representation(using: .jpeg, properties: [.compressionFactor: 0.6])
+    ModelImage.jpegData(from: image)
 }
 
 #if os(macOS)
 final class PDFExportCoordinator: NSObject, WKNavigationDelegate {
-    static var associationKey: UInt8 = 0
-    let targetURL: URL
+    /// Exports in progress. Nothing else holds the off-screen web view, and
+    /// one that's freed mid-load never finishes — the export used to produce
+    /// no file at all. Each entry removes itself when it's done.
+    private static var inFlight: Set<PDFExportCoordinator> = []
 
-    init(targetURL: URL) {
-        self.targetURL = targetURL
+    private let completion: (Result<Data, Error>) -> Void
+    /// As wide as the export's text column and its padding, so the page is
+    /// scaled to the paper's width with no empty band either side.
+    private let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 760, height: 1100))
+
+    /// Renders `html` as a PDF on pages of the paper size in the print
+    /// settings, and hands it to `completion` on the main actor.
+    static func render(html: String, completion: @escaping (Result<Data, Error>) -> Void) {
+        let coordinator = PDFExportCoordinator(completion: completion)
+        inFlight.insert(coordinator)
+        coordinator.webView.navigationDelegate = coordinator
+        coordinator.webView.loadHTMLString(html, baseURL: nil)
+    }
+
+    static func export(html: String, to url: URL) {
+        render(html: html) { result in
+            do {
+                try result.get().write(to: url, options: .atomic)
+            } catch {
+                ChatExportFailure.show(error)
+            }
+        }
+    }
+
+    /// Opens the print panel for the same pages the PDF export writes, so a
+    /// printout and an exported PDF look alike.
+    static func printChat(html: String, title: String) {
+        render(html: html) { result in
+            do {
+                guard let document = PDFDocument(data: try result.get()),
+                      let operation = document.printOperation(for: NSPrintInfo.shared,
+                                                              scalingMode: .pageScaleDownToFit,
+                                                              autoRotate: false) else {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
+                operation.jobTitle = title
+                if let window = NSApp.keyWindow {
+                    operation.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
+                } else {
+                    operation.run()
+                }
+            } catch {
+                ChatExportFailure.show(error, printing: true)
+            }
+        }
+    }
+
+    private init(completion: @escaping (Result<Data, Error>) -> Void) {
+        self.completion = completion
+    }
+
+    private func finish(_ result: Result<Data, Error>) {
+        completion(result)
+        Self.inFlight.remove(self)
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        let config = WKPDFConfiguration()
-        webView.createPDF(configuration: config) { [targetURL] result in
-            switch result {
-            case .success(let data):
-                try? data.write(to: targetURL)
-            case .failure(let error):
-                print("PDF export failed: \(error.localizedDescription)")
+        // Where the lines are, so page breaks can go between them.
+        webView.evaluateJavaScript(PDFPagination.layoutScript) { [self] json, _ in
+            let paperSize = NSPrintInfo.shared.paperSize
+            let pages = (json as? String)
+                .flatMap(PDFPagination.layout(fromJSON:))
+                .map { PDFPagination.pageRects(for: $0, paperSize: paperSize) } ?? []
+            if pages.isEmpty {
+                captureWhole()
+            } else {
+                capture(pages[...], paperSize: paperSize, into: [])
             }
         }
+    }
+
+    /// Captures each page's stretch of the chat in turn, then lays them out
+    /// on paper. createPDF on its own makes one page as tall as the chat,
+    /// which prints as a thin strip; a capture of just one stretch holds
+    /// only what's drawn there, so a page's text is only the text you see.
+    private func capture(_ pages: ArraySlice<CGRect>, paperSize: CGSize, into captures: [Data]) {
+        guard let page = pages.first else {
+            Task {
+                let pdf = await Task.detached(priority: .userInitiated) {
+                    PDFPagination.compose(captures, paperSize: paperSize)
+                }.value
+                if let pdf {
+                    finish(.success(pdf))
+                } else {
+                    finish(.failure(CocoaError(.fileWriteUnknown)))
+                }
+            }
+            return
+        }
+        let configuration = WKPDFConfiguration()
+        configuration.rect = page
+        webView.createPDF(configuration: configuration) { [self] result in
+            switch result {
+            case .success(let data):
+                capture(pages.dropFirst(), paperSize: paperSize, into: captures + [data])
+            case .failure:
+                captureWhole()
+            }
+        }
+    }
+
+    /// The whole chat as createPDF draws it, for when it couldn't be
+    /// captured page by page.
+    private func captureWhole() {
+        webView.createPDF(configuration: WKPDFConfiguration()) { [self] result in
+            finish(result)
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        finish(.failure(error))
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        finish(.failure(error))
+    }
+}
+
+/// Tells the user an export didn't happen. Write failures used to be
+/// swallowed, leaving them to find out when the file wasn't there.
+enum ChatAttachmentFailure {
+    static func show(fileName: String, reason: String? = nil, headline: String? = nil) {
+        let alert = NSAlert()
+        alert.messageText = headline ?? "“\(fileName)” couldn't be attached"
+        alert.informativeText = reason ?? "LocalMind couldn't find any text in it. It reads PDFs (scans included), Word, PowerPoint, Excel, CSV, OpenDocument, EPUB, HTML, RTF, emails, subtitles, Jupyter notebooks, code and plain-text files, and images."
+        alert.alertStyle = .warning
+        alert.runModal()
+    }
+}
+
+enum ChatExportFailure {
+    static func show(_ error: Error, printing: Bool = false) {
+        let alert = NSAlert()
+        alert.messageText = printing ? "The chat couldn't be printed" : "The chat couldn't be exported"
+        alert.informativeText = error.localizedDescription
+        alert.alertStyle = .warning
+        alert.runModal()
     }
 }
 #endif
@@ -1984,13 +2858,17 @@ struct ModelCompareView: View {
     let request: ModelComparisonRequest
     let aiManager: AIServiceManager
     let candidateModels: [String]
-    let onReplace: (String) -> Void
+    /// The alternative's full text (reasoning included) and the model that wrote it.
+    let onReplace: (String, String) -> Void
     let onClose: () -> Void
 
     @State private var selectedModel: String = ""
     @State private var altContent: String = ""
     @State private var isGenerating = false
     @State private var didFinish = false
+    /// The alternative ended in an error, so there's nothing to adopt.
+    @State private var didFail = false
+    @State private var altModel = ""
     @State private var genTask: Task<Void, Never>?
 
     var body: some View {
@@ -2034,9 +2912,9 @@ struct ModelCompareView: View {
                 Divider()
                 compareColumn(
                     title: selectedModel.isEmpty ? "Alternative" : selectedModel,
-                    text: altContent.isEmpty && !isGenerating ? "Press Generate to produce an alternative." : altContent,
+                    text: altContent.isEmpty && !isGenerating ? "Press Generate to produce an alternative." : altAnswer,
                     accent: true,
-                    showSpinner: isGenerating && altContent.isEmpty
+                    showSpinner: isGenerating && altAnswer.isEmpty
                 )
             }
             .frame(maxHeight: .infinity)
@@ -2047,9 +2925,10 @@ struct ModelCompareView: View {
             HStack {
                 Spacer()
                 Button("Keep current", action: onClose)
-                Button("Use alternative") { onReplace(altContent) }
+                Button("Use alternative") { onReplace(altContent, altModel) }
                     .buttonStyle(.borderedProminent)
-                    .disabled(altContent.isEmpty || isGenerating || !didFinish)
+                    .help("Show the alternative in place of this answer; the original stays a click away in ‹ ›")
+                    .disabled(altAnswer.isEmpty || isGenerating || !didFinish || didFail)
             }
         }
         .padding(AppTheme.Spacing.lg)
@@ -2081,12 +2960,17 @@ struct ModelCompareView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
+    /// The alternative as shown: reasoning stays out of the comparison.
+    private var altAnswer: String { altContent.strippingThinkBlocks }
+
     private func generate() {
         genTask?.cancel()
         altContent = ""
         isGenerating = true
         didFinish = false
+        didFail = false
         let model = selectedModel
+        altModel = model
         genTask = Task {
             guard let service = aiManager.currentService else {
                 isGenerating = false
@@ -2106,10 +2990,122 @@ struct ModelCompareView: View {
                     if case .text(let text) = chunk { altContent += text }
                 }
             } catch {
+                if Task.isCancelled { return }
                 altContent += "\n\n⚠️ \(error.localizedDescription)"
+                didFail = true
             }
+            if Task.isCancelled { return }
             isGenerating = false
             didFinish = true
         }
+    }
+}
+
+/// The answer coming in, or the typing dots before its first word. A view
+/// of its own so that each new word redraws this alone: when the chat read
+/// the text itself, every word re-evaluated the whole conversation above it.
+/// A chat for the share menu, written out as Markdown only when it's
+/// shared, not each time the chat's header is drawn.
+nonisolated struct SharedConversation: Transferable, Sendable {
+    let title: String
+    let messages: [ChatMessage]
+
+    static var transferRepresentation: some TransferRepresentation {
+        ProxyRepresentation(exporting: { (shared: SharedConversation) in
+            ConversationExport.markdown(title: shared.title, messages: shared.messages)
+        })
+    }
+}
+
+private struct StreamingAnswerView: View {
+    let generationService: ChatGenerationService
+    let conversationID: UUID
+    let voiceManager: VoiceManager
+    let isFollowingLatest: Bool
+    let proxy: ScrollViewProxy
+
+    var body: some View {
+        let text = generationService.streamingText(conversationID)
+        Group {
+            if text.isEmpty {
+                HStack(spacing: AppTheme.Spacing.md) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(AppTheme.Colors.accentPrimary)
+                        .frame(width: 28, height: 28)
+                        .background {
+                            Circle()
+                                .fill(AppTheme.Colors.accentPrimary.opacity(0.12))
+                        }
+                    TypingIndicator()
+                    Spacer()
+                }
+                .id("typing")
+            } else {
+                MessageBubble(
+                    message: preview(of: text),
+                    isStreaming: true,
+                    onPlay: { voiceManager.speak(text: text) }
+                )
+                .id("streaming")
+            }
+        }
+        .onChange(of: text) { _, _ in
+            guard isFollowingLatest else { return }
+            withAnimation(AppTheme.Animations.quick) {
+                proxy.scrollTo("streaming", anchor: .bottom)
+            }
+        }
+    }
+
+    /// The in-progress answer as a message, carrying the answering agent's
+    /// attribution so the streaming bubble is labeled like the final one.
+    /// Reasoning is split out live, so while the model is still inside a
+    /// <think> block the bubble shows a "Thinking…" disclosure, not raw tags.
+    private func preview(of text: String) -> ChatMessage {
+        let (reasoning, answer) = text.separatingThinkBlocks
+        var message = ChatMessage(role: .assistant, content: answer)
+        message.reasoning = reasoning
+        let attribution = generationService.liveAttribution(conversationID)
+        message.agentName = attribution.name
+        message.agentEmoji = attribution.emoji
+        return message
+    }
+}
+
+/// What was searched for in the sidebar, by the chat opened from the
+/// results, so that chat's Find starts on it. Taken by the chat that opens.
+enum PendingChatFind {
+    static var queries: [UUID: String] = [:]
+}
+
+/// Where the chat is scrolled to, for telling a reader's scroll from the
+/// chat growing under them.
+nonisolated struct ChatScrollSpot: Equatable {
+    /// How far down the chat the view starts.
+    var top: CGFloat
+    /// How much of the chat is below the view.
+    var fromBottom: CGFloat
+
+    init(top: CGFloat, fromBottom: CGFloat) {
+        self.top = top
+        self.fromBottom = fromBottom
+    }
+
+    init(_ geometry: ScrollGeometry) {
+        top = geometry.contentOffset.y
+        fromBottom = geometry.contentSize.height - geometry.visibleRect.maxY
+    }
+
+    /// Close enough to the end to count as reading the latest message.
+    static let nearBottom: CGFloat = 60
+
+    /// Following resumes at the bottom and stops when the reader scrolls up;
+    /// the chat growing below the view, which leaves `top` where it was,
+    /// changes neither.
+    static func follows(was following: Bool, from old: ChatScrollSpot, to new: ChatScrollSpot) -> Bool {
+        if new.fromBottom < nearBottom { return true }
+        if new.top < old.top - 1 { return false }
+        return following
     }
 }

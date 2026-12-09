@@ -53,6 +53,11 @@ struct VoiceModeView: View {
             orb
                 .onTapGesture(perform: advancePhaseManually)
                 .help(orbHelp)
+                .accessibilityElement()
+                .accessibilityLabel(phaseLabel)
+                .accessibilityHint(orbHelp)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { advancePhaseManually() }
 
             Text(phaseLabel)
                 .font(.system(size: 15, weight: .medium))
@@ -104,8 +109,12 @@ struct VoiceModeView: View {
             guard phase == .thinking, newCount > oldCount,
                   let last = conversation.messages.last, last.role == .assistant else { return }
             phase = .speaking
-            statusText = String(last.content.prefix(220))
+            statusText = String(VoiceManager.speakableText(from: last.content).prefix(220))
             voiceManager.speak(text: last.content)
+            // Nothing to say (an answer with no readable text) means no
+            // "finished speaking" event either — listen again straight away
+            // instead of waiting in the speaking phase forever.
+            if !voiceManager.isSpeaking { beginListening() }
         }
         .onChange(of: voiceManager.isSpeaking) { wasSpeaking, isSpeaking in
             // Finished reading the answer → open the mic again.
@@ -228,7 +237,14 @@ struct VoiceModeView: View {
         case .idle:
             beginListening()
         case .listening:
-            sendUtterance()
+            // The mic stopped on its own (the input device changed): start
+            // it again rather than leave a tap that does nothing.
+            if !voiceManager.isRecording,
+               voiceManager.transcribedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                beginListening()
+            } else {
+                sendUtterance()
+            }
         case .thinking:
             break
         case .speaking:

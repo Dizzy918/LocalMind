@@ -61,6 +61,8 @@ struct HoverIconButton: View {
         }
         .buttonStyle(.plain)
         .help(helpText)
+        // VoiceOver otherwise reads the symbol's name ("plus", "mic").
+        .accessibilityLabel(helpText)
         .onHover { hovering in
             withAnimation(AppTheme.Animations.quick) {
                 isHovering = hovering
@@ -121,12 +123,14 @@ struct PulsingDot: View {
     @State private var isAnimating = false
     var color: Color = AppTheme.Colors.accentPrimary
     var size: CGFloat = 8
-    
+    /// With Reduce Motion on, the dot fades instead of growing and shrinking.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         Circle()
             .fill(color)
             .frame(width: size, height: size)
-            .scaleEffect(isAnimating ? 1.3 : 0.8)
+            .scaleEffect(reduceMotion ? 1 : (isAnimating ? 1.3 : 0.8))
             .opacity(isAnimating ? 1.0 : 0.5)
             .animation(
                 .easeInOut(duration: 0.8)
@@ -141,14 +145,17 @@ struct PulsingDot: View {
 
 struct TypingIndicator: View {
     @State private var dotOffset: [Bool] = [false, false, false]
-    
+    /// With Reduce Motion on, the dots brighten in turn instead of bouncing.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         HStack(spacing: 4) {
             ForEach(0..<3, id: \.self) { index in
                 Circle()
                     .fill(AppTheme.Colors.textTertiary)
                     .frame(width: 6, height: 6)
-                    .offset(y: dotOffset[index] ? -4 : 0)
+                    .offset(y: !reduceMotion && dotOffset[index] ? -4 : 0)
+                    .opacity(reduceMotion && !dotOffset[index] ? 0.4 : 1)
             }
         }
         .onAppear {
@@ -212,6 +219,14 @@ struct MessageBubble: View {
     var onRegenerate: (() -> Void)? = nil
     var onCompare: (() -> Void)? = nil
     var onSelectVariant: ((Int) -> Void)? = nil
+    /// Asks the model to pick up an answer cut off at the length limit.
+    var onContinue: (() -> Void)? = nil
+    /// Asks again for an answer that failed.
+    var onRetry: (() -> Void)? = nil
+    /// Puts this message, quoted, in the message box.
+    var onQuote: (() -> Void)? = nil
+    /// Opens a new chat holding the conversation up to this answer.
+    var onNewChatFromHere: (() -> Void)? = nil
 
     init(
         message: ChatMessage,
@@ -221,7 +236,11 @@ struct MessageBubble: View {
         onEdit: ((String) -> Void)? = nil,
         onRegenerate: (() -> Void)? = nil,
         onCompare: (() -> Void)? = nil,
-        onSelectVariant: ((Int) -> Void)? = nil
+        onSelectVariant: ((Int) -> Void)? = nil,
+        onContinue: (() -> Void)? = nil,
+        onRetry: (() -> Void)? = nil,
+        onQuote: (() -> Void)? = nil,
+        onNewChatFromHere: (() -> Void)? = nil
     ) {
         self.message = message
         self.isStreaming = isStreaming
@@ -231,14 +250,30 @@ struct MessageBubble: View {
         self.onRegenerate = onRegenerate
         self.onCompare = onCompare
         self.onSelectVariant = onSelectVariant
+        self.onContinue = onContinue
+        self.onRetry = onRetry
+        self.onQuote = onQuote
+        self.onNewChatFromHere = onNewChatFromHere
     }
 
     private var isUser: Bool { message.role == .user }
+
+    /// The typed text into the editor; the files wait beside it.
+    private func beginEditing() {
+        // A stopped answer's "[Generation stopped]" isn't the answer's text.
+        let parts = ComposerAttachment.split(message.forModel.content)
+        editingText = parts.text
+        editingAttachments = parts.attachments
+    }
     @State private var isHovered = false
     @State private var showCopied = false
     @State private var isEditing = false
     @State private var editingText = ""
+    /// The message's files while it's edited: kept out of the text field,
+    /// where they were pages of fenced text to scroll past.
+    @State private var editingAttachments: [ComposerAttachment] = []
     @State private var showDeleteConfirmation = false
+    @Environment(\.messageTextSize) private var textSize
 
     var body: some View {
         HStack(alignment: .top, spacing: AppTheme.Spacing.md) {
@@ -291,6 +326,17 @@ struct MessageBubble: View {
                     if !isUser, let onSelectVariant, (message.variants?.count ?? 0) > 1 {
                         variantNavigator(onSelect: onSelectVariant)
                     }
+
+                    // When it was sent, shown with the actions on hover so a
+                    // long chat isn't lined with times.
+                    if !isStreaming {
+                        Text(Self.timeLabel(for: message.timestamp))
+                            .font(AppTheme.Typography.captionSecondary)
+                            .foregroundStyle(AppTheme.Colors.textTertiary)
+                            .help(message.timestamp.formatted(date: .complete, time: .shortened))
+                            .opacity(isHovered ? 1 : 0)
+                            .accessibilityHidden(!isHovered)
+                    }
                 }
 
                 // The model's chain-of-thought, collapsed by default. While the
@@ -306,12 +352,14 @@ struct MessageBubble: View {
                 // Message content
                 VStack(alignment: isUser ? .trailing : .leading, spacing: AppTheme.Spacing.sm) {
                     #if canImport(AppKit)
-                    if let imageData = message.imageData, let nsImage = NSImage(data: imageData) {
+                    if let imageData = message.imageData,
+                       let nsImage = DecodedImageCache.shared.image(for: imageData, messageID: message.id) {
                         Image(nsImage: nsImage)
                             .resizable()
                             .scaledToFit()
                             .frame(maxWidth: 300, maxHeight: 300)
                             .clipShape(RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusSmall))
+                            .accessibilityLabel("Attached image")
                     }
                     #elseif canImport(UIKit)
                     if let imageData = message.imageData, let uiImage = UIImage(data: imageData) {
@@ -346,7 +394,7 @@ struct MessageBubble: View {
                         VStack(alignment: .trailing, spacing: AppTheme.Spacing.sm) {
                             TextField("Edit message", text: $editingText, axis: .vertical)
                                 .textFieldStyle(.plain)
-                                .font(AppTheme.Typography.body)
+                                .font(MessageMarkdownView.bodyFont(textSize))
                                 .foregroundStyle(AppTheme.Colors.textPrimary)
                                 .lineLimit(1...10)
                                 .padding(AppTheme.Spacing.sm)
@@ -359,6 +407,22 @@ struct MessageBubble: View {
                                         }
                                 }
 
+                            ForEach(editingAttachments) { attachment in
+                                HStack(alignment: .top, spacing: AppTheme.Spacing.xs) {
+                                    AttachmentBlockView(name: attachment.name, text: attachment.text)
+                                    Button {
+                                        editingAttachments.removeAll { $0.id == attachment.id }
+                                    } label: {
+                                        Image(systemName: "xmark.circle.fill")
+                                            .foregroundStyle(AppTheme.Colors.textTertiary)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .padding(.top, AppTheme.Spacing.sm)
+                                    .help("Leave \(attachment.name) out")
+                                    .accessibilityLabel("Remove \(attachment.name)")
+                                }
+                            }
+
                             HStack(spacing: AppTheme.Spacing.xs) {
                                 MessageActionButton(icon: "xmark", label: "Cancel") {
                                     withAnimation(AppTheme.Animations.quick) {
@@ -366,13 +430,15 @@ struct MessageBubble: View {
                                     }
                                 }
 
-                                MessageActionButton(icon: "checkmark", label: "Save & Regenerate") {
-                                    let trimmed = editingText.trimmingCharacters(in: .whitespacesAndNewlines)
-                                    guard !trimmed.isEmpty else { return }
+                                // An edited answer is kept as it's written;
+                                // an edited question is asked again.
+                                MessageActionButton(icon: "checkmark", label: isUser ? "Save & Regenerate" : "Save") {
+                                    let edited = ComposerAttachment.message(text: editingText, attachments: editingAttachments)
+                                    guard !edited.isEmpty else { return }
                                     withAnimation(AppTheme.Animations.quick) {
                                         isEditing = false
                                     }
-                                    onEdit?(trimmed)
+                                    onEdit?(edited)
                                 }
                             }
                         }
@@ -386,6 +452,40 @@ struct MessageBubble: View {
                         RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusLarge)
                             .fill(AppTheme.Colors.accentPrimary.opacity(0.12))
                     }
+                }
+
+                // A truncated answer otherwise reads as a finished one.
+                if !isUser, message.stoppedAtLengthLimit == true {
+                    VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
+                        Label("Cut off at the response length limit — raise it in Settings → Chat → Generation Parameters, or ask the model to continue.", systemImage: "scissors")
+                            .font(AppTheme.Typography.captionSecondary)
+                            .foregroundStyle(AppTheme.Colors.textTertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let onContinue {
+                            Button(action: onContinue) {
+                                Label("Continue", systemImage: "arrow.forward")
+                            }
+                            .controlSize(.small)
+                            .help("Ask the model to carry on from where it stopped")
+                        }
+                    }
+                }
+
+                // Stopped by hand: carrying on is a click, as at the limit.
+                if !isUser, message.wasStopped, message.stoppedAtLengthLimit != true, let onContinue {
+                    Button(action: onContinue) {
+                        Label("Continue", systemImage: "arrow.forward")
+                    }
+                    .controlSize(.small)
+                    .help("Ask the model to carry on from where it stopped")
+                }
+
+                if !isUser, let onRetry {
+                    Button(action: onRetry) {
+                        Label("Try Again", systemImage: "arrow.clockwise")
+                    }
+                    .controlSize(.small)
+                    .help("Ask for this answer again")
                 }
 
                 // What the model ran to produce this answer. Sits below the
@@ -410,7 +510,7 @@ struct MessageBubble: View {
                     HStack(spacing: AppTheme.Spacing.xs) {
                         MessageActionButton(icon: showCopied ? "checkmark" : "doc.on.doc", label: showCopied ? "Copied" : "Copy") {
                             NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(message.content, forType: .string)
+                            NSPasteboard.general.setString(ConversationExport.copiedText(of: message), forType: .string)
                             showCopied = true
                             Task {
                                 try? await Task.sleep(for: .seconds(2))
@@ -418,9 +518,9 @@ struct MessageBubble: View {
                             }
                         }
 
-                        if isUser, onEdit != nil {
-                            MessageActionButton(icon: "pencil", label: "Edit") {
-                                editingText = message.content
+                        if onEdit != nil {
+                            MessageActionButton(icon: "pencil", label: isUser ? "Edit" : "Edit answer") {
+                                beginEditing()
                                 withAnimation(AppTheme.Animations.quick) {
                                     isEditing = true
                                 }
@@ -463,17 +563,33 @@ struct MessageBubble: View {
         .contextMenu {
             Button {
                 NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(message.content, forType: .string)
+                NSPasteboard.general.setString(ConversationExport.copiedText(of: message), forType: .string)
             } label: {
                 Label("Copy", systemImage: "doc.on.doc")
             }
 
-            if isUser, onEdit != nil {
+            // For Mail, Pages or a web form, where Markdown shows as symbols.
+            if !isUser {
                 Button {
-                    editingText = message.content
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(ConversationExport.plainText(of: message), forType: .string)
+                } label: {
+                    Label("Copy as Plain Text", systemImage: "doc.plaintext")
+                }
+            }
+
+            if let onQuote {
+                Button(action: onQuote) {
+                    Label("Quote in Reply", systemImage: "text.quote")
+                }
+            }
+
+            if onEdit != nil {
+                Button {
+                    beginEditing()
                     isEditing = true
                 } label: {
-                    Label("Edit", systemImage: "pencil")
+                    Label(isUser ? "Edit" : "Edit Answer", systemImage: "pencil")
                 }
             }
 
@@ -492,6 +608,12 @@ struct MessageBubble: View {
             if !isUser, let onPlay {
                 Button(action: onPlay) {
                     Label("Read aloud", systemImage: "speaker.wave.2")
+                }
+            }
+
+            if !isUser, let onNewChatFromHere {
+                Button(action: onNewChatFromHere) {
+                    Label("New Chat from Here", systemImage: "arrow.triangle.branch")
                 }
             }
 
@@ -535,23 +657,26 @@ struct MessageBubble: View {
         return parts.joined(separator: "\n")
     }
 
+    /// "14:05" today, "3 Mar, 14:05" on another day, with the year when
+    /// it isn't this one.
+    nonisolated static func timeLabel(for date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+        if calendar.isDate(date, inSameDayAs: now) {
+            return date.formatted(date: .omitted, time: .shortened)
+        }
+        if calendar.isDate(date, equalTo: now, toGranularity: .year) {
+            return date.formatted(.dateTime.day().month(.abbreviated).hour().minute())
+        }
+        return date.formatted(date: .abbreviated, time: .shortened)
+    }
+
     /// "LocalMind" by default; "🔎 Researcher" when an agent answered.
     private var assistantLabel: String {
-        guard let name = message.agentName else { return "LocalMind" }
-        if let emoji = message.agentEmoji {
-            return "\(emoji) \(name)"
-        }
-        return name
+        ConversationExport.speaker(for: message)
     }
 
     private func displayContent(for message: ChatMessage) -> String {
-        guard message.attachedFileName != nil else { return message.content }
-        if let range = message.content.range(of: "\n\n📄 Attached file:") {
-            let userText = String(message.content[message.content.startIndex..<range.lowerBound])
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            return userText.isEmpty ? "Analyze this file" : userText
-        }
-        return message.content
+        let text = ConversationExport.visibleText(of: message)
+        return text.isEmpty && message.attachedFileName != nil ? "Analyze this file" : text
     }
 
     /// ‹ i/n › navigator to flip between alternative generations of this turn.
@@ -564,6 +689,7 @@ struct MessageBubble: View {
             }
             .buttonStyle(.plain)
             .disabled(active <= 0)
+            .accessibilityLabel("Previous version")
 
             Text("\(active + 1)/\(count)")
                 .font(.system(size: 10, weight: .medium, design: .monospaced))
@@ -573,6 +699,7 @@ struct MessageBubble: View {
             }
             .buttonStyle(.plain)
             .disabled(active >= count - 1)
+            .accessibilityLabel("Next version")
         }
         .font(.system(size: 9, weight: .semibold))
         .foregroundStyle(AppTheme.Colors.textTertiary)
@@ -589,16 +716,42 @@ struct MessageBubble: View {
                 .font(.system(size: 10))
                 .foregroundStyle(AppTheme.Colors.textTertiary)
             ForEach(unique) { source in
-                Text(source.documentName)
-                    .font(.system(size: 10, weight: .medium))
-                    .lineLimit(1)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
-                    .background(Capsule().fill(AppTheme.Colors.backgroundSecondary))
-                    .foregroundStyle(AppTheme.Colors.textSecondary)
-                    .help(source.snippet)
+                // A web page's citation opens the page.
+                if let url = Self.webURL(source.webAddress) {
+                    Link(destination: url) {
+                        sourceChip(source.documentName, linked: true)
+                    }
+                    .buttonStyle(.plain)
+                    .help("\(source.snippet)\n\n\(url.absoluteString)")
+                } else {
+                    sourceChip(source.documentName, linked: false)
+                        .help(source.snippet)
+                }
             }
         }
+    }
+
+    private func sourceChip(_ name: String, linked: Bool) -> some View {
+        HStack(spacing: 3) {
+            Text(name)
+                .lineLimit(1)
+            if linked {
+                Image(systemName: "arrow.up.right")
+                    .font(.system(size: 8, weight: .semibold))
+            }
+        }
+        .font(.system(size: 10, weight: .medium))
+        .padding(.horizontal, 7)
+        .padding(.vertical, 2)
+        .background(Capsule().fill(AppTheme.Colors.backgroundSecondary))
+        .foregroundStyle(AppTheme.Colors.textSecondary)
+    }
+
+    /// Only http(s) addresses become links.
+    private static func webURL(_ address: String?) -> URL? {
+        guard let address, let url = URL(string: address),
+              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return nil }
+        return url
     }
 }
 
@@ -716,6 +869,7 @@ private struct ToolRunChip: View {
 
 /// Collapsed view of a thinking model's reasoning (<think> content).
 struct ReasoningDisclosure: View {
+    @Environment(\.messageTextSize) private var textSize
     let reasoning: String
     let isThinking: Bool
 
@@ -745,7 +899,7 @@ struct ReasoningDisclosure: View {
             if isExpanded {
                 ScrollView {
                     Text(reasoning)
-                        .font(AppTheme.Typography.captionSecondary)
+                        .font(.system(size: MessageTextSize.scaled(11, to: textSize)))
                         .foregroundStyle(AppTheme.Colors.textSecondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .textSelection(.enabled)
@@ -860,6 +1014,14 @@ struct StatusBadge: View {
                 if !shown { isPinned = false }
             }
             .help(isConnected ? "Connected — click for details" : "Not connected — click for details")
+            .accessibilityElement()
+            .accessibilityLabel("AI backend")
+            .accessibilityValue(isConnected ? "Connected" : "Not connected")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction {
+                isPinned.toggle()
+                showingDetails = isPinned
+            }
     }
 
     private var detailsPopover: some View {
@@ -957,6 +1119,10 @@ struct ToolButton: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // Collapsed, the row is only an icon: VoiceOver would read the
+        // symbol's name instead of the tool's.
+        .accessibilityLabel(displayName)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .onHover { hovering in
             withAnimation(AppTheme.Animations.quick) {
                 isHovered = hovering
@@ -1042,17 +1208,42 @@ struct ConversationRow: View {
                             : (isHovered ? AppTheme.Colors.hoverSubtle : Color.clear)
                     )
             }
-            .help(isCompact ? conversation.title : "")
+            // The whole title, which a narrow sidebar cuts short, as tabs show it.
+            .help(conversation.title)
             // Make the whole row — including the empty space to the right of
             // the title — a single tap target, not just the text/emoji glyphs.
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // VoiceOver read the emoji, the title and the date, and nothing of
+        // the pin, the answer coming in or the unread dot.
+        .accessibilityLabel(conversation.title)
+        .accessibilityValue(Self.accessibilityState(
+            isPinned: conversation.isPinned,
+            isAnswering: isGeneratingResponse,
+            hasUnseenReply: hasUnseenReply,
+            lastActive: conversation.updatedAt.formatted(.relative(presentation: .named))
+        ))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .onHover { hovering in
             withAnimation(AppTheme.Animations.quick) {
                 isHovered = hovering
             }
         }
+    }
+
+    /// What VoiceOver says after a chat's title: "pinned, new reply, 2 hours ago".
+    nonisolated static func accessibilityState(isPinned: Bool, isAnswering: Bool,
+                                               hasUnseenReply: Bool, lastActive: String) -> String {
+        var parts: [String] = []
+        if isPinned { parts.append("pinned") }
+        if isAnswering {
+            parts.append("answering")
+        } else if hasUnseenReply {
+            parts.append("new reply")
+        }
+        parts.append(lastActive)
+        return parts.joined(separator: ", ")
     }
 }
 

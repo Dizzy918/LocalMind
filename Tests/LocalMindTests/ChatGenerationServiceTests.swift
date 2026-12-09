@@ -113,9 +113,7 @@ final class MockAIService: AIServiceProtocol, @unchecked Sendable {
     }
 
     func generateOnce(prompt: String, systemPrompt: String?, modelOverride: String?, parameters: AIParameters?, tools: [AITool]?) async throws -> String {
-        lock.lock()
-        _onceCalls.append(prompt)
-        lock.unlock()
+        lock.withLock { _onceCalls.append(prompt) }
         return generateOnceReply
     }
 }
@@ -217,6 +215,59 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertFalse(generationService.hasUnseenReply(conversation.id))
     }
 
+    func testUnreadRepliesSurviveARelaunch() async {
+        let read = makeConversation()
+        let unread = makeConversation()
+        generationService.start(conversationID: read.id)
+        generationService.start(conversationID: unread.id)
+        await waitForFinish(read.id)
+        await waitForFinish(unread.id)
+        generationService.markSeen(read.id)
+
+        let relaunched = ChatGenerationService(dataStore: dataStore, aiManager: aiManager)
+        XCTAssertTrue(relaunched.hasUnseenReply(unread.id))
+        XCTAssertFalse(relaunched.hasUnseenReply(read.id))
+
+        // A chat deleted meanwhile isn't brought back as unread.
+        dataStore.deleteConversation(storedConversation(unread.id)!)
+        let again = ChatGenerationService(dataStore: dataStore, aiManager: aiManager)
+        XCTAssertFalse(again.hasUnseenReply(unread.id))
+    }
+
+    func testSigningOutStopsThatProfilesAnswersOnly() async {
+        mock.chunks = Array(repeating: "word ", count: 50)
+        mock.chunkDelayNanos = 50_000_000
+        let alice = UUID(), bob = UUID()
+        var hers = Conversation(title: "Hers", messages: [ChatMessage(role: .user, content: "Hi")])
+        hers.profileID = alice
+        var his = Conversation(title: "His", messages: [ChatMessage(role: .user, content: "Hi")])
+        his.profileID = bob
+        dataStore.saveConversation(hers)
+        dataStore.saveConversation(his)
+        generationService.start(conversationID: hers.id)
+        generationService.start(conversationID: his.id)
+        await waitForFirstText(hers.id)
+
+        NotificationCenter.default.post(name: .profileSignedOut, object: alice)
+        XCTAssertFalse(generationService.isStreaming(hers.id), "Alice's answer stops when she signs out")
+        XCTAssertTrue(generationService.isStreaming(his.id), "Bob's carries on")
+        XCTAssertEqual(storedConversation(hers.id)?.messages.last?.role, .assistant, "what she had is kept")
+        generationService.stop(conversationID: his.id)
+    }
+
+    func testMarkAllSeenClearsOnlyTheGivenChats() async {
+        let mine = makeConversation()
+        let theirs = makeConversation()
+        generationService.start(conversationID: mine.id)
+        generationService.start(conversationID: theirs.id)
+        await waitForFinish(mine.id)
+        await waitForFinish(theirs.id)
+
+        generationService.markAllSeen([mine.id, UUID()])
+        XCTAssertFalse(generationService.hasUnseenReply(mine.id))
+        XCTAssertTrue(generationService.hasUnseenReply(theirs.id))
+    }
+
     func testParallelGenerationsAcrossConversations() async {
         mock.chunks = ["answer"]
         mock.chunkDelayNanos = 100_000_000 // 100ms — long enough to overlap
@@ -297,6 +348,74 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertTrue(last?.content.contains("⚠️") ?? false)
         XCTAssertTrue(last?.content.contains("boom") ?? false)
         XCTAssertFalse(generationService.isStreaming(conversation.id))
+    }
+
+    func testAFailureNoticeIsntSentBackAsAnAnswer() async {
+        mock.errorToThrow = AIServiceError.serverError("boom")
+        var conversation = makeConversation(question: "First question")
+        generationService.start(conversationID: conversation.id)
+        await waitForFinish(conversation.id)
+        XCTAssertEqual(storedConversation(conversation.id)?.messages.last?.isFailureNotice, true)
+
+        mock.errorToThrow = nil
+        mock.chunks = ["Answer"]
+        conversation = storedConversation(conversation.id)!
+        conversation.messages.append(ChatMessage(role: .user, content: "Second question"))
+        dataStore.saveConversation(conversation)
+        generationService.start(conversationID: conversation.id)
+        await waitForFinish(conversation.id)
+
+        let sent = mock.streamCalls.last?.messageContents ?? []
+        XCTAssertEqual(sent.filter { $0.hasPrefix("⚠️") }, [])
+        XCTAssertEqual(sent.suffix(2), ["First question", "Second question"])
+        XCTAssertEqual(storedConversation(conversation.id)?.messages.last?.isFailureNotice, false)
+    }
+
+    func testTryingAgainAfterAFailedRerollKeepsTheAnswerNotTheFailure() async {
+        mock.errorToThrow = AIServiceError.serverError("boom")
+        var conversation = makeConversation(question: "Question")
+        generationService.start(conversationID: conversation.id, carryVariants: ["First answer"])
+        await waitForFinish(conversation.id)
+        let failure = storedConversation(conversation.id)!.messages.last!
+        XCTAssertTrue(failure.isFailureNotice)
+        XCTAssertEqual(failure.versionsToKeep, ["First answer"])
+
+        // What Try Again does: take the failure off and ask again.
+        mock.errorToThrow = nil
+        mock.chunks = ["Second answer"]
+        conversation = storedConversation(conversation.id)!
+        conversation.messages.removeLast()
+        dataStore.saveConversation(conversation)
+        generationService.start(conversationID: conversation.id, carryVariants: failure.versionsToKeep)
+        await waitForFinish(conversation.id)
+        XCTAssertEqual(storedConversation(conversation.id)?.messages.last?.variants, ["First answer", "Second answer"])
+
+        XCTAssertNil(ChatMessage(role: .assistant, content: "⚠️ Can't reach the model").versionsToKeep)
+        XCTAssertEqual(ChatMessage(role: .assistant, content: "Hello").versionsToKeep, ["Hello"])
+    }
+
+    func testTheRollingSummaryReadsOnlyWhatWasSaid() {
+        let source = ChatGenerationService.summarySource([
+            ChatMessage(role: .user, content: "Plan a trip"),
+            ChatMessage(role: .assistant, content: "⚠️ Can't reach the model"),
+            ChatMessage(role: .tool, content: "{\"weather\": \"sunny\"}"),
+            ChatMessage(role: .assistant, content: "Lisbon in May" + ChatMessage.stoppedMarker)
+        ])
+        XCTAssertEqual(source, "User: Plan a trip\nAssistant: Lisbon in May")
+    }
+
+    func testAStoppedAnswerGoesBackWithoutTheStopNote() async {
+        mock.chunks = ["Answer"]
+        var conversation = makeConversation(question: "First question")
+        conversation.messages.append(ChatMessage(role: .assistant, content: "Half an answer" + ChatMessage.stoppedMarker))
+        conversation.messages.append(ChatMessage(role: .user, content: "Go on"))
+        dataStore.saveConversation(conversation)
+        generationService.start(conversationID: conversation.id)
+        await waitForFinish(conversation.id)
+
+        XCTAssertEqual(mock.streamCalls.last?.messageContents, ["First question", "Half an answer", "Go on"])
+        XCTAssertTrue(storedConversation(conversation.id)?.messages[1].content.hasSuffix("*[Generation stopped]*") ?? false,
+                      "the chat still shows it was stopped")
     }
 
     // MARK: Agents in the pipeline
@@ -567,6 +686,36 @@ final class ChatGenerationServiceTests: XCTestCase {
                        "a Shortcut running on a loop shouldn't fill the sidebar")
     }
 
+    func testAutomationCanAskInAnExistingChat() async throws {
+        let earlier = Conversation(title: "Trip", messages: [
+            ChatMessage(role: .user, content: "Plan Kyoto"),
+            ChatMessage(role: .assistant, content: "Day one: temples.")
+        ])
+        dataStore.saveConversation(earlier)
+        mock.chunks = ["Day two: markets."]
+
+        let answer = try await generationService.generateForAutomation(
+            prompt: "And day two?", keepInHistory: false, continuing: earlier.id
+        )
+
+        XCTAssertEqual(answer, "Day two: markets.")
+        let chat = try XCTUnwrap(dataStore.conversations.first { $0.id == earlier.id },
+                                 "a chat asked in is kept, whatever keepInHistory says")
+        XCTAssertEqual(chat.messages.map(\.content), ["Plan Kyoto", "Day one: temples.", "And day two?", "Day two: markets."])
+        XCTAssertTrue(mock.streamCalls.contains { $0.messageContents.contains("Day one: temples.") },
+                      "the model is sent what came before")
+    }
+
+    func testAskingInAChatThatsGoneFails() async {
+        mock.chunks = ["unused"]
+        do {
+            _ = try await generationService.generateForAutomation(prompt: "hi", continuing: UUID())
+            XCTFail("expected a throw")
+        } catch {
+            XCTAssertTrue(error is ChatGenerationService.AutomationError)
+        }
+    }
+
     func testAutomationUsesTheNamedAgent() async throws {
         let agent = Agent(name: "Editor", emoji: "✏️", systemPrompt: "You edit prose.")
         dataStore.saveAgent(agent)
@@ -619,6 +768,20 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertEqual(last?.tokensPerSecond ?? 0, 10.0, accuracy: 0.001,
                        "20 tokens over the backend's 2s of generation")
         XCTAssertTrue(last?.hasMeasuredTokens ?? false)
+    }
+
+    func testAnswerCutOffByTheLengthLimitIsMarked() async {
+        mock.scriptedRounds = [[
+            .text("The first half of"),
+            .usage(AIUsage(completionTokens: 256, reachedLengthLimit: true))
+        ]]
+        let conversation = makeConversation()
+        generationService.start(conversationID: conversation.id)
+        await waitForFinish(conversation.id)
+
+        let last = storedConversation(conversation.id)?.messages.last
+        XCTAssertEqual(last?.content, "The first half of")
+        XCTAssertEqual(last?.stoppedAtLengthLimit, true)
     }
 
     func testUsageIsSummedAcrossToolRounds() async throws {
@@ -705,6 +868,12 @@ final class AgentRouterTests: XCTestCase {
         XCTAssertEqual(AgentRouter.match(reply: reply, agents: agents)?.name, "Coder")
     }
 
+    func testThinkingWithoutAnAnswerPicksNobody() {
+        // Cut off mid-thought: a name it was only considering isn't a choice.
+        let reply = "<think>Researcher? Or maybe Writer"
+        XCTAssertNil(AgentRouter.match(reply: reply, agents: agents))
+    }
+
     func testNoMatchReturnsNil() {
         XCTAssertNil(AgentRouter.match(reply: "Astronaut", agents: agents))
         XCTAssertNil(AgentRouter.match(reply: "", agents: agents))
@@ -753,6 +922,23 @@ final class ThinkBlockStrippingTests: XCTestCase {
 
 final class BackendUsageDecodingTests: XCTestCase {
 
+    func testThroughputPrefersWhatTheBackendMeasured() throws {
+        // Count over the backend's own generation time beats wall-clock.
+        let measured = AIUsage(completionTokens: 100, generationSeconds: 2)
+        XCTAssertEqual(ChatGenerationService.tokensPerSecond(usage: measured, wallSeconds: 10, displayText: ""), 50)
+        // Count without a generation time: over wall-clock.
+        let counted = AIUsage(completionTokens: 100)
+        XCTAssertEqual(ChatGenerationService.tokensPerSecond(usage: counted, wallSeconds: 4, displayText: ""), 25)
+        // Nothing reported: an estimate from the text.
+        let estimated = try XCTUnwrap(
+            ChatGenerationService.tokensPerSecond(usage: nil, wallSeconds: 1, displayText: "one two three four")
+        )
+        XCTAssertGreaterThan(estimated, 0)
+        // Too quick to time, unless the backend timed it.
+        XCTAssertNil(ChatGenerationService.tokensPerSecond(usage: counted, wallSeconds: 0.1, displayText: "x"))
+        XCTAssertEqual(ChatGenerationService.tokensPerSecond(usage: measured, wallSeconds: 0.1, displayText: ""), 50)
+    }
+
     func testOllamaFinalChunkYieldsRealCounts() throws {
         // The shape Ollama actually sends on its last chunk. These fields were
         // previously dropped, so every tok/s figure came from a heuristic.
@@ -764,6 +950,16 @@ final class BackendUsageDecodingTests: XCTestCase {
         XCTAssertEqual(usage.completionTokens, 298)
         // eval_duration is nanoseconds — ~4.88s.
         XCTAssertEqual(usage.generationSeconds ?? 0, 4.883583, accuracy: 0.0001)
+    }
+
+    func testOllamaLengthStopIsReported() throws {
+        let json = #"{"message":{"content":""},"done":true,"done_reason":"length","eval_count":512}"#
+        let chunk = try JSONDecoder().decode(OllamaChatChunk.self, from: json.data(using: .utf8)!)
+        XCTAssertEqual(chunk.usage?.reachedLengthLimit, true)
+
+        let finished = #"{"message":{"content":""},"done":true,"done_reason":"stop","eval_count":12}"#
+        let normal = try JSONDecoder().decode(OllamaChatChunk.self, from: finished.data(using: .utf8)!)
+        XCTAssertEqual(normal.usage?.reachedLengthLimit, false)
     }
 
     func testOllamaMidStreamChunkReportsNoUsage() throws {
@@ -792,7 +988,7 @@ final class OpenAIToolCallAssemblerTests: XCTestCase {
     private func fragments(_ json: String) -> [OpenAIStreamChunk.OpenAIToolCall] {
         let data = json.data(using: .utf8)!
         let chunk = try! JSONDecoder().decode(OpenAIStreamChunk.self, from: data)
-        return chunk.choices?.first?.delta.toolCalls ?? []
+        return chunk.choices?.first?.delta?.toolCalls ?? []
     }
 
     func testReassemblesFragmentedNameAndArguments() {
@@ -830,5 +1026,186 @@ final class OpenAIToolCallAssemblerTests: XCTestCase {
         var assembler = OpenAIToolCallAssembler()
         assembler.ingest(fragments(#"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c","function":{"name":"noargs"}}]}}]}"#))
         XCTAssertEqual(assembler.assembled().first?.arguments, "{}")
+    }
+}
+
+// MARK: - Empty answers, failed re-rolls, automation errors
+
+extension ChatGenerationServiceTests {
+
+    func testEmptyAnswerLeavesAVisibleNotice() async {
+        mock.chunks = []
+
+        let conversation = makeConversation()
+        generationService.start(conversationID: conversation.id)
+        await waitForFinish(conversation.id)
+
+        let stored = storedConversation(conversation.id)
+        XCTAssertEqual(stored?.messages.count, 2, "an empty answer must not leave the question hanging")
+        XCTAssertTrue(stored?.messages.last?.content.hasPrefix("⚠️") ?? false)
+    }
+
+    func testReasoningWithoutAnAnswerKeepsTheReasoning() async {
+        mock.chunks = ["<think>", "weighing it up", "</think>"]
+
+        let conversation = makeConversation()
+        generationService.start(conversationID: conversation.id)
+        await waitForFinish(conversation.id)
+
+        let last = storedConversation(conversation.id)?.messages.last
+        XCTAssertTrue(last?.content.hasPrefix("⚠️") ?? false)
+        XCTAssertEqual(last?.reasoning, "weighing it up")
+    }
+
+    func testAFailedReRollKeepsTheEarlierAnswers() async {
+        mock.errorToThrow = AIServiceError.serverError("boom")
+
+        let conversation = makeConversation()
+        generationService.start(conversationID: conversation.id, carryVariants: ["old answer"])
+        await waitForFinish(conversation.id)
+
+        let last = storedConversation(conversation.id)?.messages.last
+        XCTAssertEqual(last?.variants?.first, "old answer", "the answer being re-rolled must survive the failure")
+        XCTAssertEqual(last?.variants?.count, 2)
+        XCTAssertEqual(last?.activeVariantIndex, 1)
+        XCTAssertTrue(last?.content.contains("boom") ?? false, "the failure is what's shown")
+    }
+
+    func testStoppingAReRollBeforeItWritesRestoresTheEarlierAnswers() async {
+        mock.chunks = Array(repeating: "late ", count: 50)
+        mock.chunkDelayNanos = 200_000_000
+
+        let conversation = makeConversation()
+        generationService.start(conversationID: conversation.id, carryVariants: ["first", "second"])
+        generationService.stop(conversationID: conversation.id)
+
+        let last = storedConversation(conversation.id)?.messages.last
+        XCTAssertEqual(last?.role, .assistant)
+        XCTAssertEqual(last?.content, "second")
+        XCTAssertEqual(last?.variants, ["first", "second"])
+        XCTAssertEqual(last?.activeVariantIndex, 1)
+
+        // The cancelled run must not add anything after the restore.
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(storedConversation(conversation.id)?.messages.count, 2)
+    }
+
+    func testStoppingAFreshAnswerBeforeItWritesAddsNothing() async {
+        mock.chunks = Array(repeating: "late ", count: 50)
+        mock.chunkDelayNanos = 200_000_000
+
+        let conversation = makeConversation()
+        generationService.start(conversationID: conversation.id)
+        generationService.stop(conversationID: conversation.id)
+
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(storedConversation(conversation.id)?.messages.count, 1)
+    }
+
+    func testARestartedGenerationCanStillBeStopped() async {
+        // Stop, then start again at once (what regenerate does mid-stream).
+        // The first run finishing its unwind used to clear the second run's
+        // task handle, so the second could no longer be cancelled and went on
+        // to append a full answer after its own "stopped" partial.
+        mock.chunks = Array(repeating: "chunk ", count: 40)
+        mock.chunkDelayNanos = 20_000_000
+
+        let conversation = makeConversation()
+        generationService.start(conversationID: conversation.id)
+        await waitForFirstText(conversation.id)
+        generationService.stop(conversationID: conversation.id)
+
+        generationService.start(conversationID: conversation.id)
+        try? await Task.sleep(nanoseconds: 150_000_000)
+        await waitForFirstText(conversation.id)
+        generationService.stop(conversationID: conversation.id)
+        let countAfterStop = storedConversation(conversation.id)?.messages.count
+
+        // Longer than the whole scripted answer takes to stream.
+        try? await Task.sleep(nanoseconds: 1_200_000_000)
+        XCTAssertEqual(storedConversation(conversation.id)?.messages.count, countAfterStop)
+        XCTAssertFalse(generationService.isStreaming(conversation.id))
+    }
+
+    func testWaitUntilFinishedReturnsAfterTheAnswerIsSaved() async {
+        mock.chunks = Array(repeating: "word ", count: 10)
+        mock.chunkDelayNanos = 20_000_000
+
+        let conversation = makeConversation()
+        generationService.start(conversationID: conversation.id)
+        await generationService.waitUntilFinished(conversation.id)
+
+        XCTAssertFalse(generationService.isStreaming(conversation.id))
+        XCTAssertEqual(storedConversation(conversation.id)?.messages.last?.role, .assistant)
+    }
+
+    func testWaitUntilFinishedReturnsAtOnceWhenIdle() async {
+        await generationService.waitUntilFinished(UUID())
+    }
+
+    func testAutomationReportsTheActualFailure() async {
+        mock.errorToThrow = AIServiceError.serverError("model crashed")
+        do {
+            _ = try await generationService.generateForAutomation(prompt: "hi", keepInHistory: false)
+            XCTFail("expected an error")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("model crashed"), error.localizedDescription)
+            XCTAssertFalse(error.localizedDescription.contains("💡"))
+        }
+    }
+
+    func testAutomationRejectsAnUnknownAgentName() async {
+        let before = dataStore.conversations.count
+        do {
+            _ = try await generationService.generateForAutomation(prompt: "hi", agentName: "Nobody By This Name")
+            XCTFail("a misspelt agent must not silently fall back to the default assistant")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("Nobody By This Name"), error.localizedDescription)
+        }
+        XCTAssertEqual(dataStore.conversations.count, before, "nothing should be saved for a rejected ask")
+    }
+
+    func testDeletingAChatWhileItAnswersKeepsItDeleted() async throws {
+        mock.chunks = ["one ", "two ", "three"]
+        mock.chunkDelayNanos = 100_000_000
+        let conversation = makeConversation()
+        generationService.start(conversationID: conversation.id)
+        try await Task.sleep(for: .milliseconds(150))
+        XCTAssertTrue(generationService.isStreaming(conversation.id))
+
+        dataStore.deleteConversation(conversation)
+        XCTAssertFalse(generationService.isStreaming(conversation.id), "deleting stops the answer")
+
+        // Long enough for the stream to have finished on its own.
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertNil(storedConversation(conversation.id), "a deleted chat mustn't come back when its answer ends")
+    }
+
+    func testCancelledAutomationStopsPromptly() async throws {
+        // A shortcut the user stops cancels the ask; it must end now, not
+        // spin until the model finishes on its own.
+        mock.chunks = Array(repeating: "word ", count: 100)
+        mock.chunkDelayNanos = 50_000_000 // about five seconds in all
+        let before = dataStore.conversations.count
+        let ask = Task { try await generationService.generateForAutomation(prompt: "hi", keepInHistory: false) }
+        try await Task.sleep(for: .milliseconds(300))
+        let cancelledAt = Date()
+        ask.cancel()
+        do {
+            _ = try await ask.value
+            XCTFail("a cancelled ask should throw")
+        } catch is CancellationError {
+        } catch {
+            XCTFail("unexpected error: \(error)")
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(cancelledAt), 2)
+        XCTAssertEqual(dataStore.conversations.count, before, "a stopped ask kept out of history leaves nothing behind")
+    }
+
+    func testAutomationErrorFromANotice() {
+        let error = ChatGenerationService.AutomationError.from(notice: "⚠️ Server Error: boom\n\n💡 Check the logs.")
+        XCTAssertEqual(error.errorDescription, "Server Error: boom")
+        XCTAssertEqual(ChatGenerationService.AutomationError.from(notice: "⚠️").errorDescription,
+                       ChatGenerationService.AutomationError.empty.errorDescription)
     }
 }

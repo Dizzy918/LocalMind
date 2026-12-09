@@ -7,6 +7,7 @@
 
 import SwiftUI
 import UniformTypeIdentifiers
+import AppKit
 
 /// App settings panel
 struct SettingsView: View {
@@ -18,7 +19,10 @@ struct SettingsView: View {
 
     @State private var selectedTab: SettingsTab = .general
     @State private var importStatus: String = ""
+    /// What the data folder takes on disk; nil until it's been measured.
+    @State private var dataFolderSize: Int64?
     @State private var confirmingClearHistory = false
+    @State private var confirmingClearProfileHistory = false
 
     /// Optional deep-link tab. Anything in the app that wants Settings to
     /// land on a specific tab writes the tab's rawValue to this UserDefaults
@@ -27,10 +31,15 @@ struct SettingsView: View {
     static let deepLinkTabKey = "settingsDeepLinkTab"
     
     // New AppStorage bindings
-    @AppStorage("isDarkMode") private var isDarkMode: Bool = true
+    @AppStorage(AppAppearance.darkModeKey) private var isDarkMode: Bool = true
+    @AppStorage(AppAppearance.matchSystemKey) private var matchSystemAppearance: Bool = false
+    @AppStorage(MessageTextSize.storageKey) private var messageTextSize = MessageTextSize.standard
+    @AppStorage(OllamaKeepAlive.storageKey) private var ollamaKeepAlive = OllamaKeepAlive.standard
     @AppStorage(AppLayout.storageKey) private var layoutRaw: String = AppLayout.classic.rawValue
     @AppStorage("bubbleWindowAlwaysOnTop") private var bubbleWindowAlwaysOnTop: Bool = false
     @AppStorage("autoReadResponses") private var autoReadResponses: Bool = false
+    @AppStorage(AnswerNotifier.enabledKey) private var notifyWhenAnswerReady: Bool = true
+    @AppStorage(UpdaterService.automaticChecksKey) private var automaticUpdateChecks: Bool = false
     @AppStorage("enableGlobalShortcut") private var enableGlobalShortcut: Bool = false
     @AppStorage("defaultSystemPrompt") private var defaultSystemPrompt: String = "You are LocalMind, a helpful, concise AI assistant. Provide clear, actionable responses. Use markdown formatting when appropriate."
     @AppStorage("contextMessageLimit") private var contextMessageLimit: Int = 10
@@ -73,7 +82,7 @@ struct SettingsView: View {
                 .tabItem { Label(SettingsTab.general.rawValue, systemImage: SettingsTab.general.icon) }
                 .tag(SettingsTab.general)
 
-            ProfileSettingsView(profileStore: profileStore)
+            ProfileSettingsView(profileStore: profileStore, dataStore: dataStore)
                 .tabItem { Label(SettingsTab.profile.rawValue, systemImage: SettingsTab.profile.icon) }
                 .tag(SettingsTab.profile)
 
@@ -130,11 +139,36 @@ struct SettingsView: View {
         UserDefaults.standard.removeObject(forKey: Self.deepLinkTabKey)
     }
     
+    /// Light, Dark, or following macOS, over the two stored keys.
+    private var appearanceSelection: Binding<AppAppearance> {
+        Binding(
+            get: { AppAppearance(matchSystem: matchSystemAppearance, isDarkMode: isDarkMode) },
+            set: { choice in
+                let stored = choice.storedValues(currentDarkMode: isDarkMode)
+                matchSystemAppearance = stored.matchSystem
+                isDarkMode = stored.isDarkMode
+            }
+        )
+    }
+
     // MARK: - General Tab
     private var generalTab: some View {
         Form {
             Section("Appearance") {
-                Toggle("Dark Mode", isOn: $isDarkMode)
+                Picker("Theme", selection: appearanceSelection) {
+                    ForEach(AppAppearance.allCases) { option in
+                        Text(option.displayName).tag(option)
+                    }
+                }
+                .pickerStyle(.segmented)
+
+                Picker("Text size", selection: $messageTextSize) {
+                    ForEach(MessageTextSize.steps, id: \.self) { size in
+                        Text(size == MessageTextSize.standard ? "\(Int(size)) pt (standard)" : "\(Int(size)) pt")
+                            .tag(size)
+                    }
+                }
+                .help("The size of the text in conversations. View → Bigger Text (⌘+) and Smaller Text (⌘−) change it too.")
 
                 Picker("Layout", selection: $layoutRaw) {
                     ForEach(AppLayout.allCases) { option in
@@ -159,11 +193,18 @@ struct SettingsView: View {
             Section("Voice") {
                 Toggle("Auto-read AI Responses", isOn: $autoReadResponses)
             }
+
+            Section("Notifications") {
+                Toggle("Notify when an answer is ready while LocalMind is in the background", isOn: $notifyWhenAnswerReady)
+                Text("The Dock icon also counts the answers that came in while you were away.")
+                    .font(AppTheme.Typography.captionSecondary)
+                    .foregroundStyle(AppTheme.Colors.textTertiary)
+            }
             
             Section("Hotkeys") {
                 Toggle("Enable Global Shortcut", isOn: $enableGlobalShortcut)
                 HotkeyRecorderRow()
-                Text("Summons the LocalMind floating bubble from anywhere. Requires accessibility permissions.")
+                Text("Summons the LocalMind floating bubble from anywhere. Use ⌘, ⌥ or ⌃ in the shortcut, or a function key on its own.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -291,8 +332,7 @@ struct SettingsView: View {
                                 Picker("Model:", selection: Binding(
                                     get: { aiManager.selectedOllamaModel },
                                     set: { newValue in
-                                        aiManager.selectedOllamaModel = newValue
-                                        Task { await aiManager.refresh() }
+                                        Task { await aiManager.selectModel(newValue, for: .ollama) }
                                     }
                                 )) {
                                     ForEach(aiManager.availableModels) { model in
@@ -307,6 +347,15 @@ struct SettingsView: View {
                                 }
                                 .disabled(true)
                             }
+
+                            Picker("Keep in memory:", selection: $ollamaKeepAlive) {
+                                ForEach(OllamaKeepAlive.options, id: \.value) { option in
+                                    Text(option.label).tag(option.value)
+                                }
+                            }
+                            Text("How long a model stays loaded after an answer, so the next one starts at once. A shorter time gives the memory back to other apps sooner.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                         }
                         .padding(AppTheme.Spacing.sm)
                     }
@@ -370,8 +419,7 @@ struct SettingsView: View {
                                 Picker("Model:", selection: Binding(
                                     get: { aiManager.selectedOpenAIModel },
                                     set: { newValue in
-                                        aiManager.selectedOpenAIModel = newValue
-                                        Task { await aiManager.refresh() }
+                                        Task { await aiManager.selectModel(newValue, for: .openAICompatible) }
                                     }
                                 )) {
                                     ForEach(aiManager.availableOpenAIModels) { model in
@@ -431,20 +479,21 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                         Spacer()
                         Button("Forget everything") {
-                            ChatMemoryStore.shared.forgetEverything()
+                            ChatMemoryStore.shared.forget(conversations: profileConversationIDs)
                             memoryEntryCount = 0
                         }
                         .controlSize(.small)
+                        .help("Forgets what was remembered from your chats. Other profiles' memory is left alone.")
                     }
                 }
             }
-            .onAppear { memoryEntryCount = ChatMemoryStore.shared.entryCount }
+            .onAppear { memoryEntryCount = ChatMemoryStore.shared.entryCount(within: profileConversationIDs) }
             .onChange(of: rememberPastChats) { _, enabled in
                 // Backfill the index the moment the feature is switched on.
                 guard enabled else { return }
                 Task {
                     await ChatMemoryStore.shared.syncAll(dataStore.conversations)
-                    memoryEntryCount = ChatMemoryStore.shared.entryCount
+                    memoryEntryCount = ChatMemoryStore.shared.entryCount(within: profileConversationIDs)
                 }
             }
             
@@ -486,6 +535,51 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
                 .padding(.vertical, 4)
+
+                VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
+                    Picker("Context window:", selection: Binding(
+                        get: { aiManager.aiParameters.contextLength ?? 4096 },
+                        set: { newValue in
+                            var params = aiManager.aiParameters
+                            params.contextLength = newValue
+                            aiManager.aiParameters = params
+                        }
+                    )) {
+                        Text("2K tokens").tag(2048)
+                        Text("4K tokens").tag(4096)
+                        Text("8K tokens").tag(8192)
+                        Text("16K tokens").tag(16384)
+                        Text("32K tokens").tag(32768)
+                        Text("64K tokens").tag(65536)
+                        Text("128K tokens").tag(131072)
+                    }
+                    Text("How much the model reads at once: the conversation, document excerpts, attached files and memories. Bigger windows use more memory; 64K and 128K suit models made for long text (Llama 3.1, Qwen 2.5 and newer) on a Mac with plenty of it. Ollama applies this directly; LM Studio and other servers use the size the model was loaded with, and LocalMind fits the conversation to this budget either way.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 4)
+
+                VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
+                    Picker("Response length:", selection: Binding(
+                        get: { aiManager.aiParameters.maxTokens ?? 0 },
+                        set: { newValue in
+                            var params = aiManager.aiParameters
+                            params.maxTokens = newValue > 0 ? newValue : nil
+                            aiManager.aiParameters = params
+                        }
+                    )) {
+                        Text("No limit").tag(0)
+                        Text("512 tokens").tag(512)
+                        Text("1,024 tokens").tag(1024)
+                        Text("2,048 tokens").tag(2048)
+                        Text("4,096 tokens").tag(4096)
+                        Text("8,192 tokens").tag(8192)
+                    }
+                    Text("The most an answer can run to. Thinking models count their reasoning against this, so a low limit can cut them off before they answer.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 4)
             }
         }
         .formStyle(.grouped)
@@ -501,6 +595,12 @@ struct SettingsView: View {
                 Text("Exports all your chat history as a single JSON file.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                Button("Export as Markdown Files…") {
+                    exportMarkdownFiles()
+                }
+                Text("Saves each of your chats as a Markdown file in a new folder, to read or search in Notes, Obsidian or any text editor.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             Section("Import") {
@@ -512,17 +612,56 @@ struct SettingsView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                Text("Adds conversations from a previously-exported JSON file. Existing conversations are kept; updates merge by most recent timestamp.")
+                Text("Adds conversations from a previously-exported JSON file to this profile. Existing conversations are kept; updates merge by most recent timestamp.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
+            Section("Storage") {
+                LabeledContent("Data folder") {
+                    Text(dataFolderSize.map { $0.formatted(.byteCount(style: .file)) } ?? "Measuring…")
+                        .foregroundStyle(.secondary)
+                }
+                Button("Show in Finder") {
+                    NSWorkspace.shared.activateFileViewerSelecting([dataStore.baseDirectory])
+                }
+                Text("Conversations, agents, projects, the knowledge base and memory stay on this Mac, in Application Support → LocalMind. Back it up with the rest of your Mac, or copy it to move LocalMind to another one.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .task {
+                let folder = dataStore.baseDirectory
+                dataFolderSize = await Task.detached(priority: .utility) {
+                    DataStore.diskUsage(of: folder)
+                }.value
+            }
+
             Section("Danger Zone") {
+                if profileStore.profiles.count > 1, profileStore.currentProfile != nil {
+                    Button("Delete This Profile\u{2019}s Chats\u{2026}") {
+                        confirmingClearProfileHistory = true
+                    }
+                    .foregroundStyle(AppTheme.Colors.statusOffline)
+                    .confirmationDialog(
+                        "Delete \(profileChatCount) chat\(profileChatCount == 1 ? "" : "s")?",
+                        isPresented: $confirmingClearProfileHistory,
+                        titleVisibility: .visible
+                    ) {
+                        Button("Delete", role: .destructive) {
+                            if let id = profileStore.currentProfile?.id {
+                                dataStore.deleteConversations(ownedBy: id)
+                            }
+                        }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text("Every chat of \u{201C}\(profileStore.currentProfile?.displayName ?? "")\u{201D}, archived ones too, will be permanently deleted. Other profiles keep theirs.")
+                    }
+                }
                 Button("Clear All Chat History") {
                     confirmingClearHistory = true
                 }
                 .foregroundStyle(AppTheme.Colors.statusOffline)
-                Text("This action cannot be undone. It will delete all stored messages.")
+                Text("This action cannot be undone. It will delete all stored messages, under every profile.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -538,10 +677,22 @@ struct SettingsView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Every conversation across all profiles will be permanently deleted. Consider exporting first.")
+            Text(profileStore.profiles.count > 1
+                 ? "Every conversation across all profiles will be permanently deleted. Export only saves the signed-in profile's chats, so each profile should export its own first."
+                 : "Every conversation will be permanently deleted. Consider exporting first.")
         }
     }
     
+    /// The signed-in profile's chats, archived ones too: what Memory counts
+    /// and forgets here.
+    private var profileConversationIDs: Set<UUID> {
+        Set(dataStore.conversationsForActiveProfile(includeArchived: true).map(\.id))
+    }
+
+    private var profileChatCount: Int {
+        profileStore.currentProfile.map { dataStore.conversationCount(ownedBy: $0.id) } ?? 0
+    }
+
     private func importConversations() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [UTType(filenameExtension: "json") ?? .data]
@@ -550,28 +701,119 @@ struct SettingsView: View {
         panel.begin { response in
             guard response == .OK, let url = panel.url,
                   let data = try? Data(contentsOf: url) else { return }
+            guard DataStore.decodeConversationExport(data) != nil else {
+                importStatus = "Could not parse the file — is it a LocalMind export?"
+                return
+            }
             let count = dataStore.importConversations(from: data)
             importStatus = count == 0
-                ? "Could not parse the file — is it a LocalMind export?"
+                ? "Nothing new — every conversation in this file is already here."
                 : "Imported \(count) conversation\(count == 1 ? "" : "s")."
         }
     }
 
+    /// The signed-in profile's chats, archived ones too. Every profile's on
+    /// this Mac went into the file, so one person's export held another's.
     private func exportAllData() {
-        if let data = try? JSONEncoder().encode(dataStore.conversations) {
-            let savePanel = NSSavePanel()
-            savePanel.allowedContentTypes = [UTType(filenameExtension: "json") ?? .data]
-            savePanel.nameFieldStringValue = "LocalMind_Export.json"
-            
-            savePanel.begin { response in
-                if response == .OK, let url = savePanel.url {
-                    try? data.write(to: url)
+        let conversations = dataStore.conversationsForActiveProfile(includeArchived: true)
+        let savePanel = NSSavePanel()
+        savePanel.allowedContentTypes = [UTType(filenameExtension: "json") ?? .data]
+        // Dated, so a second export sits beside the first in the Finder.
+        savePanel.nameFieldStringValue = Self.exportFileName(on: Date())
+
+        savePanel.begin { response in
+            guard response == .OK, let url = savePanel.url else { return }
+            // Encoded after the panel, not before it, and off the main
+            // thread: with a long history the panel took seconds to appear.
+            Task { @MainActor in
+                let result = await Task.detached(priority: .userInitiated) {
+                    Result { try JSONEncoder().encode(conversations).write(to: url, options: .atomic) }
+                }.value
+                if case .failure(let error) = result {
+                    let alert = NSAlert()
+                    alert.messageText = "The export couldn't be saved"
+                    alert.informativeText = error.localizedDescription
+                    alert.alertStyle = .warning
+                    alert.runModal()
                 }
             }
         }
     }
+
+    /// "LocalMind Export 2026-03-14.json", dated in the Mac's own time zone.
+    nonisolated static func exportFileName(on date: Date, timeZone: TimeZone = .current) -> String {
+        "LocalMind Export \(date.formatted(Date.ISO8601FormatStyle(timeZone: timeZone).year().month().day())).json"
+    }
     
+    /// Every chat of the signed-in profile, archived ones too, as a
+    /// Markdown file in a new "LocalMind Chats" folder where the user picks.
+    /// A folder of its own, so nothing already there is overwritten.
+    private func exportMarkdownFiles() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Export"
+        panel.message = "Choose where to put a “LocalMind Chats” folder with a Markdown file for each chat."
+        panel.begin { response in
+            guard response == .OK, let parent = panel.url else { return }
+            let conversations = dataStore.conversationsForActiveProfile(includeArchived: true)
+                .filter { !$0.messages.isEmpty }
+            // Thousands of files: written off the main thread, so the
+            // window doesn't stall meanwhile.
+            Task { @MainActor in
+                let result = await Task.detached(priority: .userInitiated) {
+                    Result { try Self.writeMarkdownFiles(conversations, into: parent) }
+                }.value
+                switch result {
+                case .success(let folder):
+                    NSWorkspace.shared.activateFileViewerSelecting([folder])
+                case .failure(let error):
+                    let alert = NSAlert()
+                    alert.messageText = "The chats couldn't all be exported"
+                    alert.informativeText = error.localizedDescription
+                    alert.alertStyle = .warning
+                    alert.runModal()
+                }
+            }
+        }
+    }
+
+    /// Writes a Markdown file per chat into a new "LocalMind Chats" folder
+    /// in `parent`, and returns that folder.
+    private nonisolated static func writeMarkdownFiles(_ conversations: [Conversation], into parent: URL) throws -> URL {
+        let fileManager = FileManager.default
+        var folder = parent.appendingPathComponent("LocalMind Chats", isDirectory: true)
+        var number = 2
+        while fileManager.fileExists(atPath: folder.path) {
+            folder = parent.appendingPathComponent("LocalMind Chats \(number)", isDirectory: true)
+            number += 1
+        }
+        try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+        let names = ConversationExport.uniqueFileNames(for: conversations.map(\.title), ext: "md")
+        for (conversation, name) in zip(conversations, names) {
+            let file = folder.appendingPathComponent(name)
+            let text = ConversationExport.markdown(title: conversation.title, messages: conversation.messages)
+            try text.write(to: file, atomically: true, encoding: .utf8)
+            // Sorted by date in the Finder the way they are in the sidebar.
+            try? fileManager.setAttributes([.modificationDate: conversation.updatedAt], ofItemAtPath: file.path)
+        }
+        return folder
+    }
+
     // MARK: - About Tab
+
+    /// "Version 1.2 (45)", from the app bundle; the tab used to say 1.0
+    /// whatever was installed.
+    private static var versionText: String {
+        let info = Bundle.main.infoDictionary ?? [:]
+        let version = info["CFBundleShortVersionString"] as? String ?? "1.0"
+        guard let build = info["CFBundleVersion"] as? String, !build.isEmpty, build != version else {
+            return "Version \(version)"
+        }
+        return "Version \(version) (\(build))"
+    }
+
     private var aboutTab: some View {
         VStack(spacing: AppTheme.Spacing.xl) {
             Spacer()
@@ -581,8 +823,9 @@ struct SettingsView: View {
             VStack(spacing: AppTheme.Spacing.sm) {
                 Text("LocalMind")
                     .font(.system(size: 28, weight: .bold, design: .serif))
-                Text("Version 1.0")
+                Text(Self.versionText)
                     .font(.callout)
+                    .textSelection(.enabled)
                     .foregroundStyle(.secondary)
                 Text("Your private, local AI productivity assistant.\nAll processing happens on your Mac — nothing leaves your device.")
                     .font(.body)
@@ -590,23 +833,56 @@ struct SettingsView: View {
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 350)
             }
+            updateControls
             Spacer()
         }
         .padding(AppTheme.Spacing.xl)
+    }
+
+    /// The only connection LocalMind makes on its own: a check for a newer
+    /// version. PRIVACY.md promises it can be switched off here.
+    private var updateControls: some View {
+        VStack(spacing: AppTheme.Spacing.sm) {
+            Toggle("Check for updates automatically", isOn: $automaticUpdateChecks)
+                .onChange(of: automaticUpdateChecks) { _, enabled in
+                    UpdaterService.setAutomaticChecks(enabled)
+                }
+            Text("Fetches a small file from GitHub listing the latest version. Nothing about you or your Mac is sent.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 350)
+            Button("Check for Updates Now") {
+                UpdaterService.shared.checkForUpdates()
+            }
+            .controlSize(.small)
+        }
     }
 }
 
 struct HotkeyRecorderRow: View {
     @State private var isRecording = false
     @State private var currentDescription: String = HotkeyManager.shared.currentShortcutDescription()
+    @State private var refused = HotkeyManager.shared.wasRefused
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            row
+            if refused {
+                Label("\(currentDescription) is taken by macOS or another app. Pick another shortcut.", systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
+        }
+    }
+
+    private var row: some View {
         HStack {
             Text("Global Shortcut")
             Spacer()
             if isRecording {
                 ShortcutRecorder { keyCode, modifiers in
-                    HotkeyManager.shared.updateHotkey(keyCode: keyCode, modifiers: modifiers)
+                    refused = !HotkeyManager.shared.updateHotkey(keyCode: keyCode, modifiers: modifiers)
                     currentDescription = HotkeyManager.shared.currentShortcutDescription()
                     isRecording = false
                 }
@@ -616,7 +892,7 @@ struct HotkeyRecorderRow: View {
                     .buttonStyle(.bordered)
             }
             Button("Reset") {
-                HotkeyManager.shared.resetHotkey()
+                refused = !HotkeyManager.shared.resetHotkey()
                 currentDescription = HotkeyManager.shared.currentShortcutDescription()
                 isRecording = false
             }

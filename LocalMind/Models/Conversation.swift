@@ -7,7 +7,7 @@
 
 import Foundation
 
-enum ToolType: String, Codable, Sendable, CaseIterable {
+nonisolated enum ToolType: String, Codable, Sendable, CaseIterable {
     // The core default tool
     case chat = "Chat"
 
@@ -38,7 +38,7 @@ enum ToolType: String, Codable, Sendable, CaseIterable {
 /// A saved-off version of a conversation's message list, captured the moment
 /// the user forked it (by editing a message or regenerating). Lets them get
 /// back a path that would otherwise have been discarded.
-struct ConversationBranch: Identifiable, Codable, Sendable {
+nonisolated struct ConversationBranch: Identifiable, Codable, Sendable {
     let id: UUID
     let createdAt: Date
     var label: String
@@ -52,7 +52,7 @@ struct ConversationBranch: Identifiable, Codable, Sendable {
     }
 }
 
-struct Conversation: Identifiable, Codable, Sendable {
+nonisolated struct Conversation: Identifiable, Codable, Sendable {
     let id: UUID
     var title: String
     var messages: [ChatMessage]
@@ -175,12 +175,179 @@ struct Conversation: Identifiable, Codable, Sendable {
         emoji ?? toolType.emoji
     }
 
+    /// True when the first `count` messages of both lists are the same
+    /// messages with the same text — i.e. a summary of that stretch still
+    /// describes it.
+    static func sharePrefix(_ old: [ChatMessage], _ new: [ChatMessage], count: Int) -> Bool {
+        guard count > 0 else { return true }
+        guard old.count >= count, new.count >= count else { return false }
+        for i in 0..<count where old[i].id != new[i].id || old[i].content != new[i].content {
+            return false
+        }
+        return true
+    }
+
     /// Auto-generate title from first user message
     mutating func updateTitleIfNeeded() {
-        if title == "New Conversation",
-           let firstUserMessage = messages.first(where: { $0.role == .user }) {
-            let preview = String(firstUserMessage.content.prefix(50))
-            title = preview + (firstUserMessage.content.count > 50 ? "..." : "")
+        guard title == "New Conversation",
+              let firstUserMessage = messages.first(where: { $0.role == .user }),
+              let provisional = Self.provisionalTitle(from: firstUserMessage.content) else { return }
+        title = provisional
+    }
+
+    /// A name typed for a chat, on one line; nil if it's blank.
+    static func chosenName(_ input: String) -> String? {
+        let name = input
+            .components(separatedBy: .whitespacesAndNewlines)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+        return name.isEmpty ? nil : name
+    }
+
+    /// Whether `title` is one LocalMind put there (the default, or the start
+    /// of the first message) rather than a name the user chose.
+    /// A new chat holding this one's messages — all of them, or those up to
+    /// and including `messageID` — with the same agent, model, prompt, tags
+    /// and project, so a conversation can go two ways without losing either.
+    /// Earlier versions kept from edits stay behind, and the copy isn't
+    /// pinned or archived. The rolling summary goes along only when every
+    /// message it stands in for does.
+    func copy(through messageID: UUID? = nil, now: Date = Date()) -> Conversation {
+        var kept = messages
+        if let messageID, let index = messages.firstIndex(where: { $0.id == messageID }) {
+            kept = Array(messages[...index])
         }
+        var copy = Conversation(
+            title: title + " copy",
+            messages: kept,
+            toolType: toolType,
+            customToolID: customToolID,
+            emoji: emoji,
+            systemPromptOverride: systemPromptOverride,
+            modelOverride: modelOverride,
+            temperatureOverride: temperatureOverride,
+            agentID: agentID,
+            projectID: projectID,
+            profileID: profileID,
+            createdAt: now
+        )
+        copy.autoRouteAgent = autoRouteAgent
+        copy.tags = tags
+        if summarizedMessageCount > 0, summarizedMessageCount <= kept.count {
+            copy.contextSummary = contextSummary
+            copy.summarizedMessageCount = summarizedMessageCount
+        }
+        return copy
+    }
+
+    /// The messages that open a new day in a chat that spans several, each
+    /// with that day's heading — Today, Yesterday, a weekday this past week,
+    /// else the date. None when the whole chat is from one day.
+    static func dayDividers(in messages: [ChatMessage], now: Date = Date(), calendar: Calendar = .current) -> [UUID: String] {
+        var dividers: [UUID: String] = [:]
+        var previousDay: Date?
+        for message in messages where message.role == .user || message.role == .assistant {
+            let day = calendar.startOfDay(for: message.timestamp)
+            guard day != previousDay else { continue }
+            previousDay = day
+            dividers[message.id] = dayHeading(for: message.timestamp, now: now, calendar: calendar)
+        }
+        return dividers.count > 1 ? dividers : [:]
+    }
+
+    static func dayHeading(for date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date),
+                                           to: calendar.startOfDay(for: now)).day ?? 0
+        if days <= 0 { return "Today" }
+        if days == 1 { return "Yesterday" }
+        let style = Date.FormatStyle(locale: calendar.locale ?? .current, calendar: calendar, timeZone: calendar.timeZone)
+        if days < 7 { return date.formatted(style.weekday(.wide)) }
+        if calendar.isDate(date, equalTo: now, toGranularity: .year) {
+            return date.formatted(style.weekday(.wide).day().month(.wide))
+        }
+        return date.formatted(style.weekday(.wide).day().month(.wide).year())
+    }
+
+    /// The heading a chat is listed under in the sidebar: Pinned, then by
+    /// when it was last active — Today, Yesterday, Previous 7 Days, Previous
+    /// 30 Days, then its month this year and its year before that.
+    static func listGroup(lastActive date: Date, isPinned: Bool, now: Date = Date(), calendar: Calendar = .current) -> String {
+        ListGrouper(now: now, calendar: calendar).group(lastActive: date, isPinned: isPinned)
+    }
+
+    /// `listGroup` for a whole list: the day boundaries are worked out once,
+    /// so each chat costs a few comparisons. The sidebar is drawn again with
+    /// every word of an answer coming in.
+    nonisolated struct ListGrouper {
+        private let calendar: Calendar
+        private let today: Date
+        private let yesterday: Date
+        private let weekAgo: Date
+        private let monthAgo: Date
+        private let thisYear: Date
+
+        init(now: Date = Date(), calendar: Calendar = .current) {
+            self.calendar = calendar
+            today = calendar.startOfDay(for: now)
+            yesterday = calendar.date(byAdding: .day, value: -1, to: today) ?? today
+            weekAgo = calendar.date(byAdding: .day, value: -6, to: today) ?? today
+            monthAgo = calendar.date(byAdding: .day, value: -29, to: today) ?? today
+            thisYear = calendar.dateInterval(of: .year, for: now)?.start ?? today
+        }
+
+        func group(lastActive date: Date, isPinned: Bool) -> String {
+            if isPinned { return "Pinned" }
+            if date >= today { return "Today" }
+            if date >= yesterday { return "Yesterday" }
+            if date >= weekAgo { return "Previous 7 Days" }
+            if date >= monthAgo { return "Previous 30 Days" }
+            if date >= thisYear {
+                return calendar.standaloneMonthSymbols[calendar.component(.month, from: date) - 1]
+            }
+            return String(calendar.component(.year, from: date))
+        }
+    }
+
+    static func isStandInTitle(_ title: String, firstMessage: String) -> Bool {
+        title == "New Conversation" || title == provisionalTitle(from: firstMessage)
+    }
+
+    /// A title to show until a better one is generated: the start of the
+    /// first message, on one line — a message that opened with a blank line
+    /// or spanned several made a title that started empty or broke across
+    /// lines. nil when there's no text. A message that's only attached
+    /// files is named after them, not after "📄" and a fence of their text.
+    static func provisionalTitle(from text: String) -> String? {
+        let parts = ComposerAttachment.split(text)
+        let source = parts.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? parts.attachments.map(\.name).joined(separator: ", ")
+            : parts.text
+        let flattened = source
+            .components(separatedBy: .whitespacesAndNewlines)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+        guard !flattened.isEmpty else { return nil }
+        return String(flattened.prefix(50)) + (flattened.count > 50 ? "..." : "")
+    }
+}
+
+/// A link that opens a chat, for keeping one at hand in Notes, a reminder or
+/// another app: localmind://open?id=… Opening it only shows the chat; links
+/// in answers still never open (see MarkdownHTML.isOpenableLink).
+nonisolated enum ConversationLink {
+    static func url(for id: UUID) -> URL {
+        var components = URLComponents()
+        components.scheme = "localmind"
+        components.host = "open"
+        components.queryItems = [URLQueryItem(name: "id", value: id.uuidString)]
+        return components.url ?? URL(string: "localmind://open")!
+    }
+
+    /// The chat a localmind://open link names; nil for any other link.
+    static func conversationID(from url: URL) -> UUID? {
+        guard url.scheme?.lowercased() == "localmind", url.host?.lowercased() == "open" else { return nil }
+        let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first { $0.name == "id" }?.value
+        return id.flatMap(UUID.init(uuidString:))
     }
 }

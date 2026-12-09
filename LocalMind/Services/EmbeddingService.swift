@@ -7,15 +7,26 @@
 //  to power "chat with your documents" (local retrieval-augmented generation).
 //
 
+import Accelerate
 import Foundation
 import NaturalLanguage
 
-enum EmbeddingService {
+// nonisolated: embedding runs off the main actor (see AppleEmbeddingProvider),
+// so none of this may be bound to it.
+nonisolated enum EmbeddingService {
     // Sentence embedding captures more semantics but returns nil for long or
     // out-of-vocabulary text; we fall back to averaging word vectors so a
     // chunk always produces *some* vector.
-    private static let sentence = NLEmbedding.sentenceEmbedding(for: .english)
-    private static let word = NLEmbedding.wordEmbedding(for: .english)
+    //
+    // NLEmbedding is NOT safe to call from two threads at once, even though
+    // the models never change after loading: concurrent `vector(for:)` calls
+    // corrupt the heap inside BNNS (seen as "memory corruption of free block"
+    // and SIGSEGVs in CoreNLP's fillWordVectors once chat memory and the
+    // knowledge base started embedding off the main actor in parallel).
+    // `modelLock` serializes every use of either model.
+    nonisolated(unsafe) private static let sentence = NLEmbedding.sentenceEmbedding(for: .english)
+    nonisolated(unsafe) private static let word = NLEmbedding.wordEmbedding(for: .english)
+    private static let modelLock = NSLock()
 
     /// Whether on-device embeddings are usable on this machine.
     static var isAvailable: Bool { sentence != nil || word != nil }
@@ -35,6 +46,8 @@ enum EmbeddingService {
     static func embed(_ text: String) -> [Double]? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
+        modelLock.lock()
+        defer { modelLock.unlock() }
 
         if let sentence {
             if let vector = sentence.vector(for: trimmed) {
@@ -102,14 +115,31 @@ enum EmbeddingService {
     }
 
     /// Cosine similarity in [-1, 1]; 0 when either vector is degenerate.
+    /// A vector as packed 64-bit floats, for saving: about half the size of
+    /// the numbers written out in JSON and many times quicker to read back.
+    /// Little-endian, so a file reads the same on any Mac.
+    static func pack(_ vector: [Double]) -> Data {
+        let bits = vector.map { $0.bitPattern.littleEndian }
+        return bits.withUnsafeBytes { Data($0) }
+    }
+
+    static func unpack(_ data: Data) -> [Double] {
+        let count = data.count / MemoryLayout<UInt64>.size
+        return data.withUnsafeBytes { raw in
+            (0..<count).map { index in
+                let bits = raw.loadUnaligned(fromByteOffset: index * MemoryLayout<UInt64>.size, as: UInt64.self)
+                return Double(bitPattern: UInt64(littleEndian: bits))
+            }
+        }
+    }
+
+    /// Vectorised with Accelerate: retrieval scores every chunk in the
+    /// knowledge base, and a plain loop made that the slow part of a large one.
     static func cosineSimilarity(_ a: [Double], _ b: [Double]) -> Double {
         guard a.count == b.count, !a.isEmpty else { return 0 }
-        var dot = 0.0, normA = 0.0, normB = 0.0
-        for i in 0..<a.count {
-            dot += a[i] * b[i]
-            normA += a[i] * a[i]
-            normB += b[i] * b[i]
-        }
+        let dot = vDSP.dot(a, b)
+        let normA = vDSP.sumOfSquares(a)
+        let normB = vDSP.sumOfSquares(b)
         guard normA > 0, normB > 0 else { return 0 }
         return dot / (sqrt(normA) * sqrt(normB))
     }
@@ -180,14 +210,52 @@ enum EmbeddingService {
         return String(tail)
     }
 
-    private static func hardSplit(_ text: String, maxChars: Int) -> [String] {
+    /// Cuts an over-long paragraph into pieces of at most `maxChars`, ending
+    /// each at the last sentence end in its back part, else the last line
+    /// break, else the last space,
+    /// and only failing those mid-word. Exact `maxChars` slices used to cut
+    /// words and sentences in half — and PDF text often has no blank lines,
+    /// so that was most of a document.
+    static func hardSplit(_ text: String, maxChars: Int) -> [String] {
+        guard maxChars > 0 else { return [text] }
         var result: [String] = []
-        var start = text.startIndex
-        while start < text.endIndex {
-            let end = text.index(start, offsetBy: maxChars, limitedBy: text.endIndex) ?? text.endIndex
-            result.append(String(text[start..<end]))
-            start = end
+        var rest = text[...]
+        while !rest.isEmpty {
+            guard let limit = rest.index(rest.startIndex, offsetBy: maxChars, limitedBy: rest.endIndex),
+                  limit < rest.endIndex else {
+                let last = rest.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !last.isEmpty { result.append(last) }
+                break
+            }
+            // Only look back over the last 40%, so pieces stay a useful size.
+            let earliest = rest.index(rest.startIndex, offsetBy: maxChars * 6 / 10)
+            // Then a line break: rows of a spreadsheet or CSV and lines of
+            // code have no sentence ends, and cutting at a space split them.
+            let cut = sentenceBoundary(in: rest, from: earliest, to: limit)
+                ?? rest[earliest..<limit].lastIndex(where: \.isNewline).map { rest.index(after: $0) }
+                ?? rest[earliest..<limit].lastIndex(where: \.isWhitespace).map { rest.index(after: $0) }
+                ?? limit
+            let piece = rest[..<cut].trimmingCharacters(in: .whitespacesAndNewlines)
+            if !piece.isEmpty { result.append(piece) }
+            rest = rest[cut...]
         }
         return result
+    }
+
+    /// The position just after the last sentence end in `text[from..<to]`:
+    /// ".", "!" or "?" followed by whitespace, or a CJK full stop, which
+    /// takes no space after it.
+    private static func sentenceBoundary(in text: Substring, from: String.Index, to: String.Index) -> String.Index? {
+        var index = to
+        while index > from {
+            let previous = text.index(before: index)
+            let character = text[previous]
+            if "。！？".contains(character) { return index }
+            if character.isWhitespace, previous > from, ".!?".contains(text[text.index(before: previous)]) {
+                return index
+            }
+            index = previous
+        }
+        return nil
     }
 }

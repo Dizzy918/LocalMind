@@ -39,9 +39,12 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       run the tool, not hang or produce a fake answer.
 - [ ] **Quick panel** (menu bar / global hotkey). Ask the same question.
       Tools should work here too.
+- [ ] When the answer is in, **Open in Chat** shows the same exchange in the
+      main window — also with every main window closed first.
 - [ ] **Pipeline.** Build a two-step pipeline where step one uses an agent with
       tools enabled. Run it. Step one should actually call the tool, and the
-      step should show what it ran.
+      step should show what it ran. Each step shows its time; "What this step
+      was sent" for step two holds step one's output; the copy button copies.
 - [ ] **Apple Intelligence**, if available: switch to it in Providers and repeat
       the chat test. The framework runs its own tool loop here, so this is a
       genuinely different code path.
@@ -56,6 +59,13 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       the sidebar.
 - [ ] Run **Ask LocalMind** with an agent name that exists. The answer should
       carry that agent's persona.
+- [ ] Settings → Providers → Ollama → Keep in memory: **5 minutes**. Ask
+      something, then run `ollama ps`: the model's UNTIL column says about 5
+      minutes from now. Set it back to 1 hour.
+- [ ] With a chat answered, run `sudo memory_pressure -S -l critical` in Terminal
+      to simulate it. A "High Memory Usage" notification says Ollama was asked
+      to free the model, and `ollama ps` no longer lists it. The next message
+      loads it again.
 - [ ] Stop Ollama and run it again: you get a readable error, not a hang and
       not `⚠️ …` returned as if it were the answer.
 - [ ] **Spotlight**: type "Ask LocalMind" — the action is offered.
@@ -72,18 +82,141 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 - [ ] **Switch embedding model** (Apple ↔ Ollama, needs `nomic-embed-text`
       pulled) and rebuild. Your documents survive the switch — this used to
       require deleting them all.
+- [ ] **Collections menu.** Rename a collection an agent uses; the agent's
+      editor shows the new name ticked. Rename it to another collection's name:
+      the two merge. Ungroup one, then delete one with its documents.
+- [ ] **Watch a folder**, then delete one of its documents and press Sync now:
+      it stays gone, and the folder's row says "1 left out". Click that: the
+      document comes back. Right-click a watched document → Show in Finder.
+- [ ] Click the arrow beside **Add documents…** → Add web page…, and give it
+      a news article or blog post. It appears under the page's title; ask about
+      it and the answer cites it. Menus, ads and the site's footer aren't in
+      the cited passage. A page that needs a sign-in says so instead.
+- [ ] Drag a message from Mail to the Desktop and add the .eml file. Ask
+      who sent it and what it says: the answer knows, and an attachment's
+      contents aren't in the cited passage.
+- [ ] Export a chat whose answer cited documents as Markdown: the sources are
+      listed under the answer, and a web page source is a link.
+- [ ] Import a PowerPoint deck of more than ten slides and an .odt file. Ask
+      about something on slide 10 and in the document: both are cited.
+- [ ] Import an Excel workbook with two sheets and a date column. Ask about
+      a row on the second sheet and about a date: the answer cites the right
+      sheet and gives the date, not a number like 45292.
 
 ## 4. Conversations & data (5 min)
 
+- [ ] Set Settings → Chat → Context window to 2K and open a long chat: its
+      token count above the conversation is orange, and hovering it explains
+      that the oldest messages are summarized. Set the window back.
+- [ ] Settings → Data → Storage shows the data folder's size within a moment
+      of opening; **Show in Finder** opens Application Support with LocalMind
+      selected.
+- [ ] Right-click a chat in the sidebar → **Open in New Window**: a second
+      window opens showing that chat, and the first keeps its own. The Window
+      menu lists both windows by their chats' titles.
+- [ ] Right-click a chat → **Copy Link**, paste it into Notes and click it
+      with another chat showing: LocalMind comes forward showing the linked
+      chat. Close every window and click it again: note whether a window
+      opens with the chat.
+- [ ] Right-click a chat in the sidebar → **Duplicate**: "<title> copy" opens
+      with every message. Right-click the first answer of a longer chat →
+      **New Chat from Here**: a copy ending at that answer opens; the original
+      keeps all its messages. In a project, the copy stays in the project.
+- [ ] Right-click an answer with a heading, a list, a link and a table →
+      **Copy as Plain Text**, then paste in TextEdit (plain text): no #, * or
+      backticks; bullets show as •; the link reads "words (address)". Paste
+      the table rows into Numbers: one cell per column.
+- [ ] Type a few words, then right-click an answer → **Quote in Reply**: the
+      answer appears above your words, each line starting with ">", and the
+      message box has focus.
+- [ ] Save two prompts in the Prompt Library (book button). Type "/" in the
+      message box: both are listed above it. Type "/" and part of one's name:
+      only it is left; Return replaces "/…" with its text instead of sending.
+      "/usr/bin" lists nothing and sends as typed.
+- [ ] Hover an answer → **Edit answer**, change a word, **Save**: the answer
+      shows the change and ‹ 2/2 ›; ‹ brings back the model's own. Ask a
+      follow-up that depends on the word: the model goes by the edited one.
 - [ ] Send a message in a new chat; it gets a title and emoji shortly after.
+- [ ] Archive a chat: it leaves the list and ARCHIVED (1) appears at the
+      end. Click it to show the chat; right-click → Unarchive puts it back.
+- [ ] The sidebar heads chats PINNED, TODAY, YESTERDAY, PREVIOUS 7 DAYS… with
+      each chat under the day it was last active. Pin one: it moves under
+      PINNED. The headings hide when the sidebar is collapsed to icons.
 - [ ] Search the sidebar. Results appear as you type, with no lag.
+- [ ] Click into the find field (⌘F), then press **⌘L**: the cursor is in the
+      message box and typing goes there.
+- [ ] In a chat, **⌘F** and type a word that's in several answers: the
+      current match's message is tinted and the word in it is marked yellow;
+      ↓ moves the marking to the next one. ⌘G does the same, ⇧⌘G goes back,
+      even with the cursor in the message box.
+- [ ] Press **⌥⌘F** with the sidebar collapsed to icons (or, in the tabbed
+      layout, hidden): it opens with the search field focused.
+- [ ] Click a search result whose match is deep in a long chat: it opens with
+      Find showing the same words, scrolled to the first match. Click the
+      same result again while it's open: Find comes back on it.
 - [ ] Edit an old message and regenerate. The variant navigator (‹ 1/2 › ) works.
+- [ ] Right-click an answer → **Compare with another model…**, pick another
+      model, then **Use alternative**: the new answer shows as ‹ 2/2 ›, and ‹
+      goes back to the original.
 - [ ] Add a **tag** via right-click → Tags → New Tag. The filter bar appears;
       clicking the tag filters the list; clicking again clears it.
 - [ ] Tag survives a restart.
 - [ ] Right-click a tag in the filter bar → delete it everywhere.
-- [ ] **Archive**, **pin**, and **merge** each behave.
+- [ ] **Archive**, **pin**, **rename** and **merge** each behave. Rename a new chat while its first answer is still coming: the name stays once the answer is in.
 - [ ] Delete a conversation. It disappears and doesn't come back on relaunch.
+- [ ] Ask for a table, a nested list, a quote and an indented code snippet.
+      Each renders formatted in the chat, the quick panel and an HTML/PDF export,
+      and the code's keywords, strings and comments are coloured.
+- [ ] Export a chat answered by an agent, with a picture and a file attached,
+      as Markdown and PDF: answers carry the agent's name, the file is noted
+      and the PDF shows the picture.
+- [ ] Export menu → **Share** → Notes: a note with the chat as Markdown,
+      headed by its title. Mail starts a message with the same text.
+- [ ] Export a long chat as PDF. It has several pages of your paper size, no
+      line is cut in half at a page break, and links in it open.
+- [ ] Press ⌘P in a chat. The print panel previews the conversation on the
+      same pages as the PDF export, not the message field.
+- [ ] Set the response length to 512 tokens (Settings → Chat → Generation
+      Parameters) and ask for a 2,000-word essay. The answer says it was cut off and
+      has a **Continue** button; pressing it gets the rest. Set the length back.
+- [ ] Ask for a long essay and press **Esc** while it's coming in: it stops
+      and keeps what arrived, with a **Continue** button that carries on from
+      there. Do it again with **⌘.**.
+- [ ] Ask for a long essay and scroll up while it comes in: the chat stays
+      where you put it and an ↓ button appears; clicking it goes back to the
+      end and follows the answer again. Open a long older chat: it shows the
+      last message.
+- [ ] Stop Ollama and send a message: a ⚠️ notice with a **Try Again**
+      button. Start Ollama and press it: the answer replaces the notice,
+      with no ‹ 1/2 › holding the error.
+- [ ] Press **⌘R**: the last answer is asked for again and the old one is
+      kept as ‹ 1/2 ›. Press **⇧⌘C** and paste into TextEdit: the answer's
+      text, without its thinking.
+- [ ] Continue a chat from an earlier day: a "Today" heading separates the
+      new messages from the old, which are headed by their day. A chat from
+      today alone has no headings.
+- [ ] Hover over a message: the time it was sent shows beside its name;
+      hovering the time shows the full date.
+- [ ] Drop a long PDF on a chat. It waits as a chip above the message box
+      with its name and length; the box stays empty. Type a question, switch
+      to another chat and back: the chip and the question are still there.
+      Send. Your message shows a folded row with the file's name and line
+      count, then the question; clicking the row shows the text. The answer
+      still uses the document. Drop a file again and click its ✕: it's gone.
+- [ ] Copy a long log (more than 10,000 characters) and paste it into the
+      message box: it becomes a "Pasted text" chip. Right-click it → Put in
+      Message Box: the text is back in the box, editable. A short paste
+      goes straight into the box as before.
+- [ ] On Ollama with the context window at 4K tokens, drop a PDF of 20–30
+      pages on a chat: a note under the chip says it's longer than the model
+      reads at once. Click **Add to Knowledge Base Instead**: the chip goes,
+      the PDF appears in the knowledge base, and the books button is on.
+      Ask about a late page: the answer cites it. Drop the PDF again and set
+      the window to 32K: the note goes away.
+- [ ] Drop a small project folder on a chat: one chip, "name (N files)".
+      Ask what the project does: the answer knows its files by path.
+- [ ] Drag a link from Safari onto a chat. "Reading …" shows, then the page
+      waits as a chip under the page's title.
 
 ## 5. Usage insights (2 min)
 
@@ -105,11 +238,135 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 - [ ] Close the last window, then **File → New Window**. A window comes back.
       (Without this the menu-bar app can end up running with no way in.)
 - [ ] Quit and relaunch with the tabbed layout on: tabs restore.
+- [ ] Open four tabs, right-click the second → **Close Tabs to the Right**:
+      two remain, the second selected. Right-click it → **Close Other Tabs**:
+      only it remains. ⇧⌘T brings the closed ones back one at a time.
+- [ ] Drag the first of three tabs onto the third: it lands after it and is
+      selected. Drag a chat from the sidebar drawer onto a tab: it opens as a
+      tab in that place. Clicking a tab still selects it.
+- [ ] With three tabs, ⌃Tab steps right and wraps from the last to the
+      first; ⇧⌃Tab steps left. Both work while typing in the message box.
+- [ ] With four tabs, ⌘2 shows the second, ⌘9 the fourth, and ⌘5 does
+      nothing. The Classic layout has no Show Tab menu.
+- [ ] ⌃⌘S (View → Toggle Sidebar) narrows the Classic sidebar to icons and
+      widens it again; in the tabbed layout it opens and closes the drawer.
+- [ ] In the Classic layout, ⌃Tab opens the chat below the current one in the
+      sidebar and ⇧⌃Tab the one above, scrolling the list to keep it in view.
+      With a search or a tag filter on, they step through what's listed.
 - [ ] Switch profiles: the sidebar and tab strip show only that profile's chats.
+- [ ] Make a project in one profile, switch profiles: the sidebar doesn't list it. Delete the first profile: the project goes with it.
+- [ ] Start a focus session, sign out: it stops. Sign in as another profile: the Focus Timer's history doesn't list the first profile's sessions.
+- [ ] Make the data folder read-only (`chmod a-w`), send a message: one "couldn't save" alert appears, not one per save. Restore with `chmod u+w`.
+- [ ] Quit, damage `scheduled_runs.json` (e.g. delete its last character), relaunch: automations start empty and the old file sits beside it as `scheduled_runs.json.unreadable-<time>`.
+- [ ] Start a long answer, then sign out (or switch profile) before it ends: it stops, and signing back in shows what it had written, marked stopped.
+- [ ] Make an automation in one profile, switch profiles: Settings → Automations doesn't list it, and it doesn't fire until the first profile signs in again.
+- [ ] Chat → Copy Chat → As Plain Text, paste into TextEdit: the title, each speaker and their words, with no Markdown symbols in the answers.
+- [ ] Quit (⌘Q) mid-answer and relaunch: the chat has the answer as far as it got, marked stopped.
+- [ ] Chat → Delete… with the sidebar hidden: it asks, deletes, and ⌘Z brings the chat back. In the message box ⌘⌫ still deletes to the start of the line.
+- [ ] Control-click ARCHIVED (n) → Delete All Archived…: the count matches, they go, and unarchived chats stay.
+- [ ] Settings → Profile → Delete Profile…: the dialog gives the chat count; deleting signs out, the profile is gone from the sign-in list, and another profile still has all its chats.
+- [ ] Signed out, Control-click a profile on the sign-in screen → Delete Profile…: it asks first, then the profile leaves the list.
+- [ ] With two profiles, Settings → Data → Delete This Profile's Chats…: the count matches; afterwards the other profile still has its chats.
+- [ ] With Settings in front of the chat window, press ⌘N: the chat window
+      comes forward with a new chat. Minimize the chat window and use the
+      menu bar panel's Open in Chat: the window comes back showing that chat.
+- [ ] Copy Link on a chat, then in Terminal: open "localmind://ask?prompt=Thanks&id=" followed
+      by the id from that link. The chat opens with "Thanks" added and answered.
+- [ ] In Shortcuts, add Open LocalMind Chat: tapping Chat lists recent chats
+      with when each was last active, and typing words of a title narrows
+      them. Run it with LocalMind in the background: it comes forward showing
+      that chat.
+- [ ] In the tabbed layout with two tabs, open Settings (⌘,) and press ⌘W:
+      Settings closes and both tabs are still open. ⌘W in the chat window
+      then closes a tab.
+- [ ] With two profiles, each with chats, Export All Conversations from one:
+      the JSON has only that profile's chats (archived ones included).
+- [ ] Settings → Data → Export as Markdown Files…, pick the Desktop: a
+      "LocalMind Chats" folder opens in the Finder with a .md file per chat,
+      two chats with the same title as "Title.md" and "Title 2.md". Doing it
+      again makes "LocalMind Chats 2" and leaves the first folder alone.
+- [ ] In the Classic layout, ⌘T opens the conversation picker; type part of
+      a chat's name, pick it, and it shows, with the sidebar scrolled to it.
+- [ ] With VoiceOver on (⌘F5), move to a pinned chat in the sidebar: it reads
+      the title, then "pinned" and when it was last active, and "selected"
+      on the chat that's showing.
+- [ ] Right-click a chat → Merge into… another, then Edit → Undo Merge Chats:
+      both chats are back with their own messages.
+- [ ] Right-click the middle message of a chat → Delete, confirm, then Edit →
+      Undo Delete Message: it's back in the same place.
+- [ ] In the Prompt Library popover, click a saved prompt's trash button: a
+      dialog names it. Cancel keeps it; Delete removes it from the list.
+- [ ] Right-click a project with two chats → Delete Project…: the dialog says
+      the 2 chats move to Chats. Cancel keeps the project; Delete removes it
+      and the chats show under Chats.
+- [ ] In the knowledge base, click a document's trash button: a dialog asks
+      first. Cancel keeps it; Remove takes it out of the list.
+- [ ] In Shortcuts, Ask LocalMind "List three fruits in bold" with Without
+      Markdown on, then Show Result: no asterisks. With it off, the result
+      keeps them; the dialog shown when the action runs has none either way.
+- [ ] Ask for a bulleted answer and switch to another app: the notification
+      reads "Plan • …" without # or *. Open the chat from the sidebar instead
+      of the notification: the notification leaves Notification Center.
+- [ ] File → Export As → Markdown (.md)… on a chat with messages opens a
+      save panel named after the chat, and the file matches the export menu's.
+      With two windows open, only the front one's chat is saved. On a new
+      empty chat, Export As is dimmed.
+- [ ] With a chat showing, the menu bar's Chat menu: Rename… asks for a name;
+      Pin moves it under Pinned and the item then reads Unpin; Archive hides
+      it from the list; Move to Project lists the projects, its own dimmed;
+      Duplicate opens the copy; Copy Link puts a
+      localmind://open link on the clipboard. On a new chat not yet sent, and
+      with only Settings open, every item is dimmed.
+- [ ] Turn on Reduce Motion in System Settings → Accessibility → Display and
+      send a message: the typing dots brighten in turn without moving, and
+      the sidebar's generating dot fades without changing size.
+- [ ] In the Classic layout, with enough chats to scroll the sidebar, open
+      one far down the list from a Copy Link link: the list scrolls to show it. Clicking a
+      row that's already showing doesn't move the list.
+- [ ] Type a draft in a chat, then delete the chat from the sidebar: "Deleted
+      …" with Undo shows under the list. Undo brings the chat back, selected,
+      with its draft. Left alone, the bar goes after ten seconds; Edit then
+      reads Undo Delete Chat, and ⌘Z with the sidebar focused brings it back.
+- [ ] Settings → General → Theme → **Match System**, then switch macOS between
+      Light and Dark: every window, the quick panel and the bubble follow. The
+      sidebar's sun/moon button then holds the other look.
+- [ ] Press ⌘= a few times in a chat with a heading, a list, a table and a
+      code block: all of them grow together, and View → Bigger Text greys out
+      at 24 pt. ⌘− shrinks them, ⌘0 puts them back, and Settings → General →
+      Text size shows the size each time. It holds after relaunch.
+- [ ] Settings → Automations: add a weekday run for a minute or two from now.
+      Its row says "next today HH:MM"; when the time passes an unread chat
+      arrives and the row moves on to the next weekday. Make another for a time
+      already past today as a daily run: it says "next tomorrow", not "due now".
+- [ ] Leave an automation's unread chat unopened and quit LocalMind: after
+      relaunch it still has its unread dot, until you open it.
+- [ ] Settings → General → Hotkeys: enable the global shortcut. macOS does not
+      ask for Accessibility access. Record ⌥A; the button reads "⌥ A" and stays
+      that way after relaunch. ⇧A alone beeps and isn't taken.
+- [ ] Press the shortcut with the pointer on a second display: the bubble
+      opens there. Its screenshot button captures the screen without the
+      bubble in it, and the model can read text in the screenshot.
+- [ ] Turn LocalMind off in Privacy & Security → Screen Recording and press the
+      bubble's screenshot button: a notice explains why, and **Open Settings**
+      goes to that pane.
+- [ ] Select a paragraph in Safari or Notes → right-click → Services →
+      **Summarize with LocalMind**. A chat opens titled "Summary: …", the text
+      folded as "Selected text", and a summary streams in. **Ask LocalMind**
+      in the same menu sends the selection as a plain question.
+- [ ] Settings → Providers: start pulling a model, switch to another Settings
+      tab and back, then close Settings and reopen it. The download is still
+      running and finishes; the model appears in the list.
+- [ ] Ask for a long answer and switch to another app. When it's done, a
+      notification names the chat and the Dock icon shows 1. Click the
+      notification: the chat opens and the badge clears. Turn the setting off
+      in Settings → General → Notifications: only the badge comes.
 
 ## 8. Updates (2 min)
 
 - [ ] **LocalMind → Check for Updates…** completes without error.
+- [ ] Settings → About: turn **Check for updates automatically** off, relaunch:
+      it's still off, and `defaults read RS.LocalAIHelper SUEnableAutomaticChecks`
+      prints 0. **Check for Updates Now** runs a check.
 - [ ] `SUPublicEDKey` is set in `Config/Info.plist`. **If it is not, updates are
       only protected by the Developer ID signature and this is a release
       blocker** — generate the key with Sparkle's `generate_keys` and add it.
@@ -126,6 +383,8 @@ a trial rather than a regression check.
 - [ ] Its tools appear and can be called.
 - [ ] Quit and relaunch: still signed in (the token is in the Keychain).
 - [ ] **Sign Out** and confirm the server stops authenticating.
+- [ ] Delete a signed-in server and add it again under the same name: it asks you to sign in again.
+- [ ] Give a server an environment variable or header, quit and relaunch: it still connects, `defaults read RS.LocalAIHelper mcpServerConfigs` shows the value blank, and Keychain Access has a "com.localmind.app.mcp-secrets" item.
 
 ---
 

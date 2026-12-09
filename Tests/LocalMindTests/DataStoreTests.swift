@@ -61,6 +61,48 @@ final class DataStoreTests: XCTestCase {
         XCTAssertFalse(dataStore.conversations.contains { $0.id == source.id })
     }
 
+    func testUndoingAMergeSplitsTheChatsBack() throws {
+        let source = Conversation(title: "Source", messages: [ChatMessage(role: .user, content: "from source")])
+        let target = Conversation(title: "Target", messages: [ChatMessage(role: .user, content: "from target")])
+        dataStore.saveConversation(source)
+        dataStore.saveConversation(target)
+
+        let undo = try XCTUnwrap(dataStore.mergeConversation(source, into: target))
+        XCTAssertTrue(dataStore.undoMerge(undo))
+        XCTAssertEqual(dataStore.conversations.first { $0.id == target.id }?.messages.map(\.content), ["from target"])
+        XCTAssertEqual(dataStore.conversations.first { $0.id == source.id }?.messages.map(\.content), ["from source"])
+        XCTAssertFalse(dataStore.undoMerge(undo), "already split")
+    }
+
+    func testAMergeIsntUndoneOnceTheMergedChatHasMoved() throws {
+        let source = Conversation(title: "Source", messages: [ChatMessage(role: .user, content: "a")])
+        let target = Conversation(title: "Target", messages: [ChatMessage(role: .user, content: "b")])
+        dataStore.saveConversation(source)
+        dataStore.saveConversation(target)
+        let undo = try XCTUnwrap(dataStore.mergeConversation(source, into: target))
+
+        var merged = try XCTUnwrap(dataStore.conversations.first { $0.id == target.id })
+        merged.messages.append(ChatMessage(role: .assistant, content: "new answer"))
+        dataStore.saveConversation(merged)
+
+        XCTAssertFalse(dataStore.undoMerge(undo), "undoing would lose the new answer")
+        XCTAssertEqual(dataStore.conversations.first { $0.id == target.id }?.messages.count, 3)
+    }
+
+    func testMergeUsesTheStoredChatNotAStaleCopy() {
+        var target = Conversation(title: "Target", messages: [ChatMessage(role: .user, content: "q")])
+        let stale = target
+        dataStore.saveConversation(target)
+        target.messages.append(ChatMessage(role: .assistant, content: "answer that came in"))
+        dataStore.saveConversation(target)
+        let source = Conversation(title: "Source", messages: [ChatMessage(role: .user, content: "s")])
+        dataStore.saveConversation(source)
+
+        dataStore.mergeConversation(source, into: stale)
+        XCTAssertTrue(dataStore.conversations.first { $0.id == target.id }?.messages
+            .contains { $0.content == "answer that came in" } ?? false)
+    }
+
     // MARK: - Compression round-trip
 
     func testLargeConversationSurvivesCompressionRoundTrip() {
@@ -120,6 +162,126 @@ final class DataStoreTests: XCTestCase {
 
         dataStore.deleteConversation(conversation)
         XCTAssertFalse(dataStore.conversations.contains { $0.id == conversation.id })
+        XCTAssertNil(dataStore.recentlyDeleted, "only the sidebar's delete can be undone")
+        XCTAssertNil(dataStore.undoDelete())
+    }
+
+    func testUndoBringsBackADeletedChatWithItsDraft() {
+        let suite = "LocalMindTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = DataStore(baseDirectoryOverride: testDir, defaults: defaults)
+
+        var conversation = Conversation(title: "Keep Me")
+        conversation.messages.append(ChatMessage(role: .user, content: "Hello"))
+        store.saveConversation(conversation)
+        defaults.set("half a thought", forKey: DataStore.draftKey(for: conversation.id))
+
+        store.deleteConversation(conversation, undoable: true)
+        XCTAssertFalse(store.conversations.contains { $0.id == conversation.id })
+        XCTAssertNil(defaults.string(forKey: DataStore.draftKey(for: conversation.id)))
+        XCTAssertEqual(store.recentlyDeleted?.id, conversation.id)
+
+        XCTAssertEqual(store.undoDelete(), conversation.id)
+        XCTAssertNil(store.recentlyDeleted)
+        XCTAssertEqual(store.conversations.first { $0.id == conversation.id }?.messages.first?.content, "Hello")
+        XCTAssertEqual(defaults.string(forKey: DataStore.draftKey(for: conversation.id)), "half a thought")
+
+        // Saved to disk again, so it survives a relaunch.
+        let reloaded = DataStore(baseDirectoryOverride: testDir, defaults: defaults)
+        XCTAssertTrue(reloaded.conversations.contains { $0.id == conversation.id })
+    }
+
+    func testAChatBelongsToTheProfileItWasMadeIn() {
+        let suite = "LocalMindTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = DataStore(baseDirectoryOverride: testDir, defaults: defaults)
+        let first = UUID()
+        defaults.set(first.uuidString, forKey: "activeProfileID")
+        let mine = Conversation(title: "Mine")
+        store.saveConversation(mine)
+        XCTAssertTrue(store.belongsToActiveProfile(mine.id))
+
+        defaults.set(UUID().uuidString, forKey: "activeProfileID")
+        XCTAssertFalse(store.belongsToActiveProfile(mine.id), "another profile's chat")
+        XCTAssertFalse(store.belongsToActiveProfile(UUID()), "no such chat")
+    }
+
+    func testDeletingAProfilesChatsLeavesOtherProfilesAlone() {
+        let gone = UUID(), kept = UUID()
+        var first = Conversation(title: "First", messages: [ChatMessage(role: .user, content: "hi")])
+        first.profileID = gone
+        var archived = Conversation(title: "Archived", messages: [ChatMessage(role: .user, content: "old")])
+        archived.profileID = gone
+        archived.isArchived = true
+        var other = Conversation(title: "Other", messages: [ChatMessage(role: .user, content: "mine")])
+        other.profileID = kept
+        var trashed = Conversation(title: "Trashed", messages: [ChatMessage(role: .user, content: "bin")])
+        trashed.profileID = gone
+        [first, archived, other, trashed].forEach(dataStore.saveConversation)
+        dataStore.deleteConversation(trashed, undoable: true)
+
+        XCTAssertEqual(dataStore.conversationCount(ownedBy: gone), 2)
+        XCTAssertEqual(dataStore.deleteConversations(ownedBy: gone), 2)
+        XCTAssertEqual(dataStore.conversations.map(\.id), [other.id])
+        XCTAssertNil(dataStore.undoDelete(), "nothing of the deleted profile comes back")
+
+        let reloaded = DataStore(baseDirectoryOverride: testDir)
+        XCTAssertEqual(reloaded.conversations.map(\.id), [other.id], "the files went too")
+    }
+
+    func testProfileDeletionSaysWhatGoes() {
+        XCTAssertEqual(SignInView.deletionMessage(chatCount: 0), "It has no chats. Its projects, automations and focus sessions go with it. This can\u{2019}t be undone.")
+        XCTAssertEqual(SignInView.deletionMessage(chatCount: 1), "Its 1 chat will be deleted too. Its projects, automations and focus sessions go with it. This can\u{2019}t be undone.")
+        XCTAssertEqual(SignInView.deletionMessage(chatCount: 12), "Its 12 chats will be deleted too. Its projects, automations and focus sessions go with it. This can\u{2019}t be undone.")
+    }
+
+    func testLaunchReadsEveryChatPlainOrCompressedAndSkipsBrokenFiles() throws {
+        var saved: [UUID] = []
+        for index in 0..<40 {
+            // Every fourth one is big enough to be stored compressed.
+            let text = index % 4 == 0 ? String(repeating: "long answer ", count: 6_000) : "short \(index)"
+            let convo = Conversation(title: "Chat \(index)", messages: [ChatMessage(role: .user, content: text)])
+            dataStore.saveConversation(convo)
+            saved.append(convo.id)
+        }
+        DataStore.waitForPendingSaves()
+        let folder = testDir.appendingPathComponent("conversations")
+        try Data("not json".utf8).write(to: folder.appendingPathComponent("\(UUID().uuidString).json"))
+        let files = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        XCTAssertTrue(files.contains { $0.hasSuffix(".json.gz") }, "some were compressed")
+
+        let loaded = DataStore.loadConversations(in: folder)
+        XCTAssertEqual(Set(loaded.map(\.id)), Set(saved))
+        XCTAssertEqual(loaded.first { $0.id == saved[0] }?.messages.first?.content.count, 72_000)
+    }
+
+    func testSearchingAManyChatsFindsTheSameAsOneByOne() {
+        let chats = (0..<300).map { index in
+            Conversation(title: "Chat \(index)", messages: [
+                ChatMessage(role: .user, content: index % 7 == 0 ? "about Lisbon trams" : "nothing here \(index)")
+            ])
+        }
+        let found = DataStore.matching(chats, terms: ["lisbon", "TRAMS"])
+        XCTAssertEqual(found.map(\.id), chats.filter { $0.messages[0].content.contains("Lisbon") }.map(\.id),
+                       "the same chats, in the same order")
+        XCTAssertEqual(found.count, 43)
+    }
+
+    func testUndoIsLetGoByForgettingAndByDeletingEverything() {
+        let first = Conversation(title: "First")
+        dataStore.saveConversation(first)
+        dataStore.deleteConversation(first, undoable: true)
+        dataStore.forgetRecentlyDeleted()
+        XCTAssertNil(dataStore.undoDelete())
+
+        let second = Conversation(title: "Second")
+        dataStore.saveConversation(second)
+        dataStore.deleteConversation(second, undoable: true)
+        dataStore.deleteAllConversations()
+        XCTAssertNil(dataStore.undoDelete(), "Delete All can't be undone one chat at a time")
+        XCTAssertTrue(dataStore.conversations.isEmpty)
     }
 
     // MARK: - Search
@@ -224,6 +386,111 @@ final class DataStoreTests: XCTestCase {
         dataStore.deleteTagEverywhere("temp")
         XCTAssertTrue(dataStore.allTags.isEmpty)
         XCTAssertTrue(dataStore.conversations.allSatisfy { $0.tags.isEmpty })
+    }
+
+    func testDeletingATagLeavesOtherProfilesTagsAlone() {
+        let me = UUID(), other = UUID()
+        var mine = Conversation(title: "Mine", messages: [ChatMessage(role: .user, content: "a")])
+        mine.profileID = me
+        mine.tags = ["work"]
+        var theirs = Conversation(title: "Theirs", messages: [ChatMessage(role: .user, content: "b")])
+        theirs.profileID = other
+        theirs.tags = ["work"]
+        dataStore.saveConversation(mine)
+        dataStore.saveConversation(theirs)
+        dataStore.defaults.set(me.uuidString, forKey: "activeProfileID")
+
+        XCTAssertEqual(dataStore.conversationCount(taggedWith: "Work"), 1)
+        dataStore.deleteTagEverywhere("work")
+        XCTAssertEqual(dataStore.conversations.first { $0.id == mine.id }?.tags, [])
+        XCTAssertEqual(dataStore.conversations.first { $0.id == theirs.id }?.tags, ["work"])
+    }
+
+    func testSidebarActionsOnAnOldCopyKeepNewerMessages() {
+        // The sidebar row was drawn before the answer finished streaming.
+        let rowCopy = savedConversation("Streaming")
+        var fresh = rowCopy
+        fresh.messages.append(ChatMessage(role: .assistant, content: "the answer"))
+        dataStore.saveConversation(fresh)
+
+        dataStore.togglePin(rowCopy)
+        dataStore.toggleArchive(rowCopy)
+        dataStore.addTag("kept", to: rowCopy)
+        dataStore.moveConversation(rowCopy, toProject: UUID())
+
+        let stored = dataStore.conversations.first { $0.id == rowCopy.id }!
+        XCTAssertEqual(stored.messages.map(\.content), ["hello", "the answer"])
+        XCTAssertTrue(stored.isArchived)
+        XCTAssertFalse(stored.isPinned, "archiving unpins")
+        XCTAssertEqual(stored.tags, ["kept"])
+        XCTAssertNotNil(stored.projectID)
+    }
+
+    func testRenamingKeepsTheNameOnOneLineAndIgnoresBlanks() {
+        let rowCopy = savedConversation("Old name")
+        var fresh = rowCopy
+        fresh.messages.append(ChatMessage(role: .assistant, content: "the answer"))
+        dataStore.saveConversation(fresh)
+
+        dataStore.renameConversation(rowCopy, to: "  Tax\nquestions ")
+        var stored = dataStore.conversations.first { $0.id == rowCopy.id }!
+        XCTAssertEqual(stored.title, "Tax questions")
+        XCTAssertEqual(stored.messages.count, 2, "renaming an old copy keeps newer messages")
+
+        dataStore.renameConversation(rowCopy, to: " \n ")
+        stored = dataStore.conversations.first { $0.id == rowCopy.id }!
+        XCTAssertEqual(stored.title, "Tax questions")
+    }
+
+    func testDuplicatingAChatKeepsItsSettingsAndCanStopPartWay() {
+        var convo = Conversation(title: "Trip", agentID: UUID(), projectID: UUID())
+        let answer = ChatMessage(role: .assistant, content: "Lisbon")
+        convo.messages = [
+            ChatMessage(role: .user, content: "Where to?"), answer,
+            ChatMessage(role: .user, content: "When?"), ChatMessage(role: .assistant, content: "May")
+        ]
+        convo.isPinned = true
+        convo.tags = ["travel"]
+        convo.contextSummary = "Planning a trip"
+        convo.summarizedMessageCount = 3
+        dataStore.saveConversation(convo)
+
+        let whole = dataStore.duplicateConversation(convo)
+        XCTAssertNotEqual(whole.id, convo.id)
+        XCTAssertEqual(whole.title, "Trip copy")
+        XCTAssertEqual(whole.messages.map(\.content), ["Where to?", "Lisbon", "When?", "May"])
+        XCTAssertEqual(whole.agentID, convo.agentID)
+        XCTAssertEqual(whole.tags, ["travel"])
+        XCTAssertFalse(whole.isPinned)
+        XCTAssertEqual(whole.contextSummary, "Planning a trip")
+        XCTAssertEqual(SidebarSelection(for: whole), .project(convo.projectID!), "a copy of a project chat stays in the project")
+        XCTAssertEqual(SidebarSelection(for: Conversation()), .chat)
+
+        let part = dataStore.duplicateConversation(convo, through: answer.id)
+        XCTAssertEqual(part.messages.map(\.content), ["Where to?", "Lisbon"])
+        XCTAssertNil(part.contextSummary, "the summary stands in for messages the copy doesn't have")
+        XCTAssertEqual(part.summarizedMessageCount, 0)
+        XCTAssertEqual(dataStore.conversations.filter { $0.title == "Trip copy" }.count, 2)
+        XCTAssertEqual(dataStore.conversations.first { $0.id == convo.id }?.messages.count, 4, "the original is untouched")
+    }
+
+    func testArchivedChatsAreListedApartFromTheRest() {
+        let kept = savedConversation("Kept")
+        let archived = savedConversation("Old")
+        dataStore.toggleArchive(archived)
+        XCTAssertEqual(dataStore.conversationsForSelection(.chat).map(\.title), ["Kept"])
+        XCTAssertEqual(dataStore.archivedConversations(for: .chat).map(\.title), ["Old"])
+        dataStore.toggleArchive(archived)
+        XCTAssertEqual(Set(dataStore.conversationsForSelection(.chat).map(\.id)), [kept.id, archived.id])
+        XCTAssertTrue(dataStore.archivedConversations(for: .chat).isEmpty)
+    }
+
+    func testOnlyAStandInTitleIsReplacedByAGeneratedOne() {
+        XCTAssertTrue(Conversation.isStandInTitle("New Conversation", firstMessage: "How do I sort?"))
+        XCTAssertTrue(Conversation.isStandInTitle("How do I sort?", firstMessage: "How do I sort?"))
+        XCTAssertFalse(Conversation.isStandInTitle("Sorting homework", firstMessage: "How do I sort?"))
+        XCTAssertEqual(Conversation.chosenName(" Trip\r\nplans "), "Trip plans")
+        XCTAssertNil(Conversation.chosenName(" \n\t"))
     }
 
     func testTagsSurviveAReload() {
@@ -374,5 +641,17 @@ final class DataStoreTests: XCTestCase {
         XCTAssertNotNil(olderIndex)
         XCTAssertNotNil(newerIndex)
         XCTAssertLessThan(newerIndex!, olderIndex!, "Newer conversations should sort first")
+    }
+
+    func testDiskUsageCountsEveryFileInTheFolder() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let nested = folder.appendingPathComponent("conversations", isDirectory: true)
+        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        XCTAssertEqual(DataStore.diskUsage(of: folder), 0)
+        try Data(repeating: 1, count: 10_000).write(to: folder.appendingPathComponent("a.json"))
+        try Data(repeating: 2, count: 20_000).write(to: nested.appendingPathComponent("b.json"))
+        XCTAssertGreaterThanOrEqual(DataStore.diskUsage(of: folder), 30_000, "files in subfolders count too")
+        XCTAssertEqual(DataStore.diskUsage(of: folder.appendingPathComponent("missing")), 0)
     }
 }

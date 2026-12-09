@@ -6,6 +6,7 @@
 import Foundation
 import Speech
 import AVFoundation
+import NaturalLanguage
 
 @MainActor
 @Observable
@@ -14,6 +15,10 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
     // MARK: - Speech Synthesis (Output)
     private let synthesizer = AVSpeechSynthesizer()
     var isSpeaking = false
+    /// The utterance being read now. A new answer stops the previous one,
+    /// and that one's "cancelled" callback lands after the new one started —
+    /// only callbacks for this utterance may clear `isSpeaking`.
+    @ObservationIgnored private var currentUtterance: AVSpeechUtterance?
 
     // MARK: - Speech Recognition (Input)
     private var speechRecognizer: SFSpeechRecognizer?
@@ -28,6 +33,22 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
     var errorMessage: String?
 
     private var hasRequestedPermissions = false
+
+    /// Whether the input node has our tap. Installing a second tap on the
+    /// bus raises an exception that ends the app, and the engine can be
+    /// stopped while the tap is still there: when it fails to start, or when
+    /// macOS stops it because the audio device changed. Removing the tap only
+    /// while the engine was running left it behind in those cases, so the
+    /// next recording crashed.
+    private var tapInstalled = false
+
+    private var configurationObserver: (any NSObjectProtocol)?
+
+    /// Identifies the current recording. Callbacks from a recognition task
+    /// that was stopped or replaced still arrive afterwards; without this a
+    /// late one overwrote the new transcript (in Voice Mode that re-sent the
+    /// previous utterance) or tore down the recording that had just started.
+    private var recordingID = UUID()
 
     override init() {
         super.init()
@@ -76,33 +97,121 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
     // MARK: - Text to Speech
 
     func speak(text: String) {
+        let spoken = Self.speakableText(from: text)
+        guard !spoken.isEmpty else { return }
         if synthesizer.isSpeaking {
             synthesizer.stopSpeaking(at: .immediate)
         }
-        let utterance = AVSpeechUtterance(string: text)
+        let utterance = AVSpeechUtterance(string: spoken)
         utterance.rate = 0.5
-        if let voice = AVSpeechSynthesisVoice(language: "en-US") {
+        if let voice = Self.voice(for: spoken) {
             utterance.voice = voice
         }
+        currentUtterance = utterance
         synthesizer.speak(utterance)
         isSpeaking = true
+    }
+
+    /// A voice for the text's own language. Every answer used to be read by
+    /// an American English voice, so a reply in German or Japanese came out
+    /// as gibberish. The user's regional variant wins when it matches (a
+    /// British voice for someone whose Mac is set to en-GB).
+    nonisolated static func voice(for text: String) -> AVSpeechSynthesisVoice? {
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(String(text.prefix(1000)))
+        if let language = recognizer.dominantLanguage, language != .undetermined {
+            let code = language.rawValue
+            if let regional = Locale.preferredLanguages.first(where: { $0 == code || $0.hasPrefix(code + "-") }),
+               let voice = AVSpeechSynthesisVoice(language: regional) {
+                return voice
+            }
+            if let voice = AVSpeechSynthesisVoice(language: code) {
+                return voice
+            }
+        }
+        return AVSpeechSynthesisVoice(language: AVSpeechSynthesisVoice.currentLanguageCode())
+    }
+
+    /// The answer as it should sound: markdown is formatting, not words, so
+    /// "**Note**" is read as "Note" rather than "asterisk asterisk Note", code
+    /// blocks are skipped, links are read by their text, and reasoning stays
+    /// silent.
+    nonisolated static func speakableText(from markdown: String) -> String {
+        // Code blocks are skipped, found as the chat finds them.
+        var text = MarkdownFence.segments(of: markdown.strippingThinkBlocks)
+            .map { segment -> String in
+                switch segment {
+                case .prose(let lines): return speakableTables(in: lines).joined(separator: "\n")
+                case .code: return "\nCode omitted.\n"
+                }
+            }
+            .joined(separator: "\n")
+        func replace(_ pattern: String, with template: String, lines: Bool = false) {
+            guard let regex = try? NSRegularExpression(
+                pattern: pattern,
+                options: lines ? [.anchorsMatchLines] : []
+            ) else { return }
+            text = regex.stringByReplacingMatches(
+                in: text,
+                range: NSRange(text.startIndex..., in: text),
+                withTemplate: template
+            )
+        }
+        replace("!\\[([^\\]]*)\\]\\([^)]*\\)", with: "$1")                    // images → alt text
+        replace("\\[([^\\]]+)\\]\\([^)]*\\)", with: "$1")                     // links → their text
+        replace("`([^`\\n]*)`", with: "$1")                                    // inline code
+        replace("^[ \\t]*\\|?[ \\t]*:?-{3,}[-:| \\t]*(\\n|$)", with: "", lines: true) // rules, table separators
+        replace("^[ \\t]*(\\*[ \\t]*){3,}(\\n|$)", with: "", lines: true)            // *** rules
+        replace("^[ \\t]{0,3}#{1,6}[ \\t]+", with: "", lines: true)                  // headings
+        replace("^[ \\t]*>[ \\t]?", with: "", lines: true)                           // quotes
+        replace("^[ \\t]*([-*+]|\\d+[.)])[ \\t]+", with: "", lines: true)            // list markers
+        replace("(\\*\\*|\\*|~~)(?=\\S)(.+?)(?<=\\S)\\1", with: "$2")                // emphasis
+        replace("https?://\\S+", with: "link")                                 // bare URLs
+        replace("\\n{3,}", with: "\n\n")
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Tables, found as the chat finds them, read a row at a time with
+    /// commas between the cells. Other pipes, as in "|x| = 3", are left be.
+    private nonisolated static func speakableTables(in lines: [String]) -> [String] {
+        var result: [String] = []
+        var index = 0
+        while index < lines.count {
+            if let found = MessageMarkdownView.table(in: lines, at: index) {
+                result += ([found.0.header] + found.0.rows).map { $0.joined(separator: ", ") }
+                index = found.1
+            } else {
+                result.append(lines[index])
+                index += 1
+            }
+        }
+        return result
     }
 
     func stopSpeaking() {
         if synthesizer.isSpeaking {
             synthesizer.stopSpeaking(at: .immediate)
         }
+        currentUtterance = nil
         isSpeaking = false
     }
 
     // MARK: - AVSpeechSynthesizerDelegate
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        Task { @MainActor [weak self] in self?.isSpeaking = false }
+        let id = ObjectIdentifier(utterance)
+        Task { @MainActor [weak self] in self?.utteranceEnded(id) }
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
-        Task { @MainActor [weak self] in self?.isSpeaking = false }
+        let id = ObjectIdentifier(utterance)
+        Task { @MainActor [weak self] in self?.utteranceEnded(id) }
+    }
+
+    private func utteranceEnded(_ id: ObjectIdentifier) {
+        guard let current = currentUtterance, ObjectIdentifier(current) == id else { return }
+        currentUtterance = nil
+        isSpeaking = false
     }
 
     // MARK: - Speech to Text
@@ -133,21 +242,29 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
         }
 
         guard speechRecognizer.isAvailable else {
-            errorMessage = "Speech recognition is not available right now. Check your internet connection or try later."
+            errorMessage = "Speech recognition isn't available right now. Try again in a moment."
+            return
+        }
+
+        // Where macOS has no on-device model for the language, recognition
+        // used to fall back to Apple's servers without a word. LocalMind
+        // doesn't send anything off the Mac unasked, so it says so instead.
+        guard speechRecognizer.supportsOnDeviceRecognition else {
+            errorMessage = Self.noOnDeviceRecognitionMessage(for: speechRecognizer.locale)
             return
         }
 
         isTranscriptionFinal = false
         transcribedText = ""
         errorMessage = nil
+        let recording = UUID()
+        recordingID = recording
 
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
         request.addsPunctuation = true
 
-        if #available(macOS 13.0, iOS 16.0, *) {
-            request.requiresOnDeviceRecognition = speechRecognizer.supportsOnDeviceRecognition
-        }
+        request.requiresOnDeviceRecognition = true
 
         recognitionRequest = request
 
@@ -159,6 +276,8 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
             return
         }
 
+        removeTap()
+        tapInstalled = true
         inputNode.installTap(onBus: 0, bufferSize: 1024, format: recordingFormat) { [weak self] buffer, _ in
             guard let channelData = buffer.floatChannelData?[0] else { return }
             let frames = Int(buffer.frameLength)
@@ -167,8 +286,11 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
             let rms = sqrtf(sum / Float(max(frames, 1)))
             let level = max(0, min(1, rms * 4))
             Task { @MainActor [weak self] in
-                self?.recognitionRequest?.append(buffer)
-                self?.audioLevel = level
+                // Buffers still in flight after Stop must not reach a request
+                // that was told the audio ended, nor light the level meter.
+                guard let self, self.recordingID == recording, self.isRecording else { return }
+                self.recognitionRequest?.append(buffer)
+                self.audioLevel = level
             }
         }
 
@@ -177,7 +299,7 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
                 let text = result.bestTranscription.formattedString
                 let isFinal = result.isFinal
                 Task { @MainActor [weak self] in
-                    guard let self = self else { return }
+                    guard let self, self.recordingID == recording else { return }
                     self.transcribedText = text
                     if isFinal {
                         self.isTranscriptionFinal = true
@@ -193,7 +315,7 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
                 }
                 let description = error.localizedDescription
                 Task { @MainActor [weak self] in
-                    guard let self = self else { return }
+                    guard let self, self.recordingID == recording else { return }
                     if self.transcribedText.isEmpty {
                         self.errorMessage = "Voice recognition error: \(description)"
                     }
@@ -203,6 +325,7 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
             }
         }
 
+        observeConfigurationChanges()
         audioEngine.prepare()
         do {
             try audioEngine.start()
@@ -218,8 +341,8 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
         recognitionRequest?.endAudio()
         if audioEngine.isRunning {
             audioEngine.stop()
-            audioEngine.inputNode.removeTap(onBus: 0)
         }
+        removeTap()
         isRecording = false
         isTranscriptionFinal = true
         audioLevel = 0
@@ -228,12 +351,48 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
     private func cleanupAudioEngine() {
         if audioEngine.isRunning {
             audioEngine.stop()
-            audioEngine.inputNode.removeTap(onBus: 0)
         }
+        removeTap()
         recognitionTask?.cancel()
         recognitionRequest = nil
         recognitionTask = nil
         isRecording = false
+    }
+
+    /// macOS stops the engine when the input device changes (headphones
+    /// plugged in or out, another microphone chosen). The recording then
+    /// looked live but heard nothing, and Voice Mode waited for speech that
+    /// could never arrive. Ending it keeps what was heard and says why.
+    private func observeConfigurationChanges() {
+        guard configurationObserver == nil else { return }
+        configurationObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange,
+            object: audioEngine,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.audioConfigurationChanged()
+            }
+        }
+    }
+
+    private func audioConfigurationChanged() {
+        guard isRecording, !audioEngine.isRunning else { return }
+        stopRecording()
+        if transcribedText.isEmpty {
+            errorMessage = "The microphone changed. Start again to keep going."
+        }
+    }
+
+    private func removeTap() {
+        guard tapInstalled else { return }
+        audioEngine.inputNode.removeTap(onBus: 0)
+        tapInstalled = false
+    }
+
+    nonisolated static func noOnDeviceRecognitionMessage(for locale: Locale) -> String {
+        let language = Locale.current.localizedString(forIdentifier: locale.identifier) ?? locale.identifier
+        return "This Mac can't recognise \(language) speech on-device, and LocalMind won't send your voice to Apple's servers. Turn on Dictation for \(language) in System Settings → Keyboard so macOS downloads it, then try again."
     }
 
     // MARK: - SFSpeechRecognizerDelegate

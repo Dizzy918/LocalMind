@@ -25,8 +25,8 @@
 	<string>https://github.com/Dizzy918/LocalMind/releases/latest/download/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>Pk0ibtHf89X1XTnaz7vV/ReaenNeNz202OQab6zgR5Y=</string>
-	<!-- "Ask LocalMind" in the Services menu: select text in any app,
-	     right-click → Services → Ask LocalMind. -->
+	<!-- "Ask LocalMind" and "Summarize with LocalMind" in the Services menu:
+	     select text in any app, right-click → Services. -->
 	<key>NSServices</key>
 	<array>
 		<dict>
@@ -37,6 +37,21 @@
 			</dict>
 			<key>NSMessage</key>
 			<string>askLocalMind</string>
+			<key>NSPortName</key>
+			<string>LocalMind</string>
+			<key>NSSendTypes</key>
+			<array>
+				<string>NSStringPboardType</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>Summarize with LocalMind</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>summarizeWithLocalMind</string>
 			<key>NSPortName</key>
 			<string>LocalMind</string>
 			<key>NSSendTypes</key>

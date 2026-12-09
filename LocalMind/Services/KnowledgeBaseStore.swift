@@ -12,6 +12,8 @@
 //
 
 import Foundation
+import os
+import CoreFoundation
 import CoreServices
 #if os(macOS)
 import PDFKit
@@ -19,14 +21,45 @@ import Vision
 import AppKit
 #endif
 
-struct KnowledgeChunk: Codable, Identifiable, Sendable {
+nonisolated struct KnowledgeChunk: Codable, Identifiable, Sendable {
     let id: UUID
     let documentID: UUID
     let text: String
     let embedding: [Double]
+
+    enum CodingKeys: String, CodingKey {
+        case id, documentID, text
+        /// The vector as numbers in JSON, as archives before 1.0 hold it.
+        case embedding
+        /// The vector as packed 64-bit floats: about half the size of the
+        /// numbers written out, and many times quicker to read at launch.
+        case vector
+    }
 }
 
-struct KnowledgeDocument: Codable, Identifiable, Sendable {
+nonisolated extension KnowledgeChunk {
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        documentID = try container.decode(UUID.self, forKey: .documentID)
+        text = try container.decode(String.self, forKey: .text)
+        if let packed = try container.decodeIfPresent(Data.self, forKey: .vector) {
+            embedding = EmbeddingService.unpack(packed)
+        } else {
+            embedding = try container.decode([Double].self, forKey: .embedding)
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(documentID, forKey: .documentID)
+        try container.encode(text, forKey: .text)
+        try container.encode(EmbeddingService.pack(embedding), forKey: .vector)
+    }
+}
+
+nonisolated struct KnowledgeDocument: Codable, Identifiable, Sendable {
     let id: UUID
     var name: String
     let addedAt: Date
@@ -38,6 +71,9 @@ struct KnowledgeDocument: Codable, Identifiable, Sendable {
     var sourcePath: String?
     /// The source file's modification date at index time.
     var fileModifiedAt: Date?
+    /// The page's address, for a document added from the web, so its
+    /// citations can open it. nil for files.
+    var webAddress: String?
 }
 
 /// A retrieval result paired with its source document name (for citations).
@@ -45,21 +81,26 @@ struct KnowledgeHit: Sendable {
     let documentName: String
     let text: String
     let score: Double
+    /// Where a web page document came from; nil for files.
+    var webAddress: String? = nil
 }
 
-private struct KnowledgeArchive: Codable {
+private nonisolated struct KnowledgeArchive: Codable, Sendable {
     var documents: [KnowledgeDocument]
     var chunks: [KnowledgeChunk]
     var embedderID: String?
     var watchedFolders: [String]?
+    /// Watched files the user deleted from the knowledge base. Optional so
+    /// archives written before it existed still decode.
+    var excludedSourcePaths: [String]?
 }
 
 // MARK: - Document Importing
 
 /// File collection + text extraction shared by manual imports and
 /// watched-folder syncing. Handles plain text, PDFs (with on-device OCR
-/// fallback for scans), Word/EPUB archives, HTML, RTF, images (OCR), and
-/// common source-code files.
+/// fallback for scans), Word, PowerPoint, Excel, OpenDocument and EPUB archives,
+/// HTML, RTF, images (OCR), and common source-code files.
 ///
 /// `nonisolated` opts out of the module's MainActor default so extraction can
 /// run on a background thread — OCRing a 50-page scan or waiting on `unzip`
@@ -67,17 +108,35 @@ private struct KnowledgeArchive: Codable {
 nonisolated enum DocumentImporter {
     static let supportedExtensions: Set<String> = [
         // Plain text & data
-        "txt", "md", "markdown", "text", "csv", "tsv", "json", "log",
+        "txt", "md", "markdown", "mdx", "text", "csv", "tsv", "json", "log",
+        "rst", "org", "adoc", "asciidoc", "tex", "ini", "cfg", "conf",
+        // Subtitles and captions — transcripts of talks, lectures, meetings
+        "srt", "vtt",
         // Documents
-        "pdf", "rtf", "docx", "epub", "html", "htm", "xml",
+        "pdf", "rtf", "docx", "pptx", "odt", "odp", "epub", "html", "htm", "xhtml", "xml",
+        // Jupyter notebooks
+        "ipynb",
+        // Emails saved from Mail (drag a message to the Finder)
+        "eml",
+        // Spreadsheets
+        "xlsx", "xlsm", "ods",
         // Images (indexed via on-device OCR)
         "png", "jpg", "jpeg", "heic", "tiff", "webp", "bmp",
         // Source code
         "swift", "py", "js", "ts", "tsx", "jsx", "java", "c", "cpp", "h", "hpp",
-        "rb", "go", "rs", "kt", "sh", "zsh", "yaml", "yml", "toml", "css", "scss", "php", "sql"
+        "rb", "go", "rs", "kt", "kts", "sh", "zsh", "bash", "fish", "yaml", "yml", "toml",
+        "css", "scss", "php", "sql", "m", "mm", "cs", "dart", "lua", "r", "jl", "scala",
+        "vue", "svelte", "pl", "ps1", "groovy", "gradle", "hs", "ex", "exs", "clj", "zig",
+        "proto", "graphql"
     ]
 
     /// Flattens a selection of files and folders into supported document URLs.
+    /// Folders of installed dependencies and build output, never worth indexing.
+    static let skippedFolderNames: Set<String> = [
+        "node_modules", "bower_components", "Pods", "Carthage", "DerivedData",
+        "__pycache__", "site-packages", "venv"
+    ]
+
     static func collectSupportedFiles(from urls: [URL]) -> [URL] {
         let fm = FileManager.default
         var result: [URL] = []
@@ -85,10 +144,24 @@ nonisolated enum DocumentImporter {
             var isDir: ObjCBool = false
             guard fm.fileExists(atPath: url.path, isDirectory: &isDir) else { continue }
             if isDir.boolValue {
-                if let enumerator = fm.enumerator(at: url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {
-                    for case let file as URL in enumerator
-                    where supportedExtensions.contains(file.pathExtension.lowercased()) {
-                        result.append(file)
+                // Packages (an app, a Photos library) and dependency folders
+                // are skipped: a watched project folder otherwise indexed all
+                // of node_modules, and a library inside one had every photo
+                // OCR'd.
+                if let enumerator = fm.enumerator(
+                    at: url,
+                    includingPropertiesForKeys: [.isDirectoryKey],
+                    options: [.skipsHiddenFiles, .skipsPackageDescendants]
+                ) {
+                    for case let file as URL in enumerator {
+                        if skippedFolderNames.contains(file.lastPathComponent),
+                           (try? file.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+                            enumerator.skipDescendants()
+                            continue
+                        }
+                        if supportedExtensions.contains(file.pathExtension.lowercased()) {
+                            result.append(file)
+                        }
                     }
                 }
             } else if supportedExtensions.contains(url.pathExtension.lowercased()) {
@@ -105,6 +178,65 @@ nonisolated enum DocumentImporter {
         await Task.detached(priority: .utility) {
             extractText(from: url)
         }.value
+    }
+
+    /// Bigger than this, a text file is a log or a data dump: reading it
+    /// held all of it in memory, and indexing it took hours. A watched
+    /// folder with a growing log in it did that on every change.
+    static let maxTextFileBytes = 50 * 1024 * 1024
+
+    /// Formats with a reader of their own, which the cap above doesn't
+    /// apply to.
+    static let formatsWithOwnReader: Set<String> = [
+        "pdf", "png", "jpg", "jpeg", "heic", "tiff", "webp", "bmp",
+        "docx", "pptx", "odt", "odp", "xlsx", "xlsm", "ods", "epub",
+        "ipynb", "eml", "html", "htm", "xhtml", "rtf"
+    ]
+
+    /// Whether `url` is read as text and is over the cap, so an import that
+    /// failed can say why.
+    static func isTooLargeToRead(_ url: URL) -> Bool {
+        guard !formatsWithOwnReader.contains(url.pathExtension.lowercased()),
+              let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize else { return false }
+        return size > maxTextFileBytes
+    }
+
+    /// A text file's contents in whatever encoding it uses. Plenty of older
+    /// .txt and .csv files are Latin-1 or Windows-1252, or UTF-16 from
+    /// Windows tools; reading them strictly as UTF-8 failed the import.
+    static func readText(at url: URL) -> String? {
+        if let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize,
+           size > maxTextFileBytes {
+            return nil
+        }
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return decodeText(data)
+    }
+
+    /// The encoding an IANA character-set name ("utf-8", "windows-1252",
+    /// "Shift_JIS") stands for, as web pages and emails declare them.
+    static func encoding(named name: String) -> String.Encoding? {
+        let trimmed = name.trimmingCharacters(in: CharacterSet(charactersIn: "\"' "))
+        let cfEncoding = CFStringConvertIANACharSetNameToEncoding(trimmed as CFString)
+        guard cfEncoding != kCFStringEncodingInvalidId else { return nil }
+        return String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(cfEncoding))
+    }
+
+    static func decodeText(_ data: Data) -> String? {
+        if var text = String(data: data, encoding: .utf8) {
+            if text.hasPrefix("\u{FEFF}") { text.removeFirst() }
+            return text
+        }
+        // UTF-16 announces itself with a byte-order mark.
+        if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]),
+           let text = String(data: data, encoding: .utf16) {
+            return text
+        }
+        // NUL bytes mean binary data with a text extension: not text.
+        guard !data.contains(0) else { return nil }
+        // Otherwise assume the usual 8-bit Western encoding; its superset,
+        // Latin-1, gives every byte a character, so this always reads.
+        return String(data: data, encoding: .windowsCP1252) ?? String(data: data, encoding: .isoLatin1)
     }
 
     static func extractText(from url: URL) -> String? {
@@ -131,21 +263,71 @@ nonisolated enum DocumentImporter {
         case "docx":
             // .docx is a zip; the text lives in word/document.xml.
             guard let xml = unzippedContents(of: url, matching: { $0.hasSuffix("word/document.xml") })?.first else { return nil }
-            return strippingMarkup(xml, paragraphBreaks: ["</w:p>"])
+            return wordText(xml)
+
+        case "pptx":
+            // Slides in the deck's order, each with its speaker notes.
+            let entries = unzippedEntries(of: url, matching: { path in
+                path == "/ppt/presentation.xml" || path == "/ppt/_rels/presentation.xml.rels"
+                    || path.hasPrefix("/ppt/slides/") || path.hasPrefix("/ppt/notesslides/")
+            }) ?? []
+            return presentationText(Dictionary(entries.map { ($0.path, $0.text) }, uniquingKeysWith: { first, _ in first }))
+
+        case "odt", "odp":
+            // OpenDocument (Pages, LibreOffice and Keynote exports): the
+            // text is in content.xml. Only the root one: embedded charts and
+            // objects carry their own.
+            guard let xml = unzippedContents(of: url, matching: { $0 == "/content.xml" })?.first else { return nil }
+            return openDocumentText(xml)
+
+        case "xlsx", "xlsm":
+            // The workbook (sheet names and order), shared strings, styles
+            // (which cells are dates) and one XML file per sheet.
+            guard let entries = unzippedEntries(of: url, matching: { path in
+                path.hasPrefix("/xl/") && (path.hasSuffix(".xml") || path == "/xl/_rels/workbook.xml.rels")
+            }) else { return nil }
+            return SpreadsheetText.xlsx(entries: Dictionary(entries.map { ($0.path, $0.text) }, uniquingKeysWith: { first, _ in first }))
+
+        case "ods":
+            guard let xml = unzippedContents(of: url, matching: { $0 == "/content.xml" })?.first else { return nil }
+            return SpreadsheetText.ods(content: xml)
+
+        case "csv", "tsv":
+            // As a table, so long files repeat their header row in every
+            // passage; the raw text if it has no rows.
+            guard let raw = readText(at: url) else { return nil }
+            let name = url.deletingPathExtension().lastPathComponent
+            return SpreadsheetText.delimited(raw, named: name, fileExtension: ext) ?? raw
 
         case "epub":
-            // .epub is a zip of (x)html chapters.
-            let chapters = unzippedContents(of: url, matching: {
-                $0.hasSuffix(".xhtml") || $0.hasSuffix(".html") || $0.hasSuffix(".htm")
+            // .epub is a zip of (x)html chapters, read in the order the
+            // book's package file (.opf) lists them.
+            let entries = unzippedEntries(of: url, matching: {
+                $0.hasSuffix(".xhtml") || $0.hasSuffix(".html") || $0.hasSuffix(".htm") || $0.hasSuffix(".opf")
             }) ?? []
-            let text = chapters
+            let text = epubChapters(entries)
                 .compactMap { strippingMarkup($0, paragraphBreaks: ["</p>", "</P>", "<br/>", "<br>"]) }
                 .joined(separator: "\n\n")
             return text.isEmpty ? nil : text
 
-        case "html", "htm":
-            guard let raw = try? String(contentsOf: url, encoding: .utf8) else { return nil }
-            return strippingMarkup(raw, paragraphBreaks: ["</p>", "</P>", "<br/>", "<br>", "</div>", "</h1>", "</h2>", "</h3>", "</li>"])
+        case "srt", "vtt":
+            guard let raw = readText(at: url) else { return nil }
+            return subtitleText(raw)
+
+        case "ipynb":
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            return notebookText(data)
+
+        case "eml":
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            return EmailText.text(from: data)
+
+        case "html", "htm", "xhtml":
+            // Often a page saved from a browser: read as a downloaded page
+            // is, in the charset it declares and without the site's menus,
+            // sidebars and footer.
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            return WebPageImporter.pageText(html: WebPageImporter.decodedText(data, declaredEncoding: nil)).text
 
         case "rtf":
             guard let data = try? Data(contentsOf: url),
@@ -153,7 +335,7 @@ nonisolated enum DocumentImporter {
             return attributed.string
 
         default:
-            return try? String(contentsOf: url, encoding: .utf8)
+            return readText(at: url)
         }
         #else
         return try? String(contentsOf: url, encoding: .utf8)
@@ -190,62 +372,399 @@ nonisolated enum DocumentImporter {
         return pages.isEmpty ? nil : pages.joined(separator: "\n\n")
     }
 
-    // MARK: Archive formats (.docx, .epub)
+    // MARK: Archive formats (.docx, .xlsx, .epub, …)
 
     /// Extracts a zip-based document with the system unzip and returns the
-    /// contents of entries whose (lowercased) path matches, in path order.
+    /// contents of entries whose path matches, in Finder's path order. The
+    /// predicate sees each path lowercased, from the archive's root, with a
+    /// leading slash ("/word/document.xml").
     private static func unzippedContents(of url: URL, matching predicate: (String) -> Bool) -> [String]? {
+        unzippedEntries(of: url, matching: predicate)?.map(\.text)
+    }
+
+    /// `unzippedContents` with each entry's path, lowercased and without the
+    /// leading slash ("xl/worksheets/sheet1.xml").
+    private static func unzippedEntries(of url: URL, matching predicate: (String) -> Bool) -> [(path: String, text: String)]? {
         let workDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("localmind-unzip-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: workDir) }
         try? FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
 
+        // Only the entries wanted come out: a deck's pictures and videos
+        // can run to hundreds of megabytes that would otherwise be unpacked
+        // just to read a few pages of XML. If a name could be taken for a
+        // wildcard, or picking them out fails, everything is unpacked, as
+        // before.
+        var wanted: [String] = []
+        if let listed = zipEntryNames(of: url) {
+            wanted = listed.filter { name in !name.hasSuffix("/") && predicate("/" + name.lowercased()) }
+            guard !wanted.isEmpty else { return nil }
+            let wildcard = CharacterSet(charactersIn: "[]*?\\")
+            if wanted.contains(where: { name in name.rangeOfCharacter(from: wildcard) != nil }) { wanted = [] }
+        }
+        let unpacked = (!wanted.isEmpty && unzip(url, entries: wanted, into: workDir))
+            || unzip(url, entries: [], into: workDir)
+        guard unpacked, let enumerator = FileManager.default.enumerator(atPath: workDir.path) else { return nil }
+
+        var matches: [String] = []
+        for case let relative as String in enumerator where predicate("/" + relative.lowercased()) {
+            matches.append(relative)
+        }
+        // Finder's order, which reads numbers as numbers: slide10 comes
+        // after slide9, not between slide1 and slide2.
+        matches.sort { $0.localizedStandardCompare($1) == .orderedAscending }
+        let entries = matches.compactMap { relative -> (path: String, text: String)? in
+            let file = workDir.appendingPathComponent(relative)
+            guard let text = try? String(contentsOf: file, encoding: .utf8) else { return nil }
+            return (relative.lowercased(), text)
+        }
+        return entries.isEmpty ? nil : entries
+    }
+    #endif
+
+    /// Unpacks `entries` of the archive, or all of it when there are none.
+    private static func unzip(_ url: URL, entries: [String], into folder: URL) -> Bool {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
-        process.arguments = ["-qq", "-o", url.path, "-d", workDir.path]
-        process.standardOutput = Pipe()
-        process.standardError = Pipe()
+        process.arguments = ["-qq", "-o", url.path] + entries + ["-d", folder.path]
+        // Unread pipes would stall unzip once its warnings filled them.
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
         do {
             try process.run()
             process.waitUntilExit()
         } catch {
+            return false
+        }
+        return process.terminationStatus == 0
+    }
+
+    /// The names of the entries in a zip archive, or nil if it can't be listed.
+    private static func zipEntryNames(of url: URL) -> [String]? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
+        process.arguments = ["-Z1", url.path]
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+        } catch {
             return nil
         }
-        guard process.terminationStatus == 0,
-              let enumerator = FileManager.default.enumerator(at: workDir, includingPropertiesForKeys: nil) else { return nil }
-
-        var matches: [URL] = []
-        for case let file as URL in enumerator where predicate(file.path.lowercased()) {
-            matches.append(file)
-        }
-        matches.sort { $0.path < $1.path }
-        let contents = matches.compactMap { try? String(contentsOf: $0, encoding: .utf8) }
-        return contents.isEmpty ? nil : contents
+        // Read before waiting: a long listing fills the pipe and would stall.
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0, let listing = String(data: data, encoding: .utf8) else { return nil }
+        return listing.split(whereSeparator: \.isNewline).map(String.init)
     }
-    #endif
+
+    /// An EPUB's chapters in reading order: the package file's spine. File
+    /// names often say nothing about order ("c3f9a.xhtml"), so sorting them
+    /// shuffled the book. Without a usable spine, every page in name order.
+    /// `entries` are lowercased archive paths without a leading slash, with
+    /// their contents.
+    static func epubChapters(_ entries: [(path: String, text: String)]) -> [String] {
+        let pages = entries.filter { !$0.path.hasSuffix(".opf") }
+        guard let package = entries.first(where: { $0.path.hasSuffix(".opf") }) else {
+            return pages.map(\.text)
+        }
+        let folder = package.path.split(separator: "/").dropLast().joined(separator: "/")
+        var hrefs: [String: String] = [:]
+        for match in matches(of: #"<(?:\w+:)?item\b[^>]*>"#, in: package.text) {
+            let values = SpreadsheetText.attributeValues(in: match)
+            if let id = values["id"], let href = values["href"] {
+                hrefs[id] = href
+            }
+        }
+        let byPath = Dictionary(pages.map { ($0.path, $0.text) }, uniquingKeysWith: { first, _ in first })
+        let ordered = matches(of: #"<(?:\w+:)?itemref\b[^>]*>"#, in: package.text).compactMap { match -> String? in
+            guard let id = SpreadsheetText.attributeValues(in: match)["idref"], let href = hrefs[id] else { return nil }
+            let decoded = href.components(separatedBy: "#")[0].removingPercentEncoding ?? href
+            return byPath[resolvedPath(decoded, relativeTo: folder).lowercased()]
+        }
+        return ordered.isEmpty ? pages.map(\.text) : ordered
+    }
+
+    /// `path` from inside `folder`, with "." and ".." worked out.
+    static func resolvedPath(_ path: String, relativeTo folder: String) -> String {
+        var parts: [String] = path.hasPrefix("/") ? [] : folder.split(separator: "/").map(String.init)
+        for part in path.split(separator: "/") {
+            switch part {
+            case ".": continue
+            case "..": if !parts.isEmpty { parts.removeLast() }
+            default: parts.append(String(part))
+            }
+        }
+        return parts.joined(separator: "/")
+    }
+
+    private static func matches(of pattern: String, in text: String) -> [String] {
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        let string = text as NSString
+        return regex.matches(in: text, range: NSRange(location: 0, length: string.length))
+            .map { string.substring(with: $0.range) }
+    }
+
+    /// A PowerPoint deck's text: the slides in presentation order (a slide
+    /// moved in PowerPoint keeps its file name), each followed by its
+    /// speaker notes. `entries` are lowercased archive paths without a
+    /// leading slash, with their contents.
+    static func presentationText(_ entries: [String: String]) -> String? {
+        var targets: [String: String] = [:]
+        for tag in matches(of: #"<Relationship\b[^>]*>"#, in: entries["ppt/_rels/presentation.xml.rels"] ?? "") {
+            let values = SpreadsheetText.attributeValues(in: tag)
+            if let id = values["Id"], let target = values["Target"] {
+                targets[id] = resolvedPath(target, relativeTo: "ppt").lowercased()
+            }
+        }
+        var slidePaths = matches(of: #"<(?:\w+:)?sldId\b[^>]*>"#, in: entries["ppt/presentation.xml"] ?? "")
+            .compactMap { tag -> String? in
+                let values = SpreadsheetText.attributeValues(in: tag)
+                guard let id = values.first(where: { $0.key.hasSuffix(":id") })?.value,
+                      let path = targets[id], entries[path] != nil else { return nil }
+                return path
+            }
+        if slidePaths.isEmpty {
+            // Finder's order: slide10 after slide9.
+            slidePaths = entries.keys
+                .filter { $0.hasPrefix("ppt/slides/slide") && $0.hasSuffix(".xml") }
+                .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        }
+
+        var slides: [String] = []
+        for path in slidePaths {
+            var lines: [String] = []
+            if let text = slideText(entries[path] ?? "") { lines.append(text) }
+            let file = path.split(separator: "/").last.map(String.init) ?? ""
+            for tag in matches(of: #"<Relationship\b[^>]*>"#, in: entries["ppt/slides/_rels/\(file).rels"] ?? "") {
+                let values = SpreadsheetText.attributeValues(in: tag)
+                guard values["Type"]?.hasSuffix("/notesSlide") == true, let target = values["Target"],
+                      let notes = entries[resolvedPath(target, relativeTo: "ppt/slides").lowercased()],
+                      // The notes page repeats the slide number as a field.
+                      let text = slideText(notes.replacingOccurrences(
+                          of: #"(?s)<a:fld\b.*?</a:fld>"#, with: "", options: .regularExpression
+                      )) else { continue }
+                lines.append("Notes: " + text)
+            }
+            if !lines.isEmpty { slides.append(lines.joined(separator: "\n")) }
+        }
+        return slides.isEmpty ? nil : slides.joined(separator: "\n\n")
+    }
+
+    /// The words of one slide or notes page: <a:t> runs, a paragraph per <a:p>.
+    private static func slideText(_ xml: String) -> String? {
+        let spaced = xml.replacingOccurrences(of: #"<a:(br|tab)\b[^>]*/>"#, with: " ", options: .regularExpression)
+        let tables = flatteningTableRows(
+            spaced, row: #"(?s)<a:tr\b[^>]*>.*?</a:tr>"#, cell: #"(?s)<a:tc\b.*?</a:tc>"#, paragraphEnd: "</a:p>"
+        ) { "<a:p><a:r><a:t>\($0)</a:t></a:r></a:p>" }
+        return strippingMarkup(tables, paragraphBreaks: ["</a:p>"], tagsSeparateWords: false)
+    }
+
+    /// The text of a Word document's document.xml. A word is often split
+    /// across runs ("Hel" + "lo", around a spelling mark or a revision), so
+    /// tags join rather than separate; tabs and breaks become spaces.
+    /// Tracked deletions and field codes ("PAGE", "HYPERLINK …") aren't text.
+    static func wordText(_ xml: String) -> String? {
+        var text = xml.replacingOccurrences(
+            of: #"(?s)<w:(delText|instrText)\b[^>]*>.*?</w:\1>"#, with: "", options: .regularExpression
+        )
+        text = text.replacingOccurrences(of: #"<w:(tab|br|cr)\b[^>]*/>"#, with: " ", options: .regularExpression)
+        text = flatteningTableRows(
+            text, row: #"(?s)<w:tr\b[^>]*>.*?</w:tr>"#, cell: #"(?s)<w:tc\b.*?</w:tc>"#, paragraphEnd: "</w:p>"
+        ) { "<w:p><w:r><w:t>\($0)</w:t></w:r></w:p>" }
+        return strippingMarkup(text, paragraphBreaks: ["</w:p>"], tagsSeparateWords: false)
+    }
+
+    /// Each table row as one paragraph, its cells separated by " | ". One
+    /// cell per line lost which values belong together. `paragraph` wraps
+    /// the row's (escaped) text in the format's own paragraph.
+    private static func flatteningTableRows(
+        _ xml: String, row: String, cell: String, paragraphEnd: String, paragraph: (String) -> String
+    ) -> String {
+        replacingMatches(of: row, in: xml) { rowXML in
+            var cells = matches(of: cell, in: rowXML).map { cellXML in
+                (strippingMarkup(
+                    cellXML.replacingOccurrences(of: paragraphEnd, with: " " + paragraphEnd),
+                    paragraphBreaks: [],
+                    tagsSeparateWords: false
+                ) ?? "").replacingOccurrences(of: "\n", with: " ")
+            }
+            while cells.last?.isEmpty == true { cells.removeLast() }
+            let line = cells.joined(separator: " | ")
+                .replacingOccurrences(of: "&", with: "&amp;")
+                .replacingOccurrences(of: "<", with: "&lt;")
+                .replacingOccurrences(of: ">", with: "&gt;")
+            return paragraph(line)
+        }
+    }
+
+    /// `text` with every match of `pattern` replaced by `transform` of it.
+    /// What's said in a subtitle or caption file (.srt, .vtt): cue numbers,
+    /// timings, the WEBVTT header, NOTE and STYLE blocks and formatting tags
+    /// are dropped, and a line that rolling captions repeat is kept once.
+    static func subtitleText(_ raw: String) -> String? {
+        let lines = raw.replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+            .components(separatedBy: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+        var spoken: [String] = []
+        var skippingBlock = false
+        for (index, line) in lines.enumerated() {
+            if line.isEmpty {
+                skippingBlock = false
+                continue
+            }
+            if skippingBlock { continue }
+            if line.hasPrefix("WEBVTT") || line == "NOTE" || line.hasPrefix("NOTE ") || line == "STYLE" || line == "REGION" {
+                skippingBlock = true
+                continue
+            }
+            // A timing line, or the cue's number or name just above one.
+            if line.contains("-->") { continue }
+            if index + 1 < lines.count, lines[index + 1].contains("-->") { continue }
+            let text = SpreadsheetText.decodeEntities(line
+                .replacingOccurrences(of: #"<[^>]*>|\{[^}]*\}"#, with: "", options: .regularExpression))
+                .trimmingCharacters(in: .whitespaces)
+            guard !text.isEmpty, text != spoken.last else { continue }
+            spoken.append(text)
+        }
+        return spoken.isEmpty ? nil : spoken.joined(separator: "\n")
+    }
+
+    /// A Jupyter notebook's cells in order: markdown as written, code fenced
+    /// in the notebook's language. Outputs are left out — they're mostly
+    /// numbers, tracebacks and base64 pictures.
+    static func notebookText(_ data: Data) -> String? {
+        guard let notebook = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let cells = notebook["cells"] as? [[String: Any]] else { return nil }
+        let metadata = notebook["metadata"] as? [String: Any]
+        let language = ((metadata?["language_info"] as? [String: Any])?["name"] as? String)
+            ?? ((metadata?["kernelspec"] as? [String: Any])?["language"] as? String)
+            ?? "python"
+        let parts = cells.compactMap { cell -> String? in
+            let source = (cell["source"] as? [String])?.joined() ?? cell["source"] as? String ?? ""
+            let trimmed = source.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return nil }
+            return cell["cell_type"] as? String == "code" ? MarkdownFence.fenced(trimmed, language: language) : trimmed
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: "\n\n")
+    }
+
+    private static func replacingMatches(of pattern: String, in text: String, with transform: (String) -> String) -> String {
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return text }
+        let result = NSMutableString(string: text)
+        // From the end, so the earlier ranges still point at the right text.
+        for match in regex.matches(in: text, range: NSRange(location: 0, length: result.length)).reversed() {
+            result.replaceCharacters(in: match.range, with: transform(result.substring(with: match.range)))
+        }
+        return result as String
+    }
+
+    /// The text of an OpenDocument content.xml: spans join, spacing elements
+    /// become spaces, and comments are left out.
+    static func openDocumentText(_ xml: String) -> String? {
+        var text = xml.replacingOccurrences(
+            of: #"(?s)<office:annotation\b.*?</office:annotation>"#, with: "", options: .regularExpression
+        )
+        text = text.replacingOccurrences(of: #"<text:(s|tab|line-break)\b[^>]*/>"#, with: " ", options: .regularExpression)
+        text = flatteningTableRows(
+            text,
+            row: #"(?s)<table:table-row\b[^>]*?(?:/>|>.*?</table:table-row>)"#,
+            cell: #"(?s)<table:(?:covered-)?table-cell\b[^>]*?(?:/>|>.*?</table:(?:covered-)?table-cell>)"#,
+            paragraphEnd: "</text:p>"
+        ) { "<text:p>\($0)</text:p>" }
+        return strippingMarkup(text, paragraphBreaks: ["</text:p>", "</text:h>"], tagsSeparateWords: false)
+    }
+
+    /// HTML's named characters ("&eacute;", "&mdash;", "&nbsp;") in one pass.
+    /// The XML five are left for `SpreadsheetText.decodeEntities`, so that
+    /// nothing decoded here makes a new "&" for it to read again.
+    static func decodingNamedEntities(_ text: String) -> String {
+        guard text.contains("&"),
+              let regex = try? NSRegularExpression(pattern: "&([A-Za-z][A-Za-z0-9]{1,8});") else { return text }
+        var result = ""
+        var last = text.startIndex
+        for match in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+            guard let whole = Range(match.range, in: text),
+                  let name = Range(match.range(at: 1), in: text),
+                  let replacement = htmlNamedEntities[String(text[name])] else { continue }
+            result += text[last..<whole.lowerBound]
+            result += replacement
+            last = whole.upperBound
+        }
+        result += text[last...]
+        return result
+    }
+
+    /// HTML 4's named characters, but for the XML five. Spaces of every
+    /// width read as a plain space, and invisible joiners and marks as nothing.
+    static let htmlNamedEntities: [String: String] = [
+        "nbsp": " ", "iexcl": "¡", "cent": "¢", "pound": "£", "curren": "¤", "yen": "¥",
+        "brvbar": "¦", "sect": "§", "uml": "¨", "copy": "©", "ordf": "ª", "laquo": "«", "not": "¬",
+        "shy": "", "reg": "®", "macr": "¯", "deg": "°", "plusmn": "±", "sup2": "²", "sup3": "³",
+        "acute": "´", "micro": "µ", "para": "¶", "middot": "·", "cedil": "¸", "sup1": "¹",
+        "ordm": "º", "raquo": "»", "frac14": "¼", "frac12": "½", "frac34": "¾", "iquest": "¿",
+        "Agrave": "À", "Aacute": "Á", "Acirc": "Â", "Atilde": "Ã", "Auml": "Ä", "Aring": "Å",
+        "AElig": "Æ", "Ccedil": "Ç", "Egrave": "È", "Eacute": "É", "Ecirc": "Ê", "Euml": "Ë",
+        "Igrave": "Ì", "Iacute": "Í", "Icirc": "Î", "Iuml": "Ï", "ETH": "Ð", "Ntilde": "Ñ",
+        "Ograve": "Ò", "Oacute": "Ó", "Ocirc": "Ô", "Otilde": "Õ", "Ouml": "Ö", "times": "×",
+        "Oslash": "Ø", "Ugrave": "Ù", "Uacute": "Ú", "Ucirc": "Û", "Uuml": "Ü", "Yacute": "Ý",
+        "THORN": "Þ", "szlig": "ß", "agrave": "à", "aacute": "á", "acirc": "â", "atilde": "ã",
+        "auml": "ä", "aring": "å", "aelig": "æ", "ccedil": "ç", "egrave": "è", "eacute": "é",
+        "ecirc": "ê", "euml": "ë", "igrave": "ì", "iacute": "í", "icirc": "î", "iuml": "ï",
+        "eth": "ð", "ntilde": "ñ", "ograve": "ò", "oacute": "ó", "ocirc": "ô", "otilde": "õ",
+        "ouml": "ö", "divide": "÷", "oslash": "ø", "ugrave": "ù", "uacute": "ú", "ucirc": "û",
+        "uuml": "ü", "yacute": "ý", "thorn": "þ", "yuml": "ÿ", "OElig": "Œ", "oelig": "œ",
+        "Scaron": "Š", "scaron": "š", "Yuml": "Ÿ", "fnof": "ƒ", "circ": "ˆ", "tilde": "˜",
+        "Alpha": "Α", "Beta": "Β", "Gamma": "Γ", "Delta": "Δ", "Epsilon": "Ε", "Zeta": "Ζ",
+        "Eta": "Η", "Theta": "Θ", "Iota": "Ι", "Kappa": "Κ", "Lambda": "Λ", "Mu": "Μ", "Nu": "Ν",
+        "Xi": "Ξ", "Omicron": "Ο", "Pi": "Π", "Rho": "Ρ", "Sigma": "Σ", "Tau": "Τ", "Upsilon": "Υ",
+        "Phi": "Φ", "Chi": "Χ", "Psi": "Ψ", "Omega": "Ω", "alpha": "α", "beta": "β", "gamma": "γ",
+        "delta": "δ", "epsilon": "ε", "zeta": "ζ", "eta": "η", "theta": "θ", "iota": "ι",
+        "kappa": "κ", "lambda": "λ", "mu": "μ", "nu": "ν", "xi": "ξ", "omicron": "ο", "pi": "π",
+        "rho": "ρ", "sigmaf": "ς", "sigma": "σ", "tau": "τ", "upsilon": "υ", "phi": "φ",
+        "chi": "χ", "psi": "ψ", "omega": "ω", "thetasym": "ϑ", "upsih": "ϒ", "piv": "ϖ",
+        "ensp": " ", "emsp": " ", "thinsp": " ", "zwnj": "", "zwj": "", "lrm": "", "rlm": "",
+        "ndash": "–", "mdash": "—", "lsquo": "‘", "rsquo": "’", "sbquo": "‚", "ldquo": "“",
+        "rdquo": "”", "bdquo": "„", "dagger": "†", "Dagger": "‡", "bull": "•", "hellip": "…",
+        "permil": "‰", "prime": "′", "Prime": "″", "lsaquo": "‹", "rsaquo": "›", "oline": "‾",
+        "frasl": "⁄", "euro": "€", "image": "ℑ", "weierp": "℘", "real": "ℜ", "trade": "™",
+        "alefsym": "ℵ", "larr": "←", "uarr": "↑", "rarr": "→", "darr": "↓", "harr": "↔",
+        "crarr": "↵", "lArr": "⇐", "uArr": "⇑", "rArr": "⇒", "dArr": "⇓", "hArr": "⇔",
+        "forall": "∀", "part": "∂", "exist": "∃", "empty": "∅", "nabla": "∇", "isin": "∈",
+        "notin": "∉", "ni": "∋", "prod": "∏", "sum": "∑", "minus": "−", "lowast": "∗",
+        "radic": "√", "prop": "∝", "infin": "∞", "ang": "∠", "and": "∧", "or": "∨", "cap": "∩",
+        "cup": "∪", "int": "∫", "there4": "∴", "sim": "∼", "cong": "≅", "asymp": "≈", "ne": "≠",
+        "equiv": "≡", "le": "≤", "ge": "≥", "sub": "⊂", "sup": "⊃", "nsub": "⊄", "sube": "⊆",
+        "supe": "⊇", "oplus": "⊕", "otimes": "⊗", "perp": "⊥", "sdot": "⋅", "lceil": "⌈",
+        "rceil": "⌉", "lfloor": "⌊", "rfloor": "⌋", "lang": "〈", "rang": "〉", "loz": "◊",
+        "spades": "♠", "clubs": "♣", "hearts": "♥", "diams": "♦"
+    ]
 
     /// Strips XML/HTML markup down to readable text: paragraph-ish closing
     /// tags become newlines, remaining tags are dropped, entities decoded,
-    /// and whitespace collapsed.
-    static func strippingMarkup(_ markup: String, paragraphBreaks: [String]) -> String? {
+    /// and whitespace collapsed. In HTML a tag can stand between two words
+    /// ("<td>a</td><td>b</td>"), so tags become spaces; office formats keep
+    /// their spaces in the text and say `tagsSeparateWords: false`.
+    static func strippingMarkup(_ markup: String, paragraphBreaks: [String], tagsSeparateWords: Bool = true) -> String? {
         var text = markup
-        // Scripts and styles are noise, not content.
+        // Comments, scripts and styles are noise, not content.
+        text = text.replacingOccurrences(of: "(?s)<!--.*?-->", with: " ", options: .regularExpression)
         text = text.replacingOccurrences(
-            of: "(?is)<(script|style)[^>]*>.*?</\\1>",
+            of: "(?is)<(script|style|noscript|template)\\b[^>]*>.*?</\\1>",
             with: " ",
             options: .regularExpression
         )
         for tag in paragraphBreaks {
             text = text.replacingOccurrences(of: tag, with: tag + "\n")
         }
-        text = text.replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
-        let entities = [
-            "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": "\"",
-            "&#39;": "'", "&apos;": "'", "&nbsp;": " ", "&mdash;": "—", "&ndash;": "–"
-        ]
-        for (entity, replacement) in entities {
-            text = text.replacingOccurrences(of: entity, with: replacement)
-        }
+        text = text.replacingOccurrences(of: "<[^>]+>", with: tagsSeparateWords ? " " : "", options: .regularExpression)
+        // Common HTML names first (none of them makes an "&"), then the XML
+        // five and numeric references ("&#8217;", the apostrophe in most
+        // e-books) in one pass, so "&amp;lt;" stays "&lt;".
+        text = decodingNamedEntities(text)
+        text = SpreadsheetText.decodeEntities(text)
         text = text.replacingOccurrences(of: "[ \\t]{2,}", with: " ", options: .regularExpression)
         text = text.replacingOccurrences(of: "\\s*\\n\\s*", with: "\n", options: .regularExpression)
         text = text.replacingOccurrences(of: "\\n{3,}", with: "\n\n", options: .regularExpression)
@@ -312,11 +831,18 @@ final class KnowledgeBaseStore {
 
     private(set) var documents: [KnowledgeDocument] = []
     /// True while a document is being chunked + embedded.
-    private(set) var isIndexing = false
+    var isIndexing: Bool { indexingJobs > 0 }
+    /// Imports and rebuilds overlap (a watched folder can import during a
+    /// rebuild), so this counts them: a flag set by each and cleared by
+    /// whichever finished first re-enabled the buttons mid-rebuild.
+    private var indexingJobs = 0
     /// True while a watched-folder sync pass is running.
     private(set) var isSyncing = false
     /// Folders whose supported files are auto-indexed and kept in sync.
     private(set) var watchedFolders: [String] = []
+    /// Files in a watched folder that the user deleted from the knowledge
+    /// base. Sync leaves them out; it used to index them straight back.
+    private(set) var excludedSourcePaths: Set<String> = []
     /// The embedding provider this store was built with. Locked once the store
     /// has documents, since vectors from different models aren't comparable.
     private(set) var embedderID: String = "apple"
@@ -325,21 +851,47 @@ final class KnowledgeBaseStore {
     /// property rather than to each call site means a future edit that adds or
     /// removes chunks can't silently leave a stale keyword index behind.
     private var chunks: [KnowledgeChunk] = [] {
-        didSet { lexicalIndexCache = nil }
+        didSet {
+            lexicalIndexCache = nil
+            chunksVersion &+= 1
+        }
     }
+    /// Bumped with every change to `chunks`, so an index built in the
+    /// background from an older corpus isn't cached as current.
+    private var chunksVersion = 0
     private let fileURL: URL
+    /// Where archives with the vectors written out as numbers were kept.
+    /// Read when there's nothing newer, and removed once the new file is
+    /// written.
+    private let legacyFileURL: URL
     private var watcher: FolderWatcher?
 
     /// BM25 index over `chunks`, built lazily and dropped whenever the corpus
     /// changes. Retrieval blends it with vector similarity.
     private var lexicalIndexCache: LexicalIndex?
 
+    /// A folder changed while a sync was already running. That sync may have
+    /// listed the folder before the change, so another pass follows it; the
+    /// change used to be dropped until something else touched the folder.
+    private var resyncRequested = false
+    /// Watched files that gave no text, with the modification date they had
+    /// then. They're skipped until they change, so a save elsewhere in the
+    /// folder doesn't extract them all over again (OCR included).
+    private var unreadableFiles: [String: Date] = [:]
+
+    /// Set while a sync is importing: each document's `save()` only marks the
+    /// archive dirty, and it's written in batches. The archive holds every
+    /// embedding, so rewriting it once per file made big folders crawl.
+    private var savesDeferred = false
+    private var hasUnsavedChanges = false
+
     init() {
         let dir = FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("LocalMind", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        fileURL = dir.appendingPathComponent("knowledge.json")
+        fileURL = dir.appendingPathComponent("knowledge-base.json")
+        legacyFileURL = dir.appendingPathComponent("knowledge.json")
         load()
         startWatchingIfNeeded()
     }
@@ -384,19 +936,28 @@ final class KnowledgeBaseStore {
     /// Chunks + embeds off the main actor, then commits the result. Returns the
     /// number of chunks indexed (0 if the text yielded no usable vectors).
     @discardableResult
-    func addDocument(name: String, text: String, collection: String? = nil, sourcePath: String? = nil, fileModifiedAt: Date? = nil) async -> Int {
-        isIndexing = true
-        defer { isIndexing = false }
-
-        guard let provider = await resolveProvider() else { return 0 }
+    func addDocument(name: String, text: String, collection: String? = nil, sourcePath: String? = nil, fileModifiedAt: Date? = nil, webAddress: String? = nil) async -> Int {
+        indexingJobs += 1
+        defer { indexingJobs -= 1 }
 
         let documentID = UUID()
+        let pieces = EmbeddingService.chunk(text)
+        var provider: EmbeddingProvider?
         var produced: [KnowledgeChunk] = []
-        for piece in EmbeddingService.chunk(text) {
-            guard let embedding = await provider.embed(piece) else { continue }
-            produced.append(KnowledgeChunk(id: UUID(), documentID: documentID, text: piece, embedding: embedding))
+        // Embedding awaits, and meanwhile a rebuild can switch the store to
+        // another model, or a concurrent first import can lock it to one.
+        // Vectors from a different model aren't comparable, so a document
+        // embedded with the wrong one is embedded again with the store's.
+        for _ in 0..<2 {
+            guard let current = await resolveProvider() else { return 0 }
+            provider = current
+            produced = await current.embedPieces(pieces).map {
+                KnowledgeChunk(id: UUID(), documentID: documentID, text: $0.text, embedding: $0.vector)
+            }
+            if documents.isEmpty || current.id == embedderID { break }
         }
-        guard !produced.isEmpty else { return 0 }
+        guard let provider, !produced.isEmpty,
+              documents.isEmpty || provider.id == embedderID else { return 0 }
 
         // Re-importing the same file replaces the old copy instead of
         // duplicating its chunks — matched by source path when known,
@@ -416,7 +977,8 @@ final class KnowledgeBaseStore {
         if documents.isEmpty { embedderID = provider.id }
         documents.append(KnowledgeDocument(
             id: documentID, name: name, addedAt: Date(), chunkCount: produced.count,
-            collection: effectiveCollection, sourcePath: sourcePath, fileModifiedAt: fileModifiedAt
+            collection: effectiveCollection, sourcePath: sourcePath, fileModifiedAt: fileModifiedAt,
+            webAddress: webAddress
         ))
         chunks.append(contentsOf: produced)
         save()
@@ -429,12 +991,124 @@ final class KnowledgeBaseStore {
         save()
     }
 
+    /// Deletes a document because the user asked to. One synced from a
+    /// watched folder stays out of the knowledge base while its file stays
+    /// in the folder, instead of coming back on the next sync.
+    func deleteDocument(_ document: KnowledgeDocument) {
+        excludeFromSync([document])
+        removeDocument(document)
+    }
+
+    private func excludeFromSync(_ removed: [KnowledgeDocument]) {
+        for document in removed {
+            guard let path = document.sourcePath,
+                  watchedFolders.contains(where: { Self.isFile(path, inFolder: $0) }) else { continue }
+            excludedSourcePaths.insert(path)
+        }
+    }
+
+    /// How many of a watched folder's files were deleted by the user and are
+    /// being left out.
+    func excludedFileCount(inFolder folder: String) -> Int {
+        excludedSourcePaths.reduce(0) { $0 + (Self.isFile($1, inFolder: folder) ? 1 : 0) }
+    }
+
+    /// Indexes a folder's left-out files again.
+    func includeExcludedFiles(inFolder folder: String) async {
+        let before = excludedSourcePaths.count
+        excludedSourcePaths = excludedSourcePaths.filter { !Self.isFile($0, inFolder: folder) }
+        guard excludedSourcePaths.count != before else { return }
+        save()
+        await syncWatchedFolders()
+    }
+
+    /// Whether `path` lies inside `folder` (at any depth).
+    nonisolated static func isFile(_ path: String, inFolder folder: String) -> Bool {
+        path.hasPrefix(folder.hasSuffix("/") ? folder : folder + "/")
+    }
+
+    /// The exclusions still worth keeping after a folder was listed: one
+    /// whose file is gone from the folder is dropped, so a new file that
+    /// takes its name later is indexed.
+    nonisolated static func excludedPaths(
+        _ excluded: Set<String>,
+        afterListing folder: String,
+        livePaths: Set<String>
+    ) -> Set<String> {
+        excluded.filter { !isFile($0, inFolder: folder) || livePaths.contains($0) }
+    }
+
     /// Moves a document into a collection (nil = uncategorised).
     func setCollection(_ collection: String?, for document: KnowledgeDocument) {
         guard let index = documents.firstIndex(where: { $0.id == document.id }) else { return }
         let trimmed = collection?.trimmingCharacters(in: .whitespacesAndNewlines)
         documents[index].collection = (trimmed?.isEmpty ?? true) ? nil : trimmed
         save()
+    }
+
+    /// How many documents a collection holds.
+    func documentCount(inCollection name: String) -> Int {
+        documents.reduce(0) { $0 + ($1.collection == name ? 1 : 0) }
+    }
+
+    /// Whether any of a collection's documents come from a watched folder.
+    func collectionHasWatchedFiles(_ name: String) -> Bool {
+        documents.contains { document in
+            document.collection == name && watchedFolders.contains { folder in
+                document.sourcePath?.hasPrefix(folder + "/") == true
+            }
+        }
+    }
+
+    /// Renames a collection, or merges it into another when `newName` is
+    /// already one (matched ignoring case, so "notes" joins "Notes").
+    /// Returns the name the documents ended up under, or nil if nothing
+    /// changed.
+    @discardableResult
+    func renameCollection(_ name: String, to newName: String) -> String? {
+        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != name else { return nil }
+        let target = collections.first {
+            $0 != name && $0.caseInsensitiveCompare(trimmed) == .orderedSame
+        } ?? trimmed
+        var changed = false
+        for index in documents.indices where documents[index].collection == name {
+            documents[index].collection = target
+            changed = true
+        }
+        guard changed else { return nil }
+        save()
+        return target
+    }
+
+    /// Ends a collection: its documents stay, ungrouped, or are deleted.
+    func dissolveCollection(_ name: String, deletingDocuments: Bool) {
+        if deletingDocuments {
+            let removed = documents.filter { $0.collection == name }
+            let doomed = Set(removed.map(\.id))
+            guard !doomed.isEmpty else { return }
+            excludeFromSync(removed)
+            chunks.removeAll { doomed.contains($0.documentID) }
+            documents.removeAll { doomed.contains($0.id) }
+        } else {
+            for index in documents.indices where documents[index].collection == name {
+                documents[index].collection = nil
+            }
+        }
+        save()
+    }
+
+    /// A subscription list (an agent's or project's collections) after
+    /// `old` was renamed to `new`, without listing `new` twice when it was
+    /// merged into a collection already on the list.
+    nonisolated static func renamingSubscription(_ list: [String]?, from old: String, to new: String) -> [String]? {
+        guard let list, list.contains(old) else { return list }
+        var result: [String] = []
+        for name in list {
+            let mapped = name == old ? new : name
+            if !result.contains(mapped) { result.append(mapped) }
+        }
+        return result
     }
 
     func clear() {
@@ -471,49 +1145,68 @@ final class KnowledgeBaseStore {
         guard !documents.isEmpty else { return ReindexSummary() }
 
         let targetID = providerID ?? embedderID
+        let switching = targetID != embedderID
         let target = provider(forID: targetID)
         guard await target.probe() else { return ReindexSummary() }
 
-        isIndexing = true
-        defer { isIndexing = false }
+        indexingJobs += 1
+        defer { indexingJobs -= 1 }
 
         var summary = ReindexSummary()
-        var rebuiltChunks: [KnowledgeChunk] = []
-        var rebuiltDocuments: [KnowledgeDocument] = []
+        var rebuilt: [UUID: [KnowledgeChunk]] = [:]
 
-        for document in documents {
-            guard let text = await sourceText(for: document) else {
-                // Keep what's already indexed rather than silently losing the
-                // document — unless we're changing embedder, where stale
-                // vectors would be incomparable with everything else.
-                if providerID == nil || providerID == embedderID {
-                    rebuiltDocuments.append(document)
-                    rebuiltChunks.append(contentsOf: chunks.filter { $0.documentID == document.id })
+        // Every await below lets the user (or a watched folder) import,
+        // delete, re-file or clear documents, so the rebuild works from IDs
+        // and reconciles with the live library at the end instead of
+        // overwriting it with a snapshot.
+        var visited = Set<UUID>()
+        var queue = documents
+        while !queue.isEmpty {
+            for document in queue {
+                visited.insert(document.id)
+                guard documents.contains(where: { $0.id == document.id }) else { continue } // deleted meanwhile
+                guard let text = await sourceText(for: document) else {
+                    summary.failed += 1
+                    continue
                 }
-                summary.failed += 1
-                continue
+                let produced = await target.embedPieces(EmbeddingService.chunk(text)).map {
+                    KnowledgeChunk(id: UUID(), documentID: document.id, text: $0.text, embedding: $0.vector)
+                }
+                guard !produced.isEmpty else {
+                    summary.failed += 1
+                    continue
+                }
+                rebuilt[document.id] = produced
+                summary.rebuilt += 1
+                summary.chunks += produced.count
             }
-
-            var produced: [KnowledgeChunk] = []
-            for piece in EmbeddingService.chunk(text) {
-                guard let embedding = await target.embed(piece) else { continue }
-                produced.append(KnowledgeChunk(id: UUID(), documentID: document.id, text: piece, embedding: embedding))
-            }
-            guard !produced.isEmpty else {
-                summary.failed += 1
-                continue
-            }
-
-            var updated = document
-            updated.chunkCount = produced.count
-            rebuiltDocuments.append(updated)
-            rebuiltChunks.append(contentsOf: produced)
-            summary.rebuilt += 1
-            summary.chunks += produced.count
+            // While switching embedders, documents imported mid-rebuild were
+            // embedded with the old model and need the new one too. Otherwise
+            // they're already current and are kept as they are.
+            queue = switching ? documents.filter { !visited.contains($0.id) } : []
         }
 
-        documents = rebuiltDocuments
-        chunks = rebuiltChunks
+        // Commit against the library as it is now: documents deleted during
+        // the rebuild stay deleted, collection changes stay, and the order is
+        // the live one. A document that couldn't be rebuilt keeps its old
+        // vectors — unless the embedder changed, where they'd be
+        // incomparable with everything else.
+        var finalDocuments: [KnowledgeDocument] = []
+        var finalChunks: [KnowledgeChunk] = []
+        let existing = Dictionary(grouping: chunks, by: \.documentID)
+        for document in documents {
+            if let produced = rebuilt[document.id] {
+                var updated = document
+                updated.chunkCount = produced.count
+                finalDocuments.append(updated)
+                finalChunks.append(contentsOf: produced)
+            } else if !switching {
+                finalDocuments.append(document)
+                finalChunks.append(contentsOf: existing[document.id] ?? [])
+            }
+        }
+        documents = finalDocuments
+        chunks = finalChunks
         embedderID = targetID
         save()
         return summary
@@ -582,16 +1275,21 @@ final class KnowledgeBaseStore {
         var vectorRanking: [UUID] = []
         var vectorScores: [UUID: Double] = [:]
         if let provider = await resolveProvider(), let queryVector = await provider.embed(query) {
-            let scored = searchable
-                .map { (id: $0.id, score: EmbeddingService.cosineSimilarity(queryVector, $0.embedding)) }
-                .filter { $0.score >= threshold }
-                .sorted { $0.score > $1.score }
+            // Off the main actor: a large knowledge base is many thousands
+            // of vectors to score, and the window shouldn't stall meanwhile.
+            let candidates = searchable
+            let scored = await Task.detached(priority: .userInitiated) {
+                candidates
+                    .map { (id: $0.id, score: EmbeddingService.cosineSimilarity(queryVector, $0.embedding)) }
+                    .filter { $0.score >= threshold }
+                    .sorted { $0.score > $1.score }
+            }.value
             vectorRanking = scored.map(\.id)
             vectorScores = Dictionary(scored.map { ($0.id, $0.score) }, uniquingKeysWith: { first, _ in first })
         }
 
         // Keyword leg.
-        let lexicalScores = lexicalIndex(for: searchable).scores(for: query)
+        let lexicalScores = await lexicalScores(of: query, in: searchable)
         let lexicalRanking = lexicalScores
             .sorted { $0.value > $1.value }
             .map(\.key)
@@ -601,6 +1299,10 @@ final class KnowledgeBaseStore {
 
         let byID = Dictionary(searchable.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let names = Dictionary(documents.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        let addresses = Dictionary(
+            documents.compactMap { document in document.webAddress.map { (document.id, $0) } },
+            uniquingKeysWith: { first, _ in first }
+        )
 
         return fused
             .sorted { lhs, rhs in
@@ -618,25 +1320,32 @@ final class KnowledgeBaseStore {
                     text: chunk.text,
                     // Report the semantic score when there is one; it's what
                     // the UI has always shown as match strength.
-                    score: vectorScores[entry.key] ?? entry.value
+                    score: vectorScores[entry.key] ?? entry.value,
+                    webAddress: addresses[chunk.documentID]
                 )
             }
     }
 
     /// The BM25 index for `searchable`, rebuilt when the corpus it was built
     /// from no longer matches (documents added, removed, or re-indexed).
-    private func lexicalIndex(for searchable: [KnowledgeChunk]) -> LexicalIndex {
+    /// The keyword scores of `searchable` for `query`. Building the index
+    /// and scoring both happen off the main actor: tokenising a large
+    /// knowledge base took long enough to stall the window.
+    private func lexicalScores(of query: String, in searchable: [KnowledgeChunk]) async -> [UUID: Double] {
         // A collection-filtered query works over a subset, so only the
         // full-corpus index is worth caching.
-        guard searchable.count == chunks.count else {
-            return LexicalIndex(documents: searchable.map { ($0.id, $0.text) })
+        let isWholeCorpus = searchable.count == chunks.count
+        if isWholeCorpus, let cached = lexicalIndexCache, cached.count == chunks.count {
+            return await Task.detached(priority: .userInitiated) { cached.scores(for: query) }.value
         }
-        if let cached = lexicalIndexCache, cached.count == chunks.count {
-            return cached
+        let version = chunksVersion
+        let index = await Task.detached(priority: .userInitiated) {
+            LexicalIndex(documents: searchable.map { ($0.id, $0.text) })
+        }.value
+        if isWholeCorpus, version == chunksVersion {
+            lexicalIndexCache = index
         }
-        let index = LexicalIndex(documents: chunks.map { ($0.id, $0.text) })
-        lexicalIndexCache = index
-        return index
+        return await Task.detached(priority: .userInitiated) { index.scores(for: query) }.value
     }
 
     // MARK: - Watched Folders
@@ -656,6 +1365,7 @@ final class KnowledgeBaseStore {
     /// Stops watching a folder and removes the documents it contributed.
     func removeWatchedFolder(_ path: String) {
         watchedFolders.removeAll { $0 == path }
+        excludedSourcePaths = excludedSourcePaths.filter { !Self.isFile($0, inFolder: path) }
         for document in documents where document.sourcePath?.hasPrefix(path + "/") == true {
             chunks.removeAll { $0.documentID == document.id }
             documents.removeAll { $0.id == document.id }
@@ -667,14 +1377,43 @@ final class KnowledgeBaseStore {
     /// Reconciles the index with what's on disk: imports new files, re-imports
     /// changed ones, and drops documents whose source file disappeared.
     func syncWatchedFolders() async {
-        guard !watchedFolders.isEmpty, !isSyncing else { return }
+        guard !watchedFolders.isEmpty else { return }
+        guard !isSyncing else {
+            resyncRequested = true
+            return
+        }
         isSyncing = true
-        defer { isSyncing = false }
+        savesDeferred = true
+        defer {
+            savesDeferred = false
+            if hasUnsavedChanges { save() }
+            isSyncing = false
+        }
 
+        repeat {
+            resyncRequested = false
+            await syncPass()
+        } while resyncRequested && !watchedFolders.isEmpty
+    }
+
+    private func syncPass() async {
+        var importedSinceSave = 0
         for folder in watchedFolders {
+            // A folder that isn't there right now (an unplugged drive, an
+            // unmounted share) is skipped, not read as empty: that removed
+            // every document it held, all to be embedded again on its return.
+            var isDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: folder, isDirectory: &isDirectory),
+                  isDirectory.boolValue else { continue }
+
             let folderURL = URL(fileURLWithPath: folder)
             let files = DocumentImporter.collectSupportedFiles(from: [folderURL])
             let livePaths = Set(files.map(\.path))
+            let stillExcluded = Self.excludedPaths(excludedSourcePaths, afterListing: folder, livePaths: livePaths)
+            if stillExcluded != excludedSourcePaths {
+                excludedSourcePaths = stillExcluded
+                save()
+            }
 
             // Files that vanished → remove their documents.
             for document in documents
@@ -684,23 +1423,46 @@ final class KnowledgeBaseStore {
             }
 
             let collection = folderURL.lastPathComponent
-            for file in files {
+            for file in files where !excludedSourcePaths.contains(file.path) {
                 let modified = (try? FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate]) as? Date
-                if let existing = documents.first(where: { $0.sourcePath == file.path }) {
+                let existing = documents.first(where: { $0.sourcePath == file.path })
+                if let existing {
                     guard let modified, let known = existing.fileModifiedAt, modified > known else { continue }
-                    removeDocument(existing) // changed on disk → re-import below
+                    // Changed on disk. addDocument replaces the old copy once
+                    // the new one is indexed; removing it first lost the
+                    // document whenever the new version couldn't be read.
                 }
+                if let modified, unreadableFiles[file.path] == modified { continue }
                 guard let text = await DocumentImporter.extractTextInBackground(from: file),
-                      !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+                      !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    if let modified { unreadableFiles[file.path] = modified }
+                    continue
+                }
+                unreadableFiles[file.path] = nil
                 await addDocument(
                     name: file.lastPathComponent,
                     text: text,
-                    collection: collection,
+                    // A file already indexed keeps its collection (nil lets
+                    // addDocument carry it over), so a renamed or ungrouped
+                    // collection isn't reset to the folder's name on an edit.
+                    collection: existing == nil ? collection : nil,
                     sourcePath: file.path,
                     fileModifiedAt: modified
                 )
+                // Still write now and then, so quitting mid-sync loses little.
+                importedSinceSave += 1
+                if importedSinceSave >= 25 {
+                    importedSinceSave = 0
+                    flushDeferredSave()
+                }
             }
         }
+    }
+
+    private func flushDeferredSave() {
+        guard hasUnsavedChanges else { return }
+        hasUnsavedChanges = false
+        writeArchive()
     }
 
     private func startWatchingIfNeeded() {
@@ -717,18 +1479,68 @@ final class KnowledgeBaseStore {
     // MARK: - Persistence
 
     private func load() {
-        guard let data = try? Data(contentsOf: fileURL),
-              let archive = try? JSONDecoder().decode(KnowledgeArchive.self, from: data) else { return }
+        let source = FileManager.default.fileExists(atPath: fileURL.path) ? fileURL : legacyFileURL
+        guard let data = try? Data(contentsOf: source) else { return }
+        let archive: KnowledgeArchive
+        do {
+            archive = try JSONDecoder().decode(KnowledgeArchive.self, from: data)
+        } catch {
+            UnreadableFile.setAside(source, error: error)
+            return
+        }
         documents = archive.documents
         chunks = archive.chunks
         embedderID = archive.embedderID ?? "apple"
         watchedFolders = archive.watchedFolders ?? []
+        excludedSourcePaths = Set(archive.excludedSourcePaths ?? [])
+        // Rewritten once in the compact form, so later launches are quick.
+        if source == legacyFileURL { writeArchive() }
     }
 
     private func save() {
-        let archive = KnowledgeArchive(documents: documents, chunks: chunks, embedderID: embedderID, watchedFolders: watchedFolders)
-        if let data = try? JSONEncoder().encode(archive) {
-            try? data.write(to: fileURL, options: .atomic)
+        if savesDeferred {
+            hasUnsavedChanges = true
+            return
         }
+        hasUnsavedChanges = false
+        writeArchive()
+    }
+
+    private func writeArchive() {
+        let archive = KnowledgeArchive(
+            documents: documents,
+            chunks: chunks,
+            embedderID: embedderID,
+            watchedFolders: watchedFolders,
+            excludedSourcePaths: excludedSourcePaths.isEmpty ? nil : excludedSourcePaths.sorted()
+        )
+        // It holds every vector, so it can run to tens of megabytes:
+        // encoded and written off the main thread, in order.
+        let url = fileURL, legacyURL = legacyFileURL
+        let tickets = saveTickets, ticket = tickets.issue()
+        Self.saveQueue.async {
+            // A newer save is queued behind this one and holds everything
+            // this one does: importing fifty files used to encode and write
+            // the whole archive fifty times over.
+            guard tickets.isLatest(ticket) else { return }
+            do {
+                try JSONEncoder().encode(archive).write(to: url, options: .atomic)
+                try? FileManager.default.removeItem(at: legacyURL)
+            } catch {
+                Self.logger.error("Knowledge base not saved: \(error.localizedDescription, privacy: .public)")
+                SaveFailureReporter.report(error)
+            }
+        }
+    }
+
+    nonisolated private static let logger = Logger(subsystem: "com.localmind.app", category: "KnowledgeBase")
+
+    private nonisolated static let saveQueue = DispatchQueue(label: "com.localmind.knowledge-save", qos: .utility)
+    /// One per store: each writes its own file.
+    private let saveTickets = LatestTicket()
+
+    /// Blocks until every save asked for so far is on disk.
+    nonisolated static func waitForPendingSaves() {
+        saveQueue.sync {}
     }
 }

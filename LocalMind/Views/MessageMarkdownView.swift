@@ -6,39 +6,349 @@
 import SwiftUI
 import AppKit
 
-enum MarkdownBlock: Hashable {
+nonisolated enum MarkdownBlock: Hashable, Sendable {
     case text(String)
     case code(language: String, code: String)
     case image(source: String)
+    case heading(level: Int, text: String)
+    case rule
+    case table(MarkdownTable)
+    case list([MarkdownListItem])
+    case quote(String)
+    /// A file attached to a message ("📄 name:" over its text in a fence),
+    /// shown folded: its text is often thousands of lines.
+    case attachment(name: String, text: String)
+}
+
+/// One item of a bulleted, numbered or task list.
+nonisolated struct MarkdownListItem: Hashable, Sendable {
+    /// Nesting depth, 0 for the outermost list.
+    var level: Int
+    /// What's shown before the text: a bullet, "3." or a checkbox.
+    var marker: String
+    var text: String
+}
+
+/// A GitHub-style pipe table.
+nonisolated struct MarkdownTable: Hashable, Sendable {
+    enum Alignment: Hashable, Sendable { case leading, center, trailing }
+
+    var header: [String]
+    var alignments: [Alignment]
+    /// Each row has exactly as many cells as the header.
+    var rows: [[String]]
 }
 
 struct MessageMarkdownView: View {
     let text: String
+    /// The words Find in Conversation is on, marked where they appear.
+    @Environment(\.revealedText) private var revealedText
+    @Environment(\.messageTextSize) private var textSize
 
-    private var blocks: [MarkdownBlock] {
+    private var blocks: [MarkdownBlock] { Self.cachedParse(text) }
+
+    /// Rows are rebuilt as a long chat scrolls, and each rebuild parsed its
+    /// message again; finished messages don't change, so their blocks are
+    /// kept.
+    /// NSCache is safe to use from any thread.
+    private nonisolated(unsafe) static let parseCache: NSCache<NSString, ParsedBlocks> = {
+        let cache = NSCache<NSString, ParsedBlocks>()
+        cache.countLimit = 400
+        return cache
+    }()
+
+    private nonisolated final class ParsedBlocks {
+        let blocks: [MarkdownBlock]
+        init(_ blocks: [MarkdownBlock]) { self.blocks = blocks }
+    }
+
+    nonisolated static func cachedParse(_ text: String) -> [MarkdownBlock] {
+        let key = text as NSString
+        if let cached = parseCache.object(forKey: key) { return cached.blocks }
+        let blocks = parse(text)
+        parseCache.setObject(ParsedBlocks(blocks), forKey: key)
+        return blocks
+    }
+
+    /// Splits a message into renderable blocks. `Text` only understands
+    /// inline markdown, so headings, rules, tables, fenced code and images are
+    /// lifted out here; they used to show as raw "##", "---" and pipes.
+    nonisolated static func parse(_ text: String) -> [MarkdownBlock] {
         var result: [MarkdownBlock] = []
-        let components = text.components(separatedBy: "```")
-
-        for (index, component) in components.enumerated() {
-            if index % 2 == 0 {
-                let trimmed = component.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !trimmed.isEmpty else { continue }
-                result.append(contentsOf: splitTextAndImages(trimmed))
-            } else {
-                let lines = component.components(separatedBy: .newlines)
-                if let firstLine = lines.first {
-                    let language = firstLine.trimmingCharacters(in: .whitespaces)
-                    let code = lines.dropFirst().joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-                    result.append(.code(language: language, code: code))
+        let segments = MarkdownFence.segments(of: text)
+        var index = 0
+        while index < segments.count {
+            switch segments[index] {
+            case .prose(var lines):
+                // "📄 name:" right above an unlabelled block is a file the
+                // user attached; its text becomes the attachment.
+                var attachment: MarkdownBlock?
+                if index + 1 < segments.count,
+                   case .code(let fence, let codeLines) = segments[index + 1], fence.info.isEmpty,
+                   let last = lines.lastIndex(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }),
+                   let name = attachmentName(in: lines[last]) {
+                    lines.removeSubrange(last...)
+                    attachment = .attachment(name: name, text: codeBody(codeLines, fenceIndent: fence.indent))
                 }
+                appendProse(lines, to: &result)
+                if let attachment {
+                    result.append(attachment)
+                    index += 1
+                }
+            case .code(let fence, let lines):
+                result.append(.code(language: fence.info, code: codeBody(lines, fenceIndent: fence.indent)))
             }
+            index += 1
         }
         return result
     }
 
+    private nonisolated static func appendProse(_ lines: [String], to result: inout [MarkdownBlock]) {
+        let trimmed = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        for block in splitTextAndImages(trimmed) {
+            if case .text(let run) = block {
+                result.append(contentsOf: splitHeadingsAndRules(run))
+            } else {
+                result.append(block)
+            }
+        }
+    }
+
+    /// The file name in an attachment's "📄 name:" line.
+    nonisolated static func attachmentName(in line: String) -> String? {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard trimmed.hasPrefix("📄 "), trimmed.hasSuffix(":") else { return nil }
+        let name = trimmed.dropFirst(2).dropLast().trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? nil : name
+    }
+
+    /// A fence's lines as code. Indentation is kept: trimming all whitespace
+    /// stripped the first line's, so an indented snippet came out skewed.
+    /// As in CommonMark, a fence indented N spaces takes up to N off each line.
+    nonisolated static func codeBody(_ lines: [String], fenceIndent: Int) -> String {
+        var lines = lines.map { line -> String in
+            let spaces = min(fenceIndent, line.prefix(while: { $0 == " " }).count)
+            return String(line.dropFirst(spaces))
+        }
+        while let first = lines.first, first.trimmingCharacters(in: .whitespaces).isEmpty { lines.removeFirst() }
+        while let last = lines.last, last.trimmingCharacters(in: .whitespaces).isEmpty { lines.removeLast() }
+        return lines.joined(separator: "\n")
+    }
+
+    /// Lifts ATX headings ("## Title"), thematic breaks ("---"), pipe tables,
+    /// lists and block quotes out of a text run; everything else stays
+    /// together as inline-markdown text.
+    nonisolated static func splitHeadingsAndRules(_ text: String) -> [MarkdownBlock] {
+        var blocks: [MarkdownBlock] = []
+        var buffer: [String] = []
+        func flush() {
+            let joined = buffer.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+            if !joined.isEmpty { blocks.append(.text(joined)) }
+            buffer.removeAll()
+        }
+        let lines = text.components(separatedBy: "\n")
+        var index = 0
+        while index < lines.count {
+            let line = lines[index]
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if let found = table(in: lines, at: index) {
+                flush()
+                blocks.append(.table(found.0))
+                index = found.1
+                continue
+            }
+            if trimmed.hasPrefix(">") {
+                flush()
+                var quoted: [String] = []
+                while index < lines.count {
+                    let quoteLine = lines[index].trimmingCharacters(in: .whitespaces)
+                    guard quoteLine.hasPrefix(">") else { break }
+                    var content = quoteLine.dropFirst()
+                    if content.first == " " { content = content.dropFirst() }
+                    quoted.append(String(content))
+                    index += 1
+                }
+                let text = quoted.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+                if !text.isEmpty { blocks.append(.quote(text)) }
+                continue
+            }
+            if listMarker(in: line) != nil, !isRule(trimmed) {
+                flush()
+                let (items, next) = list(in: lines, at: index)
+                blocks.append(.list(items))
+                index = next
+                continue
+            }
+            index += 1
+            if let level = headingLevel(of: trimmed) {
+                flush()
+                var title = trimmed.dropFirst(level).trimmingCharacters(in: .whitespaces)
+                // A closing run of #s is decoration ("## Title ##").
+                while title.hasSuffix("#") { title.removeLast() }
+                blocks.append(.heading(level: level, text: title.trimmingCharacters(in: .whitespaces)))
+            } else if isRule(trimmed) {
+                flush()
+                blocks.append(.rule)
+            } else {
+                buffer.append(line)
+            }
+        }
+        flush()
+        return blocks
+    }
+
+    /// 1–6 for "# " … "###### "; nil otherwise ("#hashtag" isn't a heading).
+    nonisolated static func headingLevel(of line: String) -> Int? {
+        let hashes = line.prefix(while: { $0 == "#" }).count
+        guard (1...6).contains(hashes) else { return nil }
+        let rest = line.dropFirst(hashes)
+        guard let first = rest.first, first == " " || first == "\t" else { return nil }
+        guard !rest.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        return hashes
+    }
+
+    /// A table whose header row is `lines[index]`, and the index of the
+    /// first line after it. As on GitHub, the header must be followed by a
+    /// delimiter row ("|---|:-:|") with the same number of cells; the body
+    /// runs until a blank line or a line without a pipe.
+    nonisolated static func table(in lines: [String], at index: Int) -> (MarkdownTable, Int)? {
+        guard index + 1 < lines.count, lines[index].contains("|"),
+              let alignments = delimiterAlignments(lines[index + 1]) else { return nil }
+        let header = tableCells(lines[index])
+        guard header.count == alignments.count else { return nil }
+        var rows: [[String]] = []
+        var next = index + 2
+        while next < lines.count {
+            let line = lines[next]
+            guard line.contains("|"), !line.trimmingCharacters(in: .whitespaces).isEmpty else { break }
+            let cells = tableCells(line)
+            rows.append((0..<header.count).map { $0 < cells.count ? cells[$0] : "" })
+            next += 1
+        }
+        return (MarkdownTable(header: header, alignments: alignments, rows: rows), next)
+    }
+
+    /// The column alignments a delimiter row sets, or nil if it isn't one.
+    private nonisolated static func delimiterAlignments(_ line: String) -> [MarkdownTable.Alignment]? {
+        guard line.contains("|") else { return nil }
+        var alignments: [MarkdownTable.Alignment] = []
+        for cell in tableCells(line) {
+            let dashes = cell.trimmingCharacters(in: CharacterSet(charactersIn: ":"))
+            guard !dashes.isEmpty, dashes.allSatisfy({ $0 == "-" }) else { return nil }
+            switch (cell.hasPrefix(":"), cell.hasSuffix(":")) {
+            case (true, true): alignments.append(.center)
+            case (false, true): alignments.append(.trailing)
+            default: alignments.append(.leading)
+            }
+        }
+        return alignments
+    }
+
+    /// A row's cells, split on pipes; the outer pipes are optional and `\|`
+    /// is a pipe inside a cell.
+    nonisolated static func tableCells(_ line: String) -> [String] {
+        var row = Substring(line.trimmingCharacters(in: .whitespaces))
+        if row.hasPrefix("|") { row = row.dropFirst() }
+        if row.hasSuffix("|"), !row.hasSuffix("\\|") { row = row.dropLast() }
+        var cells: [String] = []
+        var current = ""
+        var characters = row.makeIterator()
+        while let character = characters.next() {
+            if character == "\\" {
+                guard let following = characters.next() else { current.append(character); break }
+                if following != "|" { current.append(character) }
+                current.append(following)
+            } else if character == "|" {
+                cells.append(current.trimmingCharacters(in: .whitespaces))
+                current = ""
+            } else {
+                current.append(character)
+            }
+        }
+        cells.append(current.trimmingCharacters(in: .whitespaces))
+        return cells
+    }
+
+    /// A list item's indent, marker and text, or nil if the line isn't one.
+    /// "- ", "* ", "+ " start a bullet, "1. " or "1) " a numbered item.
+    nonisolated static func listMarker(in line: String) -> (indent: Int, marker: String, text: String)? {
+        let indent = line.prefix(while: { $0 == " " || $0 == "\t" })
+            .reduce(0) { $0 + ($1 == "\t" ? 4 : 1) }
+        let rest = line.drop(while: { $0 == " " || $0 == "\t" })
+        let marker: Substring
+        if let first = rest.first, "-*+".contains(first) {
+            marker = rest.prefix(1)
+        } else {
+            let digits = rest.prefix(while: { $0.isASCII && $0.isNumber })
+            guard (1...9).contains(digits.count),
+                  let delimiter = rest.dropFirst(digits.count).first, delimiter == "." || delimiter == ")" else { return nil }
+            marker = rest.prefix(digits.count + 1)
+        }
+        let afterMarker = rest.dropFirst(marker.count)
+        guard let space = afterMarker.first, space == " " || space == "\t" else { return nil }
+        let text = afterMarker.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return nil }
+        return (indent, String(marker), text)
+    }
+
+    /// The list starting at `lines[index]`, and the index of the first line
+    /// after it. Deeper-indented items nest; an indented line that isn't an
+    /// item continues the one before it; a blank line between items is
+    /// allowed, and anything else ends the list.
+    nonisolated static func list(in lines: [String], at index: Int) -> ([MarkdownListItem], Int) {
+        var items: [MarkdownListItem] = []
+        var indents: [Int] = []
+        var next = index
+        while next < lines.count {
+            let line = lines[next]
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if let parsed = listMarker(in: line), !isRule(trimmed) {
+                while indents.count > 1, let last = indents.last, parsed.indent < last { indents.removeLast() }
+                if indents.isEmpty || parsed.indent > indents[indents.count - 1] { indents.append(parsed.indent) }
+                let level = indents.count - 1
+                let shown = displayMarker(parsed.marker, level: level, text: parsed.text)
+                items.append(MarkdownListItem(level: level, marker: shown.marker, text: shown.text))
+            } else if trimmed.isEmpty {
+                // Keep going only if another item follows the blank line(s).
+                var lookahead = next + 1
+                while lookahead < lines.count, lines[lookahead].trimmingCharacters(in: .whitespaces).isEmpty {
+                    lookahead += 1
+                }
+                guard lookahead < lines.count, listMarker(in: lines[lookahead]) != nil else { break }
+                next = lookahead
+                continue
+            } else if let first = line.first, first == " " || first == "\t", !items.isEmpty,
+                      headingLevel(of: trimmed) == nil {
+                items[items.count - 1].text += " " + trimmed
+            } else {
+                break
+            }
+            next += 1
+        }
+        return (items, next)
+    }
+
+    /// Bullets become •, ◦ and ▪ by depth; numbers stay; "[ ]" and "[x]"
+    /// after a bullet become checkboxes.
+    private nonisolated static func displayMarker(_ marker: String, level: Int, text: String) -> (marker: String, text: String) {
+        guard "-*+".contains(marker) else { return (marker, text) }
+        let lowered = text.lowercased()
+        if lowered.hasPrefix("[ ] ") { return ("☐", String(text.dropFirst(4))) }
+        if lowered.hasPrefix("[x] ") { return ("☑", String(text.dropFirst(4))) }
+        let bullets = ["•", "◦", "▪"]
+        return (bullets[min(level, bullets.count - 1)], text)
+    }
+
+    private nonisolated static func isRule(_ line: String) -> Bool {
+        let compact = line.filter { $0 != " " }
+        guard compact.count >= 3, let first = compact.first, "-*_".contains(first) else { return false }
+        return compact.allSatisfy { $0 == first }
+    }
+
     /// Splits a text run on `![alt](src)` image markers and returns alternating
     /// text and image blocks. The src can be an http(s) URL or a `data:` URI.
-    private func splitTextAndImages(_ text: String) -> [MarkdownBlock] {
+    private nonisolated static func splitTextAndImages(_ text: String) -> [MarkdownBlock] {
         let pattern = #"!\[[^\]]*\]\(([^)]+)\)"#
         guard let regex = try? NSRegularExpression(pattern: pattern) else {
             return [.text(text)]
@@ -76,22 +386,181 @@ struct MessageMarkdownView: View {
             ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                 switch block {
                 case .text(let t):
-                    Text(LocalizedStringKey(t))
-                        .font(AppTheme.Typography.body)
+                    Self.inline(t, marking: revealedText)
+                        .font(Self.bodyFont(textSize))
                         .foregroundStyle(AppTheme.Colors.textPrimary)
                         .textSelection(.enabled)
                 case .code(let lang, let code):
                     CodeBlockView(language: lang, code: code)
+                case .attachment(let name, let attached):
+                    AttachmentBlockView(name: name, text: attached)
                 case .image(let source):
                     InlineImageView(source: source)
+                case .heading(let level, let title):
+                    Self.inline(title, marking: revealedText)
+                        .font(Self.headingFont(level, textSize: textSize))
+                        .foregroundStyle(AppTheme.Colors.textPrimary)
+                        .textSelection(.enabled)
+                        .padding(.top, level <= 2 ? AppTheme.Spacing.xs : 0)
+                case .rule:
+                    Divider()
+                case .table(let table):
+                    MarkdownTableView(table: table)
+                case .list(let items):
+                    MarkdownListView(items: items)
+                case .quote(let quoted):
+                    HStack(alignment: .top, spacing: AppTheme.Spacing.sm) {
+                        RoundedRectangle(cornerRadius: 1.5)
+                            .fill(AppTheme.Colors.textTertiary)
+                            .frame(width: 3)
+                        Self.inline(quoted, marking: revealedText)
+                            .font(Self.bodyFont(textSize))
+                            .foregroundStyle(AppTheme.Colors.textSecondary)
+                            .textSelection(.enabled)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
                 }
             }
+        }
+        // Answers can be steered by a document or web page the model read,
+        // so only web and mail links open. A localmind:// link would start a
+        // new request with its prompt, and file or app links run things.
+        .environment(\.openURL, OpenURLAction { url in
+            MarkdownHTML.isOpenableLink(url) ? .systemAction : .discarded
+        })
+    }
+}
+
+extension MessageMarkdownView {
+    /// Inline markdown as text, with `term` marked wherever it appears.
+    static func inline(_ markdown: String, marking term: String?) -> Text {
+        guard let marked = marked(markdown, term: term) else { return Text(LocalizedStringKey(markdown)) }
+        return Text(marked)
+    }
+
+    /// The inline markdown with every occurrence of `term` marked, ignoring
+    /// case and accents as Find does. nil when there's nothing to mark.
+    nonisolated static func marked(_ markdown: String, term: String?) -> AttributedString? {
+        guard let term = term?.trimmingCharacters(in: .whitespacesAndNewlines), !term.isEmpty,
+              markdown.localizedStandardContains(term),
+              var attributed = try? AttributedString(
+                markdown: markdown,
+                options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+              ) else { return nil }
+        var found = false
+        var start = attributed.startIndex
+        while start < attributed.endIndex,
+              let range = attributed[start...].range(of: term, options: [.caseInsensitive, .diacriticInsensitive]) {
+            attributed[range].backgroundColor = Color.yellow.opacity(0.45)
+            found = true
+            start = range.upperBound
+        }
+        return found ? attributed : nil
+    }
+
+    static func bodyFont(_ textSize: Double) -> Font {
+        .system(size: MessageTextSize.scaled(14, to: textSize))
+    }
+
+    static func headingFont(_ level: Int, textSize: Double = MessageTextSize.standard) -> Font {
+        switch level {
+        case 1: return .system(size: MessageTextSize.scaled(20, to: textSize), weight: .bold)
+        case 2: return .system(size: MessageTextSize.scaled(17, to: textSize), weight: .bold)
+        case 3: return .system(size: MessageTextSize.scaled(15, to: textSize), weight: .semibold)
+        default: return .system(size: MessageTextSize.scaled(14, to: textSize), weight: .semibold)
+        }
+    }
+}
+
+struct MarkdownListView: View {
+    let items: [MarkdownListItem]
+    @Environment(\.revealedText) private var revealedText
+    @Environment(\.messageTextSize) private var textSize
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                // The marker sits in its own column, so a wrapped line lines
+                // up with the text rather than running under the bullet.
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(item.marker)
+                        .font(MessageMarkdownView.bodyFont(textSize).monospacedDigit())
+                        .foregroundStyle(AppTheme.Colors.textSecondary)
+                    MessageMarkdownView.inline(item.text, marking: revealedText)
+                        .font(MessageMarkdownView.bodyFont(textSize))
+                        .foregroundStyle(AppTheme.Colors.textPrimary)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.leading, CGFloat(item.level) * 18)
+            }
+        }
+    }
+}
+
+struct MarkdownTableView: View {
+    let table: MarkdownTable
+    @Environment(\.messageTextSize) private var textSize
+
+    var body: some View {
+        Grid(alignment: .topLeading, horizontalSpacing: 0, verticalSpacing: 0) {
+            GridRow {
+                ForEach(Array(table.header.enumerated()), id: \.offset) { column, cell in
+                    self.cell(cell, column: column, isHeader: true)
+                }
+            }
+            ForEach(Array(table.rows.enumerated()), id: \.offset) { _, row in
+                Divider()
+                GridRow {
+                    ForEach(Array(row.enumerated()), id: \.offset) { column, cell in
+                        self.cell(cell, column: column, isHeader: false)
+                    }
+                }
+            }
+        }
+        .textSelection(.enabled)
+        .clipShape(RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusSmall))
+        .overlay(
+            RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusSmall)
+                .stroke(AppTheme.Colors.border, lineWidth: 1)
+        )
+    }
+
+    private func cell(_ text: String, column: Int, isHeader: Bool) -> some View {
+        let alignment = column < table.alignments.count ? table.alignments[column] : .leading
+        return Text(LocalizedStringKey(text))
+            .font(.system(size: MessageTextSize.scaled(13, to: textSize), weight: isHeader ? .semibold : .regular))
+            .foregroundStyle(AppTheme.Colors.textPrimary)
+            .multilineTextAlignment(Self.textAlignment(alignment))
+            .padding(.horizontal, AppTheme.Spacing.sm)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: Self.frameAlignment(alignment))
+            .background(isHeader ? AppTheme.Colors.codeHeader : Color.clear)
+    }
+
+    private static func textAlignment(_ alignment: MarkdownTable.Alignment) -> TextAlignment {
+        switch alignment {
+        case .leading: return .leading
+        case .center: return .center
+        case .trailing: return .trailing
+        }
+    }
+
+    private static func frameAlignment(_ alignment: MarkdownTable.Alignment) -> Alignment {
+        switch alignment {
+        case .leading: return .topLeading
+        case .center: return .top
+        case .trailing: return .topTrailing
         }
     }
 }
 
 struct InlineImageView: View {
     let source: String
+    /// Remote images wait for a click. Fetching them as soon as an answer
+    /// rendered let a model — or a web page a tool read into the chat —
+    /// smuggle conversation text out in the image's URL.
+    @State private var allowRemote = false
 
     var body: some View {
         if source.hasPrefix("data:") {
@@ -106,33 +575,139 @@ struct InlineImageView: View {
                     .font(AppTheme.Typography.captionSecondary)
                     .foregroundStyle(.secondary)
             }
-        } else if let url = URL(string: source) {
-            AsyncImage(url: url) { phase in
-                switch phase {
-                case .empty:
-                    ProgressView().frame(maxWidth: 480, minHeight: 100)
-                case .success(let image):
-                    image
-                        .resizable()
-                        .scaledToFit()
-                        .frame(maxWidth: 480)
-                        .cornerRadius(AppTheme.Dimensions.cornerRadiusSmall)
-                case .failure:
-                    Text("⚠️ Failed to load image")
+        } else if let url = URL(string: source),
+                  let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http" {
+            if allowRemote {
+                remoteImage(url)
+            } else {
+                Button {
+                    allowRemote = true
+                } label: {
+                    Label("Load image from \(url.host ?? "the web")", systemImage: "photo")
                         .font(AppTheme.Typography.captionSecondary)
-                        .foregroundStyle(.secondary)
-                @unknown default:
-                    EmptyView()
                 }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .help(source)
+            }
+        } else {
+            Text("⚠️ Image not shown: \(source.prefix(80))")
+                .font(AppTheme.Typography.captionSecondary)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func remoteImage(_ url: URL) -> some View {
+        AsyncImage(url: url) { phase in
+            switch phase {
+            case .empty:
+                ProgressView().frame(maxWidth: 480, minHeight: 100)
+            case .success(let image):
+                image
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: 480)
+                    .cornerRadius(AppTheme.Dimensions.cornerRadiusSmall)
+            case .failure:
+                Text("⚠️ Failed to load image")
+                    .font(AppTheme.Typography.captionSecondary)
+                    .foregroundStyle(.secondary)
+            @unknown default:
+                EmptyView()
             }
         }
     }
 
+    /// Decoded once, not on every redraw of the message.
     private func decodeDataURI(_ uri: String) -> NSImage? {
-        guard let commaIdx = uri.firstIndex(of: ",") else { return nil }
-        let base64Part = String(uri[uri.index(after: commaIdx)...])
-        guard let data = Data(base64Encoded: base64Part) else { return nil }
-        return NSImage(data: data)
+        DecodedImageCache.shared.image(forKey: "data-uri-\(uri.count)-\(uri.hashValue)") {
+            guard let commaIdx = uri.firstIndex(of: ",") else { return nil }
+            let base64Part = String(uri[uri.index(after: commaIdx)...])
+            guard let data = Data(base64Encoded: base64Part) else { return nil }
+            return NSImage(data: data)
+        }
+    }
+}
+
+/// An attached file's text, folded to a row that names it; expanding shows
+/// the text as it was sent.
+/// Find in Conversation's text, set on the message holding the current
+/// match, so a folded attachment that contains it opens to show it.
+private nonisolated struct RevealedTextKey: EnvironmentKey {
+    static let defaultValue: String? = nil
+}
+
+extension EnvironmentValues {
+    nonisolated var revealedText: String? {
+        get { self[RevealedTextKey.self] }
+        set { self[RevealedTextKey.self] = newValue }
+    }
+}
+
+struct AttachmentBlockView: View {
+    let name: String
+    let text: String
+
+    @State private var isExpanded = false
+    @Environment(\.revealedText) private var revealedText
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
+            Button {
+                withAnimation(AppTheme.Animations.quick) { isExpanded.toggle() }
+            } label: {
+                HStack(spacing: AppTheme.Spacing.sm) {
+                    Image(systemName: "doc.text")
+                        .foregroundStyle(AppTheme.Colors.accentPrimary)
+                    Text(name)
+                        .font(AppTheme.Typography.caption)
+                        .foregroundStyle(AppTheme.Colors.textPrimary)
+                        .lineLimit(1)
+                    Text(Self.size(of: text))
+                        .font(AppTheme.Typography.captionSecondary)
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(isExpanded ? "Hide the attached text" : "Show the attached text")
+            .accessibilityLabel("\(name), attached")
+            .accessibilityHint(isExpanded ? "Hides its text" : "Shows its text")
+
+            if isExpanded {
+                CodeBlockView(language: "", code: text)
+            }
+        }
+        .padding(AppTheme.Spacing.sm)
+        .background(
+            RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusSmall)
+                .fill(AppTheme.Colors.backgroundSecondary.opacity(0.6))
+        )
+        .onAppear(perform: revealIfFound)
+        .onChange(of: revealedText) { _, _ in revealIfFound() }
+    }
+
+    /// Opens when the search's current match is in this file's text: the
+    /// chat scrolled to the message, but the word was folded out of sight.
+    private func revealIfFound() {
+        guard !isExpanded, Self.contains(text, revealedText) else { return }
+        isExpanded = true
+    }
+
+    nonisolated static func contains(_ text: String, _ query: String?) -> Bool {
+        guard let query, !query.isEmpty else { return false }
+        return text.localizedStandardContains(query)
+    }
+
+    /// "12 lines", or the characters of a one-line text.
+    nonisolated static func size(of text: String) -> String {
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).count
+        return lines == 1 ? "\(text.count.formatted()) characters" : "\(lines.formatted()) lines"
     }
 }
 
@@ -142,6 +717,8 @@ struct CodeBlockView: View {
 
     @State private var didCopy = false
     @State private var isHovering = false
+    @State private var isHoveringSave = false
+    @Environment(\.messageTextSize) private var textSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -152,34 +729,141 @@ struct CodeBlockView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
+                Button(action: saveToFile) {
+                    Image(systemName: "square.and.arrow.down")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .padding(4)
+                        .background(isHoveringSave ? AppTheme.Colors.hover : Color.clear)
+                        .cornerRadius(4)
+                }
+                .buttonStyle(.plain)
+                .onHover { isHoveringSave = $0 }
+                .help("Save as a file…")
+                .accessibilityLabel("Save code as a file")
                 Button(action: copyToClipboard) {
                     Image(systemName: didCopy ? "checkmark" : "doc.on.doc")
                         .font(.system(size: 12))
                         .foregroundStyle(didCopy ? .green : .secondary)
                         .padding(4)
-                        .background(isHovering ? Color.white.opacity(0.1) : Color.clear)
+                        .background(isHovering ? AppTheme.Colors.hover : Color.clear)
                         .cornerRadius(4)
                 }
                 .buttonStyle(.plain)
                 .onHover { isHovering = $0 }
+                .help(didCopy ? "Copied" : "Copy code")
+                .accessibilityLabel(didCopy ? "Copied" : "Copy code")
             }
             .padding(.horizontal, AppTheme.Spacing.md)
             .padding(.vertical, AppTheme.Spacing.sm)
-            .background(Color.black.opacity(0.4))
+            .background(AppTheme.Colors.codeHeader)
 
-            Text(code)
-                .font(.system(size: 12, design: .monospaced))
+            Text(Self.cachedHighlight(code, language: language))
+                .font(.system(size: MessageTextSize.scaled(12, to: textSize), design: .monospaced))
                 .foregroundStyle(AppTheme.Colors.textPrimary)
                 .padding(AppTheme.Spacing.md)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .background(Color.black.opacity(0.2))
+        .background(AppTheme.Colors.codeBackground)
         .cornerRadius(AppTheme.Dimensions.cornerRadiusSmall)
         .overlay(
             RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusSmall)
                 .stroke(AppTheme.Colors.border, lineWidth: 1)
         )
+    }
+
+    /// Colouring a long block isn't free, and it was redone each time the
+    /// block's row came back into view.
+    private static let highlightCache: NSCache<NSString, Highlighted> = {
+        let cache = NSCache<NSString, Highlighted>()
+        cache.countLimit = 200
+        return cache
+    }()
+
+    private final class Highlighted {
+        let text: AttributedString
+        init(_ text: AttributedString) { self.text = text }
+    }
+
+    static func cachedHighlight(_ code: String, language: String) -> AttributedString {
+        let key = "\(language)\u{0}\(code)" as NSString
+        if let cached = highlightCache.object(forKey: key) { return cached.text }
+        let text = highlighted(code, language: language)
+        highlightCache.setObject(Highlighted(text), forKey: key)
+        return text
+    }
+
+    /// `code` with its keywords, strings, comments and numbers coloured,
+    /// for the languages `SyntaxHighlighter` knows; plain otherwise.
+    static func highlighted(_ code: String, language: String) -> AttributedString {
+        guard let grammar = SyntaxHighlighter.grammar(for: language) else { return AttributedString(code) }
+        let characters = Array(code)
+        var result = AttributedString()
+        var position = 0
+        for token in SyntaxHighlighter.tokens(in: characters, grammar: grammar) {
+            if token.range.lowerBound > position {
+                result += AttributedString(String(characters[position..<token.range.lowerBound]))
+            }
+            var piece = AttributedString(String(characters[token.range]))
+            piece.foregroundColor = color(for: token.kind)
+            result += piece
+            position = token.range.upperBound
+        }
+        if position < characters.count {
+            result += AttributedString(String(characters[position...]))
+        }
+        return result
+    }
+
+    /// System colours, so they hold up on the light and the dark code
+    /// background alike.
+    private static func color(for kind: SyntaxHighlighter.Kind) -> Color {
+        switch kind {
+        case .keyword: return Color(nsColor: .systemPurple)
+        case .string: return Color(nsColor: .systemRed)
+        case .comment: return Color(nsColor: .secondaryLabelColor)
+        case .number: return Color(nsColor: .systemBlue)
+        }
+    }
+
+    /// A name to save a block of `language` under: "code.py" for Python,
+    /// "Dockerfile" for a Dockerfile, "code.txt" when the language is unknown.
+    nonisolated static func suggestedFileName(for language: String) -> String {
+        let key = language.trimmingCharacters(in: .whitespaces).lowercased()
+        let names: [String: String] = ["dockerfile": "Dockerfile", "makefile": "Makefile", "make": "Makefile"]
+        if let name = names[key] { return name }
+        let extensions: [String: String] = [
+            "swift": "swift", "python": "py", "py": "py", "javascript": "js", "js": "js",
+            "typescript": "ts", "ts": "ts", "tsx": "tsx", "jsx": "jsx",
+            "shell": "sh", "bash": "sh", "sh": "sh", "zsh": "zsh", "fish": "fish",
+            "go": "go", "golang": "go", "rust": "rs", "rs": "rs",
+            "c": "c", "h": "h", "cpp": "cpp", "c++": "cpp", "cc": "cpp", "hpp": "hpp",
+            "objc": "m", "objective-c": "m", "objectivec": "m", "java": "java",
+            "kotlin": "kt", "kt": "kt", "csharp": "cs", "c#": "cs", "cs": "cs",
+            "dart": "dart", "php": "php", "sql": "sql", "json": "json",
+            "yaml": "yml", "yml": "yml", "toml": "toml", "ini": "ini",
+            "html": "html", "xml": "xml", "svg": "svg", "css": "css", "scss": "scss",
+            "ruby": "rb", "rb": "rb", "lua": "lua", "markdown": "md", "md": "md",
+            "r": "r", "perl": "pl", "scala": "scala", "haskell": "hs", "elixir": "ex",
+            "powershell": "ps1", "applescript": "applescript", "csv": "csv", "diff": "diff"
+        ]
+        return "code." + (extensions[key] ?? "txt")
+    }
+
+    private func saveToFile() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = Self.suggestedFileName(for: language)
+        panel.canCreateDirectories = true
+        let text = code
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            do {
+                try text.write(to: url, atomically: true, encoding: .utf8)
+            } catch {
+                NSAlert(error: error).runModal()
+            }
+        }
     }
 
     private func copyToClipboard() {

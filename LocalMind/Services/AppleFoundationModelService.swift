@@ -152,11 +152,10 @@ final class AppleFoundationModelService: AIServiceProtocol, @unchecked Sendable 
     let backendName = "Apple Intelligence"
     let backend: AIBackend = .appleFoundationModels
 
-    private var session: LanguageModelSession?
+    init() {}
 
-    init() {
-        // Session is created lazily on first use.
-    }
+    /// The on-device model's context window, prompt and answer together.
+    static let contextWindow = 4096
 
     // MARK: - Availability
 
@@ -174,28 +173,43 @@ final class AppleFoundationModelService: AIServiceProtocol, @unchecked Sendable 
 
     // MARK: - Session Management
 
-    /// Returns the existing session or creates a new one.
-    private func getOrCreateSession() -> LanguageModelSession {
-        if let session {
-            return session
-        }
-        let newSession = LanguageModelSession()
-        self.session = newSession
-        return newSession
-    }
-
-    /// A session wired to the given tools. Tools are fixed at session
-    /// construction, so a turn that offers a different set needs its own
-    /// session rather than the cached one.
-    private func session(withTools tools: [AITool]) -> (session: LanguageModelSession, bridges: [MCPBridgeTool]) {
+    /// A fresh session for every request, wired to that request's tools.
+    ///
+    /// A session keeps its own transcript, and the prompt already carries the
+    /// conversation. Reusing one session re-sent every earlier exchange on
+    /// each turn — across every chat, titles and summaries included — until
+    /// the on-device context window overflowed after a few messages. It also
+    /// failed outright when two requests overlapped, such as a title being
+    /// generated while an answer streamed.
+    private func makeSession(tools: [AITool]) -> (session: LanguageModelSession, bridges: [MCPBridgeTool]) {
         let bridges = tools.compactMap { MCPBridgeTool(tool: $0) }
-        guard !bridges.isEmpty else { return (getOrCreateSession(), []) }
-        return (LanguageModelSession(tools: bridges), bridges)
+        let session = bridges.isEmpty ? LanguageModelSession() : LanguageModelSession(tools: bridges)
+        return (session, bridges)
     }
 
-    /// Resets the session, clearing all conversation context.
-    func resetSession() {
-        session = nil
+    /// The user's temperature and response length, which were ignored here.
+    private func options(from parameters: AIParameters?) -> GenerationOptions {
+        GenerationOptions(
+            temperature: parameters?.temperature,
+            maximumResponseTokens: parameters?.maxTokens
+        )
+    }
+
+    /// Turns the framework's terse errors into something the user can act on.
+    static func readableError(_ error: Error) -> Error {
+        guard let generationError = error as? LanguageModelSession.GenerationError else { return error }
+        switch generationError {
+        case .exceededContextWindowSize:
+            return AIServiceError.generationFailed(
+                "This conversation is longer than Apple Intelligence can read at once (about \(contextWindow) tokens). Start a new chat to continue."
+            )
+        case .guardrailViolation:
+            return AIServiceError.generationFailed(
+                "Apple Intelligence declined this request because its safety guardrails flagged it."
+            )
+        default:
+            return error
+        }
     }
 
     // MARK: - Streaming Chat
@@ -214,8 +228,8 @@ final class AppleFoundationModelService: AIServiceProtocol, @unchecked Sendable 
                     // The framework runs the tool loop itself, so tools are
                     // attached to the session rather than driven by the app's
                     // own loop the way the HTTP backends are.
-                    let (session, bridges) = self.session(withTools: tools ?? [])
-                    let stream = session.streamResponse(to: prompt)
+                    let (session, bridges) = self.makeSession(tools: tools ?? [])
+                    let stream = session.streamResponse(to: prompt, options: self.options(from: parameters))
 
                     var lastLength = 0
                     for try await partialResponse in stream {
@@ -238,7 +252,7 @@ final class AppleFoundationModelService: AIServiceProtocol, @unchecked Sendable 
                     continuation.yield(.done)
                     continuation.finish()
                 } catch {
-                    continuation.finish(throwing: error)
+                    continuation.finish(throwing: Self.readableError(error))
                 }
             }
 
@@ -258,9 +272,13 @@ final class AppleFoundationModelService: AIServiceProtocol, @unchecked Sendable 
             fullPrompt = prompt
         }
 
-        let session = getOrCreateSession()
-        let response = try await session.respond(to: fullPrompt)
-        return response.content
+        do {
+            let (session, _) = makeSession(tools: [])
+            let response = try await session.respond(to: fullPrompt, options: options(from: parameters))
+            return response.content
+        } catch {
+            throw Self.readableError(error)
+        }
     }
 
     // MARK: - Helpers

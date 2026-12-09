@@ -33,6 +33,45 @@ struct ChatTabBar: View {
     let onNewTab: () -> Void
     /// Opens the searchable picker (same surface as ⌘T).
     let onBrowseAll: () -> Void
+    /// Closes several tabs at once, leaving the one keeping focus.
+    var onCloseTabs: (_ keeping: UUID, _ closing: [UUID]) -> Void = { _, _ in }
+    /// A tab, or a chat from the sidebar, dropped on the tab `target`.
+    var onDropTab: (_ dragged: UUID, _ target: UUID) -> Void = { _, _ in }
+
+    /// The tabs after `id` is dropped on `target`: it takes the target's
+    /// place, landing after it when it came from the left and before it when
+    /// it came from the right, as in Safari. A chat that wasn't open goes in
+    /// before the target.
+    nonisolated static func moving(_ id: UUID, onto target: UUID, in ids: [UUID]) -> [UUID] {
+        guard id != target, let to = ids.firstIndex(of: target) else { return ids }
+        var result = ids
+        if let from = result.firstIndex(of: id) {
+            result.remove(at: from)
+        }
+        result.insert(id, at: to)
+        return result
+    }
+
+    /// The tab ⌃Tab (step 1) or ⇧⌃Tab (step -1) moves to, wrapping round at
+    /// either end. nil with fewer than two tabs.
+    nonisolated static func tab(after id: UUID?, in ids: [UUID], step: Int) -> UUID? {
+        guard ids.count > 1 else { return nil }
+        guard let id, let index = ids.firstIndex(of: id) else { return ids.first }
+        return ids[((index + step) % ids.count + ids.count) % ids.count]
+    }
+
+    /// The tab ⌘1…⌘9 opens: the first eight by place, ⌘9 the last, as in Safari.
+    nonisolated static func tab(number: Int, in ids: [UUID]) -> UUID? {
+        guard (1...9).contains(number), !ids.isEmpty else { return nil }
+        if number == 9 { return ids.last }
+        return number <= ids.count ? ids[number - 1] : nil
+    }
+
+    /// What "Close Other Tabs", or "Close Tabs to the Right", on `id` closes.
+    nonisolated static func tabs(besides id: UUID, in ids: [UUID], rightOnly: Bool) -> [UUID] {
+        guard let index = ids.firstIndex(of: id) else { return [] }
+        return rightOnly ? Array(ids[(index + 1)...]) : ids.filter { $0 != id }
+    }
 
     /// Ties the active tab's background across tabs so it slides between them
     /// instead of cutting, the way AppKit's segmented controls do.
@@ -72,15 +111,29 @@ struct ChatTabBar: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 2) {
                             ForEach(tabs) { tab in
+                                let ids = tabs.map(\.id)
+                                let others = Self.tabs(besides: tab.id, in: ids, rightOnly: false)
+                                let toRight = Self.tabs(besides: tab.id, in: ids, rightOnly: true)
                                 ChatTabItem(
                                     tab: tab,
                                     isActive: tab.id == activeID,
                                     namespace: tabHighlight,
                                     onSelect: { onSelect(tab.id) },
-                                    onClose: { onClose(tab.id) }
+                                    onClose: { onClose(tab.id) },
+                                    onCloseOthers: others.isEmpty ? nil : { onCloseTabs(tab.id, others) },
+                                    onCloseToRight: toRight.isEmpty ? nil : { onCloseTabs(tab.id, toRight) }
                                 )
                                 .frame(width: width)
                                 .id(tab.id)
+                                // Drag a tab along the strip to move it, or
+                                // onto a project in the sidebar like a chat.
+                                .draggable(ConversationDrag.payload(for: tab.id))
+                                .dropDestination(for: String.self) { items, _ in
+                                    guard let dragged = items.lazy.compactMap(ConversationDrag.conversationID(from:)).first,
+                                          dragged != tab.id else { return false }
+                                    onDropTab(dragged, tab.id)
+                                    return true
+                                }
                                 // Safari's feel on open/close: the tab grows out
                                 // of its leading edge while its neighbours make
                                 // room, rather than blinking into place.
@@ -161,6 +214,7 @@ struct ChatTabBar: View {
         .menuIndicator(.hidden)
         .frame(width: 22)
         .help("Recent conversations")
+        .accessibilityLabel("Recent conversations")
     }
 
     /// Safari's sizing rule: tabs share the strip evenly, growing to a cap and
@@ -180,6 +234,8 @@ private struct ChatTabItem: View {
     let namespace: Namespace.ID
     let onSelect: () -> Void
     let onClose: () -> Void
+    let onCloseOthers: (() -> Void)?
+    let onCloseToRight: (() -> Void)?
 
     @State private var isHovered = false
 
@@ -211,6 +267,7 @@ private struct ChatTabItem: View {
                     }
                     .buttonStyle(.plain)
                     .help("Close Tab (⌘W)")
+                    .accessibilityLabel("Close tab")
                 }
             }
             .frame(width: 14)
@@ -239,6 +296,22 @@ private struct ChatTabItem: View {
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: onSelect)
+        .contextMenu {
+            Button("Close Tab", action: onClose)
+            Button("Close Other Tabs") { onCloseOthers?() }
+                .disabled(onCloseOthers == nil)
+            Button("Close Tabs to the Right") { onCloseToRight?() }
+                .disabled(onCloseToRight == nil)
+        }
+        // A tap gesture alone is invisible to VoiceOver: present the tab as
+        // one button, with closing as a named action.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(tab.title)
+        .accessibilityValue(tab.isStreaming ? "Answering" : tab.hasUnseenReply ? "New reply" : "")
+        .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { onSelect() }
+        .accessibilityAction(named: "Close Tab") { onClose() }
+        .accessibilityAction(named: "Close Other Tabs") { onCloseOthers?() }
         .animation(AppTheme.Animations.tabHighlight, value: isActive)
         .help(tab.title)
         .onHover { hovering in
@@ -292,6 +365,8 @@ struct WindowDragArea: NSViewRepresentable {
 /// configurator that disappears with its branch never gets the chance.
 struct WindowChrome: NSViewRepresentable {
     let mergesTitleBar: Bool
+    /// Told the window the view is in, once it's in one.
+    var onWindow: ((NSWindow) -> Void)? = nil
 
     /// Applies on `viewDidMoveToWindow` rather than a dispatched block.
     ///
@@ -302,6 +377,7 @@ struct WindowChrome: NSViewRepresentable {
     /// living inside it. This hook fires precisely when the window attaches.
     final class ChromeView: NSView {
         var mergesTitleBar = false
+        var onWindow: ((NSWindow) -> Void)?
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -310,6 +386,7 @@ struct WindowChrome: NSViewRepresentable {
 
         func applyChrome() {
             guard let window else { return }
+            onWindow?(window)
 
             // Opt into AppKit's document-window open/close animation.
             // Minimising is untouched — the genie is a WindowServer effect the
@@ -336,11 +413,13 @@ struct WindowChrome: NSViewRepresentable {
     func makeNSView(context: Context) -> ChromeView {
         let view = ChromeView()
         view.mergesTitleBar = mergesTitleBar
+        view.onWindow = onWindow
         return view
     }
 
     func updateNSView(_ nsView: ChromeView, context: Context) {
         nsView.mergesTitleBar = mergesTitleBar
+        nsView.onWindow = onWindow
         nsView.applyChrome()
     }
 }

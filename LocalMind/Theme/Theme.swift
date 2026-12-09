@@ -50,6 +50,11 @@ enum AppTheme {
         static let border = adaptiveColor(light: NSColor(white: 0.0, alpha: 0.1), dark: NSColor(white: 1.0, alpha: 0.1))
         static let divider = adaptiveColor(light: NSColor(white: 0.0, alpha: 0.08), dark: NSColor(white: 1.0, alpha: 0.08))
 
+        // Code blocks. Fixed black overlays read well on dark but turned the
+        // light theme's header mid-gray, with gray text on it.
+        static let codeBackground = adaptiveColor(light: NSColor(white: 0.0, alpha: 0.04), dark: NSColor(white: 0.0, alpha: 0.2))
+        static let codeHeader = adaptiveColor(light: NSColor(white: 0.0, alpha: 0.07), dark: NSColor(white: 0.0, alpha: 0.4))
+
         // Interaction
         static let hover = adaptiveColor(light: NSColor(white: 0.0, alpha: 0.06), dark: NSColor(white: 1.0, alpha: 0.06))
         static let hoverSubtle = adaptiveColor(light: NSColor(white: 0.0, alpha: 0.03), dark: NSColor(white: 1.0, alpha: 0.03))

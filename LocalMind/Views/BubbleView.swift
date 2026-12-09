@@ -7,6 +7,7 @@
 
 import SwiftUI
 import AppKit
+import os
 
 struct BubbleView: View {
     let aiManager: AIServiceManager
@@ -16,10 +17,17 @@ struct BubbleView: View {
 
     @State private var inputText = ""
     @State private var attachedImageData: Data?
-    @State private var selectedConversationID: UUID?
-    @FocusState private var inputIsFocused: Bool
+    /// Why the last screenshot didn't come through, shown under the header.
+    @State private var screenshotNotice: String?
+    @State private var pickedConversationID: UUID?
 
-    @AppStorage("isDarkMode") private var isDarkMode: Bool = true
+    /// The chat picked, while it's the signed-in profile's. After switching
+    /// profiles the bubble used to keep showing, and sending into, the last
+    /// profile's chat.
+    private var selectedConversationID: UUID? {
+        pickedConversationID.flatMap { dataStore.belongsToActiveProfile($0) ? $0 : nil }
+    }
+    @FocusState private var inputIsFocused: Bool
 
     /// The bubble reflects the shared generation service, so an answer it
     /// started keeps streaming (and finishes) even after the bubble is hidden.
@@ -44,11 +52,11 @@ struct BubbleView: View {
         activeConversation?.messages.last(where: { $0.role == .assistant })?.content
     }
 
-    /// Conversations offered in the picker: the 20 most recent, plus the
-    /// selected one if it's older than that — otherwise the menu couldn't
-    /// even display the current selection.
+    /// Conversations offered in the picker: the active profile's 20 most
+    /// recently used, plus the selected one if it's older than that —
+    /// otherwise the menu couldn't even display the current selection.
     private var pickerConversations: [Conversation] {
-        var recent = Array(dataStore.conversations.prefix(20))
+        var recent = Array(dataStore.conversationsForActiveProfile().prefix(20))
         if let id = selectedConversationID,
            !recent.contains(where: { $0.id == id }),
            let selected = dataStore.conversations.first(where: { $0.id == id }) {
@@ -61,7 +69,10 @@ struct BubbleView: View {
         VStack(spacing: 0) {
             // Header
             HStack {
-                Picker("Conversation", selection: $selectedConversationID) {
+                Picker("Conversation", selection: Binding(
+                    get: { selectedConversationID },
+                    set: { pickedConversationID = $0 }
+                )) {
                     Text("New Conversation").tag(UUID?.none)
                     Divider()
                     ForEach(pickerConversations) { conversation in
@@ -104,8 +115,14 @@ struct BubbleView: View {
 
             Divider().overlay(AppTheme.Colors.divider)
 
+            if let screenshotNotice {
+                screenshotNoticeView(screenshotNotice)
+            }
+
             // Image Preview
-            if let data = attachedImageData, let nsImage = NSImage(data: data) {
+            if let data = attachedImageData,
+               // Decoded once, not on every keystroke in the field.
+               let nsImage = DecodedImageCache.shared.image(forKey: "composer-" + DecodedImageCache.fingerprint(of: data), make: { NSImage(data: data) }) {
                 HStack {
                     Image(nsImage: nsImage)
                         .resizable()
@@ -131,9 +148,8 @@ struct BubbleView: View {
             // Answer / streaming area
             if isStreaming || latestAnswer != nil {
                 ScrollView {
-                    Text((isStreaming ? streamingContent : (latestAnswer ?? "")).strippingThinkBlocks)
-                        .font(AppTheme.Typography.body)
-                        .textSelection(.enabled)
+                    // Formatted like the chat; plain Text showed the markdown.
+                    MessageMarkdownView(text: (isStreaming ? streamingContent : (latestAnswer ?? "")).strippingThinkBlocks)
                         .padding(AppTheme.Spacing.md)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -170,6 +186,11 @@ struct BubbleView: View {
             .background(AppTheme.Colors.backgroundSecondary.opacity(0.8))
         }
         .background(AppTheme.Colors.backgroundPrimary.opacity(0.6))
+        // Summoned by the hotkey to type a question — the field has to be
+        // ready for it, not wait for a click.
+        .onReceive(NotificationCenter.default.publisher(for: .bubbleDidShow)) { _ in
+            inputIsFocused = true
+        }
         .cornerRadius(AppTheme.Dimensions.cornerRadiusLarge)
         .overlay(
             RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusLarge)
@@ -177,28 +198,94 @@ struct BubbleView: View {
         )
     }
     
-    private func takeScreenshot() {
-        let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("localmind_screenshot.jpg")
-        
-        let task = Process()
-        task.launchPath = "/usr/sbin/screencapture"
-        task.arguments = ["-x", "-t", "jpg", tempURL.path]
-        
-        do {
-            try task.run()
-            task.waitUntilExit()
-            
-            if let data = try? Data(contentsOf: tempURL) {
-                attachedImageData = data
+    private func screenshotNoticeView(_ notice: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: AppTheme.Spacing.sm) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+                .accessibilityHidden(true)
+            Text(notice)
+                .font(AppTheme.Typography.caption)
+                .foregroundStyle(AppTheme.Colors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button("Open Settings") {
+                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+                    NSWorkspace.shared.open(url)
+                }
             }
-        } catch {
-            print("Failed to take screenshot: \(error)")
+            .controlSize(.small)
+            Button {
+                screenshotNotice = nil
+            } label: {
+                Image(systemName: "xmark")
+            }
+            .buttonStyle(.borderless)
+            .controlSize(.small)
+            .help("Dismiss")
+            .accessibilityLabel("Dismiss")
+        }
+        .padding(.horizontal, AppTheme.Spacing.md)
+        .padding(.vertical, AppTheme.Spacing.sm)
+        .background(AppTheme.Colors.backgroundPrimary.opacity(0.8))
+    }
+
+    private func takeScreenshot() {
+        // Without Screen Recording access the capture shows only the
+        // desktop, or fails outright, and the button seemed to do nothing.
+        guard CGPreflightScreenCaptureAccess() else {
+            CGRequestScreenCaptureAccess()
+            screenshotNotice = "LocalMind needs Screen Recording access to take screenshots. Allow it in Privacy & Security, then try again."
+            return
+        }
+        screenshotNotice = nil
+        // screencapture runs off the main thread, so the bubble doesn't
+        // freeze while it works.
+        Task {
+            // Step out of the picture: the bubble sat in every screenshot,
+            // covering what was behind it — usually what the question is about.
+            let panel = BubbleWindowController.shared.window
+            panel?.orderOut(nil)
+            try? await Task.sleep(for: .milliseconds(250))
+            let data = await Self.captureScreen()
+            panel?.orderFrontRegardless()
+            panel?.makeKey()
+            inputIsFocused = true
+            if let data {
+                attachedImageData = ModelImage.jpegData(from: data) ?? data
+            } else {
+                screenshotNotice = "The screenshot couldn't be taken. Check LocalMind's Screen Recording access in Privacy & Security."
+            }
         }
     }
-    
+
+    nonisolated private static let logger = Logger(subsystem: "com.localmind.app", category: "Bubble")
+
+    private nonisolated static func captureScreen() async -> Data? {
+        await Task.detached(priority: .userInitiated) {
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent("localmind_screenshot-\(UUID().uuidString).jpg")
+            // A capture that fails (no Screen Recording permission, say)
+            // writes nothing; nor should a screenshot linger on disk.
+            defer { try? FileManager.default.removeItem(at: url) }
+            let task = Process()
+            task.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+            task.arguments = ["-x", "-t", "jpg", url.path]
+            do {
+                try task.run()
+                task.waitUntilExit()
+            } catch {
+                Self.logger.error("Screenshot failed: \(error.localizedDescription, privacy: .public)")
+                return nil
+            }
+            return try? Data(contentsOf: url)
+        }.value
+    }
+
     private func sendMessage() {
         let text = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, aiManager.currentService != nil else { return }
+        // Return while an answer streams would save a question the busy
+        // conversation never answers.
+        guard !text.isEmpty, !isStreaming, aiManager.currentService != nil else { return }
 
         // Find or create the target conversation.
         var targetConversation: Conversation
@@ -212,7 +299,7 @@ struct BubbleView: View {
         targetConversation.updateTitleIfNeeded()
         targetConversation.updatedAt = Date()
         dataStore.saveConversation(targetConversation)
-        selectedConversationID = targetConversation.id
+        pickedConversationID = targetConversation.id
 
         inputText = ""
         attachedImageData = nil

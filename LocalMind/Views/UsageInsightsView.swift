@@ -13,13 +13,19 @@ struct UsageInsightsView: View {
     let dataStore: DataStore
 
     @State private var insights = UsageInsights()
+    /// Until the first count is in, the empty state would flash up.
+    @State private var hasCounted = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: AppTheme.Spacing.lg) {
                 header
 
-                if insights.assistantMessages == 0 {
+                if !hasCounted {
+                    ProgressView()
+                        .controlSize(.small)
+                        .frame(maxWidth: .infinity)
+                } else if insights.assistantMessages == 0 {
                     emptyState
                 } else {
                     summaryGrid
@@ -32,14 +38,40 @@ struct UsageInsightsView: View {
             .padding(AppTheme.Spacing.lg)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .onAppear(perform: recompute)
-        // Recompute when history changes rather than caching — this is cheap
-        // next to what it's summarising, and stale stats are worse than none.
-        .onChange(of: dataStore.conversations.count) { _, _ in recompute() }
+        // Recounted when history changes rather than cached: stale stats
+        // are worse than none. It reads every message of every chat, so it
+        // runs off the main thread, and a burst of changes is counted once.
+        .task(id: historySignature) {
+            if hasCounted {
+                try? await Task.sleep(for: .milliseconds(500))
+                guard !Task.isCancelled else { return }
+            }
+            await recompute()
+        }
     }
 
-    private func recompute() {
-        insights = UsageInsights.compute(from: dataStore.conversationsForActiveProfile(includeArchived: true))
+    /// Changes when a chat is added, removed or answered. The count alone
+    /// missed answers arriving in an existing chat while this was open.
+    private var historySignature: HistorySignature {
+        HistorySignature(
+            count: dataStore.conversations.count,
+            latest: dataStore.conversations.lazy.map(\.updatedAt).max()
+        )
+    }
+
+    private struct HistorySignature: Equatable {
+        let count: Int
+        let latest: Date?
+    }
+
+    private func recompute() async {
+        let conversations = dataStore.conversationsForActiveProfile(includeArchived: true)
+        let counted = await Task.detached(priority: .userInitiated) {
+            UsageInsights.compute(from: conversations)
+        }.value
+        guard !Task.isCancelled else { return }
+        insights = counted
+        hasCounted = true
     }
 
     // MARK: - Sections

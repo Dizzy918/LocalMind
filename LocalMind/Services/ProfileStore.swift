@@ -6,13 +6,13 @@
 //  ~/Library/Application Support/LocalMind/profiles/, plus a UserDefaults
 //  pointer for the active profile so it survives relaunch.
 //
-//  Profiles partition Personal Context (and only Personal Context, for v1):
-//  switching profile swaps the global instructions injected into every chat.
-//  Conversations themselves stay shared across profiles to keep migration
-//  painless for existing users.
+//  Each profile has its own Personal Context (the instructions injected into
+//  every chat), its own conversations and its own automations. Agents,
+//  projects and the knowledge base are shared by everyone on this Mac.
 //
 
 import Foundation
+import os
 import SwiftUI
 
 @Observable
@@ -81,10 +81,15 @@ final class ProfileStore {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        if let data = try? encoder.encode(profile) {
-            try? data.write(to: profileURL(for: profile.id), options: .atomic)
+        do {
+            try encoder.encode(profile).write(to: profileURL(for: profile.id), options: .atomic)
+        } catch {
+            Self.logger.error("Profile not saved: \(error.localizedDescription, privacy: .public)")
+            SaveFailureReporter.report(error)
         }
     }
+
+    nonisolated private static let logger = Logger(subsystem: "com.localmind.app", category: "Profiles")
 
     // MARK: - Mutations
 
@@ -123,8 +128,10 @@ final class ProfileStore {
     }
 
     func selectProfile(_ id: UUID) {
+        let previous = currentProfileID
         currentProfileID = id
         UserDefaults.standard.set(id.uuidString, forKey: activeProfileKey)
+        announceLeaving(previous)
     }
 
     func updateCurrentPersonalContext(_ text: String) {
@@ -153,14 +160,25 @@ final class ProfileStore {
     }
 
     func signOut() {
+        let previous = currentProfileID
         currentProfileID = nil
         UserDefaults.standard.removeObject(forKey: activeProfileKey)
+        announceLeaving(previous)
+    }
+
+    /// Tells the app a profile is no longer the signed-in one, so its
+    /// answers still being written stop rather than carry on — and ask for
+    /// tool approvals — in front of whoever signs in next.
+    private func announceLeaving(_ previous: UUID?) {
+        guard let previous, previous != currentProfileID else { return }
+        NotificationCenter.default.post(name: .profileSignedOut, object: previous)
     }
 
     func deleteProfile(_ id: UUID) {
         profiles.removeAll { $0.id == id }
         try? fileManager.removeItem(at: profileURL(for: id))
         if currentProfileID == id { signOut() }
+        NotificationCenter.default.post(name: .profileDeleted, object: id)
     }
 
     // MARK: - Static accessor for non-View code paths

@@ -23,8 +23,9 @@ import XCTest
 final class ScriptedHTTPServer: @unchecked Sendable {
     private let listener: NWListener
     private let queue = DispatchQueue(label: "scripted-http")
-    /// Raw HTTP response bytes, chosen per request path.
-    private let respond: @Sendable (String) -> String
+    /// Raw HTTP response bytes, chosen from the request's path, header
+    /// block and body.
+    private let respond: @Sendable (_ path: String, _ headers: String, _ body: String) -> String
     private(set) var port: UInt16 = 0
     /// Bodies the server received, for asserting what the client actually sent.
     private let lock = NSLock()
@@ -40,8 +41,15 @@ final class ScriptedHTTPServer: @unchecked Sendable {
         return _receivedHeaders
     }
 
-    init(respond: @escaping @Sendable (String) -> String) throws {
-        self.respond = respond
+    /// A server that answers by request path alone.
+    convenience init(respond: @escaping @Sendable (String) -> String) throws {
+        try self.init(handler: { path, _, _ in respond(path) })
+    }
+
+    /// A server that answers from the whole request, for protocols that put
+    /// what matters in headers and bodies.
+    init(handler: @escaping @Sendable (_ path: String, _ headers: String, _ body: String) -> String) throws {
+        self.respond = handler
         let parameters = NWParameters.tcp
         parameters.allowLocalEndpointReuse = true
         listener = try NWListener(using: parameters, on: .any)
@@ -104,7 +112,7 @@ final class ScriptedHTTPServer: @unchecked Sendable {
             self.lock.unlock()
 
             let path = headers.split(separator: " ").dropFirst().first.map(String.init) ?? "/"
-            let response = self.respond(path)
+            let response = self.respond(path, headers, body)
             connection.send(content: Data(response.utf8), completion: .contentProcessed { _ in
                 connection.cancel()
             })
@@ -208,6 +216,23 @@ final class OpenAIWireTests: XCTestCase {
         XCTAssertEqual(result.text, "hi")
         XCTAssertEqual(result.usage?.promptTokens, 12)
         XCTAssertEqual(result.usage?.completionTokens, 34)
+    }
+
+    func testLengthFinishIsReportedEvenWithoutADelta() async throws {
+        // Some servers close with a bare finish_reason; it used to fail to
+        // decode, and the cut-off answer looked finished.
+        let service = try startServer { _ in
+            ScriptedHTTPServer.sse([
+                #"{"choices":[{"delta":{"content":"partial"}}]}"#,
+                #"{"choices":[{"index":0,"finish_reason":"length"}]}"#
+            ])
+        }
+        let result = try await collect(service.streamChat(
+            messages: [ChatMessage(role: .user, content: "hi")],
+            systemPrompt: nil, modelOverride: nil, parameters: nil, tools: nil
+        ))
+        XCTAssertEqual(result.text, "partial")
+        XCTAssertEqual(result.usage?.reachedLengthLimit, true)
     }
 
     // MARK: - Tool-call reassembly on the wire
@@ -385,27 +410,6 @@ final class OpenAIWireTests: XCTestCase {
         XCTAssertEqual(reply, "Python Sorting Help")
     }
 
-    func testReasoningTaggerOnlyWrapsReasoning() {
-        var plain = ReasoningTagger()
-        XCTAssertEqual(plain.content("hello"), "hello")
-        XCTAssertNil(plain.finish(), "a turn with no reasoning gets no tags at all")
-
-        var tagger = ReasoningTagger()
-        XCTAssertEqual(tagger.reasoning(""), "", "empty fragments don't open a block")
-        XCTAssertEqual(tagger.reasoning("a"), "<think>a")
-        XCTAssertEqual(tagger.reasoning("b"), "b")
-        XCTAssertEqual(tagger.content("c"), "</think>c")
-        XCTAssertEqual(tagger.content("d"), "d")
-        XCTAssertNil(tagger.finish())
-    }
-
-    func testErrorMessageExtraction() {
-        XCTAssertEqual(OpenAICompatibleService.errorMessage(fromBody: #"{"error":{"message":"boom"}}"#), "boom")
-        XCTAssertEqual(OpenAICompatibleService.errorMessage(fromBody: #"{"error":"plain"}"#), "plain")
-        XCTAssertEqual(OpenAICompatibleService.errorMessage(fromBody: "Bad Gateway"), "Bad Gateway")
-        XCTAssertEqual(OpenAICompatibleService.errorMessage(fromBody: ""), "")
-    }
-
     func testEmptyStreamCompletesInsteadOfHanging() async throws {
         let service = try startServer { _ in ScriptedHTTPServer.sse([]) }
         let result = try await collect(service.streamChat(
@@ -507,7 +511,10 @@ final class OpenAIWireTests: XCTestCase {
                 : ScriptedHTTPServer.json(#"{"data":[]}"#)
         }
         try server.start()
-        let service = OpenAICompatibleService(baseURL: server.baseURL, model: "m", displayName: "LM Studio", apiKey: "  sk-lm-secret \n")
+        let url = server.baseURL
+        let service = await MainActor.run {
+            OpenAICompatibleService(baseURL: url, model: "m", displayName: "LM Studio", apiKey: "  sk-lm-secret \n")
+        }
 
         let up = await service.checkAvailability()
         XCTAssertTrue(up)
@@ -525,7 +532,8 @@ final class OpenAIWireTests: XCTestCase {
     func testNoAuthorizationHeaderWithoutAToken() async throws {
         server = try ScriptedHTTPServer { _ in ScriptedHTTPServer.json(#"{"data":[]}"#) }
         try server.start()
-        let service = OpenAICompatibleService(baseURL: server.baseURL, apiKey: "   ")
+        let url = server.baseURL
+        let service = await MainActor.run { OpenAICompatibleService(baseURL: url, apiKey: "   ") }
         _ = await service.checkAvailability()
         XCTAssertEqual(server.receivedHeaders.count, 1)
         XCTAssertNil(authorizationHeader(in: server.receivedHeaders[0]))
@@ -547,6 +555,35 @@ final class OpenAIWireTests: XCTestCase {
         }
     }
 
+    func testRejectedTokenSaysToCheckItRatherThanAddOne() async throws {
+        server = try ScriptedHTTPServer { _ in
+            ScriptedHTTPServer.json(#"{"error":"invalid key"}"#, status: 401)
+        }
+        try server.start()
+        let url = server.baseURL
+        let service = await MainActor.run { OpenAICompatibleService(baseURL: url, apiKey: "sk-wrong") }
+        do {
+            _ = try await service.listModels()
+            XCTFail("expected an error")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("rejected the API token"), error.localizedDescription)
+            XCTAssertTrue(error.localizedDescription.contains("Settings → Providers"), error.localizedDescription)
+        }
+        var streamError: Error?
+        do {
+            for try await _ in service.streamChat(messages: [ChatMessage(role: .user, content: "hi")], systemPrompt: nil, modelOverride: nil, parameters: nil, tools: nil) {}
+        } catch { streamError = error }
+        XCTAssertTrue(streamError?.localizedDescription.contains("rejected the API token") == true, "\(String(describing: streamError))")
+    }
+
+    func testAuthFailureMessageNamesTheFix() {
+        XCTAssertEqual(
+            OpenAICompatibleService.authFailureMessage(backendName: "LM Studio", sentToken: false),
+            "LM Studio needs an API token. Add it in Settings → Providers → OpenAI-Compatible Server."
+        )
+        XCTAssertTrue(OpenAICompatibleService.authFailureMessage(backendName: "LM Studio", sentToken: true).hasPrefix("LM Studio rejected the API token."))
+    }
+
     func testTokenScopeMatchesHostAndPortOnly() {
         let lmStudio = URL(string: "http://localhost:1234")!
         XCTAssertTrue(AIServiceManager.sameServer(lmStudio, URL(string: "http://127.0.0.1:1234/")!))
@@ -555,6 +592,16 @@ final class OpenAIWireTests: XCTestCase {
     }
 }
 
+final class BackendPollIntervalTests: XCTestCase {
+    func testPollsQuicklyOnlyWhileLookingForABackend() {
+        XCTAssertEqual(AIServiceManager.pollInterval(current: .none, preferred: nil), .seconds(3))
+        XCTAssertEqual(AIServiceManager.pollInterval(current: .ollama, preferred: .openAICompatible), .seconds(3),
+                       "still waiting for the preferred backend")
+        XCTAssertEqual(AIServiceManager.pollInterval(current: .ollama, preferred: .ollama), .seconds(10))
+        XCTAssertEqual(AIServiceManager.pollInterval(current: .ollama, preferred: nil), .seconds(10))
+        XCTAssertEqual(AIServiceManager.pollInterval(current: .ollama, preferred: AIBackend.none), .seconds(10))
+    }
+}
 
 /// Thread-safe request counter for scripted servers.
 final class Counter: @unchecked Sendable {

@@ -14,11 +14,16 @@ import PDFKit
 
 struct KnowledgeBaseView: View {
     let store: KnowledgeBaseStore
+    /// Agents and projects to update when a collection is renamed.
+    var dataStore: DataStore? = nil
     let onClose: () -> Void
 
     @AppStorage("useKnowledgeBase") private var useKnowledgeBase = false
     @AppStorage("embeddingProvider") private var embeddingProvider = "apple"
     @State private var importError: String?
+    @State private var isAskingForWebPage = false
+    @State private var webPageAddress = ""
+    @State private var isFetchingWebPage = false
     @State private var isDropTargeted = false
     /// Outcome of the last rebuild, shown inline so a partial result is stated
     /// rather than looking like a clean success.
@@ -27,18 +32,29 @@ struct KnowledgeBaseView: View {
     @State private var collectionPromptDocument: KnowledgeDocument?
     @State private var newCollectionName = ""
     @State private var documentFilter = ""
+    /// The collection being renamed, and the name typed for it.
+    @State private var collectionBeingRenamed: String?
+    @State private var collectionRenameText = ""
+    /// A collection waiting on "Delete its documents?".
+    @State private var collectionPendingDeletion: String?
+    /// A document waiting on "Remove?": its text and embeddings go, and
+    /// bringing it back means adding and indexing it again.
+    @State private var documentPendingDeletion: KnowledgeDocument?
 
-    /// Documents shown in the list: filtered by the search field (name or
-    /// collection, case-insensitive) and sorted newest-first so recent imports
-    /// are visible without scrolling.
+    /// Documents shown in the list: filtered by the search field and sorted
+    /// newest-first so recent imports are visible without scrolling.
     private var visibleDocuments: [KnowledgeDocument] {
         let sorted = store.documents.sorted { $0.addedAt > $1.addedAt }
-        let query = documentFilter.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !query.isEmpty else { return sorted }
-        return sorted.filter {
-            $0.name.lowercased().contains(query)
-                || ($0.collection?.lowercased().contains(query) ?? false)
-        }
+        return sorted.filter { Self.document($0, matches: documentFilter) }
+    }
+
+    /// Whether every word of `filter` is in the document's name or collection,
+    /// in any order, ignoring case and accents — "report q3" finds
+    /// "Q3 Report.pdf", and "resume" finds "Résumé.docx".
+    nonisolated static func document(_ document: KnowledgeDocument, matches filter: String) -> Bool {
+        let haystack = document.name + " " + (document.collection ?? "")
+        return filter.split(whereSeparator: \.isWhitespace)
+            .allSatisfy { haystack.localizedStandardContains($0) }
     }
 
     var body: some View {
@@ -70,8 +86,15 @@ struct KnowledgeBaseView: View {
                     .padding(4)
             }
         }
-        .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
+        .onDrop(of: [.fileURL, .url], isTargeted: $isDropTargeted) { providers in
             handleDrop(providers)
+        }
+        .alert("Add a Web Page", isPresented: $isAskingForWebPage) {
+            TextField("https://example.com/article", text: $webPageAddress)
+            Button("Cancel", role: .cancel) {}
+            Button("Add") { addWebPage(webPageAddress) }
+        } message: {
+            Text("LocalMind downloads the page once and keeps only its text, on this Mac. Paste several addresses to add them all.")
         }
         .alert("New Collection", isPresented: Binding(
             get: { collectionPromptDocument != nil },
@@ -88,6 +111,76 @@ struct KnowledgeBaseView: View {
         } message: {
             Text("Group documents so agents can retrieve from just this set.")
         }
+        .alert("Rename Collection", isPresented: Binding(
+            get: { collectionBeingRenamed != nil },
+            set: { if !$0 { collectionBeingRenamed = nil } }
+        )) {
+            TextField("Collection name", text: $collectionRenameText)
+            Button("Cancel", role: .cancel) { collectionBeingRenamed = nil }
+            Button("Rename") {
+                if let old = collectionBeingRenamed,
+                   let new = store.renameCollection(old, to: collectionRenameText) {
+                    dataStore?.renameKnowledgeCollection(old, to: new)
+                }
+                collectionBeingRenamed = nil
+            }
+        } message: {
+            Text("Using another collection's name merges the two. Agents and projects that retrieve from it follow the new name.")
+        }
+        .confirmationDialog(
+            "Delete this collection and its documents?",
+            isPresented: Binding(
+                get: { collectionPendingDeletion != nil },
+                set: { if !$0 { collectionPendingDeletion = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: collectionPendingDeletion
+        ) { name in
+            let count = store.documentCount(inCollection: name)
+            Button("Delete \(count) \(count == 1 ? "Document" : "Documents")", role: .destructive) {
+                store.dissolveCollection(name, deletingDocuments: true)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { name in
+            Text(store.collectionHasWatchedFiles(name)
+                 ? "“\(name)” and its documents are removed from the knowledge base. Files from a watched folder stay out while they're in the folder; the files on disk aren't touched."
+                 : "“\(name)” and its documents are removed from the knowledge base. The files on disk aren't touched.")
+        }
+    }
+
+    /// "3 collections · 2 ungrouped"
+    private var collectionSummary: String {
+        let count = store.collections.count
+        let ungrouped = store.documents.reduce(0) { $0 + ($1.collection == nil ? 1 : 0) }
+        let collections = "\(count) \(count == 1 ? "collection" : "collections")"
+        return ungrouped > 0 ? "\(collections) · \(ungrouped) ungrouped" : collections
+    }
+
+    /// Rename, merge, ungroup or delete whole collections.
+    private var collectionsMenu: some View {
+        Menu {
+            ForEach(store.collections, id: \.self) { name in
+                Menu("\(name) (\(store.documentCount(inCollection: name)))") {
+                    Button("Rename…") {
+                        collectionRenameText = name
+                        collectionBeingRenamed = name
+                    }
+                    Button("Ungroup Documents") {
+                        store.dissolveCollection(name, deletingDocuments: false)
+                    }
+                    Divider()
+                    Button("Delete Collection and Documents…", role: .destructive) {
+                        collectionPendingDeletion = name
+                    }
+                }
+            }
+        } label: {
+            Label("Collections", systemImage: "rectangle.stack")
+                .font(.system(size: 12))
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help("Rename, merge or remove collections")
     }
 
     // MARK: - Watched Folders
@@ -129,6 +222,17 @@ struct KnowledgeBaseView: View {
                     Text(URL(fileURLWithPath: folder).lastPathComponent)
                         .font(AppTheme.Typography.captionSecondary)
                         .help(folder)
+                    let leftOut = store.excludedFileCount(inFolder: folder)
+                    if leftOut > 0 {
+                        Button("\(leftOut) left out") {
+                            Task { await store.includeExcludedFiles(inFolder: folder) }
+                        }
+                        .buttonStyle(.plain)
+                        .font(AppTheme.Typography.captionSecondary)
+                        .foregroundStyle(AppTheme.Colors.accentPrimary)
+                        .disabled(store.isSyncing)
+                        .help("Files you deleted from the knowledge base stay out while they're in the folder. Click to index them again.")
+                    }
                     Spacer()
                     Button {
                         store.removeWatchedFolder(folder)
@@ -138,6 +242,7 @@ struct KnowledgeBaseView: View {
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
                     .help("Stop watching and remove its documents")
+                    .accessibilityLabel("Stop watching \(URL(fileURLWithPath: folder).lastPathComponent)")
                 }
                 .padding(.leading, AppTheme.Spacing.lg)
             }
@@ -165,7 +270,7 @@ struct KnowledgeBaseView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Your Documents")
                     .font(AppTheme.Typography.headline)
-                Text("Add PDFs or text files; LocalMind pulls in the relevant parts when you chat. Everything is indexed and stored on-device.")
+                Text("Add documents — PDF, Word, PowerPoint, Excel, EPUB, text, code — images or web pages; LocalMind pulls in the relevant parts when you chat. Everything is indexed and stored on-device.")
                     .font(AppTheme.Typography.captionSecondary)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -194,16 +299,27 @@ struct KnowledgeBaseView: View {
 
             Spacer()
 
-            Button {
-                addDocuments()
+            Menu {
+                Button {
+                    webPageAddress = ""
+                    isAskingForWebPage = true
+                } label: {
+                    Label("Add web page…", systemImage: "globe")
+                }
             } label: {
-                if store.isIndexing {
+                if isFetchingWebPage {
+                    HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Downloading…") }
+                } else if store.isIndexing {
                     HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Indexing…") }
                 } else {
                     Label("Add documents…", systemImage: "plus")
                 }
+            } primaryAction: {
+                addDocuments()
             }
-            .disabled(store.isIndexing || !store.isAvailable)
+            .fixedSize()
+            .help("Add files or a folder; the arrow adds a web page")
+            .disabled(store.isIndexing || isFetchingWebPage || !store.isAvailable)
         }
     }
 
@@ -304,7 +420,7 @@ struct KnowledgeBaseView: View {
             Text(store.isAvailable ? "No documents yet." : "On-device embeddings aren't available on this Mac.")
                 .font(AppTheme.Typography.body)
             if store.isAvailable {
-                Text("Add a PDF or text file to start chatting with its contents.")
+                Text("Add a document, spreadsheet or image to start chatting with its contents.")
                     .font(AppTheme.Typography.captionSecondary)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -315,6 +431,15 @@ struct KnowledgeBaseView: View {
 
     private var documentList: some View {
         VStack(spacing: AppTheme.Spacing.sm) {
+            if !store.collections.isEmpty {
+                HStack {
+                    Text(collectionSummary)
+                        .font(AppTheme.Typography.captionSecondary)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    collectionsMenu
+                }
+            }
             // Filter — with dozens of documents, scrolling stops scaling.
             if store.documents.count > 5 {
                 HStack(spacing: AppTheme.Spacing.sm) {
@@ -333,6 +458,7 @@ struct KnowledgeBaseView: View {
                                 .foregroundStyle(.secondary)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("Clear filter")
                     }
                 }
                 .padding(.horizontal, AppTheme.Spacing.sm)
@@ -349,9 +475,10 @@ struct KnowledgeBaseView: View {
             LazyVStack(spacing: 6) {
                 ForEach(visibleDocuments) { document in
                     HStack(spacing: AppTheme.Spacing.sm) {
-                        Image(systemName: "doc.text")
+                        Image(systemName: document.webAddress == nil ? "doc.text" : "globe")
                             .foregroundStyle(AppTheme.Colors.accentPrimary)
                             .frame(width: 20)
+                            .help(document.webAddress ?? "")
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
                                 Text(document.name)
@@ -366,11 +493,11 @@ struct KnowledgeBaseView: View {
                                         .background(Capsule().fill(AppTheme.Colors.accentPrimary.opacity(0.15)))
                                         .foregroundStyle(AppTheme.Colors.accentPrimary)
                                 }
-                                if document.sourcePath != nil {
+                                if let path = document.sourcePath {
                                     Image(systemName: "folder.badge.gearshape")
                                         .font(.system(size: 9))
                                         .foregroundStyle(AppTheme.Colors.textTertiary)
-                                        .help("Synced from a watched folder")
+                                        .help("Synced from a watched folder: \(path)")
                                 }
                             }
                             Text("\(document.chunkCount) chunks · added \(document.addedAt.formatted(date: .abbreviated, time: .omitted))")
@@ -379,13 +506,14 @@ struct KnowledgeBaseView: View {
                         }
                         Spacer()
                         Button {
-                            store.removeDocument(document)
+                            documentPendingDeletion = document
                         } label: {
                             Image(systemName: "trash").font(.system(size: 12))
                         }
                         .buttonStyle(.plain)
                         .foregroundStyle(.secondary)
                         .help("Remove document")
+                        .accessibilityLabel("Remove \(document.name)")
                     }
                     .padding(AppTheme.Spacing.sm)
                     .background(
@@ -407,42 +535,124 @@ struct KnowledgeBaseView: View {
                                 Button("Remove from collection") { store.setCollection(nil, for: document) }
                             }
                         }
+                        #if os(macOS)
+                        if let address = document.webAddress, let url = URL(string: address) {
+                            Button("Open Web Page") { NSWorkspace.shared.open(url) }
+                        }
+                        if let path = document.sourcePath, FileManager.default.fileExists(atPath: path) {
+                            Button("Show in Finder") {
+                                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+                            }
+                        }
+                        #endif
+                        Divider()
+                        Button("Remove…", role: .destructive) {
+                            documentPendingDeletion = document
+                        }
                     }
                 }
             }
+        }
+        .confirmationDialog(
+            "Remove “\(documentPendingDeletion?.name ?? "this document")” from the knowledge base?",
+            isPresented: Binding(
+                get: { documentPendingDeletion != nil },
+                set: { if !$0 { documentPendingDeletion = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: documentPendingDeletion
+        ) { document in
+            Button("Remove", role: .destructive) {
+                store.deleteDocument(document)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { document in
+            Text(document.sourcePath != nil
+                 ? "Answers stop drawing on it. It stays out while it's in the watched folder; the file on disk isn't touched."
+                 : "Answers stop drawing on it, and adding it back means indexing it again. The file on disk isn't touched.")
         }
     }
 
     private func addDocuments() {
         #if os(macOS)
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.pdf, .plainText, .text]
+        // Everything the importer reads. Listing only PDF and text left Word,
+        // EPUB and image files greyed out, though they import fine.
+        panel.allowedContentTypes = DocumentImporter.supportedExtensions
+            .compactMap { UTType(filenameExtension: $0) } + [.folder]
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = true
         panel.title = "Add documents to your knowledge base"
-        panel.message = "Pick files or a folder — subfolders are scanned for PDFs and text files."
+        panel.message = "Pick files or a folder — subfolders are scanned for documents, images and code."
         guard panel.runModal() == .OK else { return }
         importURLs(panel.urls)
         #endif
+    }
+
+    /// Downloads a page the user typed in and indexes its text under the
+    /// page's title.
+    private func addWebPage(_ input: String) {
+        // Several pasted at once are added one after another.
+        guard let urls = WebPageImporter.webAddresses(from: input) else {
+            importError = "That isn't a web address — try something like https://example.com/article. To add several, put spaces between them."
+            return
+        }
+        addWebPages(urls)
+    }
+
+    /// Downloads and indexes pages one after another — typed in, or links
+    /// dragged in from a browser.
+    private func addWebPages(_ urls: [URL]) {
+        guard !urls.isEmpty, !isFetchingWebPage else { return }
+        importError = nil
+        isFetchingWebPage = true
+        Task {
+            defer { isFetchingWebPage = false }
+            var problems: [String] = []
+            for url in urls {
+                do {
+                    let page = try await WebPageImporter.fetch(url)
+                    if await store.addDocument(name: page.name, text: page.text, webAddress: url.absoluteString) > 0 {
+                        useKnowledgeBase = true
+                    } else {
+                        problems.append("Couldn't index \(page.name) — the embedding model isn't available right now.")
+                    }
+                } catch {
+                    problems.append(urls.count == 1 ? error.localizedDescription : "\(url.host ?? url.absoluteString): \(error.localizedDescription)")
+                }
+            }
+            importError = problems.isEmpty ? nil : problems.joined(separator: "\n")
+        }
     }
 
     /// Imports a mix of files and folders. Folders are scanned recursively; each
     /// supported file is extracted and indexed, with a summary of any failures.
     private func importURLs(_ urls: [URL]) {
         importError = nil
-        let files = DocumentImporter.collectSupportedFiles(from: urls)
+        // A folder's files are named by their path in it ("notes/2024/plan.md"):
+        // by file name alone, a second README.md replaced the first.
+        var files: [(url: URL, name: String)] = []
+        for url in urls {
+            let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+            for file in DocumentImporter.collectSupportedFiles(from: [url]) {
+                let name = isFolder
+                    ? url.lastPathComponent + "/" + ComposerAttachment.relativePath(of: file, in: url)
+                    : file.lastPathComponent
+                files.append((file, name))
+            }
+        }
         guard !files.isEmpty else {
-            importError = "No PDFs or text files found in that selection."
+            importError = "Nothing LocalMind can read in that selection — it takes documents (PDF, Word, PowerPoint, Excel, EPUB, web pages, emails, subtitles, notebooks, text), images and code."
             return
         }
         Task {
             var failures: [String] = []
             var anyAdded = false
-            for url in files {
+            for (url, name) in files {
                 guard let text = await DocumentImporter.extractTextInBackground(from: url),
                       !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                      await store.addDocument(name: url.lastPathComponent, text: text) > 0 else {
-                    failures.append(url.lastPathComponent)
+                      await store.addDocument(name: name, text: text) > 0 else {
+                    failures.append(DocumentImporter.isTooLargeToRead(url) ? "\(name) (over 50 MB)" : name)
                     continue
                 }
                 anyAdded = true
@@ -461,7 +671,24 @@ struct KnowledgeBaseView: View {
         let group = DispatchGroup()
         let lock = NSLock()
         var collected: [URL] = []
+        var links: [URL] = []
         for provider in providers {
+            // A link dragged from a browser: added as a web page. Files are
+            // URLs too, so they're told apart first.
+            if !provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier),
+               provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
+                group.enter()
+                provider.loadItem(forTypeIdentifier: UTType.url.identifier, options: nil) { item, _ in
+                    var url: URL?
+                    if let data = item as? Data { url = URL(dataRepresentation: data, relativeTo: nil) }
+                    else if let direct = item as? URL { url = direct }
+                    if let url, url.scheme == "http" || url.scheme == "https" {
+                        lock.lock(); links.append(url); lock.unlock()
+                    }
+                    group.leave()
+                }
+                continue
+            }
             group.enter()
             provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
                 var url: URL?
@@ -473,6 +700,7 @@ struct KnowledgeBaseView: View {
         }
         group.notify(queue: .main) {
             if !collected.isEmpty { importURLs(collected) }
+            addWebPages(links)
         }
         return true
     }

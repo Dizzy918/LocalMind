@@ -11,6 +11,14 @@ import XCTest
 
 final class AgentTests: XCTestCase {
 
+    func testDuplicateNamesAreSpottedIgnoringCaseAndSpaces() {
+        let others = ["Researcher", " Writer "]
+        XCTAssertTrue(Agent.isName("researcher", takenAmong: others))
+        XCTAssertTrue(Agent.isName("Writer", takenAmong: others))
+        XCTAssertFalse(Agent.isName("Critic", takenAmong: others))
+        XCTAssertFalse(Agent.isName("   ", takenAmong: ["   "]))
+    }
+
     var dataStore: DataStore!
     var testDir: URL!
 
@@ -253,5 +261,51 @@ final class AgentTests: XCTestCase {
         let second = Agent.starterTemplates()
         XCTAssertFalse(first.isEmpty)
         XCTAssertTrue(Set(first.map(\.id)).isDisjoint(with: Set(second.map(\.id))))
+    }
+}
+
+/// The gallery's packs are plain JSON in the repository; one that no longer
+/// decodes as the app's types would import nothing, with no error to say why.
+@MainActor
+final class CommunityGalleryTests: XCTestCase {
+
+    private var testDir: URL!
+    private var store: DataStore!
+
+    override func setUp() {
+        super.setUp()
+        testDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LocalMindGallery-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: testDir, withIntermediateDirectories: true)
+        store = DataStore(baseDirectoryOverride: testDir)
+    }
+
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: testDir)
+        super.tearDown()
+    }
+
+    private func files(in folder: String) throws -> [URL] {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let dir = root.appendingPathComponent("community/\(folder)")
+        let found = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "json" }
+        XCTAssertFalse(found.isEmpty, "no \(folder) in the gallery")
+        return found
+    }
+
+    func testEveryAgentPackImportsEveryAgent() throws {
+        for url in try files(in: "agents") {
+            let data = try Data(contentsOf: url)
+            let listed = (try JSONSerialization.jsonObject(with: data) as? [Any])?.count ?? 1
+            XCTAssertEqual(store.importAgents(from: data), listed, url.lastPathComponent)
+        }
+    }
+
+    func testEveryPipelineImports() throws {
+        for url in try files(in: "pipelines") {
+            XCTAssertGreaterThan(store.importPipelines(from: try Data(contentsOf: url)), 0, url.lastPathComponent)
+        }
     }
 }

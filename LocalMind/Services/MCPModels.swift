@@ -4,10 +4,11 @@
 //
 
 import Foundation
+import Security
 
 // MARK: - JSON-RPC 2.0
 
-struct JSONRPCRequest: Codable, Sendable {
+nonisolated struct JSONRPCRequest: Codable, Sendable {
     let jsonrpc: String
     let id: JSONRPCID
     let method: String
@@ -21,26 +22,33 @@ struct JSONRPCRequest: Codable, Sendable {
     }
 }
 
-struct JSONRPCResponse: Codable, Sendable {
+nonisolated struct JSONRPCResponse: Codable, Sendable {
     let jsonrpc: String
     let id: JSONRPCID
     let result: AnyCodable?
     let error: JSONRPCError?
 }
 
-struct JSONRPCNotification: Codable, Sendable {
+/// The fields that say what kind of JSON-RPC message a line is: requests
+/// and notifications carry a method, responses don't.
+nonisolated struct JSONRPCEnvelope: Decodable, Sendable {
+    let id: JSONRPCID?
+    let method: String?
+}
+
+nonisolated struct JSONRPCNotification: Codable, Sendable {
     let jsonrpc: String
     let method: String
     let params: [String: AnyCodable]?
 }
 
-struct JSONRPCError: Codable, Sendable, Error {
+nonisolated struct JSONRPCError: Codable, Sendable, Error {
     let code: Int
     let message: String
     let data: AnyCodable?
 }
 
-enum JSONRPCID: Codable, Sendable, Hashable {
+nonisolated enum JSONRPCID: Codable, Sendable, Hashable {
     case string(String)
     case number(Int)
     case null
@@ -67,7 +75,7 @@ enum JSONRPCID: Codable, Sendable, Hashable {
 }
 
 /// Type-erased Codable wrapper for arbitrary JSON values.
-struct AnyCodable: @unchecked Sendable, Codable {
+nonisolated struct AnyCodable: @unchecked Sendable, Codable {
     let value: Any
 
     init(_ value: Any) {
@@ -132,57 +140,57 @@ struct AnyCodable: @unchecked Sendable, Codable {
 
 // MARK: - MCP Protocol
 
-struct MCPInitializeRequest: Codable, Sendable {
+nonisolated struct MCPInitializeRequest: Codable, Sendable {
     let protocolVersion: String
     let capabilities: MCPClientCapabilities
     let clientInfo: MCPImplementation
 }
 
-struct MCPClientCapabilities: Codable, Sendable {
+nonisolated struct MCPClientCapabilities: Codable, Sendable {
     let roots: MCPRootsCapability?
     let sampling: MCPSamplingCapability?
 }
 
-struct MCPRootsCapability: Codable, Sendable {
+nonisolated struct MCPRootsCapability: Codable, Sendable {
     let listChanged: Bool?
 }
 
-struct MCPSamplingCapability: Codable, Sendable {}
+nonisolated struct MCPSamplingCapability: Codable, Sendable {}
 
-struct MCPImplementation: Codable, Sendable {
+nonisolated struct MCPImplementation: Codable, Sendable {
     let name: String
     let version: String
 }
 
-struct MCPInitializeResponse: Codable, Sendable {
+nonisolated struct MCPInitializeResponse: Codable, Sendable {
     let protocolVersion: String
     let capabilities: MCPServerCapabilities
     let serverInfo: MCPImplementation
 }
 
-struct MCPServerCapabilities: Codable, Sendable {
+nonisolated struct MCPServerCapabilities: Codable, Sendable {
     let tools: MCPToolsCapability?
     let resources: MCPResourcesCapability?
     let prompts: MCPPromptsCapability?
     let logging: MCPLoggingCapability?
 }
 
-struct MCPToolsCapability: Codable, Sendable {
+nonisolated struct MCPToolsCapability: Codable, Sendable {
     let listChanged: Bool?
 }
 
-struct MCPResourcesCapability: Codable, Sendable {
+nonisolated struct MCPResourcesCapability: Codable, Sendable {
     let subscribe: Bool?
     let listChanged: Bool?
 }
 
-struct MCPPromptsCapability: Codable, Sendable {
+nonisolated struct MCPPromptsCapability: Codable, Sendable {
     let listChanged: Bool?
 }
 
-struct MCPLoggingCapability: Codable, Sendable {}
+nonisolated struct MCPLoggingCapability: Codable, Sendable {}
 
-struct MCPTool: Codable, Sendable, Identifiable, Hashable {
+nonisolated struct MCPTool: Codable, Sendable, Identifiable, Hashable {
     let name: String
     let description: String?
     let inputSchema: AnyCodable
@@ -193,17 +201,17 @@ struct MCPTool: Codable, Sendable, Identifiable, Hashable {
     func hash(into hasher: inout Hasher) { hasher.combine(name) }
 }
 
-struct MCPListToolsResponse: Codable, Sendable {
+nonisolated struct MCPListToolsResponse: Codable, Sendable {
     let tools: [MCPTool]
     let nextCursor: String?
 }
 
-struct MCPCallToolResponse: Codable, Sendable {
+nonisolated struct MCPCallToolResponse: Codable, Sendable {
     let content: [MCPToolContent]
     let isError: Bool?
 }
 
-struct MCPToolContent: Codable, Sendable {
+nonisolated struct MCPToolContent: Codable, Sendable {
     let type: String
     let text: String?
     let data: String?
@@ -212,14 +220,14 @@ struct MCPToolContent: Codable, Sendable {
 
 // MARK: - Server Configuration
 
-struct MCPServerConfig: Codable, Sendable, Identifiable, Hashable {
+nonisolated struct MCPServerConfig: Codable, Sendable, Identifiable, Hashable {
     var id: String { name }
     var name: String
     var transport: MCPTransport
     var enabled: Bool
 }
 
-enum MCPTransport: Codable, Sendable, Hashable {
+nonisolated enum MCPTransport: Codable, Sendable, Hashable {
     case stdio(command: String, args: [String], env: [String: String]?)
     case http(url: String, headers: [String: String]?)
 
@@ -263,7 +271,7 @@ enum MCPTransport: Codable, Sendable, Hashable {
 
 // MARK: - Log Line
 
-struct MCPLogLine: Sendable, Hashable, Identifiable {
+nonisolated struct MCPLogLine: Sendable, Hashable, Identifiable {
     enum Source: String, Sendable { case stderr, transport }
 
     let id = UUID()
@@ -274,9 +282,260 @@ struct MCPLogLine: Sendable, Hashable, Identifiable {
 
 // MARK: - Connection State
 
-enum MCPConnectionState: Sendable {
+nonisolated enum MCPConnectionState: Sendable {
     case disconnected
     case connecting
     case connected(serverInfo: MCPImplementation, capabilities: MCPServerCapabilities)
     case failed(String)
+}
+
+// MARK: - Environment text
+
+/// The "KEY=value, one per line" text in the MCP server editors.
+nonisolated enum MCPEnvironmentText {
+    /// Reads the lines people paste from a `.env` file or a README: blank
+    /// lines and `#` comments are skipped, a leading `export` is dropped, and
+    /// surrounding quotes are removed. Quotes used to be passed to the server
+    /// as part of the value, so a pasted `API_KEY="…"` failed to authenticate,
+    /// and a `KEY=` line (an empty value) was dropped.
+    static func parse(_ raw: String) -> [String: String] {
+        var result: [String: String] = [:]
+        for rawLine in raw.split(whereSeparator: \.isNewline) {
+            var line = rawLine.trimmingCharacters(in: .whitespaces)
+            guard !line.isEmpty, !line.hasPrefix("#") else { continue }
+            if line.hasPrefix("export ") {
+                line = String(line.dropFirst("export ".count)).trimmingCharacters(in: .whitespaces)
+            }
+            guard let equals = line.firstIndex(of: "=") else { continue }
+            let key = line[..<equals].trimmingCharacters(in: .whitespaces)
+            guard !key.isEmpty else { continue }
+            var value = line[line.index(after: equals)...].trimmingCharacters(in: .whitespaces)
+            if value.count >= 2, let first = value.first, first == "\"" || first == "'", value.last == first {
+                value = String(value.dropFirst().dropLast())
+            }
+            result[key] = value
+        }
+        return result
+    }
+}
+
+// MARK: - Command-line text
+
+/// The "Arguments" text in the MCP server editors, read the way a shell
+/// would: quotes keep spaces inside one argument ("~/My Notes"), and a
+/// backslash escapes the next character. Splitting on every space used to
+/// break any path with a space in it into pieces.
+nonisolated enum MCPCommandLine {
+    static func split(_ text: String) -> [String] {
+        var args: [String] = []
+        var current = ""
+        var inArgument = false
+        var quote: Character?
+        var escaping = false
+        for char in text {
+            if escaping {
+                // Inside double quotes a backslash only escapes a quote or
+                // another backslash; before anything else it's kept, so
+                // "\d+" stays as typed.
+                if quote == "\"" && char != "\"" && char != "\\" {
+                    current.append("\\")
+                }
+                current.append(char)
+                escaping = false
+                continue
+            }
+            if let open = quote {
+                if char == open {
+                    quote = nil
+                } else if char == "\\" && open == "\"" {
+                    escaping = true
+                } else {
+                    current.append(char)
+                }
+                continue
+            }
+            switch char {
+            case "\\":
+                escaping = true
+                inArgument = true
+            case "\"", "'":
+                quote = char
+                inArgument = true
+            case _ where char.isWhitespace:
+                if inArgument {
+                    args.append(current)
+                    current = ""
+                    inArgument = false
+                }
+            default:
+                current.append(char)
+                inArgument = true
+            }
+        }
+        if inArgument { args.append(current) }
+        return args
+    }
+
+    /// The arguments as editable text that `split` reads back unchanged.
+    static func join(_ args: [String]) -> String {
+        args.map { arg in
+            let needsQuotes = arg.isEmpty || arg.contains { $0.isWhitespace || "\"'\\".contains($0) }
+            guard needsQuotes else { return arg }
+            if !arg.contains("'") { return "'\(arg)'" }
+            let escaped = arg.replacingOccurrences(of: "\\", with: "\\\\")
+                .replacingOccurrences(of: "\"", with: "\\\"")
+            return "\"\(escaped)\""
+        }
+        .joined(separator: " ")
+    }
+
+    /// `~` and `~/…` become the home folder, as a shell would expand them.
+    /// The server gets its arguments without a shell, so a `~/Documents`
+    /// argument otherwise reaches it as a folder literally named "~".
+    static func expandingTilde(_ arg: String) -> String {
+        guard arg == "~" || arg.hasPrefix("~/") else { return arg }
+        return NSString(string: arg).expandingTildeInPath
+    }
+}
+
+// MARK: - Remote server text
+
+/// The URL and "Header: value" text in the remote MCP server editors.
+nonisolated enum MCPRemoteText {
+    /// An http(s) URL with a host, or nil.
+    static func url(_ text: String) -> URL? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: trimmed),
+              let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
+              let host = url.host, !host.isEmpty else { return nil }
+        return url
+    }
+
+    /// One `Name: value` per line; blank lines and `#` comments are skipped.
+    static func parseHeaders(_ raw: String) -> [String: String] {
+        var result: [String: String] = [:]
+        for rawLine in raw.split(whereSeparator: \.isNewline) {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            guard !line.isEmpty, !line.hasPrefix("#"), let colon = line.firstIndex(of: ":") else { continue }
+            let name = line[..<colon].trimmingCharacters(in: .whitespaces)
+            let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            guard !name.isEmpty else { continue }
+            result[name] = value
+        }
+        return result
+    }
+
+    static func formatHeaders(_ headers: [String: String]?) -> String {
+        (headers ?? [:]).map { "\($0.key): \($0.value)" }.sorted().joined(separator: "\n")
+    }
+}
+
+// MARK: - Secrets
+
+/// A server's environment variable and header values: API keys and bearer
+/// tokens, as often as not. They're kept in the Keychain; the saved server
+/// list holds only their names.
+nonisolated struct MCPSecrets: Codable, Equatable, Sendable {
+    var env: [String: String] = [:]
+    var headers: [String: String] = [:]
+
+    var isEmpty: Bool {
+        env.values.allSatisfy(\.isEmpty) && headers.values.allSatisfy(\.isEmpty)
+    }
+}
+
+nonisolated extension MCPServerConfig {
+    /// The config with every environment and header value blanked, and the
+    /// values taken out.
+    func splittingSecrets() -> (config: MCPServerConfig, secrets: MCPSecrets) {
+        var stripped = self
+        var secrets = MCPSecrets()
+        switch transport {
+        case .stdio(let command, let args, let env):
+            secrets.env = env ?? [:]
+            stripped.transport = .stdio(command: command, args: args, env: env?.mapValues { _ in "" })
+        case .http(let url, let headers):
+            secrets.headers = headers ?? [:]
+            stripped.transport = .http(url: url, headers: headers?.mapValues { _ in "" })
+        }
+        return (stripped, secrets)
+    }
+
+    /// The config with its blank values filled from `secrets`. A value
+    /// already there wins: it's either from before secrets moved to the
+    /// Keychain, or newer than the Keychain's copy.
+    func fillingSecrets(_ secrets: MCPSecrets?) -> MCPServerConfig {
+        guard let secrets else { return self }
+        func fill(_ values: [String: String]?, from stored: [String: String]) -> [String: String]? {
+            guard var filled = values else { return nil }
+            for (key, value) in filled where value.isEmpty {
+                filled[key] = stored[key] ?? ""
+            }
+            return filled
+        }
+        var filled = self
+        switch transport {
+        case .stdio(let command, let args, let env):
+            filled.transport = .stdio(command: command, args: args, env: fill(env, from: secrets.env))
+        case .http(let url, let headers):
+            filled.transport = .http(url: url, headers: fill(headers, from: secrets.headers))
+        }
+        return filled
+    }
+
+    /// Whether any environment or header value is filled in.
+    var hasSecretValues: Bool { !splittingSecrets().secrets.isEmpty }
+}
+
+/// Every server's secrets as one Keychain item, so removing or renaming a
+/// server leaves nothing behind.
+nonisolated enum MCPSecretStore {
+    private static let service = "com.localmind.app.mcp-secrets"
+    private static let account = "servers"
+
+    enum Loaded {
+        case found([String: MCPSecrets])
+        case none
+        /// The Keychain couldn't be read; what it holds is left alone.
+        case unreadable
+    }
+
+    static func load() -> Loaded {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        if status == errSecItemNotFound { return .none }
+        guard status == errSecSuccess, let data = item as? Data,
+              let secrets = try? JSONDecoder().decode([String: MCPSecrets].self, from: data)
+        else { return .unreadable }
+        return .found(secrets)
+    }
+
+    /// Replaces what's stored. False when the Keychain refused.
+    @discardableResult
+    static func save(_ secrets: [String: MCPSecrets]) -> Bool {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account
+        ]
+        if secrets.isEmpty {
+            let status = SecItemDelete(query as CFDictionary)
+            return status == errSecSuccess || status == errSecItemNotFound
+        }
+        guard let data = try? JSONEncoder().encode(secrets) else { return false }
+        let update = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        if update == errSecSuccess { return true }
+        guard update == errSecItemNotFound else { return false }
+        var add = query
+        add[kSecValueData as String] = data
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+    }
 }

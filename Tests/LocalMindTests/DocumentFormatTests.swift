@@ -1,0 +1,408 @@
+//
+//  DocumentFormatTests.swift
+//  LocalMindTests
+//
+//  Text comes out of zip-based office documents, in reading order, and
+//  spreadsheets come out as rows.
+//
+
+import XCTest
+@testable import LocalMind
+
+final class DocumentFormatTests: XCTestCase {
+
+    private var workDir: URL!
+
+    override func setUpWithError() throws {
+        workDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LocalMindFormats-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: workDir)
+        super.tearDown()
+    }
+
+    /// Zips `entries` (path → contents) into a file named `name`.
+    private func archive(named name: String, _ entries: [String: String]) throws -> URL {
+        let source = workDir.appendingPathComponent("src-\(UUID().uuidString)")
+        for (path, contents) in entries {
+            let file = source.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try contents.write(to: file, atomically: true, encoding: .utf8)
+        }
+        let output = workDir.appendingPathComponent(name)
+        let zip = Process()
+        zip.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
+        zip.currentDirectoryURL = source
+        zip.arguments = ["-q", "-r", output.path, "."]
+        zip.standardOutput = FileHandle.nullDevice
+        zip.standardError = FileHandle.nullDevice
+        try zip.run()
+        zip.waitUntilExit()
+        XCTAssertEqual(zip.terminationStatus, 0)
+        return output
+    }
+
+    private func slide(_ text: String) -> String {
+        #"<p:sld><p:txBody><a:p><a:r><a:t>\#(text)</a:t></a:r></a:p></p:txBody></p:sld>"#
+    }
+
+    func testPowerPointSlidesComeOutInSlideOrder() throws {
+        var entries: [String: String] = [:]
+        for number in 1...11 {
+            entries["ppt/slides/slide\(number).xml"] = slide("Slide number \(number)")
+        }
+        // Layouts and relationship files aren't slide text.
+        entries["ppt/slideLayouts/slideLayout1.xml"] = slide("Layout placeholder")
+        entries["ppt/slides/_rels/slide1.xml.rels"] = "<Relationships/>"
+        let url = try archive(named: "deck.pptx", entries)
+
+        let text = try XCTUnwrap(DocumentImporter.extractText(from: url))
+        let lines = text.components(separatedBy: .newlines).filter { !$0.isEmpty }
+        XCTAssertEqual(lines, (1...11).map { "Slide number \($0)" })
+    }
+
+    func testPowerPointFollowsTheDeckOrderAndKeepsSpeakerNotes() throws {
+        let presentation = #"<p:presentation xmlns:r="urn:r"><p:sldIdLst><p:sldId id="257" r:id="rId3"/><p:sldId id="256" r:id="rId2"/></p:sldIdLst></p:presentation>"#
+        let relationships = #"<Relationships><Relationship Id="rId2" Type="urn:slide" Target="slides/slide1.xml"/><Relationship Id="rId3" Type="urn:slide" Target="slides/slide2.xml"/></Relationships>"#
+        let slideRelationships = #"<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide" Target="../notesSlides/notesSlide1.xml"/></Relationships>"#
+        let notes = """
+        <p:notes><p:sp><p:txBody><a:p><a:r><a:t>Mention the </a:t></a:r><a:r><a:t>budget</a:t></a:r></a:p></p:txBody></p:sp>\
+        <p:sp><p:txBody><a:p><a:fld id="{1}" type="slidenum"><a:t>2</a:t></a:fld></a:p></p:txBody></p:sp></p:notes>
+        """
+        let url = try archive(named: "talk.pptx", [
+            "ppt/presentation.xml": presentation,
+            "ppt/_rels/presentation.xml.rels": relationships,
+            "ppt/slides/slide1.xml": slide("Moved to the end"),
+            "ppt/slides/slide2.xml": slide("Now first"),
+            "ppt/slides/_rels/slide1.xml.rels": slideRelationships,
+            "ppt/notesSlides/notesSlide1.xml": notes,
+        ])
+
+        XCTAssertEqual(DocumentImporter.extractText(from: url), "Now first\n\nMoved to the end\nNotes: Mention the budget")
+    }
+
+    func testOpenDocumentTextKeepsParagraphs() throws {
+        let content = """
+        <office:document-content><office:body><office:text>\
+        <text:h>Quarterly plan</text:h>\
+        <text:p>Ship the importer &amp; tests.</text:p>\
+        </office:text></office:body></office:document-content>
+        """
+        let url = try archive(named: "plan.odt", ["content.xml": content, "styles.xml": "<x>Not content</x>"])
+
+        let text = try XCTUnwrap(DocumentImporter.extractText(from: url))
+        XCTAssertEqual(text.components(separatedBy: .newlines), ["Quarterly plan", "Ship the importer & tests."])
+    }
+
+    func testWordJoinsSplitRunsAndSkipsDeletionsAndFieldCodes() throws {
+        let document = """
+        <w:document><w:body>\
+        <w:p><w:r><w:t>Hel</w:t></w:r><w:proofErr w:type="spellStart"/><w:r><w:t>lo</w:t></w:r>\
+        <w:r><w:t xml:space="preserve"> world</w:t></w:r></w:p>\
+        <w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="720"/></w:tabs></w:pPr>\
+        <w:r><w:t>Name</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>Value</w:t></w:r></w:p>\
+        <w:p><w:del w:id="1"><w:r><w:delText>removed </w:delText></w:r></w:del><w:r><w:t>kept</w:t></w:r></w:p>\
+        <w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>\
+        <w:r><w:fldChar w:fldCharType="end"/></w:r><w:r><w:t>3</w:t></w:r></w:p>\
+        </w:body></w:document>
+        """
+        let url = try archive(named: "letter.docx", [
+            "word/document.xml": document,
+            "word/styles.xml": "<w:styles>Not content</w:styles>",
+        ])
+
+        let text = try XCTUnwrap(DocumentImporter.extractText(from: url))
+        XCTAssertEqual(text.components(separatedBy: .newlines), ["Hello world", "Name Value", "kept", "3"])
+    }
+
+    func testWordTableRowsStayTogether() throws {
+        let document = """
+        <w:document><w:body><w:p><w:r><w:t>Team</w:t></w:r></w:p><w:tbl><w:tblGrid/>\
+        <w:tr><w:trPr/><w:tc><w:tcPr/><w:p><w:r><w:t>Name</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Age</w:t></w:r></w:p></w:tc></w:tr>\
+        <w:tr><w:tc><w:p><w:r><w:t>Ann &amp; Bo</w:t></w:r></w:p><w:p><w:r><w:t>(twins)</w:t></w:r></w:p></w:tc>\
+        <w:tc><w:p><w:r><w:t>30</w:t></w:r></w:p></w:tc><w:tc><w:p/></w:tc></w:tr>\
+        </w:tbl><w:p><w:r><w:t>End</w:t></w:r></w:p></w:body></w:document>
+        """
+        let url = try archive(named: "team.docx", ["word/document.xml": document])
+
+        let text = try XCTUnwrap(DocumentImporter.extractText(from: url))
+        XCTAssertEqual(text.components(separatedBy: .newlines), ["Team", "Name | Age", "Ann & Bo (twins) | 30", "End"])
+    }
+
+    func testOpenDocumentAndPowerPointTableRowsStayTogether() throws {
+        let content = """
+        <office:document-content><office:body><office:text><table:table table:name="T">\
+        <table:table-row><table:table-cell><text:p>City</text:p></table:table-cell><table:table-cell><text:p>Sales</text:p></table:table-cell></table:table-row>\
+        <table:table-row><table:table-cell><text:p>Oslo</text:p></table:table-cell><table:table-cell><text:p>12</text:p></table:table-cell>\
+        <table:table-cell table:number-columns-repeated="3"/></table:table-row>\
+        </table:table></office:text></office:body></office:document-content>
+        """
+        let document = try archive(named: "sales.odt", ["content.xml": content])
+        XCTAssertEqual(DocumentImporter.extractText(from: document), "City | Sales\nOslo | 12")
+
+        let tableSlide = """
+        <p:sld><a:tbl><a:tr h="1"><a:tc><a:txBody><a:p><a:r><a:t>Q1</a:t></a:r></a:p></a:txBody><a:tcPr/></a:tc>\
+        <a:tc><a:txBody><a:p><a:r><a:t>Up</a:t></a:r></a:p></a:txBody></a:tc></a:tr></a:tbl></p:sld>
+        """
+        let deck = try archive(named: "table.pptx", ["ppt/slides/slide1.xml": tableSlide])
+        XCTAssertEqual(DocumentImporter.extractText(from: deck), "Q1 | Up")
+    }
+
+    func testOpenDocumentJoinsSpansAndSkipsComments() throws {
+        let content = """
+        <office:document-content><office:body><office:text>\
+        <text:p>Split<text:span text:style-name="T1">word</text:span><text:s/>here\
+        <office:annotation><text:p>A reviewer's comment</text:p></office:annotation></text:p>\
+        </office:text></office:body></office:document-content>
+        """
+        let url = try archive(named: "draft.odt", ["content.xml": content])
+
+        XCTAssertEqual(DocumentImporter.extractText(from: url), "Splitword here")
+    }
+
+    func testEPUBChaptersFollowTheSpineNotTheFileNames() throws {
+        let package = """
+        <package><manifest>\
+        <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>\
+        <item id="intro" href="Text/z%20intro.xhtml" media-type="application/xhtml+xml"/>\
+        <item id="end" href="Text/a-end.xhtml" media-type="application/xhtml+xml"/>\
+        </manifest><spine><itemref idref="intro"/><itemref idref="end"/></spine></package>
+        """
+        let url = try archive(named: "book.epub", [
+            "OEBPS/content.opf": package,
+            "OEBPS/nav.xhtml": "<html><body><p>Contents</p></body></html>",
+            "OEBPS/Text/z intro.xhtml": "<html><body><p>Chapter one</p></body></html>",
+            "OEBPS/Text/a-end.xhtml": "<html><body><p>The end</p></body></html>",
+            "META-INF/container.xml": "<container/>",
+        ])
+
+        XCTAssertEqual(DocumentImporter.extractText(from: url), "Chapter one\n\nThe end")
+    }
+
+    func testPackagePathsResolveRelativeParts() {
+        XCTAssertEqual(DocumentImporter.resolvedPath("../Text/ch1.xhtml", relativeTo: "OEBPS/content"), "OEBPS/Text/ch1.xhtml")
+        XCTAssertEqual(DocumentImporter.resolvedPath("./ch1.xhtml", relativeTo: ""), "ch1.xhtml")
+    }
+
+    func testExcelSheetsComeOutInTabOrderWithDatesAsDates() throws {
+        let workbook = """
+        <workbook xmlns:r="urn:r"><workbookPr/><sheets>\
+        <sheet name="Budget &amp; Plan" sheetId="2" r:id="rId2"/>\
+        <sheet name="Notes" sheetId="1" r:id="rId1"/>\
+        </sheets></workbook>
+        """
+        let relationships = """
+        <Relationships>\
+        <Relationship Id="rId1" Type="urn:worksheet" Target="worksheets/sheet1.xml"/>\
+        <Relationship Id="rId2" Type="urn:worksheet" Target="/xl/worksheets/sheet2.xml"/>\
+        </Relationships>
+        """
+        let sharedStrings = """
+        <sst><si><t>Item</t></si>\
+        <si><r><t>Cost</t></r><r><rPr><b/></rPr><t xml:space="preserve"> (EUR)</t></r></si>\
+        <si><t>Rent</t></si><si><t>Remember the deposit</t></si></sst>
+        """
+        // The custom format escapes its spaces, as Excel writes them.
+        let styles = """
+        <styleSheet><numFmts count="1"><numFmt numFmtId="164" formatCode="d\\ mmm\\ yyyy h:mm"/></numFmts>\
+        <cellXfs count="3"><xf numFmtId="0"/><xf numFmtId="14" applyNumberFormat="1"/><xf numFmtId="164"/></cellXfs></styleSheet>
+        """
+        let budget = """
+        <worksheet><sheetData>\
+        <row r="1"><c r="A1" t="s"><v>0</v></c><c r="C1" t="s"><v>1</v></c></row>\
+        <row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2" s="1"><v>45292</v></c><c r="C2"><v>1200.5</v></c></row>\
+        <row r="3"><c r="A3" t="inlineStr"><is><t>Total</t></is></c><c r="B3"/>\
+        <c r="C3"><f>SUM(C2)</f><v>0.30000000000000004</v></c><c r="D3" t="b"><v>1</v></c></row>\
+        <row r="4"><c r="B4" s="2"><v>45292.75</v></c></row>\
+        <row r="5"/>\
+        </sheetData></worksheet>
+        """
+        let notes = #"<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>3</v></c></row></sheetData></worksheet>"#
+        let url = try archive(named: "budget.xlsx", [
+            "xl/workbook.xml": workbook,
+            "xl/_rels/workbook.xml.rels": relationships,
+            "xl/sharedStrings.xml": sharedStrings,
+            "xl/styles.xml": styles,
+            "xl/worksheets/sheet1.xml": notes,
+            "xl/worksheets/sheet2.xml": budget,
+            "docProps/app.xml": "<Properties>Not content</Properties>",
+        ])
+
+        let text = try XCTUnwrap(DocumentImporter.extractText(from: url))
+        XCTAssertEqual(text, """
+        ## Sheet: Budget & Plan
+        Item |  | Cost (EUR)
+        Rent | 2024-01-01 | 1200.5
+        Total |  | 0.3 | TRUE
+         | 2024-01-01 18:00
+
+        ## Sheet: Notes
+        Remember the deposit
+        """)
+    }
+
+    func testOpenDocumentSpreadsheetKeepsRowsAndSkipsPadding() throws {
+        let content = """
+        <office:document-content><office:body><office:spreadsheet>\
+        <table:table table:name="Q1"><table:table-column table:number-columns-repeated="1024"/>\
+        <table:table-header-rows><table:table-row>\
+        <table:table-cell office:value-type="string"><text:p>Month</text:p></table:table-cell>\
+        <table:table-cell office:value-type="string"><text:p>R&amp;D sales</text:p></table:table-cell>\
+        </table:table-row></table:table-header-rows>\
+        <table:table-row>\
+        <table:table-cell office:value-type="date" office:date-value="2024-03-01">\
+        <office:annotation><text:p>Check this</text:p></office:annotation><text:p>March 2024</text:p></table:table-cell>\
+        <table:table-cell table:number-columns-repeated="2"/>\
+        <table:table-cell office:value-type="float" office:value="12"><text:p>12</text:p></table:table-cell>\
+        <table:table-cell table:number-columns-repeated="1020"/>\
+        </table:table-row>\
+        <table:table-row table:number-rows-repeated="1048574"><table:table-cell table:number-columns-repeated="1024"/></table:table-row>\
+        </table:table></office:spreadsheet></office:body></office:document-content>
+        """
+        let url = try archive(named: "sales.ods", ["content.xml": content, "styles.xml": "<x>Not content</x>"])
+
+        let text = try XCTUnwrap(DocumentImporter.extractText(from: url))
+        XCTAssertEqual(text, """
+        ## Sheet: Q1
+        Month | R&D sales
+        March 2024 |  |  | 12
+        """)
+    }
+
+    func testCSVBecomesATableNamedAfterTheFile() throws {
+        let url = workDir.appendingPathComponent("expenses.csv")
+        try "Item;Cost\nRent;\"1.200,50\"\n".write(to: url, atomically: true, encoding: .utf8)
+        XCTAssertEqual(DocumentImporter.extractText(from: url), "## Table: expenses\nItem | Cost\nRent | 1.200,50")
+    }
+
+    func testASavedWebPageKeepsItsArticleInItsOwnCharset() throws {
+        let url = workDir.appendingPathComponent("Saved Page.html")
+        var data = Data(#"<html><head><meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1"><title>T</title></head><body><nav>Home | About</nav><article><H2>Cr"#.utf8)
+        data.append(0xE8) // è in Latin-1
+        data += Data("me br&ucirc;l&eacute;e</H2><P>Torch the sugar.</P></article><footer>© 2026</footer></body></html>".utf8)
+        try data.write(to: url)
+        XCTAssertEqual(DocumentImporter.extractText(from: url), "Crème brûlée\nTorch the sugar.")
+    }
+
+    func testNamedEntitiesAreDecodedOnceAndUnknownOnesKept() {
+        XCTAssertEqual(
+            DocumentImporter.decodingNamedEntities("na&iuml;ve &Uuml;ber &euro;5 &amp;eacute; &madeup; &eacute"),
+            "naïve Über €5 &amp;eacute; &madeup; &eacute"
+        )
+    }
+
+    func testMarkupLosesCommentsAndDecodesEveryEntity() {
+        let html = "<p>Don&#8217;t write &amp;lt; or stop&hellip;</p><!-- a > b --><p>&#x41;&nbsp;B</p>"
+        XCTAssertEqual(
+            DocumentImporter.strippingMarkup(html, paragraphBreaks: ["</p>"]),
+            "Don’t write &lt; or stop…\nA B"
+        )
+    }
+
+    func testSubRipKeepsOnlyWhatIsSaid() throws {
+        let url = workDir.appendingPathComponent("talk.srt")
+        try """
+        1\r
+        00:00:01,000 --> 00:00:03,500\r
+        <i>Hello</i> everyone,\r
+        {\\an8}welcome back.\r
+        \r
+        2\r
+        00:00:04,000 --> 00:00:06,000\r
+        Today: 3 ideas\r
+        """.write(to: url, atomically: true, encoding: .utf8)
+        XCTAssertEqual(DocumentImporter.extractText(from: url), "Hello everyone,\nwelcome back.\nToday: 3 ideas")
+    }
+
+    func testWebVTTDropsHeaderNotesCueNamesAndRepeats() throws {
+        let url = workDir.appendingPathComponent("meeting.vtt")
+        try """
+        WEBVTT
+        Kind: captions
+        Language: en
+
+        NOTE This was recorded on Monday
+        and spans two lines
+
+        intro
+        00:00.000 --> 00:02.000 align:start
+        <v Ana>Budget first &amp; then hiring
+
+        00:02.000 --> 00:04.000
+        <v Ana>Budget first &amp; then hiring
+        <c.yellow>NOTEBOOKS</c> are on the table
+        """.write(to: url, atomically: true, encoding: .utf8)
+        XCTAssertEqual(
+            DocumentImporter.extractText(from: url),
+            "Budget first & then hiring\nNOTEBOOKS are on the table"
+        )
+    }
+
+    func testNotebookCellsComeOutInOrderWithCodeFenced() throws {
+        let url = workDir.appendingPathComponent("analysis.ipynb")
+        let notebook: [String: Any] = [
+            "metadata": ["language_info": ["name": "julia"]],
+            "cells": [
+                ["cell_type": "markdown", "source": ["# Sales\n", "Quarterly numbers."]],
+                ["cell_type": "code", "source": "total = sum(sales)\n", "outputs": [["text": "42"]]],
+                ["cell_type": "code", "source": []],
+                ["cell_type": "raw", "source": "plain note"]
+            ]
+        ]
+        try JSONSerialization.data(withJSONObject: notebook).write(to: url)
+        XCTAssertEqual(
+            DocumentImporter.extractText(from: url),
+            "# Sales\nQuarterly numbers.\n\n```julia\ntotal = sum(sales)\n```\n\nplain note"
+        )
+    }
+
+    func testTheNewFormatsAreOfferedForImport() {
+        for ext in ["pptx", "odt", "odp", "xlsx", "xlsm", "ods", "srt", "vtt", "ipynb", "rst", "tex", "xhtml", "cs", "lua"] {
+            XCTAssertTrue(DocumentImporter.supportedExtensions.contains(ext), ext)
+        }
+    }
+}
+
+final class KnowledgeBaseFilterTests: XCTestCase {
+    private func document(_ name: String, collection: String? = nil) -> KnowledgeDocument {
+        KnowledgeDocument(id: UUID(), name: name, addedAt: Date(), chunkCount: 1, collection: collection)
+    }
+
+    func testEveryWordMatchesInAnyOrderIgnoringCaseAndAccents() {
+        let report = document("Q3 Report.pdf", collection: "Finance")
+        XCTAssertTrue(KnowledgeBaseView.document(report, matches: "report q3"))
+        XCTAssertTrue(KnowledgeBaseView.document(report, matches: "finance q3"))
+        XCTAssertFalse(KnowledgeBaseView.document(report, matches: "q4 report"))
+        XCTAssertTrue(KnowledgeBaseView.document(document("Résumé.docx"), matches: "resume"))
+        XCTAssertTrue(KnowledgeBaseView.document(report, matches: "  "))
+    }
+}
+
+final class OversizedTextFileTests: XCTestCase {
+    func testTextFileOverTheCapIsNotRead() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LocalMindTests-huge-\(UUID().uuidString).log")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data("start".utf8).write(to: url)
+        // Sparse: takes no real space on disk.
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.truncate(atOffset: UInt64(DocumentImporter.maxTextFileBytes) + 1)
+        try handle.close()
+
+        XCTAssertNil(DocumentImporter.readText(at: url))
+        XCTAssertNil(DocumentImporter.extractText(from: url))
+        XCTAssertTrue(DocumentImporter.isTooLargeToRead(url))
+    }
+
+    func testTextFileUnderTheCapIsRead() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LocalMindTests-small-\(UUID().uuidString).log")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data("hello".utf8).write(to: url)
+        XCTAssertEqual(DocumentImporter.readText(at: url), "hello")
+        XCTAssertFalse(DocumentImporter.isTooLargeToRead(url))
+    }
+}

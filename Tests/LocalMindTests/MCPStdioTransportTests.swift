@@ -182,32 +182,3 @@ final class MCPStdioTransportTests: XCTestCase {
         XCTAssertEqual(error["code"] as? Int, -32601)
     }
 }
-
-final class LineSplitterTests: XCTestCase {
-
-    func testLinesSpanningReadsAreReassembled() {
-        let splitter = LineSplitter()
-        XCTAssertEqual(splitter.append(Data(#"{"id":1,"res"#.utf8)), [])
-        XCTAssertEqual(splitter.append(Data("ult\":{}}\n{\"id\":2}\n{\"par".utf8)), [#"{"id":1,"result":{}}"#, #"{"id":2}"#])
-        XCTAssertEqual(splitter.flush(), #"{"par"#)
-        XCTAssertNil(splitter.flush())
-    }
-
-    func testCRLFIsTrimmed() {
-        let splitter = LineSplitter()
-        XCTAssertEqual(splitter.append(Data("a\r\nb\n".utf8)), ["a", "b"])
-    }
-
-    func testMultiByteCharacterSplitAcrossReadsSurvives() {
-        // "é" is two bytes; a read boundary between them must not corrupt it.
-        let bytes = Array("café\n".utf8)
-        let splitter = LineSplitter()
-        XCTAssertEqual(splitter.append(Data(bytes[0..<4])), [])
-        XCTAssertEqual(splitter.append(Data(bytes[4...])), ["café"])
-    }
-
-    func testEmptyLinesArePreserved() {
-        let splitter = LineSplitter()
-        XCTAssertEqual(splitter.append(Data("\n\nx\n".utf8)), ["", "", "x"])
-    }
-}

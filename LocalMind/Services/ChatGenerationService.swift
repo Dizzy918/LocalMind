@@ -22,7 +22,7 @@ nonisolated enum AgentRouter {
         Specialists:
         \(menu)
 
-        User message: "\(question.prefix(400))"
+        User message: "\(ChatGenerationService.retrievalQuery(from: question, limit: 400))"
 
         Reply with EXACTLY one specialist name from the list, nothing else.
         """
@@ -35,7 +35,9 @@ nonisolated enum AgentRouter {
     /// often think out loud about several candidates before naming their
     /// final choice at the end.
     static func match(reply: String, agents: [Agent]) -> Agent? {
-        let cleaned = reply.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        // Only the answer counts: a reasoning model's thinking weighs up
+        // several agents by name before it picks one.
+        let cleaned = reply.strippingThinkBlocks.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !cleaned.isEmpty else { return nil }
 
         if let exact = agents.first(where: { $0.name.lowercased() == cleaned }) {
@@ -64,7 +66,6 @@ nonisolated enum AgentRouter {
 final class ChatGenerationService {
     /// Streaming state for one conversation's in-flight generation.
     struct LiveGeneration {
-        var text = ""
         var isStreaming = true
         /// Attribution for the streaming bubble (set when an agent answers).
         var agentName: String?
@@ -73,18 +74,41 @@ final class ChatGenerationService {
 
     /// In-flight generations by conversation ID. Empty entry = nothing running.
     private(set) var live: [UUID: LiveGeneration] = [:]
+    /// The text of each answer coming in, kept apart from `live` so that a
+    /// new word redraws only what shows the text. The sidebar and tab strip,
+    /// which only ask whether a chat is answering, were drawn again with
+    /// every word of every answer.
+    private(set) var liveText: [UUID: String] = [:]
 
     /// Conversations whose generation finished while the user was elsewhere.
     /// The sidebar shows these with an unread dot; ChatView clears its own
-    /// entry whenever it's visible.
-    private(set) var unseenFinished: Set<UUID> = []
+    /// entry whenever it's visible. Kept across launches, so an automation's
+    /// answer still shows as new after LocalMind restarts.
+    private(set) var unseenFinished: Set<UUID> = [] {
+        didSet {
+            guard unseenFinished != oldValue else { return }
+            dataStore.defaults.set(unseenFinished.map(\.uuidString).sorted(), forKey: Self.unseenKey)
+        }
+    }
+    nonisolated static let unseenKey = "unseenConversationIDs"
 
     private var tasks: [UUID: Task<Void, Never>] = [:]
+    /// Which run owns each conversation's entry in `tasks`. A stopped run is
+    /// still unwinding when a new one starts (stop, then regenerate), and
+    /// used to clear the new run's handle on its way out, which left the new
+    /// run impossible to stop.
+    private var runIDs: [UUID: UUID] = [:]
     /// Earlier answers to carry into the next generation as per-turn variants
     /// (set when the user re-rolls the latest answer).
     private var pendingVariants: [UUID: [String]] = [:]
     /// Conversations with a rolling-summary refresh in flight.
     private var summaryTasks: Set<UUID> = []
+
+    /// Told when an answer lands, for the Dock badge and notification while
+    /// LocalMind is in the background.
+    @ObservationIgnored var onAnswerFinished: ((_ conversation: Conversation, _ answer: String) -> Void)?
+    /// Automated asks, whose caller takes the answer itself: nothing to announce.
+    @ObservationIgnored private var quietConversations: Set<UUID> = []
 
     private let dataStore: DataStore
     private let aiManager: AIServiceManager
@@ -92,16 +116,56 @@ final class ChatGenerationService {
     init(dataStore: DataStore, aiManager: AIServiceManager) {
         self.dataStore = dataStore
         self.aiManager = aiManager
+        // Only chats that still exist; a stale ID would never be cleared.
+        let stored = (dataStore.defaults.array(forKey: Self.unseenKey) as? [String] ?? [])
+            .compactMap(UUID.init(uuidString:))
+        let live = Set(dataStore.conversations.map(\.id))
+        unseenFinished = Set(stored.filter(live.contains))
+        dataStore.onConversationsDeleted = { [weak self] ids in
+            for id in ids { self?.discard(conversationID: id) }
+        }
+        NotificationCenter.default.addObserver(forName: .profileSignedOut, object: nil, queue: .main) { [weak self] note in
+            guard let profile = note.object as? UUID else { return }
+            MainActor.assumeIsolated { self?.stopAll(ownedBy: profile) }
+        }
+    }
+
+    /// Stops the answers being written in a profile's chats, keeping what
+    /// they had written as the Stop button does. Called when the profile
+    /// signs out.
+    func stopAll(ownedBy profile: UUID) {
+        let owned = Set(dataStore.conversations.filter { $0.profileID == profile }.map(\.id))
+        for id in Array(live.keys) where owned.contains(id) && live[id]?.isStreaming == true {
+            stop(conversationID: id)
+        }
+    }
+
+    /// Ends whatever is running for a conversation that has been deleted,
+    /// keeping nothing. Its answer used to be saved when it finished, which
+    /// brought the deleted chat back.
+    func discard(conversationID: UUID) {
+        AnswerNotifier.shared.withdraw(conversationID: conversationID)
+        tasks[conversationID]?.cancel()
+        tasks[conversationID] = nil
+        runIDs[conversationID] = nil
+        endLive(conversationID)
+        pendingVariants[conversationID] = nil
+        unseenFinished.remove(conversationID)
     }
 
     // MARK: - View-facing State
+
+    private func endLive(_ conversationID: UUID) {
+        live[conversationID] = nil
+        liveText[conversationID] = nil
+    }
 
     func isStreaming(_ conversationID: UUID) -> Bool {
         live[conversationID]?.isStreaming ?? false
     }
 
     func streamingText(_ conversationID: UUID) -> String {
-        live[conversationID]?.text ?? ""
+        liveText[conversationID] ?? ""
     }
 
     func liveAttribution(_ conversationID: UUID) -> (name: String?, emoji: String?) {
@@ -114,7 +178,17 @@ final class ChatGenerationService {
     }
 
     func markSeen(_ conversationID: UUID) {
-        unseenFinished.remove(conversationID)
+        if unseenFinished.remove(conversationID) != nil {
+            AnswerNotifier.shared.withdraw(conversationID: conversationID)
+        }
+    }
+
+    /// Clears the unread dot on whichever of these chats have one.
+    func markAllSeen(_ conversationIDs: Set<UUID>) {
+        let seen = unseenFinished.intersection(conversationIDs)
+        guard !seen.isEmpty else { return }
+        unseenFinished.subtract(seen)
+        for id in seen { AnswerNotifier.shared.withdraw(conversationID: id) }
     }
 
     /// How many conversations are generating right now.
@@ -147,9 +221,22 @@ final class ChatGenerationService {
             pendingVariants[conversationID] = carryVariants
         }
         live[conversationID] = LiveGeneration()
+        liveText[conversationID] = ""
+        let runID = UUID()
+        runIDs[conversationID] = runID
         tasks[conversationID] = Task {
             await run(conversationID: conversationID, oneShotModel: oneShotModel)
+            if runIDs[conversationID] == runID {
+                tasks[conversationID] = nil
+                runIDs[conversationID] = nil
+            }
         }
+    }
+
+    /// Returns once the conversation's current generation has finished, or
+    /// at once when none is running.
+    func waitUntilFinished(_ conversationID: UUID) async {
+        await tasks[conversationID]?.value
     }
 
     /// Cancels a conversation's in-flight generation, keeping any partial
@@ -157,11 +244,12 @@ final class ChatGenerationService {
     func stop(conversationID: UUID) {
         tasks[conversationID]?.cancel()
         tasks[conversationID] = nil
+        runIDs[conversationID] = nil
 
         if let state = live[conversationID],
-           case let split = state.text.separatingThinkBlocks, !split.answer.isEmpty,
+           case let split = (liveText[conversationID] ?? "").separatingThinkBlocks, !split.answer.isEmpty,
            var conversation = dataStore.conversations.first(where: { $0.id == conversationID }) {
-            var partial = ChatMessage(role: .assistant, content: split.answer + "\n\n*[Generation stopped]*")
+            var partial = ChatMessage(role: .assistant, content: split.answer + ChatMessage.stoppedMarker)
             partial.reasoning = split.reasoning
             partial.agentName = state.agentName
             partial.agentEmoji = state.agentEmoji
@@ -172,9 +260,22 @@ final class ChatGenerationService {
             conversation.messages.append(partial)
             conversation.updatedAt = Date()
             dataStore.saveConversation(conversation)
+        } else if let pending = pendingVariants[conversationID], let previous = pending.last,
+                  var conversation = dataStore.conversations.first(where: { $0.id == conversationID }) {
+            // A re-roll stopped before it wrote anything. The answers it was
+            // re-rolling were taken off the conversation when it started, so
+            // without this they were simply gone.
+            var restored = ChatMessage(role: .assistant, content: previous)
+            if pending.count > 1 {
+                restored.variants = pending
+                restored.activeVariantIndex = pending.count - 1
+            }
+            conversation.messages.append(restored)
+            conversation.updatedAt = Date()
+            dataStore.saveConversation(conversation)
         }
         pendingVariants[conversationID] = nil
-        live[conversationID] = nil
+        endLive(conversationID)
     }
 
     // MARK: - Automation
@@ -183,10 +284,7 @@ final class ChatGenerationService {
         case noBackend
         case timedOut
         case empty
-        /// The pipeline ran and the backend reported an error (unknown model,
-        /// server error, …). Carries the backend's own message — reporting
-        /// every failure as "no backend" sent people restarting a server that
-        /// was running fine.
+        /// The generation failed; carries the reason the chat would have shown.
         case failed(String)
 
         var errorDescription: String? {
@@ -194,8 +292,23 @@ final class ChatGenerationService {
             case .noBackend: return "No AI backend is connected. Start Ollama or another local server and try again."
             case .timedOut: return "The model took too long to answer."
             case .empty: return "The model didn't return an answer."
-            case .failed(let message): return message
+            case .failed(let reason): return reason
             }
+        }
+
+        /// The failure in a chat notice ("⚠️ reason\n\n💡 tip"), as an error.
+        /// Every failure used to be reported as "no backend", which sent
+        /// people looking at the wrong thing when the model itself had failed.
+        static func from(notice: String) -> AutomationError {
+            var reason = notice
+            if let tip = reason.range(of: "\n\n💡") {
+                reason = String(reason[..<tip.lowerBound])
+            }
+            if reason.hasPrefix("⚠️") {
+                reason = String(reason.dropFirst("⚠️".count))
+            }
+            reason = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+            return reason.isEmpty ? .empty : .failed(reason)
         }
     }
 
@@ -211,10 +324,12 @@ final class ChatGenerationService {
     /// - Parameter keepInHistory: when false the conversation is removed once
     ///   the answer is read, so a Shortcut that runs on a loop doesn't fill the
     ///   sidebar.
+    /// - Parameter existingID: a chat to ask in, instead of a new one.
     func generateForAutomation(
         prompt: String,
         agentName: String? = nil,
         keepInHistory: Bool = true,
+        continuing existingID: UUID? = nil,
         timeout: TimeInterval = 180
     ) async throws -> String {
         // A Shortcut that launches LocalMind cold runs before backend
@@ -226,22 +341,64 @@ final class ChatGenerationService {
         }
         guard hasAvailableBackend else { throw AutomationError.noBackend }
 
+        let question = ChatMessage(role: .user, content: prompt)
+
+        // Asked in a chat already there: the answer builds on what was said
+        // there, as the chat's agent, and the chat is kept whatever
+        // `keepInHistory` says.
+        if let existingID {
+            guard var existing = dataStore.conversations.first(where: { $0.id == existingID }) else {
+                throw AutomationError.failed("That chat isn't in LocalMind any more.")
+            }
+            guard !isStreaming(existingID) else {
+                throw AutomationError.failed("That chat is still answering. Try again when it's done.")
+            }
+            existing.messages.append(question)
+            existing.updatedAt = Date()
+            dataStore.saveConversation(existing)
+            return try await awaitAutomationAnswer(in: existingID, to: question.id, removeAfter: false, timeout: timeout)
+        }
+
         var conversation = Conversation(
-            title: String(prompt.prefix(50)) + (prompt.count > 50 ? "…" : ""),
-            messages: [ChatMessage(role: .user, content: prompt)]
+            title: Conversation.provisionalTitle(from: prompt) ?? "New Conversation",
+            messages: [question]
         )
-        if let agentName,
-           let agent = dataStore.agents.first(where: { $0.name.caseInsensitiveCompare(agentName) == .orderedSame }) {
+        let requestedAgent = agentName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !requestedAgent.isEmpty {
+            // A misspelt agent used to be ignored, so the shortcut quietly
+            // answered as the default assistant.
+            guard let agent = dataStore.agents.first(where: { $0.name.caseInsensitiveCompare(requestedAgent) == .orderedSame }) else {
+                throw AutomationError.failed("There's no agent named “\(requestedAgent)”. Check the name in LocalMind → Settings → Agents.")
+            }
             conversation.agentID = agent.id
             conversation.emoji = agent.emoji
         }
         dataStore.saveConversation(conversation)
-        let id = conversation.id
+        return try await awaitAutomationAnswer(in: conversation.id, to: question.id,
+                                               removeAfter: !keepInHistory, timeout: timeout)
+    }
+
+    /// Runs the chat's answer to `questionID` and waits for it. With
+    /// `removeAfter`, the chat goes once it's done.
+    private func awaitAutomationAnswer(
+        in id: UUID, to questionID: UUID, removeAfter: Bool, timeout: TimeInterval
+    ) async throws -> String {
+        let keepInHistory = !removeAfter
+        quietConversations.insert(id)
+        defer { quietConversations.remove(id) }
 
         start(conversationID: id)
 
         let deadline = Date().addingTimeInterval(timeout)
         while isStreaming(id) {
+            // The shortcut was stopped. Task.sleep returns at once in a
+            // cancelled task, so without this the loop spun flat out until
+            // the answer finished or the timeout passed.
+            if Task.isCancelled {
+                stop(conversationID: id)
+                if !keepInHistory { removeAutomationConversation(id) }
+                throw CancellationError()
+            }
             if Date() >= deadline {
                 stop(conversationID: id)
                 if !keepInHistory { removeAutomationConversation(id) }
@@ -250,18 +407,18 @@ final class ChatGenerationService {
             try? await Task.sleep(for: .milliseconds(120))
         }
 
-        let answer = dataStore.conversations
-            .first { $0.id == id }?
-            .messages.last { $0.role == .assistant }?
-            .content ?? ""
+        // The answer to this question: in a chat with history, an earlier
+        // answer mustn't stand in for one that never came.
+        let messages = dataStore.conversations.first { $0.id == id }?.messages ?? []
+        let asked = messages.firstIndex { $0.id == questionID } ?? messages.endIndex
+        let answer = messages[asked...].last { $0.role == .assistant }?.content ?? ""
 
         // The pipeline reports failures as an assistant message rather than by
         // throwing, so an automation caller has to be told it actually failed
         // instead of receiving "⚠️ …" as if it were an answer.
         if answer.hasPrefix("⚠️") {
             if !keepInHistory { removeAutomationConversation(id) }
-            let message = answer.dropFirst().trimmingCharacters(in: .whitespacesAndNewlines)
-            throw message.isEmpty ? AutomationError.noBackend : AutomationError.failed(message)
+            throw AutomationError.from(notice: answer)
         }
 
         if !keepInHistory { removeAutomationConversation(id) }
@@ -329,20 +486,34 @@ final class ChatGenerationService {
     // MARK: - Generation Pipeline
 
     private func run(conversationID: UUID, oneShotModel: String?) async {
-        defer {
-            tasks[conversationID] = nil
-        }
-
         guard var conversation = dataStore.conversations.first(where: { $0.id == conversationID }) else {
-            live[conversationID] = nil
+            endLive(conversationID)
             return
         }
 
-        func appendFailure(_ text: String) {
-            conversation.messages.append(ChatMessage(role: .assistant, content: text))
+        func appendFailure(_ text: String, reasoning: String? = nil, toolRuns: [ToolRun] = []) {
+            // Deleted while it ran: there's nothing to report the failure in.
+            guard dataStore.conversations.contains(where: { $0.id == conversationID }) else {
+                endLive(conversationID)
+                pendingVariants[conversationID] = nil
+                return
+            }
+            var failure = ChatMessage(role: .assistant, content: text)
+            failure.reasoning = reasoning
+            failure.agentName = live[conversationID]?.agentName
+            failure.agentEmoji = live[conversationID]?.agentEmoji
+            if !toolRuns.isEmpty { failure.toolRuns = toolRuns }
+            // A failed re-roll keeps the answers it was adding to. They were
+            // taken off the conversation when it started, and used to be lost
+            // with the attempt; now they're a click away in the ‹ › navigator.
+            if let pending = pendingVariants[conversationID], !pending.isEmpty {
+                failure.variants = pending + [text]
+                failure.activeVariantIndex = pending.count
+            }
+            conversation.messages.append(failure)
             conversation.updatedAt = Date()
             dataStore.saveConversation(conversation)
-            live[conversationID] = nil
+            endLive(conversationID)
             pendingVariants[conversationID] = nil
         }
 
@@ -382,9 +553,10 @@ final class ChatGenerationService {
         let knowledgeEnabled = UserDefaults.standard.bool(forKey: "useKnowledgeBase")
             || (agent?.useKnowledgeBase ?? false)
             || project?.knowledgeCollections?.isEmpty == false
-        if knowledgeEnabled, !lastUserMessage.isEmpty {
+        let searchQuery = Self.retrievalQuery(from: lastUserMessage)
+        if knowledgeEnabled, !searchQuery.isEmpty {
             let hits = await KnowledgeBaseStore.shared.retrieve(
-                lastUserMessage,
+                searchQuery,
                 collections: agent?.knowledgeCollections ?? project?.knowledgeCollections
             )
             if !hits.isEmpty {
@@ -401,7 +573,7 @@ final class ChatGenerationService {
                 \(systemPrompt)
                 """
                 retrievedSources = hits.map {
-                    MessageSource(documentName: $0.documentName, snippet: String($0.text.prefix(180)))
+                    MessageSource(documentName: $0.documentName, snippet: String($0.text.prefix(180)), webAddress: $0.webAddress)
                 }
             }
         }
@@ -409,8 +581,13 @@ final class ChatGenerationService {
 
         // Cross-conversation memory: recall similar exchanges from other
         // chats (opt-in), so "as we discussed last week" actually works.
-        if UserDefaults.standard.bool(forKey: "rememberPastChats"), !lastUserMessage.isEmpty {
-            let memories = await ChatMemoryStore.shared.recall(lastUserMessage, excluding: conversationID)
+        if UserDefaults.standard.bool(forKey: "rememberPastChats"), !searchQuery.isEmpty {
+            let visible = Set(dataStore.conversationsForActiveProfile(includeArchived: true).map(\.id))
+            let memories = await ChatMemoryStore.shared.recall(
+                searchQuery,
+                excluding: conversationID,
+                within: visible
+            )
             if !memories.isEmpty {
                 let lines = memories
                     .map { "- [\($0.title), \($0.date.formatted(date: .abbreviated, time: .omitted))] \($0.text)" }
@@ -429,6 +606,11 @@ final class ChatGenerationService {
         if let temperature = conversation.temperatureOverride ?? agent?.temperature {
             effectiveParameters.temperature = temperature
         }
+        // Apple's on-device model reads about 4K tokens whatever the setting
+        // says; budgeting for more sent prompts it rejected outright.
+        if service.backend == .appleFoundationModels {
+            effectiveParameters.contextLength = min(effectiveParameters.contextLength ?? 4096, 4096)
+        }
 
         // Context selection: the user's message cap AND the model's token
         // budget both apply, so a handful of huge messages can't overflow the
@@ -444,7 +626,8 @@ final class ChatGenerationService {
             maxMessages: maxMessages,
             tokenBudget: tokenBudget
         )
-        let recentMessages = selection.included
+        // Failure notices are for the user, not part of the conversation.
+        let recentMessages = selection.included.filter { !$0.isFailureNotice }.map(\.forModel)
 
         // When older turns fell out of the window, stand in for them with the
         // rolling summary (refreshed in the background after each answer).
@@ -497,7 +680,9 @@ final class ChatGenerationService {
                 tools: tools,
                 shouldContinue: { !Task.isCancelled },
                 onDelta: { delta in
-                    self.live[conversationID]?.text += delta
+                    if self.live[conversationID] != nil {
+                        self.liveText[conversationID, default: ""] += delta
+                    }
                 }
             )
             // The persisted answer excludes the live tool markers — the
@@ -517,7 +702,7 @@ final class ChatGenerationService {
                     }
                     assistantMessage.agentName = agent?.name
                     assistantMessage.agentEmoji = agent?.emoji
-                    assistantMessage.modelUsed = effectiveModel ?? defaultModelLabel(for: service.backend)
+                    assistantMessage.modelUsed = effectiveModel ?? aiManager.defaultModelLabel(for: service.backend)
                     if !outcome.toolRuns.isEmpty {
                         assistantMessage.toolRuns = outcome.toolRuns
                     }
@@ -531,15 +716,13 @@ final class ChatGenerationService {
                     assistantMessage.generationSeconds = seconds
                     assistantMessage.promptTokens = outcome.usage?.promptTokens
                     assistantMessage.completionTokens = outcome.usage?.completionTokens
-
-                    if let completion = outcome.usage?.completionTokens,
-                       let generating = outcome.usage?.generationSeconds, generating > 0 {
-                        assistantMessage.tokensPerSecond = Double(completion) / generating
-                    } else if let completion = outcome.usage?.completionTokens, seconds > 0.2 {
-                        assistantMessage.tokensPerSecond = Double(completion) / seconds
-                    } else if seconds > 0.2 {
-                        assistantMessage.tokensPerSecond = Double(TokenEstimator.estimate(outcome.displayText)) / seconds
+                    if outcome.usage?.reachedLengthLimit == true {
+                        assistantMessage.stoppedAtLengthLimit = true
                     }
+
+                    assistantMessage.tokensPerSecond = Self.tokensPerSecond(
+                        usage: outcome.usage, wallSeconds: seconds, displayText: outcome.displayText
+                    )
 
                     if let pending = pendingVariants[conversationID] {
                         assistantMessage.variants = pending + [finalText]
@@ -548,23 +731,39 @@ final class ChatGenerationService {
 
                     // Re-read the conversation: the user may have renamed it
                     // (or the title/emoji tasks may have written) mid-stream.
+                    // Gone means deleted mid-answer — saving the copy taken at
+                    // the start would bring it back.
+                    if let fresh = dataStore.conversations.first(where: { $0.id == conversationID }) {
+                        conversation = fresh
+                        conversation.messages.append(assistantMessage)
+                        conversation.updatedAt = Date()
+                        dataStore.saveConversation(conversation)
+                        unseenFinished.insert(conversationID)
+                        if !quietConversations.contains(conversationID) {
+                            onAnswerFinished?(conversation, finalText)
+                        }
+
+                        // Post-generation housekeeping, both off the critical path:
+                        // remember this exchange, and refresh the rolling summary
+                        // if older messages have fallen out of the window.
+                        let finished = conversation
+                        Task { await ChatMemoryStore.shared.indexConversation(finished) }
+                        scheduleRollingSummary(conversationID: conversationID, excludedCount: selection.excludedCount)
+                    }
+                } else {
+                    // Nothing to show. Saving nothing left the user's message
+                    // hanging with no reply and no reason; say what happened.
                     if let fresh = dataStore.conversations.first(where: { $0.id == conversationID }) {
                         conversation = fresh
                     }
-                    conversation.messages.append(assistantMessage)
-                    conversation.updatedAt = Date()
-                    dataStore.saveConversation(conversation)
-                    unseenFinished.insert(conversationID)
-
-                    // Post-generation housekeeping, both off the critical path:
-                    // remember this exchange, and refresh the rolling summary
-                    // if older messages have fallen out of the window.
-                    let finished = conversation
-                    Task { await ChatMemoryStore.shared.indexConversation(finished) }
-                    scheduleRollingSummary(conversationID: conversationID, excludedCount: selection.excludedCount)
+                    appendFailure(
+                        Self.emptyAnswerNotice(hadReasoning: reasoning != nil),
+                        reasoning: reasoning,
+                        toolRuns: outcome.toolRuns
+                    )
                 }
                 pendingVariants[conversationID] = nil
-                live[conversationID] = nil
+                endLive(conversationID)
             }
         } catch {
             if !Task.isCancelled {
@@ -585,16 +784,65 @@ final class ChatGenerationService {
         }
     }
 
+    /// What to show when a generation finished without any answer text.
+    /// Throughput for an answer's stats: the backend's own count over its
+    /// generation time when it reports both, its count over wall-clock time
+    /// next, and an estimate only when it reported nothing. nil for answers
+    /// too quick to time meaningfully.
+    nonisolated static func tokensPerSecond(usage: AIUsage?, wallSeconds: Double, displayText: String) -> Double? {
+        if let completion = usage?.completionTokens, let generating = usage?.generationSeconds, generating > 0 {
+            return Double(completion) / generating
+        }
+        guard wallSeconds > 0.2 else { return nil }
+        if let completion = usage?.completionTokens {
+            return Double(completion) / wallSeconds
+        }
+        return Double(TokenEstimator.estimate(displayText)) / wallSeconds
+    }
+
+    nonisolated static func emptyAnswerNotice(hadReasoning: Bool) -> String {
+        if hadReasoning {
+            return "⚠️ The model finished thinking but didn't write an answer.\n\n💡 Try again. If it keeps happening, raise the response length limit in Settings → Chat → Generation Parameters, or pick a model that thinks less."
+        }
+        return "⚠️ The model returned an empty answer.\n\n💡 Try again, or pick a different model. The model server's own log may say why."
+    }
+
     // MARK: - Context Selection
+
+    /// What a picture costs a vision model, roughly: 256 to about 1,600
+    /// tokens depending on the model. Counted as nothing, a few pictures in a
+    /// chat overflowed a small context window.
+    /// What the knowledge base and past chats are searched with: the typed
+    /// question first, then the start of any attached file. A whole attached
+    /// book used to be embedded on every send: slow on this Mac, and past an
+    /// Ollama embedding model's context.
+    nonisolated static func retrievalQuery(from message: String, limit: Int = 2_000) -> String {
+        let parts = ComposerAttachment.split(message)
+        let pieces = [parts.text.trimmingCharacters(in: .whitespacesAndNewlines)]
+            + parts.attachments.map { "\($0.name)\n\($0.text)" }
+        return String(pieces.filter { !$0.isEmpty }.joined(separator: "\n\n").prefix(limit))
+    }
+
+    nonisolated static let imageTokenCost = 768
 
     /// Picks the newest messages that fit both the message cap and the token
     /// budget. Always includes the newest message, even when it alone blows
     /// the budget — the backend truncating one message beats sending nothing.
+    /// The exchange as the rolling summary reads it: what the user asked and
+    /// the assistant answered, each cut to 500 characters.
+    nonisolated static func summarySource(_ messages: [ChatMessage]) -> String {
+        messages
+            .filter { ($0.role == .user || $0.role == .assistant) && !$0.isFailureNotice }
+            .map(\.forModel)
+            .map { "\($0.role == .user ? "User" : "Assistant"): \(String($0.content.strippingThinkBlocks.prefix(500)))" }
+            .joined(separator: "\n")
+    }
+
     nonisolated static func selectContext(messages: [ChatMessage], maxMessages: Int, tokenBudget: Int) -> (included: [ChatMessage], excludedCount: Int) {
         var included: [ChatMessage] = []
         var usedTokens = 0
         for message in messages.suffix(maxMessages).reversed() {
-            let cost = TokenEstimator.estimate(message.content)
+            let cost = TokenEstimator.estimate(message.content) + (message.imageData == nil ? 0 : imageTokenCost)
             if !included.isEmpty && usedTokens + cost > tokenBudget { break }
             included.insert(message, at: 0)
             usedTokens += cost
@@ -624,9 +872,10 @@ final class ChatGenerationService {
             if let previous = conversation.contextSummary, !previous.isEmpty {
                 source += "Summary so far:\n\(previous)\n\nNewer messages to fold in:\n"
             }
-            source += newlyExcluded
-                .map { "\($0.role == .user ? "User" : "Assistant"): \(String($0.content.prefix(500)))" }
-                .joined(separator: "\n")
+            // Any inline thinking is left out so it can't crowd out the answer;
+            // so are failure notices, stop notes and tool output, which the
+            // summary used to report as things the assistant had said.
+            source += Self.summarySource(Array(newlyExcluded))
 
             let prompt = """
             Condense this conversation into a running summary under 200 words. \
@@ -641,13 +890,17 @@ final class ChatGenerationService {
                 prompt: prompt,
                 systemPrompt: "You maintain a compact running summary of a conversation.",
                 modelOverride: nil,
-                parameters: AIParameters(temperature: 0.2),
+                parameters: aiManager.parameters(temperature: 0.2),
                 tools: nil
             ) else { return }
 
             let summary = reply.strippingThinkBlocks
+            // The user may have edited or deleted one of the summarized
+            // messages while this ran; then the summary is already stale.
             guard !summary.isEmpty,
-                  var fresh = dataStore.conversations.first(where: { $0.id == conversationID }) else { return }
+                  var fresh = dataStore.conversations.first(where: { $0.id == conversationID }),
+                  Conversation.sharePrefix(conversation.messages, fresh.messages, count: excludedCount)
+            else { return }
             fresh.contextSummary = summary
             fresh.summarizedMessageCount = excludedCount
             dataStore.saveConversation(fresh)
@@ -668,7 +921,7 @@ final class ChatGenerationService {
             prompt: prompt,
             systemPrompt: "You are a router. Output only one name from the list, nothing else.",
             modelOverride: nil,
-            parameters: AIParameters(temperature: 0.0),
+            parameters: aiManager.parameters(temperature: 0.0),
             tools: nil
         ) else { return nil }
         return AgentRouter.match(reply: reply, agents: agents)
@@ -676,12 +929,4 @@ final class ChatGenerationService {
 
     /// Human-readable default model for a backend, for message attribution
     /// when no explicit model was pinned.
-    private func defaultModelLabel(for backend: AIBackend) -> String? {
-        switch backend {
-        case .ollama: return aiManager.selectedOllamaModel
-        case .openAICompatible: return aiManager.selectedOpenAIModel
-        case .appleFoundationModels: return "Apple Intelligence"
-        case .none: return nil
-        }
-    }
 }

@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import os
 
 /// A prompt that runs on a schedule — "every morning, summarize X". Results
 /// arrive as normal conversations with the sidebar's unread dot.
@@ -38,6 +39,14 @@ nonisolated struct ScheduledRun: Identifiable, Codable, Sendable, Hashable {
     var weekday: Int?
     var enabled: Bool
     var lastRunDate: Date?
+    /// When the run was created, switched on or rescheduled. A slot earlier
+    /// than this is skipped, so a 9:00 automation made at 15:00 starts
+    /// tomorrow instead of firing on the spot. Optional so older runs decode.
+    var armedAt: Date?
+    /// The profile that made the run: it fires only while that profile is
+    /// signed in, into its chats, and only it sees the run in Settings. nil
+    /// for runs made before profiles owned them, which every profile shares.
+    var profileID: UUID?
 
     init(
         id: UUID = UUID(),
@@ -49,7 +58,9 @@ nonisolated struct ScheduledRun: Identifiable, Codable, Sendable, Hashable {
         frequency: Frequency = .daily,
         weekday: Int? = nil,
         enabled: Bool = true,
-        lastRunDate: Date? = nil
+        lastRunDate: Date? = nil,
+        armedAt: Date? = nil,
+        profileID: UUID? = nil
     ) {
         self.id = id
         self.name = name
@@ -61,6 +72,19 @@ nonisolated struct ScheduledRun: Identifiable, Codable, Sendable, Hashable {
         self.weekday = weekday
         self.enabled = enabled
         self.lastRunDate = lastRunDate
+        self.armedAt = armedAt
+        self.profileID = profileID
+    }
+
+    /// Whether the signed-in profile `profile` owns or shares this run.
+    func belongs(to profile: UUID?) -> Bool {
+        profileID == nil || profileID == profile
+    }
+
+    /// Whether `other` fires at different times than this run.
+    func hasDifferentSchedule(from other: ScheduledRun) -> Bool {
+        hour != other.hour || minute != other.minute
+            || frequency != other.frequency || weekday != other.weekday
     }
 
     /// Row-friendly frequency text — includes the day for weekly runs
@@ -103,14 +127,44 @@ final class ScheduleService {
         }
         load()
         updateTimerState()
+        // The service lives as long as the app; the weak capture keeps a
+        // test's discarded instance from acting on later notifications.
+        NotificationCenter.default.addObserver(forName: .profileDeleted, object: nil, queue: .main) { [weak self] note in
+            guard let id = note.object as? UUID else { return }
+            MainActor.assumeIsolated { self?.deleteRuns(ownedBy: id) }
+        }
+    }
+
+    /// The signed-in profile's automations, for Settings.
+    var visibleRuns: [ScheduledRun] {
+        let profile = activeProfileID
+        return runs.filter { $0.belongs(to: profile) }
+    }
+
+    /// Read through the data store's defaults: the store owns that key, and
+    /// in tests it points at an isolated suite.
+    private var activeProfileID: UUID? {
+        dataStore.defaults.string(forKey: "activeProfileID").flatMap(UUID.init(uuidString:))
     }
 
     // MARK: - CRUD
 
-    func save(_ run: ScheduledRun) {
+    func save(_ run: ScheduledRun, now: Date = Date()) {
+        var run = run
         if let index = runs.firstIndex(where: { $0.id == run.id }) {
+            let stored = runs[index]
+            // An editor opened before the run last fired carries the older
+            // date; keeping it would make the run fire a second time today.
+            if let fired = stored.lastRunDate, run.lastRunDate.map({ $0 < fired }) ?? true {
+                run.lastRunDate = fired
+            }
+            if run.enabled, !stored.enabled || run.hasDifferentSchedule(from: stored) {
+                run.armedAt = now
+            }
             runs[index] = run
         } else {
+            if run.enabled, run.armedAt == nil { run.armedAt = now }
+            if run.profileID == nil { run.profileID = activeProfileID }
             runs.append(run)
         }
         persist()
@@ -123,26 +177,55 @@ final class ScheduleService {
         updateTimerState()
     }
 
+    /// Removes a deleted profile's automations. Shared runs stay.
+    func deleteRuns(ownedBy profile: UUID) {
+        let before = runs.count
+        runs.removeAll { $0.profileID == profile }
+        guard runs.count != before else { return }
+        persist()
+        updateTimerState()
+    }
+
     // MARK: - Scheduling
 
     /// Pure due-check so the logic is unit-testable: due when the scheduled
     /// time has passed today, it hasn't already run today, and the frequency
     /// allows today.
     nonisolated static func isDue(_ run: ScheduledRun, now: Date, calendar: Calendar) -> Bool {
-        guard run.enabled else { return false }
-        switch run.frequency {
-        case .weekdays:
-            let weekday = calendar.component(.weekday, from: now)
-            if weekday == 1 || weekday == 7 { return false } // Sunday / Saturday
-        case .weekly:
-            if calendar.component(.weekday, from: now) != (run.weekday ?? 2) { return false }
-        case .daily:
-            break
-        }
+        guard run.enabled, fires(run, on: now, calendar: calendar) else { return false }
         guard let scheduledToday = calendar.date(bySettingHour: run.hour, minute: run.minute, second: 0, of: now),
               now >= scheduledToday else { return false }
+        if let armed = run.armedAt, scheduledToday < armed { return false }
         if let last = run.lastRunDate, calendar.isDate(last, inSameDayAs: now) { return false }
         return true
+    }
+
+    /// Whether the run's frequency includes the day `date` falls on.
+    nonisolated static func fires(_ run: ScheduledRun, on date: Date, calendar: Calendar) -> Bool {
+        let weekday = calendar.component(.weekday, from: date)
+        switch run.frequency {
+        case .daily: return true
+        case .weekdays: return weekday != 1 && weekday != 7 // not Sunday / Saturday
+        case .weekly: return weekday == (run.weekday ?? 2)
+        }
+    }
+
+    /// When the run fires next, by the same rules as `isDue`: a slot that has
+    /// passed today without running is still owed and comes back as is.
+    /// nil when the run is switched off.
+    nonisolated static func nextRun(_ run: ScheduledRun, after now: Date, calendar: Calendar) -> Date? {
+        guard run.enabled else { return nil }
+        let today = calendar.startOfDay(for: now)
+        for offset in 0...8 {
+            guard let day = calendar.date(byAdding: .day, value: offset, to: today),
+                  fires(run, on: day, calendar: calendar),
+                  let slot = calendar.date(bySettingHour: run.hour, minute: run.minute, second: 0, of: day)
+            else { continue }
+            if let armed = run.armedAt, slot < armed { continue }
+            if let last = run.lastRunDate, calendar.isDate(last, inSameDayAs: slot) { continue }
+            return slot
+        }
+        return nil
     }
 
     /// The 30-second timer only exists while there's an enabled run to fire —
@@ -175,24 +258,43 @@ final class ScheduleService {
         // Reads the profile through the data store's defaults rather than
         // `.standard` — the store owns that key, and in tests it points at an
         // isolated suite so a parallel test process can't flip this check.
-        guard generationService.hasAvailableBackend,
-              dataStore.defaults.string(forKey: "activeProfileID") != nil else { return }
+        guard generationService.hasAvailableBackend, let profile = activeProfileID else { return }
         let calendar = Calendar.current
-        for run in runs where Self.isDue(run, now: now, calendar: calendar) {
+        // Another profile's runs wait for it to sign in; a slot missed
+        // meanwhile still catches up that day, as at launch.
+        for run in runs where run.belongs(to: profile) && Self.isDue(run, now: now, calendar: calendar) {
             fire(run, at: now)
         }
+    }
+
+    /// Whether "Run now" can deliver a result right now.
+    var canRunNow: Bool {
+        generationService.hasAvailableBackend && dataStore.defaults.string(forKey: "activeProfileID") != nil
+    }
+
+    /// Runs an automation immediately, to try it out. Its schedule is left
+    /// alone: running the 9:00 briefing at 8:00 doesn't skip the 9:00 run.
+    func runNow(_ run: ScheduledRun, now: Date = Date()) {
+        guard canRunNow, run.belongs(to: activeProfileID) else { return }
+        deliver(run, at: now)
     }
 
     private func fire(_ run: ScheduledRun, at date: Date) {
         var updated = run
         updated.lastRunDate = date
-        save(updated)
+        save(updated, now: date)
+        deliver(run, at: date)
+    }
 
+    private func deliver(_ run: ScheduledRun, at date: Date) {
         // The result is a plain conversation — the unread dot delivers it.
+        // {{date}} and {{time}} fill in as they do in snippets; the clipboard
+        // isn't read for an unattended run.
         let stamp = date.formatted(date: .abbreviated, time: .omitted)
+        let prompt = PromptSnippet.expandVariables(in: run.prompt, date: date, clipboard: nil)
         let conversation = Conversation(
             title: "⏰ \(run.name) — \(stamp)",
-            messages: [ChatMessage(role: .user, content: run.prompt)],
+            messages: [ChatMessage(role: .user, content: prompt)],
             toolType: .chat,
             emoji: "⏰",
             agentID: run.agentID
@@ -204,14 +306,22 @@ final class ScheduleService {
     // MARK: - Persistence
 
     private func load() {
-        guard let data = try? Data(contentsOf: fileURL),
-              let decoded = try? JSONDecoder().decode([ScheduledRun].self, from: data) else { return }
-        runs = decoded
+        guard let data = try? Data(contentsOf: fileURL) else { return }
+        do {
+            runs = try JSONDecoder().decode([ScheduledRun].self, from: data)
+        } catch {
+            UnreadableFile.setAside(fileURL, error: error)
+        }
     }
 
     private func persist() {
-        if let data = try? JSONEncoder().encode(runs) {
-            try? data.write(to: fileURL, options: .atomic)
+        do {
+            try JSONEncoder().encode(runs).write(to: fileURL, options: .atomic)
+        } catch {
+            Self.logger.error("Automations not saved: \(error.localizedDescription, privacy: .public)")
+            SaveFailureReporter.report(error)
         }
     }
+
+    nonisolated private static let logger = Logger(subsystem: "com.localmind.app", category: "Automations")
 }

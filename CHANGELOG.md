@@ -8,6 +8,90 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- **Chat → Mark All as Read** clears every unread dot in your chats at once, for when several automations have delivered.
+- Settings → About → **Check for updates automatically** turns background update checks on or off at any time (Sparkle only asked once before), with **Check for Updates Now** beside it.
+- Copy a whole chat as plain text, from the chat's export menu or Chat → Copy Chat (which has As Markdown too), to paste where Markdown would show as symbols.
+- Chat → Delete… deletes the front window's chat, after asking; Edit → Undo brings it back, as from the sidebar.
+- Control-click the sidebar's ARCHIVED header → Delete All Archived… clears out archived chats in one go, after asking.
+- Settings → Data → Delete This Profile's Chats…, when there is more than one profile: clears your chats without touching anyone else's. Clear All Chat History now says it covers every profile.
+- Settings → Profile → Delete Profile… removes a profile and its chats, after saying how many will go; so does Delete Profile… in a profile's context menu on the sign-in screen. Profiles could not be deleted before.
+- `localmind://ask?prompt=…&id=…` asks in the chat with that id (the one Copy Link gives), so a script can carry on a conversation; without an id, or for a chat that's gone, it starts a new one as before
+- **Ask LocalMind** in Shortcuts can ask in one of your chats (its new **Chat** option), so the answer builds on that conversation, instead of starting a new one each time
+- An **Open LocalMind Chat** action in Shortcuts picks one of your chats — the most recent listed, or any found by typing words of its title — and opens it, for a shortcut that goes straight back to a chat you keep returning to
+- **Export as Markdown Files…** in Settings → Data saves each chat as its own Markdown file, dated like the chat, in a new "LocalMind Chats" folder — for Notes, Obsidian or any text editor
+- **⌘T** (File → Open Conversation…) works without tabs too: type part of a chat's name and press Return to open it
+- **Edit → Undo Merge Chats** splits a chat merged with **Merge into…** back into the two it was, as long as nothing has been added to it since
+- **Edit → Undo Delete Message (⌘Z)** puts a message deleted from a chat back where it was
+- The **Ask LocalMind** Shortcuts action has a **Without Markdown** option that returns the answer as plain text, for a message, an email or a note; what Siri shows or reads out is always plain
+- **File → Export As** saves the front window's chat as Markdown, plain text, HTML, PDF or JSON, like the export menu above the chat
+- A **Chat** menu in the menu bar renames, pins, archives, moves to a project, duplicates or copies a link to the chat in the front window, without going through the sidebar
+- A conversation exported as plain text (.txt) has its answers without Markdown, the same way Copy as Plain Text gives them
+- The sidebar scrolls to the chat that's showing when it's opened from elsewhere — ⌘T, a link, a notification or Undo — so it's never selected out of sight
+- **Copy as Plain Text** in an answer's right-click menu (and the menu bar panel's Copy button's), for Mail, Pages or a web form: no asterisks or pound signs, bullets as •, links as their words with the address after, code without its fences and tables as tab-separated rows that paste into a spreadsheet as columns
+- **Undo** a chat deleted from the sidebar: for ten seconds after it goes, a bar under the list names it with an Undo button that brings it back with its unsent draft, and **Edit → Undo Delete Chat (⌘Z)** does the same until another chat is deleted
+- **⌘1** to **⌘8** show the tab at that place and **⌘9** the last, as in Safari
+- **⌘L** puts the cursor in the message box, wherever focus is in the chat
+- **Copy Link** in a chat's right-click menu in the sidebar: a `localmind://open?id=…` link that opens the chat from Notes, a reminder or any other app
+- **Drag tabs** to put them in another order; a chat dragged from the sidebar onto a tab opens there
+- Each window is titled after the chat it shows, so several windows can be told apart in the Window menu and Mission Control
+- **Open in New Window** in a chat's right-click menu in the sidebar, to keep two chats side by side
+- A chat's token count turns orange once the chat is longer than the context window, and says on hover that the model now reads a summary of the oldest messages
+- Settings → Data → **Storage** shows how much space LocalMind's data takes, with **Show in Finder** for its folder
+- When macOS runs critically low on memory and nothing is being answered, LocalMind asks Ollama to unload the models its chats loaded, instead of leaving them in memory for the rest of their keep-alive
+- **Keep in memory** in Settings → Providers → Ollama: how long a model stays loaded after an answer — 5 minutes to 4 hours, or until Ollama quits. It was always an hour, holding a big model's memory long after the chat
+- **Share** in a chat's export menu sends the conversation, as Markdown, to Mail, Messages, Notes or any other app in the share menu
+- Type **/** in the message box for your saved prompts: the ones named like what follows are listed above it, and Return puts the first in its place
+- **Edit an answer** from its hover bar or right-click menu, to correct it or steer what comes next. The edit is kept as a new version, so the model's own is one click back
+- **⌘G** and **⇧⌘G** go to the next and previous match in Find in Conversation
+- Without tabs, **⌃Tab** and **⇧⌃Tab** open the next and previous chat in the sidebar's list
+- **Text size for conversations** — View → Bigger Text (⌘+), Smaller Text (⌘−) and Actual Size (⌘0), or Settings → General → Text size, from 11 to 24 points. Headings, lists, tables, code and the message box grow with the text
+- **Quote in Reply** in a message's right-click menu puts it in the message box as a quote, to answer one point of it
+- An answer that comes in while LocalMind is in the background is counted on the **Dock icon**, and a **notification** names the chat and opens it when clicked (Settings → General → Notifications turns the notification off). Shortcuts asks, which hand their answer back, don't notify
+- **Find in Conversation** marks the words it found in the current match, not just the message they're in
+- A chat that runs over several days is divided by day — Today, Yesterday, a weekday, or the date
+- **⌥⌘F** searches all chats: it opens the sidebar's search field, opening the sidebar first if it's hidden or collapsed
+- An answer in the menu bar panel has **Open in Chat**, to carry on with it in the main window
+- Code blocks have a **Save** button beside Copy, which suggests a file name for the block's language (code.py, code.swift, Dockerfile)
+- The sidebar lists chats under **Pinned, Today, Yesterday, Previous 7 Days, Previous 30 Days**, then by month and year
+- Right-click a tab for **Close Other Tabs** and **Close Tabs to the Right**; **⌃Tab** and **⇧⌃Tab** move between tabs
+- A chat opened from the sidebar's search results opens **Find in Conversation** on the words you searched for, at the first place they appear
+- An answer that failed — the model server down, say — has a **Try Again** button
+- **Duplicate** a chat from its right-click menu in the sidebar, or right-click an answer → **New Chat from Here** for a copy that ends at that answer, to take the conversation another way without losing the first. The copy keeps the chat's agent, model, prompt, tags and project
+- **Summarize with LocalMind** in the Services menu: select text in any app and it opens as a chat asking for a summary, with the text folded like an attached file
+- Each message shows when it was sent while the pointer is over it — the time today, the date before that — with the full date in its tooltip
+- **Esc** in the message box, or **⌘.**, stops an answer that's coming in, and a stopped answer has a **Continue** button to pick it up again
+- **⌘R** regenerates the last answer and **⇧⌘C** copies it
+- **Rename a chat** from its right-click menu in the sidebar, or by double-clicking its title above the conversation. A name you give a chat stays; the generated title used to replace it
+- Installed models in Settings → Providers have a **Use** button that makes them the model chats use
+- The context window goes up to 64K and 128K tokens, for long-text models on Macs with the memory for them
+- **Syntax highlighting in code blocks** — keywords, strings, comments and numbers are coloured for Swift, Python, JavaScript and TypeScript, shell, Go, Rust, the C family (C, C++, Objective-C, Java, Kotlin, C#, Dart, PHP), SQL, JSON, YAML, HTML and XML, CSS, Ruby and Lua — in the chat, and in HTML and PDF exports and printouts
+- The knowledge base and chat attachments read **Excel (.xlsx, .xlsm)** and **OpenDocument spreadsheets (.ods)**: each sheet under its name, a row per line, with dates as dates rather than Excel's day numbers and percentages as percentages (15%, not 0.15). CSV and TSV files are read as tables too (quoted fields, and the semicolons Excel uses in many countries). A long sheet or file repeats its name and header row every few dozen rows, so a passage found deep in it still says what its columns are
+- The knowledge base reads **PowerPoint (.pptx)** and **OpenDocument (.odt, .odp)** files. Slides come out in the deck's own order with their speaker notes, and EPUB chapters in the book's own reading order rather than by file name
+- **Add a web page to the knowledge base** — the arrow beside Add documents… takes an address; the page is downloaded once and only its readable text is kept, under the page's title, without the site's menus, sidebars and footer. Links to PDFs, Word files, CSVs and the other formats the knowledge base reads work too, and adding the same page again refreshes it. Paste several addresses to add them all. A link dragged in from a browser is added the same way, and a link dropped on a chat attaches the page's text to the message. A web page's citations under an answer open the page, and so does Open Web Page in its context menu. Shortcuts has an **Add Web Page to LocalMind** action, so a shortcut in Safari's share menu can save the page you're reading
+- The knowledge base and chat attachments read **emails saved from Mail (.eml)** — drag a message to the Finder, then add it: sender, recipients, date, subject and the message text, with the plain version preferred over the HTML one, encoded subjects and bodies decoded, forwarded messages included and attachments left out
+- The knowledge base and chat attachments read **subtitles (.srt, .vtt)** — just what's said, without cue numbers, timings, styling or the lines rolling captions repeat — and **Jupyter notebooks (.ipynb)**, cell by cell with code fenced in the notebook's language and outputs left out. They also take reStructuredText, Org, AsciiDoc, LaTeX, XHTML, config files and more source languages (C#, Dart, Lua, R, Julia, Scala, Vue, Svelte, PowerShell and others)
+- An answer cut off at the response length limit has a **Continue** button that asks the model to carry on from where it stopped
+- Custom tools can be edited (icon and system prompt) from Settings → Tools; the editor previews the SF Symbol and refuses a name that another tool already has, which used to replace that tool silently
+- The ⌘T conversation picker matches every word you type in any order, ignoring case and accents ("sort python" finds "Python Sorting Help")
+- The knowledge base's document filter works the same way, across names and collections ("report q3" finds "Q3 Report.pdf", "resume" finds "Résumé.docx")
+- The Focus Timer takes any length from 5 to 180 minutes, not only the four presets, and an AI-suggested goal comes without the quotes, "Goal:" labels and reasoning models' thinking it used to carry
+- **Pipeline step transcripts** — each step of a pipeline run shows what it was sent, how long it took, and a button to copy its output; a run saved as a chat keeps each step's reasoning, model, timing and speed
+- Pipeline steps can be moved up and down in the editor
+- Knowledge base documents synced from a watched folder have **Show in Finder** in their context menu, and the folder badge shows the file's path
+- Web pages saved from a browser (.html) are read like downloaded ones: the article without the site's menus and footer, in the character set the page declares, with every HTML named character (&eacute;, &uuml;, &euro; …) decoded — only a dozen were
+- A file attached to a message shows as a folded row with its name and length instead of its whole text; click it to read the text. Exports and printouts fold it the same way, and Find in Conversation opens a file whose text holds the match
+- A file dropped on a chat or picked with the paperclip waits as a chip above the message box, with its name, its length and a button to take it off, instead of filling the box with its text. It's sent ahead of what you type, so your question comes last, where models answer a long document best and where a local server that has to shorten a prompt keeps it; and it stays with the chat's draft if you switch chats or quit. When the files are longer than the model reads at once, a note under them says so and how to make room, with a button that puts the whole file or page into the knowledge base instead (also in a chip's right-click menu). A folder dropped or picked attaches the documents and code in it, each under its path; it used to fail as having no text. Pasting 10,000 characters or more into the message box makes a "Pasted text" chip the same way, so a long log doesn't swamp the box; right-click a chip → Put in Message Box to edit its text. ↑ brings back a sent prompt with its files as chips, and editing a sent message edits only what you typed, with its files below to keep or leave out
+- Exported and copied chats list each answer's sources under it, with web pages linked
+- **Copy as Markdown** in a chat's export menu puts the whole conversation on the clipboard
+- **Print a conversation** with File → Print… (⌘P) or the export menu: the same paper-sized pages as the PDF export. Print… used to print the message field. File → Page Setup… (⇧⌘P) sets the paper both use
+- The agent editor warns when another agent already has the name, since auto-routing and `localmind://ask?agent=` pick agents by name
+- Automations show when they run next ("next tomorrow 09:00", or "due now" for one that is owed)
+- Onboarding's model suggestion considers the chip as well as memory: Intel Macs get a small model, since Ollama runs them on the CPU, and base M-series chips stay at 8B, where larger models fit but answer slowly. The card names the chip
+- **Knowledge base collection manager** — rename a collection (or merge it into another by giving it that name), ungroup it, or delete it with its documents, from the Collections menu. Agents and projects that retrieve from a renamed collection follow the new name
+- **Tables and lists in answers** — markdown tables render as tables with column alignment instead of rows of pipes and dashes, bulleted, numbered and task lists get real bullets, nesting and hanging indents, and quotes get a quote bar
+- **Match System appearance** — Settings → General → Appearance now offers Match System, Light or Dark; with Match System the app follows macOS, including when it switches at sunset. The sidebar and menu-bar sun/moon buttons still flip to the other look
+- **Faster knowledge-base indexing with Ollama** — chunks are embedded 32 to a request through `/api/embed` instead of one request each (older Ollama falls back automatically)
+- **Add a remote MCP server by URL** — Add Custom Server now offers "A remote server (URL)" with optional headers, so servers that use sign-in can be added from the app (before, only a command could be entered)
 - **Remote MCP servers with OAuth** — hosted MCP servers that use the MCP authorization spec can be signed in to from the app (discovery, dynamic client registration, PKCE, token refresh; tokens live in the Keychain)
 - **Apple Intelligence can call MCP tools**, so tools work on the on-device backend too
 - Tools also run in **pipeline steps** and the **menu-bar quick panel**, not only in chat
@@ -17,6 +101,7 @@ Notable changes to LocalMind. Dates are release dates.
 - Tool transcripts — the tools an answer ran are kept with the message and shown as expandable chips with what was sent, what came back, and how long it took
 - Knowledge base **Rebuild index** — re-chunk and re-embed in place, including switching embedding model without deleting your documents first
 - Safari-style **tab layout**, selectable under Settings → General → Appearance
+- **↑/↓ in the ⌘T conversation picker** move the highlight, and Return opens the highlighted chat
 - First-run onboarding: backend detection, one-click Ollama guidance, and a model recommendation sized to your Mac's memory
 - In-app auto-updates via Sparkle ("LocalMind → Check for Updates…"), with the appcast generated by the release workflow and every update EdDSA-signed
 - Landing page (GitHub Pages), comparison doc, community agent & pipeline packs, and a launch checklist
@@ -25,12 +110,153 @@ Notable changes to LocalMind. Dates are release dates.
 - Prompt snippet template variables: `{{date}}`, `{{time}}`, `{{clipboard}}`
 - Knowledge base: "Sync now" for watched folders, document filtering and newest-first sorting; re-importing a document replaces it instead of duplicating chunks
 - Voice mode's pause-to-send window is adjustable (1.0–4.0s)
+- Automations have **Run now** to try one out without using up its next run, and `{{date}}` / `{{time}}` in an automation's prompt fill in when it runs
 - `PRIVACY.md`, `ROADMAP.md`, and this changelog
+- **Move chats into projects** by dragging them onto a project in the sidebar (or onto Chat to take them out), or with **Move to Project** in a chat's context menu
+- **Context window** and **response length** settings under Settings → Chat → Generation Parameters
+- Reasoning from OpenAI-compatible servers (`reasoning_content` / `reasoning`, as sent by LM Studio, llama.cpp and vLLM) and from Ollama's `thinking` field is shown in the Thinking disclosure, like inline `<think>` blocks
+- The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Deleting a profile now says its projects, automations and focus sessions go with it, not only its chats.
+- Projects keep to the profile that made them: their names and standing instructions no longer show in other profiles’ sidebars, and they’re deleted with the profile (any chats left in them become loose chats). Projects from before stay visible to everyone.
+- Focus sessions keep to the profile that ran them: their goals no longer show to other profiles, they're deleted with the profile, and signing out stops a running session (saved as stopped early). Sessions from before stay visible to everyone.
+- Adding many documents to the knowledge base at once no longer writes its file once per document: a save still waiting when a newer one is asked for is skipped. Chat memory does the same while it indexes a long history. So do chats: when a chat is saved again while an earlier save of it is still waiting, only the newest is written. Each write re-encoded the whole archive, which can run to tens of megabytes.
+- Images in messages are decoded once instead of on every redraw. Hovering over a message with a photo in it decoded the whole photo again each time, so chats with images stuttered. VoiceOver also announces them as attached images now. The same goes for an image waiting in the message field, which was decoded on every keystroke, and for profile pictures.
+- Export All Conversations opens its save panel right away and writes the file in the background; with a long history the panel used to take seconds to appear. The file is now named with the date, e.g. "LocalMind Export 2026-03-14.json".
+- Export as Markdown Files writes in the background, so a long history no longer stalls the Settings window while it exports.
+- The Usage screen counts in the background, so a long history no longer makes it stall as it opens or as chats change. It shows a spinner instead of a brief "no usage yet" while it first counts.
+- A text file over 50 MB (a log or a data dump, usually) is no longer read into memory and indexed. Attaching one to a chat says it's too large, instead of that it has no text, and the knowledge base marks it "(over 50 MB)" in its list of files it couldn't index. A growing log in a watched folder used to be re-read whole on every change.
+- When a save fails (for example, the disk is full), an alert now says so, instead of the failure only going to the log. A run of failures shows one alert every 10 minutes at most.
+- VoiceOver reads the tool names in the collapsed sidebar, and which one is selected, instead of the icons' names.
+- If the saved MCP server list can't be read, a copy is now kept before the list is next saved.
+- If the chat memory, automations or knowledge base file can't be read, it is now moved aside as `<name>.unreadable-<time>` instead of being overwritten by the next save, so the data can still be recovered.
+- When saving chat memory, automations, profiles or the knowledge base fails (for example, the disk is full), the failure is now logged instead of being ignored.
+- Signing out, or switching profiles, stops that profile's answers still being written (keeping what they had, as Stop does), so none carries on, or asks to run a tool, in front of whoever signs in next.
+- Once connected to your preferred AI backend, LocalMind checks on it every 10 seconds instead of every 3, so an idle app wakes the Mac less; it still looks every 3 seconds while no backend, or not the preferred one, is up.
+- Voice input never sends audio off the Mac: for a language macOS can't recognise on-device, it explains how to get it instead of quietly using Apple's servers.
+- The bubble's screenshot button says when LocalMind needs Screen Recording access, with a button to the right settings pane, instead of doing nothing or attaching a picture of the bare desktop.
+- A chat's unread dot survives quitting LocalMind, so an automation's answer, or one that landed just before quitting, still shows as new next time.
+- **Always allow this tool** for an MCP tool now holds only for the profile that chose it; another profile is still asked before the tool runs. Revoke in Settings → MCP Servers clears your own approvals.
+- Saving a chat no longer holds up the window: conversations are encoded, compressed and written in the background, in order, and LocalMind waits for the last of them when it quits.
+- Searching a large knowledge base, and recalling past chats, is faster and no longer stalls the window: similarity scoring uses Accelerate's vector routines instead of a plain loop, and scoring and keyword indexing run in the background.
+- Settings → Chat → Memory counts and forgets only the signed-in profile's remembered exchanges; **Forget everything** used to erase every profile's memory.
+- Automations belong to the profile that made them: they run only while it's signed in (catching up later that day if missed), deliver into its chats, and only it sees them in Settings → Automations. Before, every profile saw every automation, and one could fire into whoever happened to be signed in. Automations made earlier stay shared. Deleting a profile deletes its automations too.
+- An answer that finishes after its profile signed out no longer shows a notification to the profile signed in now.
+- Adding a web page now stops downloading as soon as it passes the 25 MB limit (or at once, when the site gives the size up front), instead of loading the whole file into memory first; an error page isn't downloaded at all.
+- MCP and screenshot errors go to the system log (Console, subsystem com.localmind.app) instead of the app's standard output.
+- After switching profiles, the floating bubble and the menu bar panel start a new chat instead of showing, or sending into, the previous profile's chat.
+- Scrolling a long chat no longer re-reads every message's Markdown, or re-colours its code, as rows come back into view.
+- Searching the sidebar with a long history checks chats on every core, so typing in the search field keeps up.
+- Quitting while an answer is being written, in a chat or the menu bar panel, keeps what it had written so far, as the Stop button does; it used to be lost.
+- Adding a Word, PowerPoint, Excel, OpenDocument or EPUB file unpacks only the parts with its text, not its pictures and videos, so a media-heavy deck no longer writes hundreds of megabytes to a temporary folder first.
+- Chat memory and the knowledge base save in the background instead of on the main thread, so a large index no longer makes the window hitch as an answer finishes or documents are added. Quitting waits for the last save.
+- The knowledge base and chat memory save their embeddings packed instead of written out as numbers: the file is about half the size and reads many times faster at launch. The knowledge base moves to knowledge-base.json on the first launch; knowledge.json is removed once the new file is written.
+- Launch reads saved chats on every core at once instead of one file at a time, so a long history opens faster.
+- Deleting a remote MCP server, or pointing it at another address, now signs it out and forgets its client registration. Its token used to stay in the Keychain and would have been sent to a server added later under the same name.
+- MCP servers' environment variables and HTTP headers — API keys and bearer tokens, often — are kept in the Keychain instead of in the clear in LocalMind's preferences. Keys saved by earlier versions move over on the next launch.
+- Delete Tag Everywhere… takes the tag off this profile's chats only, and counts only those; it used to strip it from every profile's.
+- Read Aloud finds tables as the chat does, so "|x| = 3" is read as written rather than with commas for the pipes.
+- Importing chats exported by another profile on this Mac puts them in the profile importing them; they used to go back to the old profile, unseen.
+- VoiceOver names the icon-only controls that had no name: the quick panel's gear menu, the tab strip's recent-conversations menu, and Settings → Agents' import/export menu and Duplicate buttons.
+- Plain-text copies find tables as the chat does — a header and an alignment row — so a line like "|x| = 3" is no longer taken for a row, and a table written without outer pipes still becomes columns.
+- A chat started with ⌘N, or opened from a notification, the menu bar panel or a link, brings its window to the front; with Settings or the Focus Timer in front it appeared behind them
+- In the tabbed layout, **⌘W** with Settings or the Focus Timer in front closes that window; it closed a chat tab in the window behind
+- A `localmind://open` link, or an answer's notification, for a chat of another profile on the Mac does nothing, rather than opening that profile's chat
+- **Merge into…** lists only the signed-in profile's chats; it listed every profile's, and merging into another's chat moved the conversation out of sight
+- **Export All Conversations** saves the signed-in profile's chats; it saved every profile's on the Mac, so one person's export held another's
+- VoiceOver reads a chat in the sidebar as its title, then whether it's pinned, being answered or has a new reply, and when it was last active; the pin and the dots were silent
+- **Merge into…** merges the chats as saved; it took the copies the sidebar drew, and could drop an answer that came in after the list was drawn
+- Deleting a saved prompt from the Prompt Library asks first; one click on its trash button removed it
+- **Delete Tag Everywhere…** asks first, saying how many chats it comes off
+- **Delete Project…** asks first, and says its chats are kept; one click used to remove the project's instructions and defaults
+- A document's trash button in the knowledge base asks before removing it (and its right-click menu has Remove… too); one click took it and its index away, with no way back but adding and indexing it again
+- A generated chat title loses Markdown inside it too ("Planning a **Kyoto** Trip"), not only around it
+- The lines under a chat in the sidebar's search results, and the last message shown for each branch of a chat, read without Markdown — **Kyoto** used to show its asterisks
+- An answer-ready notification shows the answer without Markdown symbols, and leaves Notification Center once the chat has been read or deleted
+- With **Reduce Motion** on (System Settings → Accessibility → Display), the dot beside a chat being answered fades instead of pulsing in size, and the dots of an answer on its way brighten in turn instead of bouncing
+- Copying, quoting or reading aloud an answer you stopped no longer includes the "[Generation stopped]" note
+- View → Toggle Sidebar (⌃⌘S) did nothing; it now narrows the sidebar to icons and back, or opens and closes the sidebar in the tabbed layout
+- A chat title cut short in the sidebar shows in full when the pointer rests on it, as it does on a tab
+- An answer coming in no longer redraws the sidebar, the tab strip and every earlier message with each word — only the answer itself — which made long chats and long chat lists stutter while a model was typing
+- **Use alternative** in a model comparison adds the other model's answer as a new version, so the original is still there in ‹ ›; it used to be overwritten
+- Text typed in the message box just before switching chats or quitting is kept as the chat's draft; it was saved only after a two-second pause in typing
+- Archived chats can be found again: they're listed under **Archived** at the end of the sidebar, with Unarchive in their right-click menu, and sending a message in one brings it back to the list. Archiving used to leave search as the only way back
+- The suggestions on a new chat put the cursor in the message box, ready to finish the sentence, and **Summarize a document** asks for the document first
+- Asking again for an answer that failed no longer keeps the error as one of the answer's versions in the ‹ › navigator
+- You can scroll up while an answer is coming in: the chat used to pull back to the bottom with every word. Scrolled up, an arrow button jumps back to the latest message, and an old chat opens at its last message rather than its first
+- A chat continued from the menu bar panel sends the recent messages that fit the context window, as the main window does; it sent the whole chat
+- A "couldn't reach the model" notice in a chat is no longer sent back to the model as one of its own answers, nor folded into the summary of a long chat's older messages, which had it apologizing for being offline once it was back. An answer you stopped goes back without its "[Generation stopped]" note, which models took for their own words and copied
+- A folder added to the knowledge base keeps each file under its path in the folder ("notes/2024/plan.md"); by name alone, a second README.md replaced the first
+- Typing no longer lags in a long chat: the token count beside the title was worked out again over every message with each keystroke
+- Usage statistics' overall tokens per second averages every answer alike; it averaged the models' averages, so one quick try of a fast model counted as much as hundreds of answers from the one in daily use
+- Pictures count toward the context window when older messages are trimmed — a vision model spends hundreds of tokens on each, and a chat with a few of them used to overflow a small window
+- Long chats in Chinese, Japanese or Korean no longer overflow the model's context window: their length was estimated at about half the real token count, so too much history was kept
+- Imported HTML and EPUB text decodes numeric character references ("don&#8217;t" now reads "don’t") and common named ones, and leaves out HTML comments.
+- Word, PowerPoint and OpenDocument imports no longer split words that the file stores in pieces ("Hel lo" for "Hello", common around spelling marks and revisions), and leave out tracked deletions, field codes and comments. A table row in Word, PowerPoint or OpenDocument comes out as one line, its cells separated by bars, instead of one cell per line.
+- Importing memory from another AI no longer fails as "Invalid JSON" when its answer leaves a field out, writes `null`, or gives one string where a list belongs.
+- Long passages without sentence ends — spreadsheet rows, CSV lines, code — are split between lines for the knowledge base, not mid-line at the last space. Rebuild index applies this to documents already imported.
+- Code blocks fenced with four or more backticks, or with tildes, show as one block — a README with code in it used to break apart into stray text and code. A file attached to a message keeps its own code blocks inside the attachment, and reading aloud skips the whole block.
+- Images sent to OpenAI-compatible servers carry their real type (JPEG, PNG, …); every image used to be labelled PNG.
+- Reading a new answer aloud while another was still playing no longer marks speech as finished early, which could reopen Voice Mode's microphone mid-answer.
+- With "Read responses aloud" on, Voice Mode no longer has each answer started twice.
+- Remote (HTTP) MCP servers get the `initialized` notification before the first request, as the spec requires; it was posted without waiting, so a request could overtake it and a strict server refused it. Disconnecting now ends the session on the server (HTTP DELETE) instead of leaving it to time out
+- Attached and pasted images reach the model at up to 1568 pixels on the long side instead of 800 points (1600 px on Retina, 800 elsewhere), so text in a screenshot stays readable; transparent areas become white instead of black, which had turned dark-on-transparent diagrams into black squares; the floating bubble's screenshots are resized the same way instead of being sent at full display resolution
+- In Ask multiple agents, a reasoning model's `<think>` text no longer shows raw in its column, the moderator or the synthesis while it streams; it shows "Thinking…" until the answer starts
+- A model download started in Settings → Providers or onboarding keeps going when you switch tabs, close Settings or finish onboarding, and its progress is there in Settings; leaving used to cancel it
+- Saving a project or agent no longer keeps a knowledge collection that has since been deleted (a project limited to only that collection found nothing), and a project whose agent was deleted shows the default agent instead of a blank picker
+- The floating bubble's screenshot button hides the bubble while it captures, so the bubble no longer covers part of the screenshot
+- With more than one display, the floating bubble opens on the display the pointer is on
+- A global shortcut on the A key (⌥A, ⌃A …) was saved but read back as ⌥ Space, and changing the shortcut after macOS refused one left it unregistered until relaunch. Settings now says when a shortcut is taken, and refuses combinations without ⌘, ⌥ or ⌃ (⇧A would have swallowed every capital A); a function key on its own is allowed
+- Turning on the global shortcut no longer asks for Accessibility access, which it never needed
+- Dictation no longer crashes the app when started again after the microphone failed to start or the input device changed (the audio tap was left installed), and a recording that macOS stops because the device changed now ends and says so instead of looking live while hearing nothing
+- With a tag filter that matched nothing, the sidebar said "No conversations yet"; it now names the tag and offers Show all
+- Deleting a document that came from a watched folder (or a collection holding some) only lasted until the next sync, which indexed the file again; it now stays out while the file is in the folder, and the folder's row offers to index such files again
+- Continuing an agent team answer as a chat labelled that first answer "LocalMind" instead of the agent that wrote it
+- Answers from the menu-bar quick panel recorded no timing, so they showed no speed and were left out of time spent generating in usage statistics
+- Exporting a chat whose title has a colon, a line break or a leading dot suggested a file name the save panel rejects or hides; names are now cleaned up, shortened and never empty
+- Links in answers open only if they are web or mail links. A `localmind://` link in an answer — which could come from a document or page the model read — would have started a new request with its prompt on one click, and file or app links could launch things
+- Usage statistics counted each pipeline step as its own agent ("Writer (step 1)", "Writer (step 3)") and pipeline answers under an "Unknown" model; steps now count towards their agent and record the model that ran them
+- The menu-bar quick panel and the floating bubble showed answers as raw markdown; they're formatted like the chat now
+- HTML and PDF exports printed the raw markdown (`**`, `##`, pipes, fences); they now show formatted text, lists, tables, quotes and code like the chat
+- Exports called every answer "LocalMind"; they now name the agent that answered, as the chat does, note attached files and pictures, and HTML/PDF exports include the pictures themselves (GIF, WebP and HEIC labelled as such, not as JPEG)
+- The Focus Timer's "session complete" notification could arrive late while LocalMind was in the background (macOS slows a background app's timers), and LocalMind's notifications didn't show at all while one of its windows was in front. The alert is now booked with macOS for the session's end time, and notifications show either way. Quitting mid-session saves the session as stopped instead of losing it
+- ⌘F in a chat ignores accents, and no longer counts a match in an older chat's hidden attached-file text, which jumped to a message showing nothing that matched
+- Usage statistics listed models and agents with the same count in a different order each time
+- A PDF export was one page as tall as the whole chat, which printed as a thin strip. It's now on pages of your paper size (Letter, A4…) with margins, breaking between lines rather than through them and keeping links clickable
+- A watched folder's changed file went back to the folder's collection when it was re-indexed, even after it had been moved to another
+- Code blocks lost the first line's indentation, and code inside a numbered or bulleted list kept the list's indent on every line
+- Code blocks in the light theme had a mid-gray header with gray text on it
+- With a reasoning model, a new chat's title no longer comes out as "<think>" and its emoji is picked from the answer rather than the thinking; titles also lose stray quotes, bold markers and a trailing period
+- Saved pipeline runs get a one-line title
+- Text, CSV, code and HTML files saved as Windows-1252, Latin-1 or UTF-16 import into the knowledge base and chat instead of failing as unreadable
+- Importing or watching a folder skips app bundles, Photos libraries and dependency folders such as node_modules — a watched project folder indexed thousands of package files, and a library inside one had every photo OCR'd
+- A watched knowledge-base folder that's briefly missing (an unplugged drive, an unmounted share) keeps its documents instead of dropping them all and re-embedding everything when it's back
+- A changed file in a watched folder keeps its indexed copy until the new version has been read, and files that give no text aren't extracted again (OCR included) every time something else in the folder changes
+- Tabs, the backend status dot and the Voice Mode orb work with VoiceOver: they were click-only views it couldn't press (a tab also offers Close Tab as an action)
+- A remote MCP server that restarts, or lets an idle session expire, no longer breaks every later tool call with "HTTP 404": LocalMind starts a new session and retries
+- Remote MCP errors say what to do: a wrong address points at the /mcp endpoint, and other failures show the server's own message instead of a bare status code
+- Deleting a chat, agent, pipeline, automation, custom tool or MCP server asks first — each was gone on one click, with no undo (an MCP server took its API keys with it)
+- Exporting agents or pipelines says when the file couldn't be saved, instead of failing silently
+- The MCP log view keeps following new output once the log is full
+- Editing a remote MCP server no longer turns its URL into a command to run, which broke it
+- MCP server arguments are read like Terminal does: a quoted path with spaces ("~/My Notes") stays one argument, and `~/…` points at your home folder
+- Adding a custom MCP server under a name that's already installed no longer silently replaces that server
+- Asking in the menu-bar panel after continuing its chat in the main window no longer overwrites the messages added there, and a chat deleted meanwhile isn't brought back; asking again mid-answer keeps the partial answer
+- Saving a display name works with Return, and Personal Context's "Saved." disappears once you edit again
+- Return creates the profile on the email sign-in form, and a new guest gets the first free name instead of a second "Guest 2"
+- Onboarding's "You're ready" card no longer reads "Connected to Connected to Ollama"
+- An MCP server that quits just as a request goes out can no longer take LocalMind down with it
+- Chats wait up to 5 minutes (was 2) for a large model to load or a long prompt to be read before calling it a timeout
+- Connected stdio MCP servers no longer tie up a background thread each while they sit idle; with a few servers, or on a Mac with few cores, that could stall the rest of the app
+- Finding your shell's PATH for MCP servers gives up after 10 seconds instead of waiting forever on a shell profile that hangs, and ignores whatever else the profile prints (greetings, version-manager notices); fish's PATH is read correctly too
+- The bubble's screenshot button no longer freezes the bubble while it captures
+- Importing a .docx or .epub can't stall on a flood of unzip warnings
 - **Tool calls now work end to end.** Requests carrying tools no longer crash the app, and results are fed back to the model so it can answer using them; previously the raw output was appended to the message and the model never saw it
 - Streamed tool calls from OpenAI-compatible servers are reassembled correctly (they arrive as fragments; each fragment was being treated as a complete call, producing empty names and truncated arguments)
 - Retrieval no longer silently drops matches: all embeddings on a machine now share one vector space, chunks overlap so a fact split across a boundary is still findable, and keyword (BM25) results are blended with semantic ones so exact terms like error codes and filenames match
+- Keyword search in the knowledge base works for Chinese and Japanese documents (a whole unspaced sentence was treated as one word) and ignores accents, so "cafe" finds "Café"
+- Long paragraphs — most of a PDF's text, which rarely has blank lines — are split into chunks at sentence ends or between words instead of every 700 characters mid-word. Use **Rebuild index** to re-chunk documents already imported
 - Token counts and tokens/sec come from the model server when it reports them, instead of always being estimated
 - MCP server processes are no longer leaked across reconnects and relaunches
 - MCP requests all time out rather than only the initial handshake, so a silent server can't wedge a tool call indefinitely
@@ -46,6 +272,74 @@ Notable changes to LocalMind. Dates are release dates.
 - The bubble window's conversation picker can always show the current selection
 - The automations timer no longer ticks while no automation is enabled
 - "Clear All Chat History" asks for confirmation first
+- Re-rolling an answer that then fails or is stopped keeps the earlier answers instead of losing them
+- An empty reply (for example, a reasoning model that spent its whole token budget thinking) shows an explanation instead of nothing
+- Errors from the model server — unknown model, out of memory, bad request — are reported with the server's own message instead of "HTTP 500"
+- Stopping a generation and starting a new one straight away no longer leaves the new one impossible to stop
+- Picking a model in Settings or the sidebar takes effect immediately, and an auto-detected OpenAI-compatible server is asked for a model it actually has
+- The app moves back to your preferred backend once it is reachable again
+- Server URLs entered with a trailing `/v1` or without `http://` connect
+- Images are no longer refused for vision models the app didn't recognise by name; the warning is a hint instead
+- Automations report the actual failure, and reject an unknown agent name before running
+- Cross-chat memory only recalls conversations from the active profile, and "Clear All Chat History" clears it too
+- Editing or deleting an older message drops the stale summary of earlier turns so it is rebuilt
+- Watched-folder changes made during a sync are picked up by a follow-up pass, and large folders save in batches
+- Rebuilding the knowledge index no longer overwrites documents imported, deleted or re-filed while it runs, and a document that fails to re-embed keeps its old index
+- Stopping a pipeline no longer reports an empty step; chats saved from a pipeline keep each step's tool runs
+- **Stopping an answer withdraws its tool-approval prompt.** Approving a prompt left over from a stopped answer used to run the tool anyway
+- Tool-approval prompts appear as a standalone alert when no chat window is open, instead of leaving a quick-panel, bubble, Shortcuts or automation request waiting forever
+- A new chat's first answer is no longer queued behind its title and emoji requests on servers that answer one request at a time
+- **Export as PDF** writes the file (the off-screen page was discarded before it loaded), and failed exports say so
+- Interrupted model downloads are reported as failed instead of finished, and download or delete errors show Ollama's reason
+- A chat exported as JSON from its menu can be imported again (its dates were rejected), chats imported from another Mac show up under the active profile, and re-importing an unchanged file says so instead of "could not parse"
+- ⇧⌘T brings back the closed tab, not just its chat
+- Deleting a chat, or clearing all history, also deletes its unsent draft
+- Search snippets can no longer crash on text whose length changes when lowercased
+- Re-running agents in the team view can't be marked finished by the previous run
+- In the team view, a synthesis or moderator verdict that's stopped, or overtaken by a new debate round, no longer writes into the next one
+- Read-aloud skips markdown symbols, code blocks, links' URLs and reasoning, and picks a voice for the answer's language instead of always American English
+- The floating bubble no longer accepts a question while it is still answering (it was saved but never answered), lists only the active profile's recent chats, and can't attach a stale screenshot when a capture fails
+- **Apple Intelligence no longer runs out of context after a few messages.** It reused one session for every request, so each turn re-sent all earlier exchanges from every chat; overlapping requests (a title being written while an answer streamed) also failed. It now honours temperature and response length, and explains context-window and guardrail errors
+- Denying access while signing in to an MCP server fails the sign-in straight away with the reason, instead of waiting for the timeout
+- **Compare with another model → Use alternative** keeps the alternative's reasoning out of the answer, records which model wrote it, and can't adopt an error message
+- Pipeline steps hide reasoning while running instead of showing raw `<think>` text
+- Stopping a pipeline and running it again straight away can't have the stopped run mark the new one finished or add its last words to the new steps
+- A new automation, or one switched back on or moved to a new time, starts at its next slot instead of firing at once because today's time had already passed
+- Saving an automation whose editor was open while it ran no longer makes it run a second time that day
+- Inserting a snippet with `{{clipboard}}` no longer hangs the app when the copied text itself contains `{{clipboard}}`
+- Cross-chat memory no longer stores an exchange twice when a chat is indexed by two things at once, and a chat deleted while it was being indexed isn't remembered afterwards
+- **Ask LocalMind** from Shortcuts works when the shortcut has to start the app (it failed before the backend was found), and stopping the shortcut stops the answer instead of leaving it running at full CPU
+- **The Focus Timer can be opened again** (Window → Focus Timer, ⇧⌘F) — it had lost its way in. A session keeps running when its window is closed, is saved when it ends, and counts down from its end time so it stays right across sleep
+- An MCP server's environment accepts lines pasted from a `.env` file: quotes around values are removed (a quoted API key used to be sent with its quotes), `export` and `#` comments are ignored, and `KEY=` keeps an empty value
+- Files attached to a chat (picked or dropped) are read like knowledge-base documents: Word, EPUB, HTML, RTF and code files work, scanned PDFs are OCR'd instead of arriving empty, several files can be attached at once, very long documents are cut to 100,000 characters, and a file with no readable text says so instead of failing silently
+- ⌘V in a chat pastes text at the cursor of whichever field has focus (it was appended to the end of the message box, even while editing a message or searching), and a file copied in Finder is attached instead of its icon
+- ↑ and ↓ recall earlier prompts only from an empty message box (or one still showing a recalled prompt); in a draft they move the cursor again instead of replacing the draft, and they no longer fire while editing a message
+- **Images from the web in an answer load only when you click them.** They were fetched as soon as the answer appeared, so a model — or a web page a tool pulled into the chat — could send conversation text to any server inside an image URL
+- Markdown headings and horizontal rules in answers are rendered instead of showing as `##` and `---`
+- MCP servers that ping the app, or ask it for something it doesn't offer, get an answer; their request used to be mistaken for the reply to one of LocalMind's own, which could make a tool call come back empty. LocalMind also no longer claims to provide "roots" it never sent
+- MCP tool failures show the server's own message (an unknown tool, bad arguments) instead of "Empty tools/call response", and a tool that reports it failed is marked as failed in the transcript and audit log rather than as a success
+- MCP servers with many tools have all of them listed, not just the first page
+- Icon-only buttons have VoiceOver labels (it read symbol names like "plus", "trash" and "xmark") — including tab close, version and search-match arrows, and the delete buttons for models, documents, snippets and pipeline steps — and the Send button and code-block Copy button have tooltips
+- Automatic update checks start at launch. The updater was only created the first time someone chose Check for Updates…, so until then the app never checked on its own
+- With Ollama, conversation summaries, agent routing, the debate judge and Focus Timer suggestions use the context length set in Settings. They used the default, and Ollama reloads a model whenever that changes — so with a custom context length, each of them cost two model reloads
+- The Focus Timer shortcut is now ⇧⌘F; ⌥⌘F belongs to Edit → Find → Find and Replace, which took it whenever the message box had focus
+- A remote MCP server that refuses with HTTP 401/403 now says to sign in, instead of a bare status code
+- When an MCP server announces that its tools changed, the list the model sees is refreshed without reconnecting
+- A document imported while the knowledge base was switching embedding models is embedded with the new model, instead of being added with vectors search can't compare
+- A failed save (for example on a full disk) no longer deletes the previous copy of the conversation
+- With two main windows open, ⌘N, ⌘W, ⌘T and ⇧⌘T act on the front window only — ⌘W closed a tab in every window — and chats opened from the bubble, Shortcuts or the Services menu appear in one window instead of all of them
+- Opening another main window (⇧⌘N) no longer starts a second copy of every MCP server or asks for Accessibility access again
+- A chat's provisional title is one line, even when the first message starts with a blank line or spans several
+- The floating bubble's question field has focus when the bubble appears, so you can type straight away
+- The floating bubble's hotkey works after closing the bubble with its close button or ⌘W (the first press used to do nothing), and brings a bubble hidden behind other windows to the front instead of hiding it
+- Pinning, archiving, tagging or moving a chat from the sidebar while it is answering no longer rolls the answer back to what the row last showed
+- Dictation keeps the last words the recognizer delivers just after you press Stop, and Voice Mode no longer leaves everything you said piled up in the message box when you close it
+- Dictation and Voice Mode no longer pick up a late result from the previous recording — it could replace what you just said, stop the new recording, or make Voice Mode send the last sentence again
+- When an OpenAI-compatible server refuses the request, the message says whether the API token is missing or was rejected, and points to Settings → Providers → OpenAI-Compatible Server (it named a section that doesn't exist)
+- The knowledge base's **Add** panel no longer greys out Word, EPUB and image files
+- After a low-memory warning, background backend checks resume once memory recovers instead of staying paused until relaunch, and repeat warnings no longer send a notification each time
+- **Deleting a chat while it's answering stops the answer**; when the answer finished, it used to bring the deleted chat back
+- An answer cut off by the response length limit says so under the message instead of looking finished (Ollama's `done_reason` and OpenAI-compatible `finish_reason` are now read; a closing chunk with no delta no longer fails to decode)
 
 ## 0.9 — 2026-07-19
 

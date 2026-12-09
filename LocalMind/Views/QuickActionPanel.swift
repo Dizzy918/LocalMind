@@ -24,24 +24,40 @@ struct QuickActionPanel: View {
     @State private var resultText = ""
     @State private var isGenerating = false
     @State private var currentTask: Task<Void, Never>?
+    /// Identifies the generation that owns `isGenerating`. A cancelled run
+    /// finishes after its replacement has started; without this check it
+    /// would clear the spinner while the new answer is still streaming.
+    @State private var activeRunID: UUID?
     @State private var showCopied = false
     
     @State private var currentConversation: Conversation?
     
     @FocusState private var isInputFocused: Bool
     
-    // Binds directly to UserDefaults so it syncs with AIServiceManager
+    @AppStorage(AppAppearance.darkModeKey) private var isDarkMode: Bool = true
+    @AppStorage(AppAppearance.matchSystemKey) private var matchSystemAppearance: Bool = false
+    @Environment(\.colorScheme) private var colorScheme
     
-    @AppStorage("isDarkMode") private var isDarkMode: Bool = true
-    
-    // Dynamically finds the last active conversation
+    // Dynamically finds the last active conversation — in the active
+    // profile only, so the panel never offers to continue someone else's chat.
     private var recentConversation: Conversation? {
-        dataStore.conversations
+        dataStore.conversationsForActiveProfile()
             .filter { !$0.messages.isEmpty && $0.title != "New Conversation" }
             .sorted { $0.updatedAt > $1.updatedAt }
             .first
     }
     
+    /// The answer as shown and copied: reasoning models stream their thinking
+    /// inside `<think>` tags, which belong in the main window's disclosure,
+    /// not in a menu-bar answer.
+    private var displayedResult: String {
+        let answer = resultText.strippingThinkBlocks
+        if answer.isEmpty && isGenerating && resultText.contains("<think>") {
+            return "Thinking…"
+        }
+        return answer
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             // Search / Input bar
@@ -57,13 +73,19 @@ struct QuickActionPanel: View {
                     .foregroundStyle(AppTheme.Colors.textPrimary)
                     .focused($isInputFocused)
                     .onSubmit {
-                        if !inputText.isEmpty {
-                            processInput()
-                        }
+                        guard !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+                        // Asking again mid-answer keeps what arrived so far
+                        // instead of dropping it.
+                        if isGenerating { stopGenerating() }
+                        processInput()
                     }
                 
                 if !inputText.isEmpty || !resultText.isEmpty {
                     Button {
+                        currentTask?.cancel()
+                        currentTask = nil
+                        activeRunID = nil
+                        isGenerating = false
                         inputText = ""
                         resultText = ""
                         currentConversation = nil // Reset for next time
@@ -72,6 +94,20 @@ struct QuickActionPanel: View {
                             .foregroundStyle(AppTheme.Colors.textTertiary)
                     }
                     .buttonStyle(.plain)
+                    .help("Clear")
+                    .accessibilityLabel("Clear")
+                }
+
+                if isGenerating {
+                    Button {
+                        stopGenerating()
+                    } label: {
+                        Image(systemName: "stop.circle.fill")
+                            .foregroundStyle(AppTheme.Colors.textSecondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Stop generating")
+                    .accessibilityLabel("Stop generating")
                 }
             }
             .padding(AppTheme.Spacing.lg)
@@ -83,23 +119,33 @@ struct QuickActionPanel: View {
             if !resultText.isEmpty || isGenerating {
                 VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
                     ScrollView {
-                        Text(resultText)
-                            .font(AppTheme.Typography.body)
-                            .foregroundStyle(AppTheme.Colors.textPrimary)
+                        // Formatted like the chat; plain Text showed the markdown.
+                        MessageMarkdownView(text: displayedResult)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .textSelection(.enabled)
                     }
                     .frame(maxHeight: 300)
                     
                     if !resultText.isEmpty && !isGenerating {
-                        HStack {
+                        HStack(spacing: AppTheme.Spacing.lg) {
                             Spacer()
+                            if currentConversation != nil {
+                                Button(action: openInChat) {
+                                    HStack(spacing: AppTheme.Spacing.xs) {
+                                        Image(systemName: "bubble.left.and.bubble.right")
+                                        Text("Open in Chat")
+                                    }
+                                    .font(AppTheme.Typography.caption)
+                                    .foregroundStyle(AppTheme.Colors.textSecondary)
+                                }
+                                .buttonStyle(.plain)
+                                .help("Carry on with this chat in the main window")
+                            }
                             Button {
                                 #if os(macOS)
                                 NSPasteboard.general.clearContents()
-                                NSPasteboard.general.setString(resultText, forType: .string)
+                                NSPasteboard.general.setString(displayedResult, forType: .string)
                                 #else
-                                UIPasteboard.general.string = resultText
+                                UIPasteboard.general.string = displayedResult
                                 #endif
                                 
                                 showCopied = true
@@ -115,6 +161,14 @@ struct QuickActionPanel: View {
                                 .foregroundStyle(showCopied ? AppTheme.Colors.accentGreen : AppTheme.Colors.textSecondary)
                             }
                             .buttonStyle(.plain)
+                            .help("Copy the answer; right-click to copy it as plain text")
+                            .contextMenu {
+                                Button("Copy as Plain Text") {
+                                    NSPasteboard.general.clearContents()
+                                    NSPasteboard.general.setString(
+                                        MarkdownPlainText.convert(displayedResult), forType: .string)
+                                }
+                            }
                         }
                     }
                 }
@@ -198,28 +252,33 @@ struct QuickActionPanel: View {
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
+                .help("More")
+                .accessibilityLabel("More")
                 
                 Button {
-                    isDarkMode.toggle()
+                    // Hold the appearance not on screen, leaving "Match System".
+                    let stored = AppAppearance.opposite(of: colorScheme)
+                        .storedValues(currentDarkMode: isDarkMode)
+                    matchSystemAppearance = stored.matchSystem
+                    isDarkMode = stored.isDarkMode
                 } label: {
-                    Image(systemName: isDarkMode ? "moon.fill" : "sun.max.fill")
+                    Image(systemName: colorScheme == .dark ? "moon.fill" : "sun.max.fill")
                         .font(.system(size: 14))
                         .foregroundStyle(AppTheme.Colors.textTertiary)
                 }
                 .buttonStyle(.plain)
                 .fixedSize()
+                .help(colorScheme == .dark ? "Switch to light mode" : "Switch to dark mode")
+                .accessibilityLabel(colorScheme == .dark ? "Switch to light mode" : "Switch to dark mode")
                 
                 if aiManager.currentBackend == .ollama && !aiManager.availableModels.isEmpty {
-                    // Bound to the manager, not to @AppStorage: the manager
-                    // keeps its own copy of the selection, so writing the
-                    // defaults key directly left it stale and the reconnect
-                    // below re-applied the old model — the picker changed and
-                    // the answers didn't.
+                    // Bound to the manager, not to UserDefaults: the manager
+                    // reads the default only at launch, so writing it here
+                    // changed the picker and nothing else.
                     Picker("", selection: Binding(
                         get: { aiManager.selectedOllamaModel },
                         set: { newValue in
-                            aiManager.selectedOllamaModel = newValue
-                            Task { await aiManager.detectAndConnect() }
+                            Task { await aiManager.selectModel(newValue, for: .ollama) }
                         }
                     )) {
                         ForEach(aiManager.availableModels, id: \.name) { model in
@@ -252,11 +311,25 @@ struct QuickActionPanel: View {
         .background(AppTheme.Colors.backgroundPrimary)
         .onAppear {
             isInputFocused = true
+            // Opened after a switch of profile: the last profile's answer
+            // isn't shown to the next one.
+            if !isGenerating, let id = currentConversation?.id, !dataStore.belongsToActiveProfile(id) {
+                currentConversation = nil
+                resultText = ""
+            }
             Task {
                 if aiManager.currentService == nil {
                     await aiManager.detectAndConnect()
                 }
             }
+        }
+        // Quitting mid-answer keeps what has arrived, as Stop does.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+            if isGenerating { stopGenerating() }
+        }
+        // So does signing out: the answer doesn't carry on for the next person.
+        .onReceive(NotificationCenter.default.publisher(for: .profileSignedOut)) { _ in
+            if isGenerating { stopGenerating() }
         }
     }
     
@@ -309,8 +382,15 @@ struct QuickActionPanel: View {
         inputText = "" // Clear the input text immediately
         
         currentTask?.cancel()
+        let runID = UUID()
+        activeRunID = runID
         isGenerating = true
-        
+
+        // The chat may have moved on in the main window since this panel
+        // last touched it, or been deleted. Build on the stored copy: saving
+        // the panel's old one would drop whatever was added there.
+        refreshCurrentConversation()
+
         // If this is the start of a new interaction, clear out the result and initialize a conversation
         if currentConversation == nil {
             resultText = ""
@@ -331,9 +411,28 @@ struct QuickActionPanel: View {
         }
         
         currentTask = Task {
+            defer {
+                if activeRunID == runID {
+                    isGenerating = false
+                    activeRunID = nil
+                }
+            }
             do {
                 // Pass the full conversation history to the model so it remembers the context
-                let history = currentConversation?.messages ?? [userMessage]
+                // As the main window sends it: the recent messages that fit
+                // the context window, without failure notices or stop notes.
+                // A long chat continued here used to be sent whole.
+                let contextLimit = UserDefaults.standard.integer(forKey: "contextMessageLimit")
+                var window = aiManager.aiParameters.contextLength ?? 4096
+                if service.backend == .appleFoundationModels { window = min(window, 4096) }
+                let history = ChatGenerationService.selectContext(
+                    messages: currentConversation?.messages ?? [userMessage],
+                    maxMessages: contextLimit > 0 ? contextLimit : 10,
+                    tokenBudget: max(512, window - 1024)
+                ).included
+                    .filter { !$0.isFailureNotice }
+                    .map(\.forModel)
+                let started = Date()
                 
                 // The quick panel is the fastest way into the app, so it gets
                 // tools too — a menu-bar ask that can't check the calendar or
@@ -347,30 +446,106 @@ struct QuickActionPanel: View {
                     parameters: aiManager.aiParameters,
                     tools: aiManager.tools(for: nil),
                     shouldContinue: { !Task.isCancelled },
-                    onDelta: { delta in resultText += delta }
+                    onDelta: { delta in
+                        if activeRunID == runID { resultText += delta }
+                    }
                 )
 
-                // When finished generating, save the AI's response to the conversation
-                if !Task.isCancelled && !outcome.text.isEmpty {
-                    var aiMessage = ChatMessage(role: .assistant, content: outcome.text)
-                    if !outcome.toolRuns.isEmpty { aiMessage.toolRuns = outcome.toolRuns }
-                    currentConversation?.messages.append(aiMessage)
-                    currentConversation?.updatedAt = Date()
+                // When finished generating, save the AI's response to the
+                // conversation — the answer as content and the thinking as
+                // reasoning, the way the main window saves it.
+                guard !Task.isCancelled else { return }
+                refreshCurrentConversation()
+                let (reasoning, answer) = outcome.text.separatingThinkBlocks
+                if answer.isEmpty {
+                    resultText = ChatGenerationService.emptyAnswerNotice(hadReasoning: reasoning != nil)
+                    return
+                }
+                var aiMessage = ChatMessage(role: .assistant, content: answer)
+                aiMessage.reasoning = reasoning
+                aiMessage.modelUsed = aiManager.defaultModelLabel(for: service.backend)
+                if !outcome.toolRuns.isEmpty { aiMessage.toolRuns = outcome.toolRuns }
+                aiMessage.promptTokens = outcome.usage?.promptTokens
+                aiMessage.completionTokens = outcome.usage?.completionTokens
+                // Timed like a chat answer, so the panel's answers show their
+                // speed and count in usage statistics.
+                let seconds = Date().timeIntervalSince(started)
+                aiMessage.generationSeconds = seconds
+                aiMessage.tokensPerSecond = ChatGenerationService.tokensPerSecond(
+                    usage: outcome.usage, wallSeconds: seconds, displayText: outcome.displayText
+                )
+                if outcome.usage?.reachedLengthLimit == true { aiMessage.stoppedAtLengthLimit = true }
+                // Deleted while it answered: show the answer, don't bring
+                // the chat back.
+                guard currentConversation != nil else { return }
+                currentConversation?.messages.append(aiMessage)
+                currentConversation?.updatedAt = Date()
 
-                    if let convo = currentConversation {
-                        dataStore.saveConversation(convo)
-                    }
+                if let convo = currentConversation {
+                    dataStore.saveConversation(convo)
                 }
             } catch {
                 if !Task.isCancelled {
                     resultText += "\n\n⚠️ Error: \(error.localizedDescription)"
                 }
             }
-            
-            isGenerating = false
         }
     }
+
+    /// Stops the answer in progress and keeps what has arrived so far, both
+    /// on screen and in the saved conversation.
+    private func stopGenerating() {
+        currentTask?.cancel()
+        currentTask = nil
+        activeRunID = nil
+        isGenerating = false
+
+        // The stored copy, even when its profile has just signed out: what
+        // the answer had is kept in that profile's own chat.
+        if let id = currentConversation?.id {
+            currentConversation = dataStore.conversations.first { $0.id == id }
+        }
+        defer { refreshCurrentConversation() }
+        let (reasoning, answer) = resultText.separatingThinkBlocks
+        guard !answer.isEmpty, currentConversation?.messages.last?.role == .user else { return }
+        var partial = ChatMessage(role: .assistant, content: answer)
+        partial.reasoning = reasoning
+        if let backend = aiManager.currentService?.backend {
+            partial.modelUsed = aiManager.defaultModelLabel(for: backend)
+        }
+        currentConversation?.messages.append(partial)
+        currentConversation?.updatedAt = Date()
+        if let convo = currentConversation {
+            dataStore.saveConversation(convo)
+        }
+    }
+
+    /// Swaps the panel's copy of its chat for the stored one, or drops it if
+    /// the chat was deleted or belongs to a profile no longer signed in.
+    private func refreshCurrentConversation() {
+        guard let id = currentConversation?.id else { return }
+        currentConversation = dataStore.belongsToActiveProfile(id)
+            ? dataStore.conversations.first { $0.id == id }
+            : nil
+    }
+
     
+    /// Shows the panel's chat in the main window, to carry on there.
+    private func openInChat() {
+        guard let id = currentConversation?.id else { return }
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        if FrontWindow.token != nil {
+            NotificationCenter.default.post(name: .openConversation, object: id)
+        } else {
+            // No main window to show it in: open one, then show it there
+            // once it's ready to hear about it.
+            openWindow(id: "main")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                NotificationCenter.default.post(name: .openConversation, object: id)
+            }
+        }
+    }
+
     private func openMainApp() {
         #if os(macOS)
         NSApplication.shared.activate(ignoringOtherApps: true)

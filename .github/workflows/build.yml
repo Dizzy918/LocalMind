@@ -2,7 +2,9 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    # claude/** too: work done in cloud sessions has no Xcode to build with,
+    # so CI is the only place it gets compiled before a pull request.
+    branches: [main, 'claude/**']
   pull_request:
     branches: [main]
 
@@ -42,6 +44,9 @@ jobs:
   test:
     name: Unit tests
     runs-on: macos-26
+    # The suite takes a few minutes; without a limit a hung test held the
+    # runner for GitHub's default of six hours.
+    timeout-minutes: 30
   
     steps:
       - uses: actions/checkout@v7
@@ -60,7 +65,18 @@ jobs:
             -scheme LocalMind \
             -destination 'platform=macOS' \
             -skip-testing:LocalMindUITests \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 180 \
+            -resultBundlePath TestResults.xcresult \
             CODE_SIGN_IDENTITY="-" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
             test
+
+      - name: Show test failures
+        # xcodebuild's log names a failing test but not why it failed; the
+        # result bundle has the assertion messages.
+        if: failure()
+        run: |
+          xcrun xcresulttool get test-results summary --path TestResults.xcresult --compact \
+            | python3 -m json.tool || true

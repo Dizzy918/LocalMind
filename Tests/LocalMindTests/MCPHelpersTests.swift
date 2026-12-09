@@ -146,6 +146,19 @@ final class MCPResolveExecutableTests: XCTestCase {
         XCTAssertTrue(resolved.hasSuffix("/ls"), "expected an absolute path ending in /ls, got \(resolved)")
     }
 
+    func testShellPathIgnoresWhateverElseTheShellPrints() {
+        let output = """
+        Welcome back! 3 updates available.
+        nvm: using node 22
+        \(MCPClient.pathMarker)/Users/me/.nvm/bin:/opt/homebrew/bin::/usr/bin
+        """
+        XCTAssertEqual(MCPClient.parseShellPath(output), ["/Users/me/.nvm/bin", "/opt/homebrew/bin", "/usr/bin"])
+    }
+
+    func testShellPathWithoutTheMarkerIsEmpty() {
+        XCTAssertEqual(MCPClient.parseShellPath("/usr/bin:/bin\n"), [])
+    }
+
     func testBareNameThatDoesNotExistThrows() {
         XCTAssertThrowsError(try MCPClient.resolveExecutable("definitely-not-a-real-binary-xyz"))
     }
@@ -215,5 +228,256 @@ final class MCPSSEParsingTests: XCTestCase {
 
         """
         XCTAssertEqual(splitSSE(stream), ["hello"])
+    }
+}
+
+final class MCPEnvironmentTextTests: XCTestCase {
+
+    func testReadsAPastedDotEnvFile() {
+        let pasted = """
+        # Notion
+        export NOTION_TOKEN="secret_abc=="
+        NOTION_VERSION='2022-06-28'\r
+        EMPTY=
+
+        BASE_URL = https://example.com/a=b
+        not a setting
+        =orphan
+        """
+        XCTAssertEqual(MCPEnvironmentText.parse(pasted), [
+            "NOTION_TOKEN": "secret_abc==",
+            "NOTION_VERSION": "2022-06-28",
+            "EMPTY": "",
+            "BASE_URL": "https://example.com/a=b"
+        ])
+    }
+
+    func testLoneQuoteIsKept() {
+        XCTAssertEqual(MCPEnvironmentText.parse("A=\""), ["A": "\""])
+    }
+}
+
+final class MCPMessageRoutingTests: XCTestCase {
+    private func envelope(_ json: String) throws -> JSONRPCEnvelope {
+        try JSONDecoder().decode(JSONRPCEnvelope.self, from: Data(json.utf8))
+    }
+
+    func testServerRequestIsNotTakenForAResponse() throws {
+        // Same id as one of our own requests; the method is what tells them apart.
+        let ping = try envelope(#"{"jsonrpc":"2.0","id":2,"method":"ping"}"#)
+        XCTAssertEqual(ping.method, "ping")
+        XCTAssertEqual(ping.id, .number(2))
+
+        let answer = try envelope(#"{"jsonrpc":"2.0","id":2,"result":{"tools":[]}}"#)
+        XCTAssertNil(answer.method)
+        XCTAssertEqual(answer.id, .number(2))
+
+        let notice = try envelope(#"{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}"#)
+        XCTAssertNil(notice.id)
+        XCTAssertEqual(notice.method, "notifications/tools/list_changed")
+    }
+
+    func testPingIsAnsweredWithAnEmptyResult() throws {
+        let reply = MCPClient.reply(toServerRequest: "ping", id: .string("abc"))
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(reply)) as? [String: Any])
+        XCTAssertEqual(json["id"] as? String, "abc")
+        XCTAssertEqual((json["result"] as? [String: Any])?.isEmpty, true)
+        XCTAssertNil(json["error"])
+    }
+
+    func testUnknownServerRequestGetsMethodNotFound() throws {
+        let reply = MCPClient.reply(toServerRequest: "sampling/createMessage", id: .number(7))
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(reply)) as? [String: Any])
+        XCTAssertEqual(json["id"] as? Int, 7)
+        XCTAssertEqual((json["error"] as? [String: Any])?["code"] as? Int, -32601)
+        XCTAssertNil(json["result"])
+    }
+}
+
+// MARK: - Line splitting for stdio pipes
+
+final class LineBufferTests: XCTestCase {
+
+    func testLineSplitAcrossReadsComesOutWhole() {
+        let buffer = LineBuffer()
+        XCTAssertEqual(buffer.append(Data("{\"id\":".utf8)), [])
+        XCTAssertEqual(buffer.append(Data("1}\n{\"id\":2}\n".utf8)), ["{\"id\":1}", "{\"id\":2}"])
+        XCTAssertNil(buffer.remainder())
+    }
+
+    func testCRLFEndingsAreStripped() {
+        let buffer = LineBuffer()
+        XCTAssertEqual(buffer.append(Data("a\r\nb\n".utf8)), ["a", "b"])
+    }
+
+    func testBlankLinesAreKept() {
+        let buffer = LineBuffer()
+        XCTAssertEqual(buffer.append(Data("a\n\nb\n".utf8)), ["a", "", "b"])
+    }
+
+    func testCharacterSplitBetweenReadsIsDecodedWhole() {
+        let bytes = Array("é\n".utf8)  // 0xC3 0xA9 0x0A
+        let buffer = LineBuffer()
+        XCTAssertEqual(buffer.append(Data(bytes[..<1])), [])
+        XCTAssertEqual(buffer.append(Data(bytes[1...])), ["é"])
+    }
+
+    func testLastLineWithoutNewlineIsTheRemainder() {
+        let buffer = LineBuffer()
+        XCTAssertEqual(buffer.append(Data("a\ntail".utf8)), ["a"])
+        XCTAssertEqual(buffer.remainder(), "tail")
+        XCTAssertNil(buffer.remainder())
+    }
+
+    func testPipeStreamDeliversEveryLineAndEnds() async {
+        let pipe = Pipe()
+        let lines = PipeLines.stream(from: pipe.fileHandleForReading)
+        pipe.fileHandleForWriting.write(Data("one\ntw".utf8))
+        pipe.fileHandleForWriting.write(Data("o\nthree".utf8))
+        try? pipe.fileHandleForWriting.close()
+        var received: [String] = []
+        for await line in lines { received.append(line) }
+        XCTAssertEqual(received, ["one", "two", "three"])
+    }
+}
+
+// MARK: - Arguments and remote server text
+
+final class MCPCommandLineTests: XCTestCase {
+
+    func testPlainArgumentsSplitOnSpaces() {
+        XCTAssertEqual(MCPCommandLine.split("-y  @scope/server   ~/Documents"),
+                       ["-y", "@scope/server", "~/Documents"])
+    }
+
+    func testQuotedPathWithSpacesStaysOneArgument() {
+        XCTAssertEqual(MCPCommandLine.split(#"-y server "~/My Notes" '/tmp/a b'"#),
+                       ["-y", "server", "~/My Notes", "/tmp/a b"])
+    }
+
+    func testBackslashEscapesASpaceOutsideQuotes() {
+        XCTAssertEqual(MCPCommandLine.split(#"/Users/me/My\ Notes"#), ["/Users/me/My Notes"])
+    }
+
+    func testBackslashInsideDoubleQuotesIsKeptUnlessItEscapesAQuote() {
+        XCTAssertEqual(MCPCommandLine.split(#""\d+" "say \"hi\"""#), [#"\d+"#, #"say "hi""#])
+    }
+
+    func testEmptyQuotedArgumentIsKept() {
+        XCTAssertEqual(MCPCommandLine.split(#"--token "" --verbose"#), ["--token", "", "--verbose"])
+    }
+
+    func testJoinReadsBackUnchanged() {
+        let args = ["-y", "~/My Notes", "", "it's", #"a "quoted" \ word"#, "plain"]
+        XCTAssertEqual(MCPCommandLine.split(MCPCommandLine.join(args)), args)
+    }
+
+    func testJoinLeavesSimpleArgumentsBare() {
+        XCTAssertEqual(MCPCommandLine.join(["-y", "@scope/server", "~/Documents"]), "-y @scope/server ~/Documents")
+    }
+
+    func testTildeExpandsOnlyAtTheStart() {
+        let home = NSHomeDirectory()
+        XCTAssertEqual(MCPCommandLine.expandingTilde("~"), home)
+        XCTAssertEqual(MCPCommandLine.expandingTilde("~/Documents"), home + "/Documents")
+        XCTAssertEqual(MCPCommandLine.expandingTilde("--dir=~/x"), "--dir=~/x")
+        XCTAssertEqual(MCPCommandLine.expandingTilde("~other"), "~other")
+    }
+}
+
+final class MCPRemoteTextTests: XCTestCase {
+
+    func testURLNeedsHTTPSchemeAndHost() {
+        XCTAssertEqual(MCPRemoteText.url("  https://mcp.example.com/mcp \n")?.absoluteString, "https://mcp.example.com/mcp")
+        XCTAssertNotNil(MCPRemoteText.url("http://localhost:8080/sse"))
+        XCTAssertNil(MCPRemoteText.url("mcp.example.com/mcp"))
+        XCTAssertNil(MCPRemoteText.url("ftp://example.com"))
+        XCTAssertNil(MCPRemoteText.url("https://"))
+    }
+
+    func testHeadersParseAndFormatRoundTrip() {
+        let parsed = MCPRemoteText.parseHeaders("""
+        # comment
+        Authorization: Bearer abc:def
+
+        X-Api-Key:  123
+        not a header
+        """)
+        XCTAssertEqual(parsed, ["Authorization": "Bearer abc:def", "X-Api-Key": "123"])
+        XCTAssertEqual(MCPRemoteText.parseHeaders(MCPRemoteText.formatHeaders(parsed)), parsed)
+        XCTAssertEqual(MCPRemoteText.formatHeaders(nil), "")
+    }
+}
+
+final class MCPHTTPFailureMessageTests: XCTestCase {
+
+    func testSignInStatusesPointAtSignIn() {
+        XCTAssertTrue(MCPClient.httpFailureMessage(status: 401, body: "").contains("Sign In…"))
+        XCTAssertTrue(MCPClient.httpFailureMessage(status: 403, body: "").contains("Sign In…"))
+    }
+
+    func testWrongAddressSaysWhatToCheck() {
+        let message = MCPClient.httpFailureMessage(status: 405, body: "<html>Method Not Allowed</html>")
+        XCTAssertTrue(message.contains("/mcp"), message)
+    }
+
+    func testServerMessageIsShownForOtherFailures() {
+        let message = MCPClient.httpFailureMessage(status: 500, body: #"{"error":{"message":"database is down"}}"#)
+        XCTAssertEqual(message, "HTTP 500: database is down")
+        XCTAssertEqual(MCPClient.httpFailureMessage(status: 502, body: "<html>Bad gateway</html>"), "HTTP 502 from server")
+    }
+}
+
+final class MCPSecretsTests: XCTestCase {
+
+    func testSplittingBlanksValuesAndKeepsNames() {
+        let config = MCPServerConfig(
+            name: "Todoist",
+            transport: .stdio(command: "npx", args: ["-y", "todoist"], env: ["TODOIST_API_TOKEN": "s3cret", "EMPTY": ""]),
+            enabled: true
+        )
+        let (stripped, secrets) = config.splittingSecrets()
+        XCTAssertEqual(stripped.transport, .stdio(command: "npx", args: ["-y", "todoist"], env: ["TODOIST_API_TOKEN": "", "EMPTY": ""]))
+        XCTAssertEqual(secrets.env["TODOIST_API_TOKEN"], "s3cret")
+        XCTAssertFalse(stripped.hasSecretValues, "nothing secret is left in what's saved")
+        XCTAssertEqual(stripped.fillingSecrets(secrets), config, "filling puts it back as it was")
+    }
+
+    func testHeadersRoundTrip() {
+        let config = MCPServerConfig(
+            name: "Remote",
+            transport: .http(url: "https://example.com/mcp", headers: ["Authorization": "Bearer abc"]),
+            enabled: true
+        )
+        let (stripped, secrets) = config.splittingSecrets()
+        XCTAssertEqual(stripped.transport, .http(url: "https://example.com/mcp", headers: ["Authorization": ""]))
+        XCTAssertEqual(stripped.fillingSecrets(secrets), config)
+    }
+
+    func testAValueSavedInTheClearWinsOverTheKeychain() {
+        // Saved by an older version, or while the Keychain was unreadable.
+        let config = MCPServerConfig(
+            name: "S",
+            transport: .stdio(command: "x", args: [], env: ["KEY": "newer", "OTHER": ""]),
+            enabled: true
+        )
+        let filled = config.fillingSecrets(MCPSecrets(env: ["KEY": "older", "OTHER": "kept"]))
+        XCTAssertEqual(filled.transport, .stdio(command: "x", args: [], env: ["KEY": "newer", "OTHER": "kept"]))
+        XCTAssertEqual(config.fillingSecrets(nil), config)
+    }
+
+    func testNoEnvironmentStaysNone() {
+        let config = MCPServerConfig(name: "N", transport: .stdio(command: "x", args: [], env: nil), enabled: false)
+        XCTAssertTrue(config.splittingSecrets().secrets.isEmpty)
+        XCTAssertEqual(config.fillingSecrets(MCPSecrets(env: ["A": "b"])), config)
+    }
+}
+
+final class MCPAddressTests: XCTestCase {
+    func testOnlyRemoteServersHaveAnAddress() {
+        let remote = MCPServerConfig(name: "R", transport: .http(url: " https://a.example/mcp ", headers: nil), enabled: true)
+        let local = MCPServerConfig(name: "L", transport: .stdio(command: "npx", args: [], env: nil), enabled: true)
+        XCTAssertEqual(MCPService.address(of: remote), "https://a.example/mcp")
+        XCTAssertNil(MCPService.address(of: local))
     }
 }

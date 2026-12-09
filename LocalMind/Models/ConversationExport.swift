@@ -1,0 +1,209 @@
+//
+//  ConversationExport.swift
+//  LocalMind
+//
+//  A conversation as Markdown, plain text or HTML (which the PDF export
+//  prints). Each answer is labelled with the agent that gave it, as in the
+//  chat; exports used to call every answer "LocalMind".
+//
+
+import Foundation
+
+nonisolated enum ConversationExport {
+
+    /// The messages worth exporting: what the user asked and what came back.
+    /// System and tool turns are working state, never shown in the chat.
+    static func visibleMessages(_ messages: [ChatMessage]) -> [ChatMessage] {
+        messages.filter { $0.role == .user || $0.role == .assistant }
+    }
+
+    /// What Copy puts on the clipboard: the message as the chat shows it,
+    /// without the note a stopped answer ends with.
+    static func copiedText(of message: ChatMessage) -> String {
+        visibleText(of: message.forModel)
+    }
+
+    /// An answer as Copy as Plain Text gives it: without Markdown or thinking.
+    static func plainText(of message: ChatMessage) -> String {
+        MarkdownPlainText.convert(
+            copiedText(of: message).strippingThinkBlocks
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        )
+    }
+
+    /// A message as a Markdown quote, for replying to it: each line behind
+    /// "> ", without thinking, attached files' text or a stopped answer's note.
+    static func quote(of message: ChatMessage) -> String {
+        let shown = ComposerAttachment.split(copiedText(of: message).strippingThinkBlocks).text
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return shown
+            .components(separatedBy: "\n")
+            .map { $0.isEmpty ? ">" : "> " + $0 }
+            .joined(separator: "\n")
+    }
+
+    /// What Find in Conversation looks for in a chat opened from a sidebar
+    /// search: the whole search when the chat shows it, otherwise the first
+    /// of its words that it shows. nil when only the title matched, or the
+    /// words are only in text the chat doesn't show.
+    static func findText(for query: String, in messages: [ChatMessage]) -> String? {
+        let whole = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let shown = visibleMessages(messages).map(visibleText(of:))
+        let candidates = [whole] + whole.split(whereSeparator: \.isWhitespace).map(String.init)
+        return candidates.first { candidate in
+            !candidate.isEmpty && shown.contains { $0.localizedStandardContains(candidate) }
+        }
+    }
+
+    /// "You", "LocalMind", or the agent that answered, e.g. "🔎 Researcher".
+    static func speaker(for message: ChatMessage) -> String {
+        guard message.role == .assistant else { return "You" }
+        guard let name = message.agentName?.trimmingCharacters(in: .whitespaces), !name.isEmpty else {
+            return "LocalMind"
+        }
+        if let emoji = message.agentEmoji, !emoji.isEmpty { return "\(emoji) \(name)" }
+        return name
+    }
+
+    /// The message as the chat shows it. Older chats kept an attached file's
+    /// text in the message itself; that stays out, as it does in the chat.
+    static func visibleText(of message: ChatMessage) -> String {
+        guard message.attachedFileName != nil,
+              let range = message.content.range(of: "\n\n📄 Attached file:") else {
+            return message.content
+        }
+        return String(message.content[..<range.lowerBound])
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func markdown(title: String, messages: [ChatMessage], exportedAt: Date = Date()) -> String {
+        var output = "# \(title)\n\n"
+        output += "_Exported \(exportedAt.formatted(date: .abbreviated, time: .shortened))_\n\n---\n\n"
+        for message in visibleMessages(messages) {
+            output += "### \(speaker(for: message))\n\n"
+            // Noted, not inlined: a picture's base64 would bury the text
+            // (and Copy as Markdown would put megabytes on the clipboard).
+            if hasPicture(message) { output += "🖼️ Picture attached\n\n" }
+            if let file = message.attachedFileName { output += "📎 \(file)\n\n" }
+            output += "\(visibleText(of: message))\n\n"
+            let cited = citedSources(of: message).map { source -> String in
+                let name = source.documentName
+                    .replacingOccurrences(of: "[", with: "\\[")
+                    .replacingOccurrences(of: "]", with: "\\]")
+                return webLink(of: source).map { "[\(name)](<\($0)>)" } ?? name
+            }
+            if !cited.isEmpty { output += "Sources: \(cited.joined(separator: ", "))\n\n" }
+        }
+        return output
+    }
+
+    static func plainText(title: String, messages: [ChatMessage]) -> String {
+        var output = "\(title)\n\(String(repeating: "=", count: title.count))\n\n"
+        for message in visibleMessages(messages) {
+            output += "[\(speaker(for: message).uppercased())]\n"
+            if hasPicture(message) { output += "Attached: a picture\n" }
+            if let file = message.attachedFileName { output += "Attached: \(file)\n" }
+            // Answers without their Markdown, as they read on screen; what
+            // you typed stays as you typed it.
+            let text = visibleText(of: message)
+            output += "\(message.role == .assistant ? MarkdownPlainText.convert(text) : text)\n"
+            let cited = citedSources(of: message).map { source in
+                webLink(of: source).map { "\(source.documentName) (\($0))" } ?? source.documentName
+            }
+            if !cited.isEmpty { output += "Sources: \(cited.joined(separator: ", "))\n" }
+            output += "\n"
+        }
+        return output
+    }
+
+    /// The documents an answer drew on, each once, in the order cited — so
+    /// an exported answer still says where it came from.
+    static func citedSources(of message: ChatMessage) -> [MessageSource] {
+        guard message.role == .assistant, let sources = message.sources else { return [] }
+        var seen = Set<String>()
+        return sources.filter { seen.insert($0.documentName).inserted }
+    }
+
+    /// A web page source's address, when it's one a reader can open.
+    private static func webLink(of source: MessageSource) -> String? {
+        guard let address = source.webAddress, let url = URL(string: address),
+              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return nil }
+        return address
+    }
+
+    private static func hasPicture(_ message: ChatMessage) -> Bool {
+        message.imageData.map { !$0.isEmpty } ?? false
+    }
+
+    /// The messages as HTML, one block each; the page around them is the
+    /// caller's.
+    static func htmlBody(messages: [ChatMessage]) -> String {
+        var body = ""
+        for message in visibleMessages(messages) {
+            let role = message.role == .user ? "user" : "assistant"
+            var content = ""
+            if let image = message.imageData, let source = imageDataURL(image) {
+                content += "<p><img src=\"\(source)\" alt=\"\"></p>\n"
+            }
+            if let file = message.attachedFileName {
+                content += "<p class=\"attachment\">📎 \(MarkdownHTML.escape(file))</p>\n"
+            }
+            content += MarkdownHTML.html(from: visibleText(of: message))
+            let cited = citedSources(of: message).map { source -> String in
+                let name = MarkdownHTML.escape(source.documentName)
+                return webLink(of: source).map { "<a href=\"\(MarkdownHTML.escape($0))\">\(name)</a>" } ?? name
+            }
+            if !cited.isEmpty {
+                content += "<p class=\"sources\">Sources: \(cited.joined(separator: ", "))</p>\n"
+            }
+            body += """
+            <div class="message \(role)">
+              <div class="role">\(MarkdownHTML.escape(speaker(for: message)))</div>
+              <div class="content">\(content)</div>
+            </div>
+
+            """
+        }
+        return body
+    }
+
+    /// A file name for the export: no path separators or colons, no leading
+    /// dot (a hidden file), not empty, and short enough to read in Finder.
+    static func fileName(for title: String, maxLength: Int = 80) -> String {
+        let forbidden = CharacterSet(charactersIn: "/:\\").union(.newlines).union(.controlCharacters)
+        var name = title.unicodeScalars
+            .map { forbidden.contains($0) ? "-" : String($0) }
+            .joined()
+            .split(whereSeparator: \.isWhitespace)
+            .joined(separator: "_")
+        while name.hasPrefix(".") || name.hasPrefix("-") || name.hasPrefix("_") { name.removeFirst() }
+        if name.count > maxLength { name = String(name.prefix(maxLength)) }
+        return name.isEmpty ? "Conversation" : name
+    }
+
+    /// A file name for each title, ending in `ext`, none the same as another
+    /// even on a disk that doesn't tell capitals from small letters:
+    /// "Trip.md", "Trip 2.md", "trip 3.md".
+    static func uniqueFileNames(for titles: [String], ext: String) -> [String] {
+        var taken = Set<String>()
+        return titles.map { title in
+            let base = fileName(for: title)
+            var candidate = "\(base).\(ext)"
+            var number = 2
+            while taken.contains(candidate.lowercased()) {
+                candidate = "\(base) \(number).\(ext)"
+                number += 1
+            }
+            taken.insert(candidate.lowercased())
+            return candidate
+        }
+    }
+
+    /// An attached picture inlined, so the export stands on its own.
+    static func imageDataURL(_ data: Data) -> String? {
+        guard !data.isEmpty else { return nil }
+        // Labelled by its real type: a GIF, WebP or HEIC called JPEG doesn't
+        // show in every viewer.
+        return "data:\(ModelImage.mimeType(of: data));base64,\(data.base64EncodedString())"
+    }
+}

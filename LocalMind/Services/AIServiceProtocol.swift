@@ -10,7 +10,7 @@
  // MARK: - Tool Support
  
  /// Represents a tool that can be called by the AI model.
-struct AITool: Sendable, Identifiable {
+nonisolated struct AITool: Sendable, Identifiable {
     let id: String
     let name: String
     let description: String
@@ -18,14 +18,14 @@ struct AITool: Sendable, Identifiable {
 }
 
 /// Represents a tool call made by the AI model.
-struct AIToolCall: Codable, Sendable, Identifiable {
+nonisolated struct AIToolCall: Codable, Sendable, Identifiable {
     let id: String
     let name: String
     let arguments: String
 }
 
 /// Represents the result of a tool call.
-struct AIToolResult: Codable, Sendable, Identifiable {
+nonisolated struct AIToolResult: Codable, Sendable, Identifiable {
     let id: String
     let toolCallId: String
     let content: String
@@ -61,7 +61,7 @@ struct ToolAugmentedAnswer: Sendable {
  // MARK: - AI Backend
 
 /// Represents the available AI backends that the app can connect to.
-enum AIBackend: String, Sendable, CaseIterable, Codable {
+nonisolated enum AIBackend: String, Sendable, CaseIterable, Codable {
     case appleFoundationModels = "Apple Intelligence"
     case ollama = "Ollama"
     case openAICompatible = "OpenAI Compatible"
@@ -120,15 +120,18 @@ protocol AIServiceProtocol: Sendable {
 /// Token counts reported by the backend itself. Preferred over
 /// `TokenEstimator`, which is a heuristic — when the server tells us what it
 /// actually processed, the stats should say so rather than guess.
-struct AIUsage: Sendable, Equatable {
+nonisolated struct AIUsage: Sendable, Equatable {
     var promptTokens: Int?
     var completionTokens: Int?
     /// Time the backend spent generating (not counting prompt evaluation),
     /// which yields a truer tokens/sec than wall-clock does.
     var generationSeconds: Double?
+    /// The answer ended because it reached the response length limit rather
+    /// than because the model was done.
+    var reachedLengthLimit = false
 
     var isEmpty: Bool {
-        promptTokens == nil && completionTokens == nil && generationSeconds == nil
+        promptTokens == nil && completionTokens == nil && generationSeconds == nil && !reachedLengthLimit
     }
 }
 
@@ -166,8 +169,84 @@ nonisolated func encodeChatRequestBody(_ body: [String: Any]) throws -> Data {
     return try JSONSerialization.data(withJSONObject: withoutTools)
 }
 
+/// Pulls the human-readable message out of a server's error response.
+nonisolated enum ServerErrorText {
+    /// The message in an error body. Servers shape these as `{"error": "…"}`,
+    /// `{"error": {"message": "…"}}`, `{"message": "…"}` or `{"detail": "…"}`;
+    /// plain text is passed through, and an HTML error page gives nil.
+    static func message(in body: String) -> String? {
+        let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if let data = trimmed.data(using: .utf8),
+           let object = try? JSONSerialization.jsonObject(with: data) {
+            guard let dictionary = object as? [String: Any] else { return nil }
+            return errorText(in: dictionary) ?? (dictionary["message"] as? String) ?? (dictionary["detail"] as? String)
+        }
+        guard !trimmed.hasPrefix("<") else { return nil }
+        return String(trimmed.prefix(300))
+    }
+
+    /// The message of an error frame inside a stream, or nil for any frame
+    /// that isn't one. Only a top-level `error` key counts, so answer text
+    /// that happens to mention errors is never mistaken for a failure.
+    static func streamedError(in frame: String) -> String? {
+        guard frame.contains("\"error\""),
+              let data = frame.data(using: .utf8),
+              let dictionary = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            return nil
+        }
+        return errorText(in: dictionary)
+    }
+
+    private static func errorText(in dictionary: [String: Any]) -> String? {
+        if let text = dictionary["error"] as? String, !text.isEmpty {
+            return text
+        }
+        if let nested = dictionary["error"] as? [String: Any] {
+            if let text = nested["message"] as? String, !text.isEmpty { return text }
+            return "The server reported an error."
+        }
+        return nil
+    }
+}
+
+/// Turns reasoning that a server streams in a field of its own back into
+/// inline `<think>` blocks.
+///
+/// Thinking models either write their reasoning into the answer inside
+/// `<think>` tags, or the server splits it out: llama.cpp and LM Studio send
+/// `reasoning_content`, Ollama sends `message.thinking`. Everything downstream
+/// (the live "Thinking…" disclosure, `separatingThinkBlocks`, the persisted
+/// `reasoning`) understands the tags, so the split form is folded back into
+/// them. Without this the split form was dropped: the reasoning was lost, and
+/// the bubble sat empty for as long as the model thought.
+nonisolated struct ReasoningTagger: Sendable {
+    private(set) var isOpen = false
+
+    /// Text to emit for a fragment of reasoning.
+    mutating func reasoning(_ fragment: String) -> String {
+        guard !fragment.isEmpty else { return "" }
+        if isOpen { return fragment }
+        isOpen = true
+        return "<think>" + fragment
+    }
+
+    /// Text to emit for a fragment of the answer; closes open reasoning first.
+    mutating func answer(_ fragment: String) -> String {
+        guard !fragment.isEmpty else { return "" }
+        return close() + fragment
+    }
+
+    /// Closes open reasoning. Empty when none is open.
+    mutating func close() -> String {
+        guard isOpen else { return "" }
+        isOpen = false
+        return "</think>"
+    }
+}
+
 /// A chunk of streaming response from an AI model.
-enum AIStreamChunk: Sendable {
+nonisolated enum AIStreamChunk: Sendable {
     case text(String)
     case toolCall(AIToolCall)
     case toolCalls([AIToolCall])
@@ -237,47 +316,5 @@ extension AIServiceProtocol {
     /// Generate a single response with a system prompt but no model override.
     func generateOnce(prompt: String, systemPrompt: String?) async throws -> String {
         try await generateOnce(prompt: prompt, systemPrompt: systemPrompt, modelOverride: nil, parameters: nil, tools: nil)
-    }
-}
-
-// MARK: - Reasoning passthrough
-
-/// Folds a backend's separate reasoning stream into inline `<think>` blocks.
-///
-/// Servers report a thinking model's reasoning in different places: inline
-/// `<think>` tags in the content (older Ollama), or a field of its own —
-/// `reasoning_content` (LM Studio, llama.cpp, vLLM), `reasoning`, or Ollama's
-/// `thinking`. The rest of the app already understands inline blocks — it
-/// shows them collapsed while streaming and stores them as the message's
-/// reasoning — so the field form is converted to that rather than taught to
-/// every view. Dropping the field, as the services did, left the chat blank
-/// for the whole thinking phase and lost the reasoning.
-nonisolated struct ReasoningTagger: Sendable {
-    private var isOpen = false
-
-    init() {}
-
-    /// Text to emit for a reasoning fragment.
-    mutating func reasoning(_ fragment: String) -> String {
-        guard !fragment.isEmpty else { return "" }
-        if isOpen { return fragment }
-        isOpen = true
-        return "<think>" + fragment
-    }
-
-    /// Text to emit for an answer fragment.
-    mutating func content(_ fragment: String) -> String {
-        guard !fragment.isEmpty else { return "" }
-        guard isOpen else { return fragment }
-        isOpen = false
-        return "</think>" + fragment
-    }
-
-    /// Closes an open block at the end of a turn (a turn that ends in tool
-    /// calls has reasoning but no answer text).
-    mutating func finish() -> String? {
-        guard isOpen else { return nil }
-        isOpen = false
-        return "</think>"
     }
 }

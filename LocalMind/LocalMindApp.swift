@@ -5,27 +5,201 @@
 //  Created by Radoslav Slavov on 20.06.26.
 //
 
+import AppKit
 import SwiftUI
+import UserNotifications
 
 extension Notification.Name {
+    /// Posted by ProfileStore with the deleted profile's UUID as the object,
+    /// so what that profile owned elsewhere (its automations) goes too.
+    static let profileDeleted = Notification.Name("LocalMind.profileDeleted")
+    /// Posted by ProfileStore with the UUID of a profile that has just
+    /// stopped being the signed-in one (sign-out or a switch).
+    static let profileSignedOut = Notification.Name("LocalMind.profileSignedOut")
     /// Posted by the ⌘N menu command; ContentView starts a fresh conversation.
     static let newConversation = Notification.Name("LocalMind.newConversation")
     /// Posted with a conversation UUID as the object; ContentView selects it.
     /// Used by the Agent Team panel's "Open as chat" to hand off a saved run.
     static let openConversation = Notification.Name("LocalMind.openConversation")
+    /// Posted with a conversation UUID when it's opened from a sidebar
+    /// search; its chat starts Find on the words in `PendingChatFind`.
+    static let findInConversation = Notification.Name("LocalMind.findInConversation")
     /// Posted by ⌘W in the tabbed layout; ContentView closes the active tab.
     static let closeCurrentTab = Notification.Name("LocalMind.closeCurrentTab")
     /// Posted by ⇧⌘T; ContentView reopens the most recently closed tab.
     static let reopenClosedTab = Notification.Name("LocalMind.reopenClosedTab")
+    /// Posted by ⌥⌘F; the front window's sidebar opens its search field.
+    static let searchChats = Notification.Name("LocalMind.searchChats")
+    /// Posted by ⌃Tab (object 1) and ⇧⌃Tab (object -1); ContentView shows
+    /// the next or previous tab.
+    static let selectAdjacentTab = Notification.Name("LocalMind.selectAdjacentTab")
+    /// ⌘1…⌘9: the tab at that place, the object its number.
+    static let selectTabNumber = Notification.Name("LocalMind.selectTabNumber")
+    /// View → Toggle Sidebar: widens or narrows the sidebar, or opens or
+    /// closes the tabbed layout's drawer.
+    static let toggleAppSidebar = Notification.Name("LocalMind.toggleAppSidebar")
     /// Posted by ⌘T; ContentView raises the searchable conversation picker.
     static let showTabPicker = Notification.Name("LocalMind.showTabPicker")
+    /// Posted when the floating bubble is summoned, so its field takes focus.
+    static let bubbleDidShow = Notification.Name("LocalMind.bubbleDidShow")
+    /// Posted by File → Print…; the chat in the key window prints itself.
+    static let printConversation = Notification.Name("LocalMind.printConversation")
+    /// Posted by Chat → Rename…; the chat in the key window asks for a name.
+    static let renameConversation = Notification.Name("LocalMind.renameConversation")
+    /// Posted by Chat → Delete…; the object is the chat's id. The front
+    /// window asks before deleting it.
+    static let deleteConversation = Notification.Name("LocalMind.deleteConversation")
+    /// Posted by File → Export As; the object is the format's raw value.
+    static let exportConversation = Notification.Name("LocalMind.exportConversation")
 }
 
-/// Adds "New Window" back to the File menu.
+/// The chat the focused window shows, for the Chat menu.
+struct SelectedConversationKey: FocusedValueKey {
+    typealias Value = UUID
+}
+
+extension FocusedValues {
+    var selectedConversationID: UUID? {
+        get { self[SelectedConversationKey.self] }
+        set { self[SelectedConversationKey.self] = newValue }
+    }
+}
+
+/// The Chat menu: what a chat's right-click menu in the sidebar offers, for
+/// the chat the front window shows, so it's there without the sidebar.
+struct ChatCommands: Commands {
+    let dataStore: DataStore
+    let generationService: ChatGenerationService
+    @FocusedValue(\.selectedConversationID) private var selectedID
+
+    private func exportButton(_ title: String, format: String) -> some View {
+        Button(title) {
+            NotificationCenter.default.post(name: .exportConversation, object: format)
+        }
+    }
+
+    private func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    /// The chat as saved; a new chat not yet sent has nothing to act on.
+    private var conversation: Conversation? {
+        guard let selectedID else { return nil }
+        return dataStore.conversations.first { $0.id == selectedID }
+    }
+
+    var body: some Commands {
+        // File → Export As, the chat's export menu for the front window.
+        CommandGroup(before: .printItem) {
+            Menu("Export As") {
+                exportButton("Markdown (.md)…", format: "markdown")
+                exportButton("Plain Text (.txt)…", format: "plainText")
+                exportButton("HTML (.html)…", format: "html")
+                exportButton("PDF (.pdf)…", format: "pdf")
+                exportButton("JSON (.json)…", format: "json")
+            }
+            .disabled(conversation?.messages.isEmpty ?? true)
+            Divider()
+        }
+
+        CommandMenu("Chat") {
+            let conversation = conversation
+            Button("Rename…") {
+                NotificationCenter.default.post(name: .renameConversation, object: nil)
+            }
+            .disabled(conversation == nil)
+
+            Button(conversation?.isPinned == true ? "Unpin" : "Pin") {
+                if let conversation { dataStore.togglePin(conversation) }
+            }
+            .disabled(conversation == nil)
+
+            Button(conversation?.isArchived == true ? "Unarchive" : "Archive") {
+                if let conversation { dataStore.toggleArchive(conversation) }
+            }
+            .disabled(conversation == nil)
+
+            if !dataStore.projectsForActiveProfile.isEmpty {
+                Menu("Move to Project") {
+                    ForEach(dataStore.projectsForActiveProfile) { project in
+                        Button("\(project.emoji) \(project.name)") {
+                            if let conversation { dataStore.moveConversation(conversation, toProject: project.id) }
+                        }
+                        .disabled(conversation?.projectID == project.id)
+                    }
+                    if conversation?.projectID != nil {
+                        Divider()
+                        Button("Remove from Project") {
+                            if let conversation { dataStore.moveConversation(conversation, toProject: nil) }
+                        }
+                    }
+                }
+                .disabled(conversation == nil)
+            }
+
+            Divider()
+
+            Button("Duplicate") {
+                guard let conversation else { return }
+                let copy = dataStore.duplicateConversation(conversation)
+                NotificationCenter.default.post(name: .openConversation, object: copy.id)
+            }
+            .disabled(conversation == nil)
+
+            Button("Copy Link") {
+                guard let conversation else { return }
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(ConversationLink.url(for: conversation.id).absoluteString, forType: .string)
+            }
+            .disabled(conversation == nil)
+
+            // The whole chat, to paste into a note or a message: as the
+            // Markdown and plain-text exports write it.
+            Menu("Copy Chat") {
+                Button("As Markdown") {
+                    guard let conversation else { return }
+                    copy(ConversationExport.markdown(title: conversation.title, messages: conversation.messages))
+                }
+                Button("As Plain Text") {
+                    guard let conversation else { return }
+                    copy(ConversationExport.plainText(title: conversation.title, messages: conversation.messages))
+                }
+            }
+            .disabled(conversation?.messages.isEmpty ?? true)
+
+            Divider()
+
+            // No ⌘⌫: in the message box that deletes to the start of the line.
+            Button("Delete\u{2026}") {
+                guard let conversation else { return }
+                NotificationCenter.default.post(name: .deleteConversation, object: conversation.id)
+            }
+            .disabled(conversation == nil)
+
+            Divider()
+
+            // Several automations can land at once; one click clears them.
+            // Only the signed-in profile's chats.
+            Button("Mark All as Read") {
+                let mine = Set(dataStore.conversationsForActiveProfile(includeArchived: true).map(\.id))
+                generationService.markAllSeen(mine)
+            }
+        }
+    }
+}
+
+/// Adds "New Window" back to the File menu, and Window → Focus Timer.
 ///
 /// Lives in its own `Commands` type because it needs `@Environment(\.openWindow)`,
 /// which only resolves inside a `Commands`/`View` body — the app's `.commands`
 /// closure has no environment of its own.
+/// App-wide setup that the main window's onAppear performs on the first
+/// window only.
+enum AppLaunch {
+    static var didRunSetup = false
+}
+
 struct NewWindowCommand: Commands {
     @Environment(\.openWindow) private var openWindow
 
@@ -36,6 +210,13 @@ struct NewWindowCommand: Commands {
             }
             .keyboardShortcut("n", modifiers: [.command, .shift])
         }
+        CommandGroup(before: .windowList) {
+            Button("Focus Timer") {
+                openWindow(id: "focus-timer")
+            }
+            .keyboardShortcut("f", modifiers: [.command, .shift])
+            Divider()
+        }
     }
 }
 
@@ -44,12 +225,36 @@ struct NewWindowCommand: Commands {
 /// Config/Info.plist maps to `askLocalMind:userData:error:`.
 final class ServicesProvider: NSObject {
     var onAsk: ((String) -> Void)?
+    var onSummarize: ((String) -> Void)?
 
     @objc func askLocalMind(_ pasteboard: NSPasteboard, userData: String, error: AutoreleasingUnsafeMutablePointer<NSString>) {
+        guard let text = Self.selectedText(on: pasteboard) else { return }
+        onAsk?(text)
+    }
+
+    /// "Summarize with LocalMind": the selection goes in as a file, folded,
+    /// with a request to summarize it.
+    @objc func summarizeWithLocalMind(_ pasteboard: NSPasteboard, userData: String, error: AutoreleasingUnsafeMutablePointer<NSString>) {
+        guard let text = Self.selectedText(on: pasteboard) else { return }
+        onSummarize?(text)
+    }
+
+    private static func selectedText(on pasteboard: NSPasteboard) -> String? {
         guard let text = pasteboard.string(forType: .string)?
             .trimmingCharacters(in: .whitespacesAndNewlines),
-              !text.isEmpty else { return }
-        onAsk?(text)
+              !text.isEmpty else { return nil }
+        return text
+    }
+
+    /// The message a summary request sends, and the chat's title: the start
+    /// of the selection, since "Summarize this" would name every such chat.
+    nonisolated static func summaryRequest(for text: String) -> (prompt: String, title: String) {
+        let prompt = ComposerAttachment.message(
+            text: "Summarize this.",
+            attachments: [ComposerAttachment(name: "Selected text", fullText: text)]
+        )
+        let title = "Summary: " + (Conversation.provisionalTitle(from: text) ?? "selected text")
+        return (prompt, title)
     }
 }
 
@@ -64,11 +269,16 @@ struct LocalMindApp: App {
     @State private var sharedProfileStore: ProfileStore
     @State private var sharedMCPService: MCPService?
     @State private var servicesProvider = ServicesProvider()
-    @AppStorage("isDarkMode") private var isDarkMode: Bool = true
+    @AppStorage(AppAppearance.darkModeKey) private var isDarkMode: Bool = true
+    @AppStorage(AppAppearance.matchSystemKey) private var matchSystemAppearance: Bool = false
+    private var appearance: AppAppearance {
+        AppAppearance(matchSystem: matchSystemAppearance, isDarkMode: isDarkMode)
+    }
     @AppStorage("enableGlobalShortcut") private var enableGlobalShortcut: Bool = false
     // Drives the File menu's labels — ⌘W closes a tab or the window depending
     // on the layout, and the menu should say which.
     @AppStorage(AppLayout.storageKey) private var layoutRaw: String = AppLayout.classic.rawValue
+    @AppStorage(MessageTextSize.storageKey) private var messageTextSize = MessageTextSize.standard
     private var layout: AppLayout { AppLayout(rawValue: layoutRaw) ?? .classic }
 
     init() {
@@ -87,8 +297,11 @@ struct LocalMindApp: App {
         // alive) with no UI. Reproduced repeatedly: `open` would activate it
         // but never produce a window.
         UserDefaults.standard.register(defaults: ["NSQuitAlwaysKeepsWindows": false])
-        let isDark = UserDefaults.standard.bool(forKey: "isDarkMode")
-        NSApplication.shared.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
+        let launchAppearance = AppAppearance(
+            matchSystem: UserDefaults.standard.bool(forKey: AppAppearance.matchSystemKey),
+            isDarkMode: UserDefaults.standard.bool(forKey: AppAppearance.darkModeKey)
+        )
+        NSApplication.shared.appearance = Self.nsAppearance(for: launchAppearance)
 
         // The generation service outlives any single view so answers keep
         // streaming when the user switches conversations — it needs the same
@@ -117,6 +330,7 @@ struct LocalMindApp: App {
     /// scripts, other apps). Supported:
     ///   localmind://new                          — start a blank conversation
     ///   localmind://ask?prompt=…&agent=Coder     — ask (optionally via an agent)
+    ///   localmind://open?id=…                    — show a chat (Copy Link)
     private func handleIncomingURL(_ url: URL) {
         guard url.scheme?.lowercased() == "localmind" else { return }
 
@@ -138,10 +352,24 @@ struct LocalMindApp: App {
         case "new":
             NotificationCenter.default.post(name: .newConversation, object: nil)
 
+        case "open":
+            // Another profile's chat stays closed, as it is in the sidebar.
+            guard let id = ConversationLink.conversationID(from: url),
+                  sharedDataStore.belongsToActiveProfile(id) else { return }
+            // With no window open, the next one to open shows it.
+            if FrontWindow.token == nil { FrontWindow.pendingConversationID = id }
+            NotificationCenter.default.post(name: .openConversation, object: id)
+
         case "ask":
             let prompt = (value("prompt") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !prompt.isEmpty else {
                 NotificationCenter.default.post(name: .newConversation, object: nil)
+                return
+            }
+            // With the id of one of the profile's chats (Copy Link gives
+            // it), the question goes to that chat.
+            if let raw = value("id"), let id = UUID(uuidString: raw),
+               askInExistingChat(id, prompt: prompt) {
                 return
             }
             startQuickAsk(prompt: prompt, agentName: value("agent"))
@@ -182,9 +410,24 @@ struct LocalMindApp: App {
 
     /// Shared entry point for external asks (URL scheme, Services menu):
     /// creates a conversation, opens it, and starts generating.
-    private func startQuickAsk(prompt: String, agentName: String?) {
+    /// Asks in a chat already there and shows it. False when it isn't the
+    /// signed-in profile's or is still answering, for a new chat instead.
+    private func askInExistingChat(_ id: UUID, prompt: String) -> Bool {
+        guard sharedDataStore.belongsToActiveProfile(id),
+              !sharedGenerationService.isStreaming(id),
+              var conversation = sharedDataStore.conversations.first(where: { $0.id == id }) else { return false }
+        conversation.messages.append(ChatMessage(role: .user, content: prompt))
+        conversation.updatedAt = Date()
+        sharedDataStore.saveConversation(conversation)
+        if FrontWindow.token == nil { FrontWindow.pendingConversationID = id }
+        NotificationCenter.default.post(name: .openConversation, object: id)
+        sharedGenerationService.start(conversationID: id)
+        return true
+    }
+
+    private func startQuickAsk(prompt: String, agentName: String?, title: String? = nil) {
         var conversation = Conversation(
-            title: String(prompt.prefix(50)) + (prompt.count > 50 ? "..." : ""),
+            title: title ?? Conversation.provisionalTitle(from: prompt) ?? "New Conversation",
             messages: [ChatMessage(role: .user, content: prompt)]
         )
         if let agentName,
@@ -210,17 +453,18 @@ struct LocalMindApp: App {
                         generationService: sharedGenerationService
                     )
                 } else {
-                    SignInView(profileStore: sharedProfileStore)
+                    SignInView(profileStore: sharedProfileStore, dataStore: sharedDataStore)
                 }
             }
                 .frame(minWidth: AppTheme.Dimensions.minWindowWidth, minHeight: AppTheme.Dimensions.minWindowHeight)
                 .background(AppTheme.Colors.backgroundPrimary)
-                .preferredColorScheme(isDarkMode ? .dark : .light)
+                .preferredColorScheme(appearance.colorScheme)
+                .environment(\.messageTextSize, MessageTextSize.clamped(messageTextSize))
                 .onOpenURL { url in
                     handleIncomingURL(url)
                 }
                 .onAppear {
-                    applyAppearance(isDarkMode)
+                    applyAppearance(appearance)
                     // UI-test hook: land signed in as a guest so smoke tests
                     // skip the sign-in screen on fresh machines.
                     if CommandLine.arguments.contains("--uitest-autosignin"),
@@ -228,11 +472,50 @@ struct LocalMindApp: App {
                         _ = sharedProfileStore.createProfile(displayName: "UI Test", email: "", method: .guest)
                     }
 
+                    // Everything below is app-wide and runs once. ⇧⌘N opens
+                    // another main window, and each one's onAppear used to
+                    // start a second MCP service — a duplicate process for
+                    // every configured server — and re-run the memory sync.
+                    guard !AppLaunch.didRunSetup else { return }
+                    AppLaunch.didRunSetup = true
+
+                    // Sparkle schedules automatic update checks only once its
+                    // controller exists, and the shared updater is created
+                    // lazily — so until someone chose Check for Updates…, the
+                    // app never checked on its own. Not under test, where an
+                    // update prompt would block the run.
+                    if NSClassFromString("XCTestCase") == nil,
+                       !CommandLine.arguments.contains("--uitest-autosignin") {
+                        _ = UpdaterService.shared
+                    }
+
+                    // The Dock badge and "answer ready" notification for
+                    // answers that land while LocalMind is in the background.
+                    sharedGenerationService.onAnswerFinished = { conversation, answer in
+                        AnswerNotifier.shared.answerFinished(in: conversation, answer: answer)
+                    }
+
+                    // Critically low memory with nothing being answered: an
+                    // idle model can hold gigabytes for the rest of its
+                    // keep-alive, so Ollama is asked to free it now.
+                    MemoryPressureMonitor.shared.onCriticalPressure = { [sharedAIManager, sharedGenerationService] in
+                        guard sharedAIManager.currentBackend == .ollama,
+                              sharedGenerationService.activeGenerationCount == 0 else { return false }
+                        Task { await sharedAIManager.unloadOllamaModels() }
+                        return true
+                    }
+
                     // "Ask LocalMind" in every app's Services menu.
                     servicesProvider.onAsk = { text in
                         guard sharedProfileStore.isSignedIn else { return }
                         NSApp.activate(ignoringOtherApps: true)
                         startQuickAsk(prompt: text, agentName: nil)
+                    }
+                    servicesProvider.onSummarize = { text in
+                        guard sharedProfileStore.isSignedIn else { return }
+                        NSApp.activate(ignoringOtherApps: true)
+                        let request = ServicesProvider.summaryRequest(for: text)
+                        startQuickAsk(prompt: request.prompt, agentName: nil, title: request.title)
                     }
                     NSApp.servicesProvider = servicesProvider
                     NSUpdateDynamicServices()
@@ -248,7 +531,7 @@ struct LocalMindApp: App {
                         forName: NSApplication.willTerminateNotification,
                         object: nil,
                         queue: .main
-                    ) { _ in
+                    ) { [sharedGenerationService] _ in
                         // Synchronous on purpose. This runs on the main thread
                         // moments before the process exits, so an async hop
                         // would simply never get scheduled — and waiting on a
@@ -256,7 +539,24 @@ struct LocalMindApp: App {
                         // that would run it. The registry terminates the child
                         // processes directly, with no suspension.
                         MCPProcessRegistry.shared.terminateAll()
+                        // An answer still being written is kept as far as it
+                        // got, marked stopped, as the Stop button keeps it.
+                        // It used to be lost, the question left unanswered.
+                        MainActor.assumeIsolated {
+                            sharedGenerationService.stopAll()
+                        }
+                        // Chat memory, the knowledge base and conversations
+                        // save in the background; let the last saves land.
+                        ChatMemoryStore.waitForPendingSaves()
+                        KnowledgeBaseStore.waitForPendingSaves()
+                        DataStore.waitForPendingSaves()
+                        // A focus session still running is saved as stopped
+                        // rather than lost, and its alert is taken back.
+                        MainActor.assumeIsolated {
+                            FocusTimerModel.shared.finish(completed: false)
+                        }
                     }
+                    UNUserNotificationCenter.current().delegate = NotificationPresenter.shared
                     BubbleWindowController.shared.setup(aiManager: sharedAIManager, dataStore: sharedDataStore, generationService: sharedGenerationService)
 
                     // Hand the data store a one-time migration hook so the
@@ -278,23 +578,28 @@ struct LocalMindApp: App {
                     }
                     if enableGlobalShortcut {
                         HotkeyManager.shared.registerHotkey()
-                        HotkeyManager.shared.requestPermissions()
                     }
                 }
-                .onChange(of: isDarkMode) { _, newValue in
+                .onChange(of: appearance) { _, newValue in
                     applyAppearance(newValue)
                 }
                 .onChange(of: enableGlobalShortcut) { _, isEnabled in
                     if isEnabled {
                         HotkeyManager.shared.registerHotkey()
-                        HotkeyManager.shared.requestPermissions()
                     } else {
                         HotkeyManager.shared.unregisterHotkey()
                     }
                 }
         }
         .commands {
-            SidebarCommands()
+            // AppKit's own Toggle Sidebar works on a split view, which this
+            // layout isn't, so the item did nothing.
+            CommandGroup(replacing: .sidebar) {
+                Button("Toggle Sidebar") {
+                    NotificationCenter.default.post(name: .toggleAppSidebar, object: nil)
+                }
+                .keyboardShortcut("s", modifiers: [.control, .command])
+            }
             // Replace the default "New Window" (⌘N) with "New Conversation",
             // matching ChatGPT/Claude desktop and what the in-app help claims.
             // The window can't call into ContentView's @State directly, so we
@@ -310,7 +615,9 @@ struct LocalMindApp: App {
                 // Close item in the File menu, so it wins the binding and has to
                 // hand the action back when there are no tabs to close.
                 Button(layout == .tabbed ? "Close Tab" : "Close Window") {
-                    if AppLayout.current == .tabbed {
+                    // With Settings or the Focus Timer in front, ⌘W closes
+                    // that window; it closed a chat tab behind it.
+                    if AppLayout.current == .tabbed, FrontWindow.keyToken != nil {
                         NotificationCenter.default.post(name: .closeCurrentTab, object: nil)
                     } else {
                         NSApp.keyWindow?.performClose(nil)
@@ -318,16 +625,43 @@ struct LocalMindApp: App {
                 }
                 .keyboardShortcut("w", modifiers: .command)
 
-                if layout == .tabbed {
-                    Button("Open Conversation…") {
-                        NotificationCenter.default.post(name: .showTabPicker, object: nil)
-                    }
-                    .keyboardShortcut("t", modifiers: .command)
+                Button("Search Chats…") {
+                    NotificationCenter.default.post(name: .searchChats, object: nil)
+                }
+                .keyboardShortcut("f", modifiers: [.command, .option])
 
+                Button("Open Conversation…") {
+                    NotificationCenter.default.post(name: .showTabPicker, object: nil)
+                }
+                .keyboardShortcut("t", modifiers: .command)
+
+                if layout == .tabbed {
                     Button("Reopen Closed Tab") {
                         NotificationCenter.default.post(name: .reopenClosedTab, object: nil)
                     }
                     .keyboardShortcut("t", modifiers: [.command, .shift])
+                }
+
+                // Through the tabs, or without tabs the chats in the sidebar.
+                Button(layout == .tabbed ? "Show Next Tab" : "Show Next Chat") {
+                    NotificationCenter.default.post(name: .selectAdjacentTab, object: 1)
+                }
+                .keyboardShortcut(.tab, modifiers: .control)
+
+                Button(layout == .tabbed ? "Show Previous Tab" : "Show Previous Chat") {
+                    NotificationCenter.default.post(name: .selectAdjacentTab, object: -1)
+                }
+                .keyboardShortcut(.tab, modifiers: [.control, .shift])
+
+                if layout == .tabbed {
+                    Menu("Show Tab") {
+                        ForEach(1...9, id: \.self) { number in
+                            Button(number == 9 ? "Last Tab" : "Tab \(number)") {
+                                NotificationCenter.default.post(name: .selectTabNumber, object: number)
+                            }
+                            .keyboardShortcut(KeyEquivalent(Character(String(number))), modifiers: .command)
+                        }
+                    }
                 }
             }
 
@@ -337,6 +671,47 @@ struct LocalMindApp: App {
             // could end up running with no window and no way to open one —
             // state restoration then reopens it that way on the next launch too.
             NewWindowCommand()
+            ChatCommands(dataStore: sharedDataStore, generationService: sharedGenerationService)
+
+            // AppKit's own Print… sent print: to whatever had focus, which
+            // printed the message field. This prints the conversation, on the
+            // same pages as the PDF export.
+            CommandGroup(replacing: .printItem) {
+                // The paper size and orientation the PDF export and printing use.
+                Button("Page Setup…") {
+                    NSPageLayout().runModal()
+                }
+                .keyboardShortcut("p", modifiers: [.command, .shift])
+
+                Button("Print…") {
+                    NotificationCenter.default.post(name: .printConversation, object: nil)
+                }
+                .keyboardShortcut("p", modifiers: .command)
+            }
+
+            // The size of the text in conversations. macOS has no setting that
+            // scales an app's own fonts, so this is the way to read larger.
+            CommandGroup(after: .toolbar) {
+                Button("Bigger Text") {
+                    messageTextSize = MessageTextSize.bigger(than: messageTextSize)
+                }
+                .keyboardShortcut("+", modifiers: .command)
+                .disabled(messageTextSize >= MessageTextSize.largest)
+
+                Button("Smaller Text") {
+                    messageTextSize = MessageTextSize.smaller(than: messageTextSize)
+                }
+                .keyboardShortcut("-", modifiers: .command)
+                .disabled(messageTextSize <= MessageTextSize.smallest)
+
+                Button("Actual Size") {
+                    messageTextSize = MessageTextSize.standard
+                }
+                .keyboardShortcut("0", modifiers: .command)
+                .disabled(messageTextSize == MessageTextSize.standard)
+
+                Divider()
+            }
 
             CommandGroup(after: .appInfo) {
                 Button("Check for Updates…") {
@@ -345,6 +720,15 @@ struct LocalMindApp: App {
             }
         }
         
+        // Its own window, so a session can run beside the chats. The session
+        // lives in FocusTimerModel, so closing the window doesn't stop it.
+        Window("Focus Timer", id: "focus-timer") {
+            FocusTimerView(aiManager: sharedAIManager, dataStore: sharedDataStore)
+                .frame(minWidth: 420, minHeight: 560)
+                .preferredColorScheme(appearance.colorScheme)
+        }
+        .defaultSize(width: 460, height: 640)
+
         Settings {
             SettingsView(
                 aiManager: sharedAIManager,
@@ -353,13 +737,14 @@ struct LocalMindApp: App {
                 profileStore: sharedProfileStore,
                 scheduleService: sharedScheduleService
             )
-                .preferredColorScheme(isDarkMode ? .dark : .light)
+                .preferredColorScheme(appearance.colorScheme)
         }
         
         // Use the label initializer so we can attach a tooltip (.help) to the icon
         MenuBarExtra {
             QuickActionPanel(aiManager: sharedAIManager, dataStore: sharedDataStore)
-                .preferredColorScheme(isDarkMode ? .dark : .light)
+                .preferredColorScheme(appearance.colorScheme)
+                .environment(\.messageTextSize, MessageTextSize.clamped(messageTextSize))
         } label: {
             // We build a real NSImage (rather than `Image(systemName:)`) so we
             // can flip `isTemplate = false`. Template images get inverted by
@@ -390,12 +775,24 @@ struct LocalMindApp: App {
         return image
     }
 
+    /// nil means "inherit", which for the app means following macOS.
+    static func nsAppearance(for choice: AppAppearance) -> NSAppearance? {
+        switch choice {
+        case .system: return nil
+        case .light: return NSAppearance(named: .aqua)
+        case .dark: return NSAppearance(named: .darkAqua)
+        }
+    }
+
     /// Sync `NSApp.appearance` with the user's preference so the dynamic
     /// NSColors in Theme.swift (which gate on `NSColor.darkAqua`) match
     /// SwiftUI's environment. Without this, MenuBarExtra and floating
     /// panels render in the system appearance instead of the app's.
-    private func applyAppearance(_ dark: Bool) {
-        let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    ///
+    /// Under "Match System" everything is set back to nil so it follows macOS,
+    /// including when the system appearance changes later.
+    private func applyAppearance(_ choice: AppAppearance) {
+        let appearance = Self.nsAppearance(for: choice)
         NSApp.appearance = appearance
         // MenuBarExtra and floating panels cache appearance on first show;
         // explicitly push it to every existing window so they re-render.

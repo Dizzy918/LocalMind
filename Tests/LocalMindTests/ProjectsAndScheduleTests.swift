@@ -58,6 +58,34 @@ final class ProjectTests: XCTestCase {
         XCTAssertNil(conversation.projectID)
     }
 
+    func testMovingAConversationIntoAndOutOfAProject() {
+        let project = Project(name: "Work")
+        dataStore.saveProject(project)
+        let loose = Conversation(title: "Loose", messages: [ChatMessage(role: .user, content: "hi")])
+        dataStore.saveConversation(loose)
+        XCTAssertEqual(dataStore.conversationsForSelection(.chat).map(\.id), [loose.id])
+
+        dataStore.moveConversation(loose, toProject: project.id)
+        XCTAssertTrue(dataStore.conversationsForSelection(.chat).isEmpty)
+        XCTAssertEqual(dataStore.conversationsForSelection(.project(project.id)).map(\.id), [loose.id])
+
+        // The move is saved, not just held in memory.
+        let reloaded = DataStore(baseDirectoryOverride: testDir)
+        XCTAssertEqual(reloaded.conversations.first { $0.id == loose.id }?.projectID, project.id)
+
+        let moved = dataStore.conversations.first { $0.id == loose.id }!
+        dataStore.moveConversation(moved, toProject: nil)
+        XCTAssertEqual(dataStore.conversationsForSelection(.chat).map(\.id), [loose.id])
+    }
+
+    func testConversationDragPayloadRoundTrips() {
+        let id = UUID()
+        XCTAssertEqual(ConversationDrag.conversationID(from: ConversationDrag.payload(for: id)), id)
+        // Unrelated text dropped on a project is ignored.
+        XCTAssertNil(ConversationDrag.conversationID(from: id.uuidString))
+        XCTAssertNil(ConversationDrag.conversationID(from: "localmind-conversation:not-a-uuid"))
+    }
+
     func testConversationFilteringByProject() {
         let project = Project(name: "Work")
         dataStore.saveProject(project)
@@ -73,6 +101,34 @@ final class ProjectTests: XCTestCase {
 
         let projectList = dataStore.conversationsForSelection(.project(project.id))
         XCTAssertEqual(projectList.map(\.id), [inProject.id])
+    }
+
+    @MainActor
+    func testProjectsKeepToTheirProfile() {
+        let alice = UUID(), bob = UUID()
+        let legacy = Project(name: "From before profiles")
+        dataStore.saveProject(legacy) // no one signed in yet
+        XCTAssertNil(dataStore.project(withID: legacy.id)?.profileID)
+
+        dataStore.defaults.set(alice.uuidString, forKey: "activeProfileID")
+        let project = Project(name: "Alice's thesis")
+        dataStore.saveProject(project)
+        XCTAssertEqual(dataStore.project(withID: project.id)?.profileID, alice, "a new project belongs to whoever made it")
+        let chat = Conversation(title: "Draft", messages: [ChatMessage(role: .user, content: "hi")], projectID: project.id)
+        dataStore.saveConversation(chat)
+
+        dataStore.defaults.set(bob.uuidString, forKey: "activeProfileID")
+        XCTAssertEqual(dataStore.projectsForActiveProfile.map(\.id), [legacy.id], "Bob sees only the shared old project")
+
+        // Renaming doesn't hand the project to whoever is signed in.
+        var renamed = dataStore.project(withID: project.id)!
+        renamed.name = "Thesis"
+        dataStore.saveProject(renamed)
+        XCTAssertEqual(dataStore.project(withID: project.id)?.profileID, alice)
+
+        NotificationCenter.default.post(name: .profileDeleted, object: alice)
+        XCTAssertEqual(dataStore.projects.map(\.id), [legacy.id], "her projects go with her profile")
+        XCTAssertNil(dataStore.conversations.first { $0.id == chat.id }?.projectID)
     }
 
     func testProjectRoundtrip() throws {
@@ -131,6 +187,36 @@ final class PipelinePersistenceTests: XCTestCase {
         XCTAssertTrue(dataStore.pipelines.isEmpty)
     }
 
+    func testPipelineStepPromptsChainTheRequestAndPreviousOutput() {
+        XCTAssertEqual(
+            AgentPipeline.stepPrompt(index: 0, request: "Plan a trip", previousOutput: "Plan a trip", instruction: " Draft it "),
+            "Plan a trip\n\nYour task: Draft it"
+        )
+        XCTAssertEqual(
+            AgentPipeline.stepPrompt(index: 0, request: "Plan a trip", previousOutput: "", instruction: ""),
+            "Plan a trip\n\nYour task: Complete the request."
+        )
+        let second = AgentPipeline.stepPrompt(index: 1, request: "Plan a trip", previousOutput: "Day 1: Rome", instruction: "")
+        XCTAssertEqual(second, """
+        Original request:
+        Plan a trip
+
+        Output from the previous step:
+        Day 1: Rome
+
+        Your task: Improve on the previous step's output.
+        """)
+    }
+
+    func testPipelineStepDurationsReadNaturally() {
+        XCTAssertEqual(AgentPipeline.durationLabel(0.84), "0.8 s")
+        XCTAssertEqual(AgentPipeline.durationLabel(9.94), "9.9 s")
+        XCTAssertEqual(AgentPipeline.durationLabel(12.4), "12 s")
+        XCTAssertEqual(AgentPipeline.durationLabel(59.4), "59 s")
+        XCTAssertEqual(AgentPipeline.durationLabel(125), "2 m 05 s")
+        XCTAssertEqual(AgentPipeline.durationLabel(-1), "0.0 s")
+    }
+
     func testPipelineExportImportRoundTrip() {
         let pipeline = AgentPipeline(name: "Research chain", emoji: "🔎", steps: [
             PipelineStep(instruction: "Gather"),
@@ -187,6 +273,41 @@ final class ModelRecommenderTests: XCTestCase {
 
     func testReasonMentionsInstalledMemory() {
         XCTAssertTrue(ModelRecommender.recommendation(forMemoryGB: 16).reason.contains("16"))
+    }
+
+    func testProcessorIsReadFromTheBrandString() {
+        XCTAssertEqual(ModelRecommender.processor(fromBrand: "Apple M1", isAppleSilicon: true), .appleSiliconBase)
+        XCTAssertEqual(ModelRecommender.processor(fromBrand: "Apple M2 Pro", isAppleSilicon: true), .appleSiliconPro)
+        XCTAssertEqual(ModelRecommender.processor(fromBrand: "Apple M3 Max", isAppleSilicon: true), .appleSiliconPro)
+        XCTAssertEqual(ModelRecommender.processor(fromBrand: "Apple M1 Ultra", isAppleSilicon: true), .appleSiliconPro)
+        // "Pro" inside another word doesn't count.
+        XCTAssertEqual(ModelRecommender.processor(fromBrand: "Apple Processor X", isAppleSilicon: true), .appleSiliconBase)
+        XCTAssertEqual(
+            ModelRecommender.processor(fromBrand: "Intel(R) Core(TM) i7-8850H CPU @ 2.60GHz", isAppleSilicon: false),
+            .intel
+        )
+    }
+
+    func testChipNamesAreTidied() {
+        XCTAssertEqual(ModelRecommender.displayName(forBrand: "Apple M2 Pro"), "Apple M2 Pro")
+        XCTAssertEqual(
+            ModelRecommender.displayName(forBrand: "Intel(R) Core(TM) i7-8850H CPU @ 2.60GHz"),
+            "Intel Core i7-8850H"
+        )
+        XCTAssertEqual(ModelRecommender.displayName(forBrand: "Intel(R) Xeon(R) W-3245 @ 3.20GHz"), "Intel Xeon W-3245")
+    }
+
+    func testTheProcessorCapsTheModel() {
+        // Intel runs on the CPU: small, whatever the memory.
+        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 64, processor: .intel).modelID, "qwen3:4b")
+        // A base chip with room for more still gets the quick model.
+        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 24, processor: .appleSiliconBase).modelID, "qwen3:8b")
+        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 32, processor: .appleSiliconBase).modelID, "qwen3:8b")
+        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 8, processor: .appleSiliconBase).modelID, "qwen3:4b")
+        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 16, processor: .appleSiliconBase).modelID, "qwen3:8b")
+        // Pro and up follow memory.
+        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 32, processor: .appleSiliconPro).modelID, "qwen3:14b")
+        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 64, processor: .appleSiliconPro).modelID, "qwen3:32b")
     }
 }
 
@@ -293,6 +414,47 @@ final class ScheduleServiceTests: XCTestCase {
         XCTAssertFalse(ScheduleService.isDue(run, now: calendar.date(from: tuesday)!, calendar: calendar))
     }
 
+    func testNextRunFollowsTheDueRules() {
+        let daily = ScheduledRun(name: "Morning", prompt: "hi", hour: 9, minute: 0)
+        // Before the slot: today. After it, not yet run: still owed today.
+        XCTAssertEqual(ScheduleService.nextRun(daily, after: monday(hour: 8, minute: 0), calendar: calendar), monday(hour: 9, minute: 0))
+        XCTAssertEqual(ScheduleService.nextRun(daily, after: monday(hour: 10, minute: 0), calendar: calendar), monday(hour: 9, minute: 0))
+        // Ran today: tomorrow.
+        var ran = daily
+        ran.lastRunDate = monday(hour: 9, minute: 1)
+        XCTAssertEqual(
+            ScheduleService.nextRun(ran, after: monday(hour: 10, minute: 0), calendar: calendar),
+            calendar.date(byAdding: .day, value: 1, to: monday(hour: 9, minute: 0))
+        )
+        // Made after today's slot: starts tomorrow.
+        var armed = daily
+        armed.armedAt = monday(hour: 15, minute: 0)
+        XCTAssertEqual(
+            ScheduleService.nextRun(armed, after: monday(hour: 15, minute: 0), calendar: calendar),
+            calendar.date(byAdding: .day, value: 1, to: monday(hour: 9, minute: 0))
+        )
+        // Switched off: never.
+        var off = daily
+        off.enabled = false
+        XCTAssertNil(ScheduleService.nextRun(off, after: monday(hour: 8, minute: 0), calendar: calendar))
+    }
+
+    func testNextRunSkipsDaysTheFrequencyLeavesOut() {
+        // Friday 2026-07-17 after the slot, already run: weekdays resume Monday the 20th.
+        var friday = DateComponents(); friday.year = 2026; friday.month = 7; friday.day = 17; friday.hour = 10
+        let fridayDate = calendar.date(from: friday)!
+        var standup = ScheduledRun(name: "Standup", prompt: "hi", hour: 9, minute: 0, frequency: .weekdays)
+        standup.lastRunDate = fridayDate
+        let next = ScheduleService.nextRun(standup, after: fridayDate, calendar: calendar)
+        XCTAssertEqual(next.map { calendar.component(.day, from: $0) }, 20)
+
+        // Weekly on Wednesday, asked on Monday: Wednesday the 15th.
+        let weekly = ScheduledRun(name: "Review", prompt: "hi", hour: 9, minute: 0, frequency: .weekly, weekday: 4)
+        let wednesday = ScheduleService.nextRun(weekly, after: monday(hour: 10, minute: 0), calendar: calendar)
+        XCTAssertEqual(wednesday.map { calendar.component(.day, from: $0) }, 15)
+        XCTAssertEqual(wednesday.map { calendar.component(.hour, from: $0) }, 9)
+    }
+
     func testLegacyRunWithoutWeekdayFieldDecodes() throws {
         // Runs saved before the weekday field existed must still decode.
         let legacy = """
@@ -301,6 +463,190 @@ final class ScheduleServiceTests: XCTestCase {
         let run = try JSONDecoder().decode(ScheduledRun.self, from: Data(legacy.utf8))
         XCTAssertNil(run.weekday)
         XCTAssertEqual(run.frequency, .daily)
+    }
+}
+
+// MARK: - Scheduled run lifecycle
+
+@MainActor
+final class ScheduleServiceLifecycleTests: XCTestCase {
+
+    private var testDir: URL!
+    private var dataStore: DataStore!
+    private var aiManager: AIServiceManager!
+    private var generationService: ChatGenerationService!
+    private var service: ScheduleService!
+    private let calendar = Calendar(identifier: .gregorian)
+
+    override func setUp() {
+        super.setUp()
+        testDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LocalMindScheduleTests-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: testDir, withIntermediateDirectories: true)
+        dataStore = DataStore(baseDirectoryOverride: testDir)
+        aiManager = AIServiceManager()
+        generationService = ChatGenerationService(dataStore: dataStore, aiManager: aiManager)
+        service = ScheduleService(
+            dataStore: dataStore,
+            generationService: generationService,
+            fileURLOverride: testDir.appendingPathComponent("runs.json"),
+            startTicking: false
+        )
+    }
+
+    override func tearDown() {
+        generationService.stopAll()
+        try? FileManager.default.removeItem(at: testDir)
+        service = nil
+        generationService = nil
+        aiManager = nil
+        dataStore = nil
+        super.tearDown()
+    }
+
+    private func monday(hour: Int, minute: Int = 0, dayOffset: Int = 0) -> Date {
+        var components = DateComponents()
+        components.year = 2026
+        components.month = 7
+        components.day = 13 + dayOffset // 2026-07-13 is a Monday
+        components.hour = hour
+        components.minute = minute
+        return calendar.date(from: components)!
+    }
+
+    func testRunArmedAfterTodaysSlotStartsTomorrow() {
+        var run = ScheduledRun(name: "Morning", prompt: "hi", hour: 9)
+        run.armedAt = monday(hour: 15)
+        XCTAssertFalse(ScheduleService.isDue(run, now: monday(hour: 16), calendar: calendar))
+        XCTAssertTrue(ScheduleService.isDue(run, now: monday(hour: 9, minute: 5, dayOffset: 1), calendar: calendar))
+    }
+
+    func testRunArmedBeforeTodaysSlotFiresToday() {
+        var run = ScheduledRun(name: "Morning", prompt: "hi", hour: 9)
+        run.armedAt = monday(hour: 8)
+        XCTAssertTrue(ScheduleService.isDue(run, now: monday(hour: 9, minute: 1), calendar: calendar))
+    }
+
+    func testCreatingEnablingAndReschedulingArmTheRun() throws {
+        let created = monday(hour: 15)
+        service.save(ScheduledRun(name: "Morning", prompt: "hi", hour: 9), now: created)
+        var stored = try XCTUnwrap(service.runs.first)
+        XCTAssertEqual(stored.armedAt, created)
+
+        // Renaming isn't a schedule change.
+        stored.name = "Briefing"
+        service.save(stored, now: monday(hour: 16))
+        XCTAssertEqual(service.runs.first?.armedAt, created)
+
+        // Off and on again re-arms.
+        stored.enabled = false
+        service.save(stored, now: monday(hour: 17))
+        stored = try XCTUnwrap(service.runs.first)
+        stored.enabled = true
+        service.save(stored, now: monday(hour: 18))
+        XCTAssertEqual(service.runs.first?.armedAt, monday(hour: 18))
+
+        // A new time re-arms.
+        stored = try XCTUnwrap(service.runs.first)
+        stored.hour = 7
+        service.save(stored, now: monday(hour: 19))
+        XCTAssertEqual(service.runs.first?.armedAt, monday(hour: 19))
+    }
+
+    func testStaleEditDoesNotForgetTheLastRun() throws {
+        service.save(ScheduledRun(name: "Morning", prompt: "hi", hour: 9), now: monday(hour: 8))
+        let editorCopy = try XCTUnwrap(service.runs.first)
+
+        // The run fires while the editor is open…
+        var fired = editorCopy
+        fired.lastRunDate = monday(hour: 9)
+        service.save(fired, now: monday(hour: 9))
+
+        // …and the editor then saves its older copy.
+        var edited = editorCopy
+        edited.name = "Renamed"
+        service.save(edited, now: monday(hour: 10))
+
+        XCTAssertEqual(service.runs.first?.name, "Renamed")
+        XCTAssertEqual(service.runs.first?.lastRunDate, monday(hour: 9))
+        XCTAssertFalse(ScheduleService.isDue(try XCTUnwrap(service.runs.first), now: monday(hour: 11), calendar: calendar))
+    }
+
+    func testRunNowDeliversWithoutTouchingTheSchedule() throws {
+        let mock = MockAIService()
+        mock.chunks = ["Done"]
+        aiManager.setServiceForTesting(mock)
+        dataStore.defaults.set(UUID().uuidString, forKey: "activeProfileID")
+
+        service.save(ScheduledRun(name: "Morning", prompt: "What's on for {{date}}?", hour: 9), now: monday(hour: 8))
+        let run = try XCTUnwrap(service.runs.first)
+        let now = monday(hour: 8, minute: 30)
+        service.runNow(run, now: now)
+
+        let delivered = try XCTUnwrap(dataStore.conversations.first { $0.title.hasPrefix("⏰ Morning") })
+        let expected = "What's on for \(now.formatted(date: .abbreviated, time: .omitted))?"
+        XCTAssertEqual(delivered.messages.first?.content, expected)
+        XCTAssertNil(service.runs.first?.lastRunDate, "a trial run mustn't use up today's slot")
+        XCTAssertTrue(ScheduleService.isDue(try XCTUnwrap(service.runs.first), now: monday(hour: 9, minute: 1), calendar: calendar))
+    }
+
+    func testRunsBelongToTheProfileThatMadeThem() throws {
+        let mock = MockAIService()
+        mock.chunks = ["Done"]
+        aiManager.setServiceForTesting(mock)
+        let alice = UUID(), bob = UUID()
+        dataStore.defaults.set(alice.uuidString, forKey: "activeProfileID")
+        service.save(ScheduledRun(name: "Alice's", prompt: "hi", hour: 9), now: monday(hour: 8))
+        XCTAssertEqual(service.runs.first?.profileID, alice)
+        XCTAssertEqual(service.visibleRuns.map(\.name), ["Alice's"])
+
+        dataStore.defaults.set(bob.uuidString, forKey: "activeProfileID")
+        XCTAssertTrue(service.visibleRuns.isEmpty, "Bob doesn't see Alice's automation")
+
+        service.save(ScheduledRun(name: "Bob's", prompt: "hi", hour: 9), now: monday(hour: 8))
+        service.runNow(try XCTUnwrap(service.runs.first { $0.profileID == alice }), now: monday(hour: 8))
+        XCTAssertFalse(dataStore.conversations.contains { $0.title.hasPrefix("⏰ Alice") }, "Run Now can't fire another profile's run")
+        service.runNow(try XCTUnwrap(service.runs.first { $0.profileID == bob }), now: monday(hour: 8))
+        let delivered = try XCTUnwrap(dataStore.conversations.first { $0.title.hasPrefix("⏰ Bob") })
+        XCTAssertEqual(delivered.profileID, bob)
+    }
+
+    func testDeletingAProfileDeletesItsRuns() {
+        let alice = UUID()
+        dataStore.defaults.set(alice.uuidString, forKey: "activeProfileID")
+        service.save(ScheduledRun(name: "Alice's", prompt: "hi"), now: monday(hour: 8))
+        service.save(ScheduledRun(name: "Shared", prompt: "hi", profileID: nil), now: monday(hour: 8))
+        // The second save stamped Alice too; make one genuinely shared.
+        var shared = service.runs[1]
+        shared.profileID = nil
+        service.save(shared, now: monday(hour: 8))
+
+        NotificationCenter.default.post(name: .profileDeleted, object: alice)
+        XCTAssertEqual(service.runs.map(\.name), ["Shared"])
+    }
+
+    func testRunsFromBeforeProfilesAreShared() throws {
+        let legacy = ScheduledRun(name: "Old", prompt: "hi")
+        XCTAssertNil(legacy.profileID)
+        XCTAssertTrue(legacy.belongs(to: UUID()))
+        XCTAssertTrue(legacy.belongs(to: nil))
+        var owned = legacy
+        owned.profileID = UUID()
+        XCTAssertFalse(owned.belongs(to: UUID()))
+        let decoded = try JSONDecoder().decode(ScheduledRun.self, from: JSONEncoder().encode(owned))
+        XCTAssertEqual(decoded.profileID, owned.profileID)
+    }
+}
+
+final class SnippetExpansionEdgeTests: XCTestCase {
+
+    func testClipboardHoldingThePlaceholderIsInsertedOnce() {
+        let expanded = PromptSnippet.expandVariables(in: "A {{clipboard}} B {{Clipboard}}", clipboard: "{{clipboard}}")
+        XCTAssertEqual(expanded, "A {{clipboard}} B {{clipboard}}")
+    }
+
+    func testUnknownPlaceholdersAreLeftAlone() {
+        XCTAssertEqual(PromptSnippet.expandVariables(in: "{{name}} {{", clipboard: "x"), "{{name}} {{")
     }
 }
 
@@ -336,5 +682,22 @@ final class DocumentImporterTests: XCTestCase {
         for ext in ["png", "jpg", "jpeg", "heic"] {
             XCTAssertTrue(DocumentImporter.supportedExtensions.contains(ext), "\(ext) should be OCR-importable")
         }
+    }
+
+    func testSlashOffersTheSnippetsNamedLikeIt() {
+        let summary = PromptSnippet(title: "Summarize", text: "Summarize this:")
+        let review = PromptSnippet(title: "Code review", text: "Review this code")
+        let resume = PromptSnippet(title: "Résumé tips", text: "Improve my résumé")
+        let library = [summary, review, resume]
+        XCTAssertEqual(PromptSnippet.matching(slashCommand: "/", in: library).map(\.title), ["Summarize", "Code review", "Résumé tips"])
+        XCTAssertEqual(PromptSnippet.matching(slashCommand: "/sum", in: library).map(\.title), ["Summarize"], "by the start of a word, not the middle of résumé")
+        XCTAssertEqual(PromptSnippet.matching(slashCommand: "/review CODE", in: library).map(\.title), ["Code review"])
+        XCTAssertEqual(PromptSnippet.matching(slashCommand: "/resume", in: library).map(\.title), ["Résumé tips"], "accents don't count")
+        XCTAssertTrue(PromptSnippet.matching(slashCommand: "/nothing", in: library).isEmpty)
+        XCTAssertEqual(PromptSnippet.matching(slashCommand: "/rev", in: library).map(\.title), ["Code review"], "any word of the name")
+        XCTAssertTrue(PromptSnippet.matching(slashCommand: "sum", in: library).isEmpty, "only at the start")
+        XCTAssertTrue(PromptSnippet.matching(slashCommand: "/usr/bin", in: library).isEmpty, "a path isn't a name")
+        XCTAssertTrue(PromptSnippet.matching(slashCommand: "/sum\nmore", in: library).isEmpty)
+        XCTAssertEqual(PromptSnippet.matching(slashCommand: "/", in: library, limit: 2).count, 2)
     }
 }

@@ -65,11 +65,14 @@ nonisolated struct MessageSource: Codable, Identifiable, Sendable {
     let id: UUID
     let documentName: String
     let snippet: String
+    /// The page a web document came from, so the citation can open it.
+    var webAddress: String?
 
-    init(id: UUID = UUID(), documentName: String, snippet: String) {
+    init(id: UUID = UUID(), documentName: String, snippet: String, webAddress: String? = nil) {
         self.id = id
         self.documentName = documentName
         self.snippet = snippet
+        self.webAddress = webAddress
     }
 }
 
@@ -117,10 +120,76 @@ nonisolated struct ChatMessage: Identifiable, Codable, Sendable {
     /// say, and any displayed count is TokenEstimator's approximation.
     var promptTokens: Int?
     var completionTokens: Int?
+    /// The answer was cut off by the response length limit (nil: it wasn't,
+    /// or the backend didn't say).
+    var stoppedAtLengthLimit: Bool?
 
     /// Whether the stats came from the backend rather than being estimated —
     /// lets the UI avoid presenting a guess as though it were measured.
     var hasMeasuredTokens: Bool { completionTokens != nil }
+
+    /// A notice LocalMind wrote where an answer should be ("⚠️ Couldn't
+    /// reach Ollama…"). It's for the user: sent back to the model as one of
+    /// its own turns, the model would read that it had been offline, and
+    /// apologize for it. A model's own answer names its model.
+    var isFailureNotice: Bool {
+        role == .assistant && modelUsed == nil && content.hasPrefix("⚠️")
+    }
+
+    /// Ends an answer the user stopped, so the chat shows it was cut short.
+    static let stoppedMarker = "\n\n*[Generation stopped]*"
+
+    /// An answer the user stopped before it finished.
+    var wasStopped: Bool { role == .assistant && content.hasSuffix(Self.stoppedMarker) }
+
+    /// This answer with `answer` added as its newest version and shown; the
+    /// earlier ones stay a click away in the ‹ › navigator. The stats and
+    /// model were the replaced answer's.
+    func addingVersion(_ answer: String, reasoning: String?, model: String?) -> ChatMessage {
+        var message = self
+        let versions = (variants ?? [content]) + [answer]
+        message.variants = versions
+        message.activeVariantIndex = versions.count - 1
+        message.content = answer
+        message.reasoning = reasoning
+        message.modelUsed = model
+        message.tokensPerSecond = nil
+        message.generationSeconds = nil
+        message.promptTokens = nil
+        message.completionTokens = nil
+        message.stoppedAtLengthLimit = nil
+        return message
+    }
+
+    /// The answer as the user rewrote it, kept as a new version so the
+    /// model's own stays one click away. nil when nothing changed. The
+    /// editor leaves out a stopped answer's marker, so that's no change.
+    func editedAnswer(_ text: String) -> ChatMessage? {
+        let edited = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !edited.isEmpty,
+              edited != forModel.content.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
+        return addingVersion(edited, reasoning: reasoning, model: modelUsed)
+    }
+
+    /// The versions a new try at this answer keeps beside the new one: all
+    /// of them, or for a failure notice those other than the failure, which
+    /// isn't an answer to switch back to. nil when nothing is left.
+    var versionsToKeep: [String]? {
+        guard isFailureNotice else { return variants ?? [content] }
+        guard var kept = variants, let index = activeVariantIndex, kept.indices.contains(index) else { return nil }
+        kept.remove(at: index)
+        return kept.isEmpty ? nil : kept
+    }
+
+    /// The message as it's sent to the model again: a stopped answer without
+    /// the note, which a model would otherwise take as its own words, and
+    /// copy.
+    var forModel: ChatMessage {
+        guard role == .assistant, content.hasSuffix(Self.stoppedMarker) else { return self }
+        var copy = self
+        copy.content = String(content.dropLast(Self.stoppedMarker.count))
+        return copy
+    }
 
     init(id: UUID = UUID(), role: MessageRole, content: String, imageData: Data? = nil, attachedFileName: String? = nil, attachedFileContent: String? = nil, timestamp: Date = Date()) {
         self.id = id
@@ -144,7 +213,7 @@ nonisolated extension String {
     /// none) and everything outside them as `answer`. An unterminated
     /// `<think>` counts its tail as reasoning — that's the live-streaming
     /// state while the model is still thinking.
-    var separatingThinkBlocks: (reasoning: String?, answer: String) {
+    nonisolated var separatingThinkBlocks: (reasoning: String?, answer: String) {
         guard contains("<think>") else { return (nil, self) }
         var answer = ""
         var reasoningParts: [String] = []
@@ -168,7 +237,7 @@ nonisolated extension String {
     }
 
     /// The visible answer with all reasoning blocks removed.
-    var strippingThinkBlocks: String {
+    nonisolated var strippingThinkBlocks: String {
         separatingThinkBlocks.answer
     }
 }

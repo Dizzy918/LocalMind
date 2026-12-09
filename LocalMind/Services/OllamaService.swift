@@ -14,6 +14,9 @@ actor OllamaService: AIServiceProtocol {
 
     private let baseURL: URL
     private var selectedModel: String
+    /// The models this app has asked for, which are the ones to free when
+    /// memory runs out. Other apps' models are theirs to manage.
+    private var modelsUsed: Set<String> = []
 
     init(baseURL: URL = URL(string: "http://localhost:11434")!, model: String = "qwen3:8b") {
         self.baseURL = baseURL
@@ -21,13 +24,10 @@ actor OllamaService: AIServiceProtocol {
     }
 
     func checkAvailability() async -> Bool {
-        // A short, explicit timeout: this is a liveness probe against a local
-        // server, and URLSession's 60-second default meant a hung (rather than
-        // stopped) server held detection — and the "Checking…" status — for a
-        // full minute. Busy-but-alive servers are covered by the manager's
-        // two-strike rule and by pausing probes during generation.
+        // A probe that waits out the default 60s timeout stalls detection at
+        // launch (and the health poll after it) behind one hung connection.
         var request = URLRequest(url: baseURL.appendingPathComponent("api/tags"))
-        request.timeoutInterval = 5
+        request.timeoutInterval = 10
         do {
             let (_, response) = try await URLSession.shared.data(for: request)
             return (response as? HTTPURLResponse)?.statusCode == 200
@@ -67,7 +67,10 @@ actor OllamaService: AIServiceProtocol {
                     var request = URLRequest(url: url)
                     request.httpMethod = "POST"
                     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-                    request.timeoutInterval = 120
+                    // How long to wait between bytes, not for the whole answer.
+                    // Nothing arrives while a large model loads from disk or
+                    // reads a long prompt, which can take minutes on its own.
+                    request.timeoutInterval = 300
 
                     var ollamaMessages: [[String: Any]] = []
 
@@ -109,13 +112,17 @@ actor OllamaService: AIServiceProtocol {
                     } else {
                         actualModel = await self.getModel()
                     }
+                    await self.noteUse(of: actualModel)
 
                     var body: [String: Any] = [
                         "model": actualModel,
                         "messages": ollamaMessages,
                         "stream": true,
-                        // SPEED HACK: Keep the model loaded in RAM for 1 hour so follow-up chats are instantaneous
-                        "keep_alive": "1h"
+                        // Keeps the model in memory so the next answer starts at
+                        // once; how long is a setting (an hour unless changed).
+                        "keep_alive": OllamaKeepAlive.value(
+                            from: UserDefaults.standard.string(forKey: OllamaKeepAlive.storageKey)
+                        )
                     ]
 
                     // Add tools if provided (Ollama supports tools via the "tools" parameter)
@@ -169,17 +176,34 @@ actor OllamaService: AIServiceProtocol {
                         throw AIServiceError.serverError("Ollama returned HTTP \(httpResponse.statusCode): \(errorBody)")
                     }
 
-                    var tagger = ReasoningTagger()
+                    var reasoning = ReasoningTagger()
+
                     for try await line in bytes.lines {
                         if Task.isCancelled { break }
 
-                        guard let data = line.data(using: .utf8),
-                              let chunk = try? JSONDecoder().decode(OllamaChatChunk.self, from: data)
-                        else {
+                        guard let data = line.data(using: .utf8) else { continue }
+
+                        // Failures after the response has started (a model
+                        // that can't load, a runner that crashed) arrive as
+                        // an {"error": "…"} line. It doesn't decode as a
+                        // chunk, so it used to be skipped and the answer
+                        // ended blank with no explanation.
+                        if let failure = ServerErrorText.streamedError(in: line) {
+                            throw AIServiceError.serverError(failure)
+                        }
+
+                        guard let chunk = try? JSONDecoder().decode(OllamaChatChunk.self, from: data) else {
                             continue
                         }
 
                         if let message = chunk.message {
+                            // Thinking models on current Ollama send their
+                            // reasoning in its own field.
+                            let thought = reasoning.reasoning(message.thinking ?? "")
+                            if !thought.isEmpty {
+                                continuation.yield(.text(thought))
+                            }
+
                             // Handle tool calls in the message
                             if let toolCalls = message.toolCalls {
                                 for toolCall in toolCalls {
@@ -191,17 +215,16 @@ actor OllamaService: AIServiceProtocol {
                                 }
                             }
 
-                            if let thought = message.thinking, !thought.isEmpty {
-                                continuation.yield(.text(tagger.reasoning(thought)))
-                            }
-                            if let content = message.content, !content.isEmpty {
-                                continuation.yield(.text(tagger.content(content)))
+                            let answer = reasoning.answer(message.content ?? "")
+                            if !answer.isEmpty {
+                                continuation.yield(.text(answer))
                             }
                         }
 
                         if chunk.done {
-                            if let close = tagger.finish() {
-                                continuation.yield(.text(close))
+                            let closing = reasoning.close()
+                            if !closing.isEmpty {
+                                continuation.yield(.text(closing))
                             }
                             if let usage = chunk.usage {
                                 continuation.yield(.usage(usage))
@@ -211,6 +234,11 @@ actor OllamaService: AIServiceProtocol {
                         }
                     }
 
+                    // A stream cut off mid-thought still needs its block closed.
+                    let unclosed = reasoning.close()
+                    if !unclosed.isEmpty {
+                        continuation.yield(.text(unclosed))
+                    }
                     continuation.finish()
                 } catch {
                     continuation.finish(throwing: error)
@@ -242,10 +270,19 @@ actor OllamaService: AIServiceProtocol {
                     ])
 
                     let (bytes, response) = try await URLSession.shared.bytes(for: request)
-                    guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-                        throw AIServiceError.serverError("Ollama pull failed (HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0))")
+                    let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                    guard status == 200 else {
+                        var body = ""
+                        for try await line in bytes.lines {
+                            body += line
+                            if body.count > 4096 { break }
+                        }
+                        throw AIServiceError.serverError(
+                            ServerErrorText.message(in: body) ?? "Ollama couldn't download '\(name)' (HTTP \(status))."
+                        )
                     }
 
+                    var finished = false
                     for try await line in bytes.lines {
                         if Task.isCancelled { break }
                         guard let data = line.data(using: .utf8),
@@ -258,7 +295,18 @@ actor OllamaService: AIServiceProtocol {
                             completed: chunk.completed,
                             total: chunk.total
                         ))
-                        if chunk.status == "success" { break }
+                        if chunk.status == "success" {
+                            finished = true
+                            break
+                        }
+                    }
+                    // A stream that ends without "success" is a download
+                    // that broke off (Ollama quit, the network dropped). It
+                    // used to be reported as finished.
+                    if !finished && !Task.isCancelled {
+                        throw AIServiceError.serverError(
+                            "The download of '\(name)' stopped before it finished. Pull it again to resume."
+                        )
                     }
                     continuation.finish()
                 } catch {
@@ -269,6 +317,26 @@ actor OllamaService: AIServiceProtocol {
         }
     }
 
+    private func noteUse(of model: String) {
+        modelsUsed.insert(model)
+    }
+
+    /// Asks Ollama to let go of the models this app loaded now, rather than
+    /// when their keep-alive runs out. A model still answering is freed once
+    /// it's done; the next message loads it again.
+    func unloadModelsInUse() async {
+        let models = modelsUsed
+        modelsUsed = []
+        for model in models {
+            var request = URLRequest(url: baseURL.appendingPathComponent("api/generate"))
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.timeoutInterval = 10
+            request.httpBody = try? JSONSerialization.data(withJSONObject: ["model": model, "keep_alive": 0])
+            _ = try? await URLSession.shared.data(for: request)
+        }
+    }
+
     /// Removes a model from the local Ollama store.
     func deleteModel(_ name: String) async throws {
         var request = URLRequest(url: baseURL.appendingPathComponent("api/delete"))
@@ -276,9 +344,11 @@ actor OllamaService: AIServiceProtocol {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         // Newer Ollama expects "model", older releases used "name" — send both.
         request.httpBody = try JSONSerialization.data(withJSONObject: ["model": name, "name": name])
-        let (_, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-            throw AIServiceError.serverError("Ollama couldn't delete '\(name)' (HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0))")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else {
+            let detail = ServerErrorText.message(in: String(decoding: data, as: UTF8.self))
+            throw AIServiceError.serverError(detail ?? "Ollama couldn't delete '\(name)' (HTTP \(status)).")
         }
     }
 
@@ -290,8 +360,43 @@ actor OllamaService: AIServiceProtocol {
                 result += text
             }
         }
-        // Answer only — see OpenAICompatibleService.generateOnce.
+        // One-shot callers (titles, emoji, routing, summaries) want the
+        // answer alone. With a thinking model such as the default qwen3, a
+        // title used to come back as "<think>".
         return result.strippingThinkBlocks
+    }
+}
+
+// MARK: - Keep Alive
+
+/// How long Ollama keeps a model in memory after a request, so the next one
+/// starts without loading it again: Settings → Providers → Ollama. Each
+/// request sets it afresh, so it counts from the last answer. A big model
+/// held for an hour is memory other apps can't have; a short time frees it.
+nonisolated enum OllamaKeepAlive {
+    static let storageKey = "ollamaKeepAlive"
+    static let standard = "1h"
+
+    nonisolated struct Option: Hashable, Sendable {
+        let value: String
+        let label: String
+    }
+
+    /// Ollama's own durations. A negative one keeps the model loaded until
+    /// Ollama quits.
+    static let options: [Option] = [
+        Option(value: "5m", label: "5 minutes"),
+        Option(value: "30m", label: "30 minutes"),
+        Option(value: "1h", label: "1 hour"),
+        Option(value: "4h", label: "4 hours"),
+        Option(value: "-1m", label: "Until Ollama quits")
+    ]
+
+    /// The stored choice, or an hour when there's none or it isn't one of
+    /// the options.
+    static func value(from stored: String?) -> String {
+        guard let stored, options.contains(where: { $0.value == stored }) else { return standard }
+        return stored
     }
 }
 
@@ -305,12 +410,15 @@ nonisolated struct OllamaChatChunk: Decodable, Sendable {
     let promptEvalCount: Int?
     let evalCount: Int?
     let evalDuration: Int64?
+    /// Why generation ended: "stop", or "length" when num_predict ran out.
+    let doneReason: String?
 
     enum CodingKeys: String, CodingKey {
         case message, done
         case promptEvalCount = "prompt_eval_count"
         case evalCount = "eval_count"
         case evalDuration = "eval_duration"
+        case doneReason = "done_reason"
     }
 
     /// Usage from the final chunk, or nil when this chunk carried none.
@@ -319,7 +427,8 @@ nonisolated struct OllamaChatChunk: Decodable, Sendable {
             promptTokens: promptEvalCount,
             completionTokens: evalCount,
             // eval_duration is in nanoseconds.
-            generationSeconds: evalDuration.map { Double($0) / 1_000_000_000 }
+            generationSeconds: evalDuration.map { Double($0) / 1_000_000_000 },
+            reachedLengthLimit: doneReason == "length"
         )
         return value.isEmpty ? nil : value
     }
@@ -328,12 +437,11 @@ nonisolated struct OllamaChatChunk: Decodable, Sendable {
         let role: String?
         let content: String?
         let toolCalls: [OllamaToolCall]?
-        /// Reasoning, when the server separates it from the answer rather
-        /// than inlining `<think>` tags.
+        /// Reasoning, when Ollama separates it from the answer.
         let thinking: String?
 
         enum CodingKeys: String, CodingKey {
-            case role, content, toolCalls = "tool_calls", thinking
+            case role, content, thinking, toolCalls = "tool_calls"
         }
     }
 
@@ -409,17 +517,10 @@ nonisolated struct OllamaModel: Identifiable, Decodable, Sendable {
     var supportsVision: Bool {
         let families = Set(((details?.families ?? []) + [details?.family].compactMap { $0 }).map { $0.lowercased() })
         if !families.isDisjoint(with: Self.visionFamilies) { return true }
-        return Self.nameLooksVisionCapable(name)
+        return AIServiceManager.modelLikelySupportsImages(name)
     }
 
     private static let visionFamilies: Set<String> = ["clip", "mllama", "qwen25vl", "qwen2vl", "gemma3", "llama4", "mistral3"]
-
-    /// Name-based fallback, used when no family info is available.
-    static func nameLooksVisionCapable(_ name: String) -> Bool {
-        let lower = name.lowercased()
-        let markers = ["llava", "vision", "-vl", "vl:", "moondream", "minicpm-v", "bakllava", "gemma3", "llama4", "qwen2.5vl", "qwen3-vl", "mistral-small3"]
-        return markers.contains { lower.contains($0) }
-    }
 
     var formattedSize: String {
         guard let size else { return "Unknown" }

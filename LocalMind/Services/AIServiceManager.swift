@@ -82,20 +82,34 @@ final class AIServiceManager {
     /// The display name of the currently connected OpenAI-compatible server.
     private(set) var openAIServerName: String = "LM Studio"
 
-    /// The active parameters for generation, persisted in `UserDefaults`.
-    var aiParameters: AIParameters {
-        get {
-            if let data = defaults.data(forKey: "aiParameters"),
-               let decoded = try? JSONDecoder().decode(AIParameters.self, from: data) {
-                return decoded
-            }
-            return .default
-        }
-        set {
-            if let encoded = try? JSONEncoder().encode(newValue) {
+    /// Parameters for background calls (summaries, routing, judging) at
+    /// their own temperature, with no length cap. They keep the user's
+    /// context length on purpose: Ollama reloads a model whenever num_ctx
+    /// changes, so a call built from the defaults reloaded it once for itself
+    /// and again for the next chat message.
+    func parameters(temperature: Double) -> AIParameters {
+        AIParameters(temperature: temperature, topP: nil, maxTokens: nil, contextLength: aiParameters.contextLength)
+    }
+
+    /// The active parameters for generation, persisted in `defaults`.
+    ///
+    /// Stored rather than computed over UserDefaults: Observation can't see a
+    /// computed property's backing store change, so the settings sliders
+    /// moved while their labels kept showing the old value. Loaded in `init`.
+    var aiParameters: AIParameters = .default {
+        didSet {
+            if let encoded = try? JSONEncoder().encode(aiParameters) {
                 defaults.set(encoded, forKey: "aiParameters")
             }
         }
+    }
+
+    private static func storedParameters(from defaults: UserDefaults) -> AIParameters {
+        if let data = defaults.data(forKey: "aiParameters"),
+           let decoded = try? JSONDecoder().decode(AIParameters.self, from: data) {
+            return decoded
+        }
+        return .default
     }
     
     /// Whether `model` (or the selected Ollama model) can take an image.
@@ -106,7 +120,7 @@ final class AIServiceManager {
         if let listed = availableModels.first(where: { $0.name == name }) {
             return listed.supportsVision
         }
-        return OllamaModel.nameLooksVisionCapable(name)
+        return Self.modelLikelySupportsImages(name)
     }
 
     /// Unified list of available model IDs for the current backend
@@ -124,6 +138,12 @@ final class AIServiceManager {
     // MARK: - Private Services
 
     private let ollamaService = OllamaService()
+
+    /// Frees the memory Ollama holds for the models chats used — when macOS
+    /// runs critically low on it. The next message loads its model again.
+    func unloadOllamaModels() async {
+        await ollamaService.unloadModelsInUse()
+    }
     private var openAIService: OpenAICompatibleService?
     private var appleService: (any AIServiceProtocol)?
 
@@ -136,7 +156,10 @@ final class AIServiceManager {
     private static let healthFailuresBeforeRedetect = 2
     // nonisolated so deinit (which is itself nonisolated on a MainActor
     // class) can cancel the task without hopping back to the main actor.
-    private nonisolated(unsafe) var pollingTask: Task<Void, Never>?
+    // Ignored by observation, so it stays a stored property: @Observable
+    // turns tracked ones into computed accessors, on which nonisolated(unsafe)
+    // has no effect. Nothing draws from it.
+    @ObservationIgnored private nonisolated(unsafe) var pollingTask: Task<Void, Never>?
     
     /// Reference to MCP service for tool integration
     weak var mcpService: MCPService?
@@ -150,6 +173,7 @@ final class AIServiceManager {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        aiParameters = Self.storedParameters(from: defaults)
         selectedOllamaModel = defaults.string(forKey: "selectedOllamaModel") ?? "qwen3:8b"
         openAIServerURL = defaults.string(forKey: "openAIServerURL") ?? "http://localhost:1234"
         selectedOpenAIModel = defaults.string(forKey: "selectedOpenAIModel") ?? "default"
@@ -281,6 +305,7 @@ final class AIServiceManager {
             running.promptTokens = sum(running.promptTokens, usage.promptTokens)
             running.completionTokens = sum(running.completionTokens, usage.completionTokens)
             running.generationSeconds = sum(running.generationSeconds, usage.generationSeconds)
+            running.reachedLengthLimit = running.reachedLengthLimit || usage.reachedLengthLimit
             totalUsage = running
         }
 
@@ -437,6 +462,17 @@ final class AIServiceManager {
     /// team run mix backends). Falls back to the current service when the
     /// requested backend is unreachable, so a dead pin degrades gracefully
     /// instead of erroring.
+    /// The model a backend answers with when nothing pins one: what an
+    /// answer records as its model.
+    func defaultModelLabel(for backend: AIBackend) -> String? {
+        switch backend {
+        case .ollama: return selectedOllamaModel
+        case .openAICompatible: return selectedOpenAIModel
+        case .appleFoundationModels: return "Apple Intelligence"
+        case .none: return nil
+        }
+    }
+
     func service(matching backend: AIBackend?) async -> (any AIServiceProtocol)? {
         guard let backend, backend != currentBackend else { return currentService }
         switch backend {
@@ -563,8 +599,18 @@ final class AIServiceManager {
     ///
     /// Call this on app launch and whenever the user changes their preference.
     func detectAndConnect() async {
-        isCheckingAvailability = true
-        statusMessage = "Checking AI availability..."
+        await detect(announcing: true)
+    }
+
+    /// Detection behind `detectAndConnect`. The background poll runs it
+    /// without announcing: with nothing connected it re-detects every few
+    /// seconds, and the status line used to flash "Checking AI
+    /// availability..." each time.
+    private func detect(announcing: Bool) async {
+        if announcing {
+            isCheckingAvailability = true
+            statusMessage = "Checking AI availability..."
+        }
         serverNeedingToken = nil
 
         // 1. Honour the user's explicit preference if the backend is reachable.
@@ -627,7 +673,7 @@ final class AIServiceManager {
             currentService = nil
             currentBackend = .none
             statusMessage = serverNeedingToken.map {
-                "\($0) is running but needs an API token. Add it in Settings → OpenAI-Compatible Server."
+                "\($0.name) is running, but " + OpenAICompatibleService.authFailureMessage(backendName: "it", sentToken: $0.sentToken)
             } ?? "No AI backend available"
             availableModels = []
             availableOpenAIModels = []
@@ -639,6 +685,29 @@ final class AIServiceManager {
     /// Re-probes all backends (convenience wrapper for pull-to-refresh, etc.).
     func refresh() async {
         await detectAndConnect()
+    }
+
+    /// Picks the model a backend answers with by default.
+    ///
+    /// Model pickers used to re-run full detection for this, which probed
+    /// every backend and flashed "Checking…" just to change a name.
+    func selectModel(_ name: String, for backend: AIBackend) async {
+        switch backend {
+        case .ollama:
+            selectedOllamaModel = name
+            await ollamaService.setModel(name)
+            if currentBackend == .ollama {
+                statusMessage = "Connected to Ollama (\(name))"
+            }
+        case .openAICompatible:
+            selectedOpenAIModel = name
+            await openAIService?.setModel(name)
+            if let current = currentService as? OpenAICompatibleService {
+                await current.setModel(name)
+            }
+        case .appleFoundationModels, .none:
+            break
+        }
     }
 
     // MARK: - Private Helpers
@@ -657,7 +726,7 @@ final class AIServiceManager {
         switch await service.probe() {
         case .available: return true
         case .needsAuthentication:
-            serverNeedingToken = openAIServerName
+            serverNeedingToken = (openAIServerName, service.sendsToken)
             return false
         case .unavailable: return false
         }
@@ -665,7 +734,7 @@ final class AIServiceManager {
 
     /// Set during detection when a server answered but refused us for lack of
     /// a valid API token, so the status can say so instead of "unavailable".
-    @ObservationIgnored private var serverNeedingToken: String?
+    @ObservationIgnored private var serverNeedingToken: (name: String, sentToken: Bool)?
 
     /// Scans common local AI server ports to auto-detect running servers.
     private func autoDetectOpenAIServer() async -> (service: OpenAICompatibleService, name: String)? {
@@ -686,12 +755,27 @@ final class AIServiceManager {
             case .available:
                 return (service, preset.name)
             case .needsAuthentication:
-                serverNeedingToken = preset.name
+                serverNeedingToken = (preset.name, service.sendsToken)
             case .unavailable:
                 break
             }
         }
         return nil
+    }
+
+    /// Whether a model is likely to accept images, judged by its name.
+    ///
+    /// Families are matched rather than exact tags, so new sizes and quants of
+    /// a known vision family count. It's a heuristic for a UI hint: a model
+    /// that can't see the image says so, and nothing is blocked on this.
+    nonisolated static func modelLikelySupportsImages(_ model: String) -> Bool {
+        let name = model.lowercased()
+        let markers = [
+            "llava", "vision", "-vl", "vl:", "qwen2.5vl", "qwen3vl", "gemma3", "gemma-3",
+            "minicpm-v", "moondream", "llama4", "mistral-small3.1", "mistral-small3.2",
+            "pixtral", "internvl", "cogvlm", "smolvlm", "bakllava", "granite3.2-vision"
+        ]
+        return markers.contains { name.contains($0) }
     }
 
     /// Whether two URLs point at the same host and port.
@@ -707,12 +791,13 @@ final class AIServiceManager {
     private func startPolling() {
         pollingTask = Task { [weak self] in
             while !Task.isCancelled {
-                // Poll every 3 seconds. `try?` would swallow the cancellation
-                // error the sleep throws, letting one more check run after the
-                // task was cancelled — which is exactly when something else has
-                // just taken ownership of the connection.
+                // `try?` would swallow the cancellation error the sleep
+                // throws, letting one more check run after the task was
+                // cancelled — which is exactly when something else has just
+                // taken ownership of the connection.
+                let interval = self?.nextPollInterval ?? .seconds(3)
                 do {
-                    try await Task.sleep(for: .seconds(3))
+                    try await Task.sleep(for: interval)
                 } catch {
                     return
                 }
@@ -723,6 +808,20 @@ final class AIServiceManager {
         }
     }
     
+    /// Every 3 seconds while looking for a backend, or for the preferred one
+    /// to come up; every 10 once settled on it. Probing a healthy local
+    /// server every 3 seconds for as long as the app ran woke the Mac for
+    /// nothing.
+    private var nextPollInterval: Duration {
+        Self.pollInterval(current: currentBackend, preferred: preferredBackend)
+    }
+
+    nonisolated static func pollInterval(current: AIBackend, preferred: AIBackend?) -> Duration {
+        guard current != .none else { return .seconds(3) }
+        if let preferred, preferred != .none, preferred != current { return .seconds(3) }
+        return .seconds(10)
+    }
+
     /// Silently checks if a better AI backend has come online, or if our current one dropped.
     /// Internal rather than private so tests can drive one poll tick directly.
     func performSilentCheck() async {
@@ -745,7 +844,7 @@ final class AIServiceManager {
 
         if currentBackend == .none {
             // Nothing connected — try to find anything
-            await detectAndConnect()
+            await detect(announcing: false)
             return
         }
 
@@ -780,6 +879,8 @@ final class AIServiceManager {
         }
 
         if stillUp {
+            // Moving back to the preferred backend once it appears is handled
+            // above, before the probe.
             consecutiveHealthFailures = 0
             return
         }
@@ -790,7 +891,7 @@ final class AIServiceManager {
         consecutiveHealthFailures += 1
         guard consecutiveHealthFailures >= Self.healthFailuresBeforeRedetect else { return }
         consecutiveHealthFailures = 0
-        await detectAndConnect()
+        await detect(announcing: false)
     }
 
     /// Probes the preferred backend exactly the way `detectAndConnect` step 1
@@ -854,23 +955,22 @@ final class AIServiceManager {
     private func loadOpenAIModels(_ service: OpenAICompatibleService) async {
         do {
             availableOpenAIModels = try await service.listModels()
-            // Auto-select when nothing has been chosen yet. "First listed" was
-            // the rule, but LM Studio lists every downloaded model — on a real
-            // setup the first was a 40M helper model, so answers came from the
-            // loaded model while being labelled with the helper's name. Prefer
-            // what the server says is loaded; skip embedding models otherwise.
-            if selectedOpenAIModel == "default" {
-                let ids = availableOpenAIModels.map(\.id)
+            // The selection carries over from the last session, maybe from
+            // another server. Keep it when this server offers it. Otherwise
+            // prefer what the server says is loaded: LM Studio lists every
+            // downloaded model, and "first listed" picked a 40M helper model
+            // that then labelled answers it didn't write. Skip embedding
+            // models when falling back. An auto-detected server was also
+            // never told the selection at all, and asked for "default".
+            let offered = availableOpenAIModels.map(\.id)
+            if !offered.isEmpty, !offered.contains(selectedOpenAIModel) {
                 var choice = await service.preferredLoadedChatModel()
-                if let picked = choice, !ids.contains(picked) { choice = nil }
-                if choice == nil {
-                    choice = ids.first { !$0.lowercased().contains("embed") } ?? ids.first
-                }
-                if let choice {
-                    selectedOpenAIModel = choice
-                    await service.setModel(choice)
-                }
+                if let picked = choice, !offered.contains(picked) { choice = nil }
+                selectedOpenAIModel = choice
+                    ?? offered.first { !$0.lowercased().contains("embed") }
+                    ?? offered[0]
             }
+            await service.setModel(selectedOpenAIModel)
         } catch {
             availableOpenAIModels = []
         }

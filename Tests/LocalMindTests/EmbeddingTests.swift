@@ -27,6 +27,16 @@ final class EmbeddingTests: XCTestCase {
         XCTAssertEqual(EmbeddingService.cosineSimilarity([1, 0], [-1, 0]), -1.0, accuracy: 1e-9)
     }
 
+    func testCosineMatchesTheTextbookFormulaOnEmbeddingSizedVectors() {
+        var generator = SystemRandomNumberGenerator()
+        let a = (0..<512).map { _ in Double.random(in: -1...1, using: &generator) }
+        let b = (0..<512).map { _ in Double.random(in: -1...1, using: &generator) }
+        let dot = zip(a, b).map(*).reduce(0, +)
+        let norms = sqrt(a.map { $0 * $0 }.reduce(0, +)) * sqrt(b.map { $0 * $0 }.reduce(0, +))
+        XCTAssertEqual(EmbeddingService.cosineSimilarity(a, b), dot / norms, accuracy: 1e-9)
+        XCTAssertEqual(EmbeddingService.cosineSimilarity(a, a.map { $0 * 3 }), 1.0, accuracy: 1e-9)
+    }
+
     func testCosineWithMismatchedLengthsIsZero() {
         XCTAssertEqual(EmbeddingService.cosineSimilarity([1, 2, 3], [1, 2]), 0.0)
     }
@@ -60,6 +70,43 @@ final class EmbeddingTests: XCTestCase {
         let chunks = EmbeddingService.chunk(String(repeating: "x", count: 1000), maxChars: 300, overlapChars: 0)
         XCTAssertEqual(chunks.count, 4)
         XCTAssertTrue(chunks.allSatisfy { $0.count <= 300 })
+    }
+
+    func testLongParagraphSplitsAtSentenceEnds() {
+        let text = "The deployment failed during startup. Engineers rolled back the release within minutes. A fix shipped the next day and the migration ran cleanly."
+        let pieces = EmbeddingService.hardSplit(text, maxChars: 60)
+        XCTAssertEqual(pieces, [
+            "The deployment failed during startup.",
+            "Engineers rolled back the release within minutes.",
+            "A fix shipped the next day and the migration ran cleanly."
+        ])
+    }
+
+    func testLongParagraphWithoutSentencesSplitsBetweenWords() {
+        let text = String(repeating: "lorem ipsum dolor ", count: 20)
+        let pieces = EmbeddingService.hardSplit(text, maxChars: 50)
+        XCTAssertTrue(pieces.allSatisfy { $0.count <= 50 })
+        let words = Set(["lorem", "ipsum", "dolor"])
+        for piece in pieces {
+            for word in piece.split(separator: " ") {
+                XCTAssertTrue(words.contains(String(word)), "\(word) is a broken word")
+            }
+        }
+    }
+
+    func testRowsWithoutSentenceEndsSplitBetweenRows() {
+        let rows = (1...30).map { day in
+            "Item \(day) | 2024-01-\(day < 10 ? "0\(day)" : "\(day)") | \(day * 10)"
+        }
+        let pieces = EmbeddingService.hardSplit(rows.joined(separator: "\n"), maxChars: 100)
+        XCTAssertGreaterThan(pieces.count, 1)
+        XCTAssertEqual(pieces.flatMap { $0.components(separatedBy: "\n") }, rows, "every row stays whole")
+    }
+
+    func testJapaneseSplitsAfterFullStops() {
+        let text = String(repeating: "東京タワーは高い。ラーメンは美味しい。日本は広い。", count: 3)
+        let pieces = EmbeddingService.hardSplit(text, maxChars: 20)
+        XCTAssertTrue(pieces.allSatisfy { $0.hasSuffix("。") })
     }
 
     // MARK: - Chunk overlap
@@ -177,6 +224,25 @@ final class EmbeddingTests: XCTestCase {
         XCTAssertTrue(index.scores(for: "").isEmpty)
     }
 
+    func testChineseAndJapaneseTextIsSearchable() {
+        let tower = UUID(), noodles = UUID()
+        let index = LexicalIndex(documents: [
+            (tower, "東京タワーの高さは333メートルです。"),
+            (noodles, "ラーメンは日本の人気料理です。")
+        ])
+        let scores = index.scores(for: "東京")
+        XCTAssertNotNil(scores[tower], "a word inside an unspaced sentence must match")
+        XCTAssertNil(scores[noodles])
+        XCTAssertEqual(LexicalIndex.tokenize("東京タワー"), ["東京", "京タ", "タワ", "ワー"])
+        XCTAssertEqual(LexicalIndex.tokenize("iPhone用ケース"), ["iphone", "用ケ", "ケー", "ース"])
+    }
+
+    func testAccentsAndCaseDoNotMatter() {
+        let cafe = UUID()
+        let index = LexicalIndex(documents: [(cafe, "Meet at the Café Müller at noon.")])
+        XCTAssertNotNil(index.scores(for: "cafe muller")[cafe])
+    }
+
     func testEmptyIndexIsSafe() {
         let index = LexicalIndex(documents: [])
         XCTAssertTrue(index.isEmpty)
@@ -224,5 +290,169 @@ final class EmbeddingTests: XCTestCase {
                        "all vectors must share one dimension or cosine similarity silently drops matches")
         // And they must actually be comparable (non-zero self-similarity path).
         XCTAssertEqual(EmbeddingService.cosineSimilarity(shortDim, shortDim), 1.0, accuracy: 1e-6)
+    }
+}
+
+final class DocumentCollectionTests: XCTestCase {
+
+    private var root: URL!
+
+    override func setUpWithError() throws {
+        root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LocalMindCollect-\(UUID().uuidString)")
+        let fm = FileManager.default
+        for dir in ["Notes/Sub", "Project/node_modules/pkg", "Project/src", "Viewer.app/Contents/Resources"] {
+            try fm.createDirectory(at: root.appendingPathComponent(dir), withIntermediateDirectories: true)
+        }
+        for file in ["Notes/a.md", "Notes/Sub/b.txt", "Notes/skip.bin",
+                     "Project/node_modules/pkg/readme.md", "Project/src/main.swift",
+                     "Viewer.app/Contents/Resources/icon.png"] {
+            try "text".write(to: root.appendingPathComponent(file), atomically: true, encoding: .utf8)
+        }
+    }
+
+    override func tearDownWithError() throws {
+        if let root { try? FileManager.default.removeItem(at: root) }
+    }
+
+    func testDependencyFoldersAndPackagesAreSkipped() {
+        // /var is a link to /private/var, and the enumerator may report either.
+        let base = root.resolvingSymlinksInPath().path + "/"
+        let found = DocumentImporter.collectSupportedFiles(from: [root])
+            .map { $0.resolvingSymlinksInPath().path.replacingOccurrences(of: base, with: "") }
+            .sorted()
+        XCTAssertEqual(found, ["Notes/Sub/b.txt", "Notes/a.md", "Project/src/main.swift"])
+    }
+}
+
+final class TextDecodingTests: XCTestCase {
+
+    func testUTF8IsReadAndItsByteOrderMarkDropped() {
+        let data = Data([0xEF, 0xBB, 0xBF]) + Data("naïve café".utf8)
+        XCTAssertEqual(DocumentImporter.decodeText(data), "naïve café")
+    }
+
+    func testWindows1252TextIsReadInsteadOfFailing() {
+        // "café – “quoted”" in Windows-1252: é = E9, en dash = 96, curly quotes = 93/94.
+        let data = Data([0x63, 0x61, 0x66, 0xE9, 0x20, 0x96, 0x20, 0x93, 0x71, 0x94])
+        XCTAssertEqual(DocumentImporter.decodeText(data), "café – “q”")
+    }
+
+    func testUTF16WithByteOrderMarkIsRead() {
+        let data = "Résumé".data(using: .utf16)!  // includes a BOM
+        XCTAssertEqual(DocumentImporter.decodeText(data), "Résumé")
+    }
+}
+
+extension TextDecodingTests {
+    func testBinaryDataIsNotText() {
+        XCTAssertNil(DocumentImporter.decodeText(Data([0x89, 0x50, 0x4E, 0x47, 0x00, 0x00, 0x1A, 0xFF])))
+    }
+}
+
+final class EmbeddingBatchTests: XCTestCase {
+
+    /// Records how it was called, so batching can be checked without a model.
+    private struct CountingProvider: EmbeddingProvider {
+        let id = "counting"
+        func embed(_ text: String) async -> [Double]? {
+            text == "bad" ? nil : [Double(text.count), 1]
+        }
+        func probe() async -> Bool { true }
+    }
+
+    func testPiecesKeepTheirOrderAndFailuresAreDropped() async {
+        let pieces = (0..<70).map { $0 == 40 ? "bad" : String(repeating: "x", count: $0 + 1) }
+        let embedded = await CountingProvider().embedPieces(pieces, batchSize: 32)
+        XCTAssertEqual(embedded.count, 69)
+        XCTAssertEqual(embedded.map(\.text), pieces.filter { $0 != "bad" })
+        XCTAssertEqual(embedded.first?.vector, [1, 1])
+    }
+
+    func testOllamaBatchReplyIsRead() {
+        let data = Data(#"{"model":"nomic-embed-text","embeddings":[[0.1,0.2],[0.3,-0.4]]}"#.utf8)
+        XCTAssertEqual(OllamaEmbeddingProvider.batchVectors(from: data), [[0.1, 0.2], [0.3, -0.4]])
+        XCTAssertNil(OllamaEmbeddingProvider.batchVectors(from: Data(#"{"error":"not found"}"#.utf8)))
+    }
+}
+
+final class CollectionSubscriptionTests: XCTestCase {
+
+    func testFilesAreMatchedToTheirFolderAtAnyDepth() {
+        XCTAssertTrue(KnowledgeBaseStore.isFile("/Users/a/Notes/x.md", inFolder: "/Users/a/Notes"))
+        XCTAssertTrue(KnowledgeBaseStore.isFile("/Users/a/Notes/sub/x.md", inFolder: "/Users/a/Notes/"))
+        // A sibling folder that shares the name's start isn't inside it.
+        XCTAssertFalse(KnowledgeBaseStore.isFile("/Users/a/Notes2/x.md", inFolder: "/Users/a/Notes"))
+    }
+
+    func testExclusionsLastWhileTheFileIsInTheFolder() {
+        let excluded: Set<String> = ["/w/kept.md", "/w/gone.md", "/other/x.md"]
+        let after = KnowledgeBaseStore.excludedPaths(excluded, afterListing: "/w", livePaths: ["/w/kept.md", "/w/new.md"])
+        // The deleted file still on disk stays out; one gone from the folder
+        // is forgotten; another folder's exclusions are left alone.
+        XCTAssertEqual(after, ["/w/kept.md", "/other/x.md"])
+    }
+
+    func testARenamedCollectionIsRenamedInPlace() {
+        XCTAssertEqual(
+            KnowledgeBaseStore.renamingSubscription(["Work", "Notes", "Recipes"], from: "Notes", to: "Journal"),
+            ["Work", "Journal", "Recipes"]
+        )
+    }
+
+    func testMergingIntoAListedCollectionDoesNotListItTwice() {
+        XCTAssertEqual(
+            KnowledgeBaseStore.renamingSubscription(["Work", "Notes"], from: "Notes", to: "Work"),
+            ["Work"]
+        )
+    }
+
+    func testOtherListsAreLeftAlone() {
+        XCTAssertNil(KnowledgeBaseStore.renamingSubscription(nil, from: "Notes", to: "Journal"))
+        XCTAssertEqual(KnowledgeBaseStore.renamingSubscription(["Work"], from: "Notes", to: "Journal"), ["Work"])
+    }
+}
+
+final class KnowledgeChunkArchiveTests: XCTestCase {
+    func testVectorsSurviveBeingPackedExactly() throws {
+        let vector = [0.0, -1.5, .pi, 1e-300, -0.000123456789, .greatestFiniteMagnitude]
+        let chunk = KnowledgeChunk(id: UUID(), documentID: UUID(), text: "hello", embedding: vector)
+        let data = try JSONEncoder().encode(chunk)
+        let decoded = try JSONDecoder().decode(KnowledgeChunk.self, from: data)
+        XCTAssertEqual(decoded.embedding, vector)
+        XCTAssertEqual(decoded.text, "hello")
+        let json = try XCTUnwrap(String(data: data, encoding: .utf8))
+        XCTAssertTrue(json.contains("\"vector\""))
+        XCTAssertFalse(json.contains("\"embedding\""), "the long form isn't written any more")
+    }
+
+    func testAnArchiveFromBeforeStillReads() throws {
+        let id = UUID(), document = UUID()
+        let old = """
+        {"id":"\(id.uuidString)","documentID":"\(document.uuidString)","text":"old","embedding":[0.25,-0.5,1]}
+        """
+        let decoded = try JSONDecoder().decode(KnowledgeChunk.self, from: Data(old.utf8))
+        XCTAssertEqual(decoded.embedding, [0.25, -0.5, 1])
+        XCTAssertEqual(decoded.id, id)
+    }
+
+    func testAMemoryEntryRoundTripsAndOldOnesRead() throws {
+        let entry = ChatMemoryEntry(id: UUID(), conversationID: UUID(), title: "T", text: "x",
+                                    embedding: [0.5, -2], updatedAt: Date(timeIntervalSince1970: 100))
+        let decoded = try JSONDecoder().decode(ChatMemoryEntry.self, from: JSONEncoder().encode(entry))
+        XCTAssertEqual(decoded.embedding, [0.5, -2])
+        XCTAssertEqual(decoded.updatedAt, entry.updatedAt)
+
+        let old = """
+        {"id":"\(UUID().uuidString)","conversationID":"\(UUID().uuidString)","title":"T","text":"x","embedding":[1,2],"updatedAt":100}
+        """
+        XCTAssertEqual(try JSONDecoder().decode(ChatMemoryEntry.self, from: Data(old.utf8)).embedding, [1, 2])
+    }
+
+    func testPackedIsSmallerThanWrittenOut() throws {
+        let vector = (0..<512).map { _ in Double.random(in: -1...1) }
+        let packed = try JSONEncoder().encode(EmbeddingService.pack(vector))
+        let written = try JSONEncoder().encode(vector)
+        XCTAssertLessThan(packed.count, written.count * 2 / 3)
     }
 }

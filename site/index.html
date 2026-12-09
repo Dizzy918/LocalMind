@@ -481,7 +481,7 @@
     <p class="section-sub reveal d1">Not a promise — an auditable property. The source is public and every possible network connection is documented.</p>
     <div class="privacy-list">
       <div class="privacy-item reveal"><span class="check">✓</span><div><strong>Everything stays on disk, in plain JSON</strong><p>Conversations, documents, memory — all in <code>~/Library/Application Support/LocalMind/</code>. Read it, back it up, delete it. No account, no server.</p></div></div>
-      <div class="privacy-item reveal d1"><span class="check">✓</span><div><strong>Zero telemetry, zero analytics</strong><p>There is no tracking SDK in the binary. Watch the app with Little Snitch: localhost traffic and nothing else.</p></div></div>
+      <div class="privacy-item reveal d1"><span class="check">✓</span><div><strong>Zero telemetry, zero analytics</strong><p>There is no tracking SDK in the binary. Watch the app with Little Snitch: localhost traffic, the update check (which you can turn off), and only the pages and tools you ask for.</p></div></div>
       <div class="privacy-item reveal d2"><span class="check">✓</span><div><strong>No silent cloud fallback</strong><p>If no local backend is running, LocalMind says so. It never quietly routes your prompt to a hosted API.</p></div></div>
       <div class="privacy-item reveal d3"><span class="check">✓</span><div><strong>MIT-licensed source</strong><p>Don't trust — read the code, or build it yourself. Every network connection the app can make is listed in <a href="https://github.com/Dizzy918/LocalMind/blob/main/PRIVACY.md">PRIVACY.md</a>.</p></div></div>
     </div>
@@ -491,11 +491,11 @@
 <section id="start">
   <div class="wrap">
     <h2 class="reveal">Running in two minutes</h2>
-    <p class="section-sub reveal d1">LocalMind walks you through this on first launch — including a model recommendation sized to your Mac's memory.</p>
+    <p class="section-sub reveal d1">LocalMind walks you through this on first launch — including a model recommendation sized to your Mac's chip and memory.</p>
     <div class="steps">
       <div class="step reveal"><div class="num">1</div><h3>Download LocalMind</h3><p>Grab the DMG from <a href="https://github.com/Dizzy918/LocalMind/releases/latest">Releases</a>, drag to Applications.</p></div>
       <div class="step reveal d1"><div class="num">2</div><h3>Add a backend</h3><p>Install <a href="https://ollama.com">Ollama</a> (free) — or skip this on Apple Intelligence Macs, which work with zero setup.</p></div>
-      <div class="step reveal d2"><div class="num">3</div><h3>Pull a model</h3><p>One click in the app — it recommends the right size for your RAM, like <code>qwen3:8b</code> for 16&nbsp;GB.</p></div>
+      <div class="step reveal d2"><div class="num">3</div><h3>Pull a model</h3><p>One click in the app — it recommends the right size for your Mac, like <code>qwen3:8b</code> for 16&nbsp;GB.</p></div>
       <div class="step reveal d3"><div class="num">4</div><h3>Ask anything</h3><p>Chat, drop in documents, build an agent — it's all yours, offline.</p></div>
     </div>
   </div>

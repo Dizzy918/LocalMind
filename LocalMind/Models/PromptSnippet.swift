@@ -22,6 +22,26 @@ nonisolated struct PromptSnippet: Identifiable, Codable, Sendable, Hashable {
         self.createdAt = createdAt
     }
 
+    /// The saved prompts a "/" at the start of the message box offers: those
+    /// with a word in their name starting with each word typed after it,
+    /// ignoring case and accents, in the library's order — "/sum" finds
+    /// "Summarize" but not "Résumé". "/" alone offers them all. None once the
+    /// text is more than a "/" and a name: a line break, or a second "/" as
+    /// in a path, ends the offer.
+    static func matching(slashCommand input: String, in snippets: [PromptSnippet], limit: Int = 6) -> [PromptSnippet] {
+        guard input.hasPrefix("/"), !input.contains("\n") else { return [] }
+        let query = input.dropFirst()
+        guard !query.contains("/") else { return [] }
+        let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        let matches = snippets.filter { snippet in
+            let nameWords = snippet.title.split { !$0.isLetter && !$0.isNumber }
+            return words.allSatisfy { word in
+                nameWords.contains { $0.range(of: word, options: [.caseInsensitive, .diacriticInsensitive, .anchored]) != nil }
+            }
+        }
+        return Array(matches.prefix(limit))
+    }
+
     /// Fills template variables into snippet text on insert:
     /// `{{date}}` → "Jul 19, 2026", `{{time}}` → "9:41 AM",
     /// `{{clipboard}}` → current pasteboard text (empty when unavailable).
@@ -36,9 +56,18 @@ nonisolated struct PromptSnippet: Identifiable, Codable, Sendable, Hashable {
         ]
         var result = text
         for (pattern, value) in replacements {
-            while let range = result.range(of: pattern, options: .caseInsensitive) {
-                result.replaceSubrange(range, with: value)
+            // Copy across rather than replacing in place: a value that itself
+            // contains the placeholder (copied text reading "{{clipboard}}")
+            // would otherwise be matched again forever.
+            var output = ""
+            var rest = result[...]
+            while let range = rest.range(of: pattern, options: .caseInsensitive) {
+                output += rest[..<range.lowerBound]
+                output += value
+                rest = rest[range.upperBound...]
             }
+            output += rest
+            result = output
         }
         return result
     }

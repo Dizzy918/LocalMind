@@ -232,7 +232,7 @@ final class LiveOllamaTests: XCTestCase {
             LiveEnvironment.toolCapableModel(from: installed),
             "no tool-capable model installed"
         )
-        let ollama = OllamaService(baseURL: LiveEnvironment.ollamaURL, model: model)
+        let ollama = await MainActor.run { OllamaService(baseURL: LiveEnvironment.ollamaURL, model: model) }
 
         // The exact failure that shipped: the schema is an AnyCodable, and
         // sending it unwrapped made JSONSerialization raise an Objective-C
@@ -278,7 +278,7 @@ final class LiveOllamaTests: XCTestCase {
             LiveEnvironment.toolCapableModel(from: installed),
             "no tool-capable model installed"
         )
-        let ollama = OllamaService(baseURL: LiveEnvironment.ollamaURL, model: model)
+        let ollama = await MainActor.run { OllamaService(baseURL: LiveEnvironment.ollamaURL, model: model) }
 
         // Round two of the loop: an assistant turn carrying tool_calls, then a
         // .tool message with the result. This is the message shape
@@ -382,7 +382,7 @@ final class LiveOllamaTests: XCTestCase {
         let tiff = try XCTUnwrap(image.tiffRepresentation)
         let png = try XCTUnwrap(NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]))
 
-        let ollama = OllamaService(baseURL: LiveEnvironment.ollamaURL, model: LiveEnvironment.visionModel)
+        let ollama = await MainActor.run { OllamaService(baseURL: LiveEnvironment.ollamaURL, model: LiveEnvironment.visionModel) }
         var answer = ""
         for try await chunk in ollama.streamChat(
             messages: [ChatMessage(role: .user, content: "What colour is this image?", imageData: png)],

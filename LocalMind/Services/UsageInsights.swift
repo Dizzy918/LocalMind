@@ -47,13 +47,11 @@ nonisolated struct UsageInsights: Sendable {
     /// Most active day, by message count.
     var busiestDay: (day: Date, messages: Int)?
 
-    /// Mean tokens/sec weighted by nothing — a plain average of the per-answer
-    /// figures, which is what a user reading "how fast is my setup" expects.
-    var averageTokensPerSecond: Double? {
-        let rates = models.compactMap(\.averageTokensPerSecond)
-        guard !rates.isEmpty else { return nil }
-        return rates.reduce(0, +) / Double(rates.count)
-    }
+    /// Mean tokens/sec over every answer that reported one — what a user
+    /// reading "how fast is my setup" expects. It used to average the models'
+    /// averages, so one quick try of a fast model counted as much as hundreds
+    /// of answers from the one in daily use.
+    var averageTokensPerSecond: Double?
 
     /// Whether any of the token figures came from a backend rather than the
     /// estimator, so the UI can avoid overclaiming precision.
@@ -68,6 +66,7 @@ nonisolated struct UsageInsights: Sendable {
         var modelTotals: [String: (messages: Int, rates: [Double], tokens: Int?)] = [:]
         var agentTotals: [String: (emoji: String?, messages: Int)] = [:]
         var perDay: [Date: Int] = [:]
+        var allRates: [Double] = []
 
         for conversation in conversations {
             insights.totalMessages += conversation.messages.count
@@ -83,20 +82,27 @@ nonisolated struct UsageInsights: Sendable {
                 let model = message.modelUsed ?? "Unknown"
                 var entry = modelTotals[model] ?? (0, [], nil)
                 entry.messages += 1
-                if let rate = message.tokensPerSecond { entry.rates.append(rate) }
+                if let rate = message.tokensPerSecond {
+                    entry.rates.append(rate)
+                    allRates.append(rate)
+                }
                 if let completion = message.completionTokens {
                     entry.tokens = (entry.tokens ?? 0) + completion
                     insights.measuredCompletionTokens = (insights.measuredCompletionTokens ?? 0) + completion
                 }
                 modelTotals[model] = entry
 
-                if let agentName = message.agentName {
+                if let agentName = agentName(fromLabel: message.agentName) {
                     var agent = agentTotals[agentName] ?? (message.agentEmoji, 0)
                     agent.messages += 1
                     if agent.emoji == nil { agent.emoji = message.agentEmoji }
                     agentTotals[agentName] = agent
                 }
             }
+        }
+
+        if !allRates.isEmpty {
+            insights.averageTokensPerSecond = allRates.reduce(0, +) / Double(allRates.count)
         }
 
         insights.models = modelTotals
@@ -110,11 +116,13 @@ nonisolated struct UsageInsights: Sendable {
                     measuredTokens: value.tokens
                 )
             }
-            .sorted { $0.messages > $1.messages }
+            // Ties by name: dictionary order differs from run to run, so equal
+            // counts used to swap places each time the stats were opened.
+            .sorted { ($0.messages, $1.name) > ($1.messages, $0.name) }
 
         insights.agents = agentTotals
             .map { AgentStat(name: $0.key, emoji: $0.value.emoji, messages: $0.value.messages) }
-            .sorted { $0.messages > $1.messages }
+            .sorted { ($0.messages, $1.name) > ($1.messages, $0.name) }
 
         if let busiest = perDay.max(by: { lhs, rhs in
             // Ties go to the more recent day so the figure doesn't jump back
@@ -125,5 +133,18 @@ nonisolated struct UsageInsights: Sendable {
         }
 
         return insights
+    }
+
+    /// The agent behind an answer's label. A pipeline labels each step
+    /// ("Writer (step 2)"), which counts as the agent itself; the default
+    /// assistant ("LocalMind") isn't an agent.
+    static func agentName(fromLabel label: String?) -> String? {
+        guard var name = label?.trimmingCharacters(in: .whitespaces), !name.isEmpty else { return nil }
+        if let step = name.range(of: #" \(step \d+\)$"#, options: .regularExpression) {
+            name = String(name[..<step.lowerBound])
+            // Pipelines used to call the default assistant "Assistant".
+            if name == "Assistant" { return nil }
+        }
+        return name.isEmpty || name == "LocalMind" ? nil : name
     }
 }

@@ -6,7 +6,7 @@
 import Foundation
 
 /// Configuration parameters for AI generation.
-public struct AIParameters: Codable, Equatable, Sendable {
+public nonisolated struct AIParameters: Codable, Equatable, Sendable {
     /// Controls the randomness of the output. Higher values (e.g. 0.8) make the output more random, while lower values (e.g. 0.2) make it more focused and deterministic.
     public var temperature: Double
     

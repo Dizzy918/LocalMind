@@ -31,54 +31,59 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **Multiple AI Backends** — Apple Intelligence, Ollama, LM Studio, and any OpenAI-compatible server
 - **Auto-detection** — automatically discovers running AI servers and connects
 - **Modern Chat UI** — centered content column, suggestion chips, hover actions, markdown rendering
-- **Message Editing** — edit past user messages to fork the conversation from that point
+- **Message Editing** — edit past user messages to fork the conversation from that point, or rewrite an answer to steer what comes next
+- **Two Layouts** — Classic (sidebar and chat) or Tabbed (tabs you drag into order, with the sidebar as a drawer), in Settings → General; any chat can open in a window of its own
+- **Readable at Any Size** — View → Bigger Text (⌘+) and Smaller Text (⌘−) size conversations from 11 to 24 points
 - **Regenerate Responses** — get a different answer with one click
-- **Pin & Archive** — pin important conversations to the top, archive old ones
-- **Multi-format Export** — Markdown, JSON, HTML, or plain text
-- **Token Counter** — approximate token count shown per conversation
+- **Pin & Archive** — pin important conversations to the top, archive old ones, from the sidebar or the Chat menu; the list is grouped by Today, Yesterday, Previous 7 Days and so on, a deleted chat (from the sidebar or Chat → Delete…) can be brought back with Undo, and archived chats can be cleared out together
+- **Multi-format Export** — Markdown, JSON, HTML, plain text, or PDF on pages of your paper size, or Share to Mail, Messages and Notes; every chat at once as JSON or as a folder of Markdown files; **Copy as Plain Text** takes one answer, or a whole chat, without its Markdown, for Mail or a web form
+- **Profiles** — more than one person can use LocalMind on a Mac, each with their own chats, projects, tags, automations, focus sessions and Personal Context; a profile can be deleted with its chats, projects, automations and focus sessions from Settings → Profile or the sign-in screen
+- **Token Counter** — approximate token count shown per conversation, in orange once the chat outgrows the context window
 - **Voice Input** — speech-to-text with live waveform visualization and auto-punctuation
 - **Text-to-Speech** — read AI responses aloud
 - **Vision** — drag & drop or paste images for analysis (requires a vision model like LLaVA)
-- **File Attachments** — drop PDFs and text files directly into the chat
-- **Chat with Your Documents** — add PDFs, Word/EPUB/HTML/RTF, source code, and images to a local knowledge base; relevant passages are retrieved, **cited**, and grounded into answers. Scanned PDFs and images are read with on-device OCR (Vision). Embeds on-device via Apple's NaturalLanguage by default, or via Ollama's `nomic-embed-text` for higher-quality retrieval — nothing is uploaded
+- **File Attachments** — drop PDFs, Office and OpenDocument files, spreadsheets, emails, subtitles, notebooks and text files directly into the chat, or a link from your browser to attach the page. They wait as chips above the message box and show folded in the chat; a file longer than the model reads at once can go into the knowledge base with one click
+- **Chat with Your Documents** — add PDFs, Word, PowerPoint, Excel, OpenDocument, EPUB, HTML, RTF, emails, subtitles, Jupyter notebooks, source code, images and web pages to a local knowledge base; relevant passages are retrieved, **cited**, and grounded into answers. Scanned PDFs and images are read with on-device OCR (Vision). Embeds on-device via Apple's NaturalLanguage by default, or via Ollama's `nomic-embed-text` for higher-quality retrieval — nothing is uploaded
 - **Agents** — create reusable AI personas, each with its own instructions, pinned backend & model, creativity level, and tool/knowledge-base access; assign one per conversation. Ships with starter agents (Researcher, Coder, Writer, Critic)
 - **Projects** — group conversations into workspaces that carry defaults: a project picks the agent, knowledge collections, and standing context every chat inside inherits
-- **Agent Pipelines** — chain agents into reusable workflows (Writer drafts → Critic reviews → Writer revises); each step transforms the previous step's output, and the run saves as a conversation
-- **Automations** — schedule a prompt to run daily or on weekdays; the answer arrives as an unread conversation ("every morning, summarize what's new in my documents")
+- **Agent Pipelines** — chain agents into reusable workflows (Writer drafts → Critic reviews → Writer revises); each step transforms the previous step's output, shows what it was sent and how long it took, and the run saves as a conversation
+- **Automations** — schedule a prompt to run daily, on weekdays or once a week; the answer arrives as an unread conversation ("every morning, summarize what's new in my documents"); each profile has its own
 - **Agent Team** — send one prompt to up to 4 agents at once and watch them answer in parallel, side by side — even across different backends (Ollama next to Apple Intelligence); then synthesize their answers into one, or continue any answer as a normal chat
 - **Auto-Routing** — flip a conversation to "Auto" and each message is classified and routed to the best-fitting agent; every answer is labeled with the agent and model that produced it
 - **Debate Mode** — after a team run, agents read each other's answers, critique them, and revise over multiple rounds; an impartial moderator can declare a winner
-- **Background Generation** — switching conversations no longer cancels an answer; chats generate in parallel, with a spinner in the sidebar while streaming and an unread dot when a reply finished elsewhere
+- **Background Generation** — switching conversations no longer cancels an answer; chats generate in parallel, with a spinner in the sidebar while streaming and an unread dot when a reply finished elsewhere (kept across relaunches, cleared all at once with Chat → Mark All as Read); answers that land while you're in another app are counted on the Dock icon, with an optional notification that opens the chat
 - **Visible Reasoning** — thinking models' chain-of-thought streams into a collapsed 💭 disclosure instead of being discarded, with a live "Thinking…" state
 - **Smart Context** — messages are selected by token budget (not just count), and a rolling summary keeps the gist of older messages in context on long conversations
 - **Cross-Chat Memory** — opt-in recall of relevant exchanges from your other conversations, embedded and searched entirely on-device
 - **In-App Model Manager** — pull Ollama models with a progress bar, delete them, and browse any backend's catalogue without touching a terminal (Settings → Providers)
 - **Hands-Free Voice Mode** — a full spoken conversation loop: talk, pause, and the answer is read back to you, then it listens again — all on-device
-- **Automation** — Shortcuts actions that return the answer to your workflow, plus `localmind://ask?prompt=…&agent=Coder` for scripts and other apps
-- **Ask LocalMind Anywhere** — select text in any Mac app and right-click → Services → "Ask LocalMind" to send it straight to a chat
+- **Automation** — Shortcuts actions that return the answer to your workflow (plain text if you like), open a chat by name, search your documents or add a web page to them, plus `localmind://ask?prompt=…&agent=Coder` for scripts and other apps (add `&id=` and a chat's id, from Copy Link, to ask in that chat)
+- **Ask LocalMind Anywhere** — select text in any Mac app and right-click → Services → "Ask LocalMind" to send it straight to a chat, or "Summarize with LocalMind" to get a summary
 - **Floating Bubble** — the global-hotkey quick-ask now routes through the same engine as the main window, so its answers get agents, memory, and context — and keep generating after you dismiss it
-- **Knowledge Collections** — group documents into named sets and point each agent at just the collections it needs
+- **Knowledge Collections** — group documents into named sets and point each agent at just the collections it needs; rename, merge or remove them from the Collections menu
 - **Watched Folders** — point the knowledge base at a folder and its files are indexed and kept in sync automatically as they change on disk
+- **Rich Answers** — headings, lists, tables, quotes and syntax-highlighted code blocks render as formatted text in chats, the quick panel and exports
 - **Per-Message Stats** — every answer shows the model, tokens/sec, and generation time
 - **Agent Import/Export** — share agent packs as JSON files (Settings → Agents)
 - **Per-Agent Tool Allowlists** — limit an agent to specific MCP tools, or disable tools for it entirely; pre-approved tools also work in team runs
 - **Per-Conversation Model & Temperature** — pin a specific model or creativity level for one chat without changing your global default
 - **Compare Models Side-by-Side** — regenerate any answer with another model and keep the one you prefer
-- **Conversation Branches** — editing or regenerating saves the previous version so you can restore it
+- **Conversation Branches** — editing or regenerating saves the previous version so you can restore it; **New Chat from Here** on an answer, or **Duplicate** on a chat, copies the conversation so you can take it another way; **Quote in Reply** puts a message in the message box as a quote, and **Edit Answer** rewrites an answer, keeping the model's own as an earlier version
 - **Tool-Call Approval & Audit** — approve each MCP tool call before it runs and review a log of what the AI did
 - **Full-Text Search** — multi-word search across all conversation content, not just titles
-- **Find in Conversation** — ⌘F inside any chat jumps between matches with the active one spotlighted
-- **Prompt Library** — save prompts you reuse and insert them from the input bar's book button
+- **Find in Conversation** — ⌘F inside any chat jumps between matches with the active one spotlighted; a chat opened from the sidebar's search results starts on the words you searched for
+- **Prompt Library** — save prompts you reuse and insert them from the input bar's book button, or type `/` and part of a name
 - **MCP Server Catalog** — 27 one-click servers across files, dev, web, productivity, communication, and Apple apps: filesystem, Git, GitHub, PostgreSQL, SQLite, Kubernetes, web fetch, DuckDuckGo & Brave search, browser automation (Playwright), YouTube transcripts, Google Maps, **Gmail, Google Calendar, Google Drive, Notion, Slack, Todoist**, **Apple Suite (Mail/Messages/Calendar/Reminders/Contacts), Apple Reminders, Apple Shortcuts, AppleScript, Apple Notes**, Obsidian vaults, memory, sequential thinking, and time. You supply your own API keys/OAuth — nothing is brokered through a cloud
+- **Custom & Remote MCP Servers** — add any server as a command on your Mac or as a URL; remote servers that use the MCP authorization spec are signed in to from the server's menu (OAuth with PKCE, tokens in the Keychain); keys in a server's environment or headers are kept in the Keychain too
 - **Stop All** — when several chats are generating at once, the sidebar shows a count with a one-click kill switch
 - **Custom Tools** — create reusable AI tools with custom system prompts
 - **Menu Bar App** — quick access from the menu bar without switching windows
 - **Global Hotkey** — summon a floating bubble window from anywhere
-- **Focus Timer** — built-in Pomodoro-style focus sessions
+- **Focus Timer** — Pomodoro-style focus sessions in their own window (Window → Focus Timer, ⇧⌘F) that keep running when it's closed
 - **Draft Recovery** — unsent messages are auto-saved and restored
 - **Conversation Compression** — large conversations are automatically gzip-compressed on disk
 - **Memory Pressure Monitoring** — pauses background polling and notifies you when system memory is low
-- **Dark & Light Mode** — full theme support with one-click toggle
+- **Dark & Light Mode** — follow macOS or pick one, with a one-click toggle
 - **Fully Private** — everything runs locally, data stored in `~/Library/Application Support/LocalMind/`
 
 </details>
@@ -228,8 +233,6 @@ Once a backend is running, LocalMind will detect it automatically and show a gre
 LocalMind/
 ├── LocalMindApp.swift          # App entry point, window setup, menu bar
 ├── ContentView.swift           # Main layout (sidebar + chat)
-├── Config/
-│   └── Info.plist              # URL scheme + Services menu registration
 ├── Models/
 │   ├── ChatMessage.swift       # Message model with image/file/reasoning support
 │   ├── Conversation.swift      # Conversation model with emoji/title/project
@@ -237,10 +240,16 @@ LocalMind/
 │   ├── Agent.swift             # AI personas (prompt + backend/model + capabilities)
 │   ├── Project.swift           # Workspaces with inherited defaults
 │   ├── AgentPipeline.swift     # Chained multi-agent workflows
+│   ├── AppAppearance.swift     # Match System / Light / Dark
+│   ├── AppLayout.swift         # Main-window layout choice
+│   ├── ConversationExport.swift # Markdown, text and HTML exports
+│   ├── MarkdownHTML.swift      # Message markdown as HTML (exports, PDF)
+│   ├── MarkdownFence.swift     # Fenced code blocks, shared by chat, voice and exports
+│   ├── SyntaxHighlighter.swift # Keyword, string, comment and number colours for code
 │   ├── PromptSnippet.swift     # Saved reusable prompts
 │   ├── CustomTool.swift        # User-defined AI tools
-│   ├── FocusSession.swift      # Focus timer sessions
-│   └── TaskItem.swift          # Task definitions
+│   ├── UserProfile.swift       # Local profiles with Personal Context
+│   └── FocusSession.swift      # Focus timer sessions
 ├── Services/
 │   ├── AIServiceProtocol.swift # Backend protocol + AIServiceError
 │   ├── AIServiceManager.swift  # Auto-detection, polling, cross-backend routing
@@ -250,10 +259,33 @@ LocalMind/
 │   ├── OllamaService.swift     # Ollama API client + model pull/delete
 │   ├── OpenAICompatibleService.swift  # OpenAI-compatible API client
 │   ├── AppleFoundationModelService.swift  # Apple Intelligence
+│   ├── ServerTokenStore.swift  # API token for the OpenAI-compatible server (Keychain)
+│   ├── ModelRecommender.swift  # First-model suggestion for this Mac
+│   ├── ModelPullModel.swift    # Model downloads that outlive Settings
+│   ├── TokenEstimator.swift    # Token counts for context budgeting
+│   ├── ModelImage.swift        # Images sized for vision models
 │   ├── KnowledgeBaseStore.swift # Documents, collections, OCR, watched folders
-│   ├── MCPCatalog.swift        # 27 one-click MCP server presets
+│   ├── SpreadsheetText.swift   # Excel, OpenDocument and CSV sheets as text
+│   ├── WebPageImporter.swift   # A web page's readable text for the knowledge base
+│   ├── EmailText.swift         # Saved emails (.eml) as text
+│   ├── EmbeddingProvider.swift # Embedding backends (NaturalLanguage, Ollama)
+│   ├── EmbeddingService.swift  # On-device embeddings
+│   ├── LexicalSearch.swift     # BM25 keyword scoring + rank fusion
+│   ├── MCPCatalog.swift        # One-click MCP server presets
+│   ├── MCPService.swift        # MCP server lifecycle and tool routing
+│   ├── MCPClient.swift         # MCP over stdio and HTTP
+│   ├── MCPModels.swift         # JSON-RPC and MCP types
+│   ├── MCPOAuth.swift          # OAuth for remote MCP servers
 │   ├── DataStore.swift         # JSON persistence with compression + search
+│   ├── ProfileStore.swift      # Profiles on this Mac
+│   ├── UsageInsights.swift     # Local usage statistics
+│   ├── LocalMindIntents.swift  # Shortcuts actions
+│   ├── AppServices.swift       # Services for App Intents
+│   ├── UpdaterService.swift    # Sparkle updates
 │   ├── VoiceManager.swift      # Speech recognition + TTS
+│   ├── FocusTimerModel.swift   # The running focus session
+│   ├── NotificationPresenter.swift # Shows notifications while LocalMind is in front
+│   ├── PDFPagination.swift     # Paper-sized pages for the PDF export
 │   ├── HotkeyManager.swift     # Global keyboard shortcut
 │   ├── BubbleWindowController.swift  # Floating bubble window
 │   └── MemoryPressureMonitor.swift   # System memory monitoring
@@ -262,28 +294,59 @@ LocalMind/
 │   └── Components.swift        # Reusable UI components (bubbles, reasoning, status)
 └── Views/
     ├── ChatView.swift          # Chat interface with streaming + ⌘F search
+    ├── ChatTabBar.swift        # Tabs layout
+    ├── TabPickerView.swift     # New-tab page: reopen or start a chat
     ├── AgentTeamView.swift     # Parallel agents, debate rounds, moderator, synthesis
     ├── AgentSettingsView.swift # Create/edit/manage agents + pipelines
     ├── ProjectEditorView.swift # Project workspace editor
     ├── PipelineViews.swift     # Pipeline editor + runner
     ├── AutomationsSettingsView.swift # Scheduled-run editor
     ├── ModelManagerView.swift  # In-app model pull/delete/browse
+    ├── KnowledgeBaseView.swift # Documents, collections and watched folders
+    ├── MCPSettingsView.swift   # MCP servers and tools
+    ├── CustomToolSettingsView.swift # User-defined tools
     ├── VoiceModeView.swift     # Hands-free voice conversation
+    ├── QuickActionPanel.swift  # Menu-bar quick panel
+    ├── FocusTimerView.swift    # Focus timer with AI-suggested goals
+    ├── UsageInsightsView.swift # Usage statistics
+    ├── OnboardingView.swift    # First run: backend and first model
+    ├── SignInView.swift        # Sign in / choose a profile
+    ├── ProfileSettingsView.swift # Profile, Personal Context, memory import
+    ├── CircularImageCropper.swift # Profile picture cropper
     ├── SidebarView.swift       # Navigation, projects, conversation history
     ├── SettingsView.swift      # Preferences panel
     ├── BubbleView.swift        # Floating window view
     └── MessageMarkdownView.swift  # Markdown message renderer
+Config/
+└── Info.plist                  # URL scheme, Services menu, Sparkle feed
 ```
 
 ## Keyboard Shortcuts
 
 | Shortcut | Action |
 |----------|--------|
-| `Cmd + Return` | Send message |
-| `Cmd + F` | Find in conversation |
-| `Cmd + V` | Paste image from clipboard |
+| `Return` or `Cmd + Return` | Send message |
+| `Option + Return` | New line in the message |
+| `Cmd + L` | Put the cursor in the message box |
+| `Cmd + N` | New conversation (new tab in the tabbed layout) |
+| `Cmd + Shift + N` | New window |
+| `Cmd + T` | Open a conversation by name (in a tab, in the tabbed layout) |
+| `Cmd + Shift + T` | Reopen the closed tab (tabbed layout) |
+| `Cmd + W` | Close the tab (tabbed layout) or the window |
+| `Ctrl + Tab` / `Ctrl + Shift + Tab` | Next / previous tab, or next / previous chat in the sidebar without tabs |
+| `Cmd + 1` … `Cmd + 9` | The tab at that place; `Cmd + 9` the last |
+| `Ctrl + Cmd + S` | Toggle the sidebar |
+| `Esc` or `Cmd + .` | Stop the answer that's coming in |
+| `Cmd + R` | Regenerate the last answer |
+| `Cmd + Shift + C` | Copy the last answer |
+| `Cmd + F` / `Cmd + G` / `Cmd + Shift + G` | Find in conversation / next match / previous match |
+| `Cmd + Option + F` | Search all chats in the sidebar |
+| `Cmd + Shift + F` | Focus Timer |
+| `Cmd + +` / `Cmd + -` / `Cmd + 0` | Bigger / smaller / standard text in conversations |
+| `Cmd + P` / `Cmd + Shift + P` | Print the conversation / Page Setup |
+| `Cmd + V` | Paste an image or text |
 | `Up / Down` | Navigate prompt history |
-| `Ctrl + Space` | Toggle floating bubble (global) |
+| `Option + Space` | Toggle floating bubble (global; off by default, change it in Settings → General → Hotkeys) |
 
 ## Configuration
 
@@ -305,8 +368,8 @@ All settings are available in the app's Settings panel (`Cmd + ,`):
   - **Ask LocalMind** — prompt (plus an optional agent) in, the answer out, so it can feed the next step. Runs through the normal pipeline, so it gets the agent's persona, your knowledge base, memory, and tools. "Save to History" is on by default; turn it off for shortcuts that run on a loop.
   - **Search LocalMind Documents** — returns the passages that match, without generating an answer
   - **New LocalMind Chat** — opens a fresh conversation
-- **URL scheme** — `localmind://ask?prompt=Summarize%20this&agent=Coder` (or `localmind://new`) from scripts or other apps. Fire-and-forget: it starts the ask but returns nothing, so prefer the Shortcuts actions when you need the answer.
-- **Services menu** — select text in any app → right-click → Services → "Ask LocalMind"
+- **URL scheme** — `localmind://ask?prompt=Summarize%20this&agent=Coder` (or `localmind://new`) from scripts or other apps; `localmind://open?id=…`, from a chat's **Copy Link**, opens that chat. Fire-and-forget: it starts the ask but returns nothing, so prefer the Shortcuts actions when you need the answer.
+- **Services menu** — select text in any app → right-click → Services → "Ask LocalMind", or "Summarize with LocalMind" for a summary of it
 - See [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md) for building signed releases and publishing a Homebrew cask
 
 ## Running Tests
@@ -331,10 +394,20 @@ Tests cover the core models, DataStore (save / load / search / compression), and
 All data is stored locally at:
 ```
 ~/Library/Application Support/LocalMind/
-├── conversations/    # Chat history (JSON, gzip-compressed if >50KB)
-├── focus_sessions/   # Focus timer records
-└── custom_tools/     # User-defined tools
+├── conversations/         # Chat history (JSON, gzip-compressed if >50KB)
+├── agents/                # Your agents
+├── pipelines/             # Agent pipelines
+├── projects/              # Projects
+├── prompt_snippets/       # Snippets
+├── custom_tools/          # User-defined tools
+├── focus_sessions/        # Focus timer records
+├── profiles/              # One file per profile
+├── knowledge-base.json    # Indexed documents and their vectors
+├── chat_memory.json       # What "Remember past chats" has indexed
+└── scheduled_runs.json    # Automations
 ```
+
+Settings live in the app's preferences; the OpenAI-compatible server's token, MCP servers' keys and their sign-ins live in the macOS Keychain. If one of the single files above can't be read, it's moved aside as `<name>.unreadable-<time>` rather than overwritten, so it can still be recovered.
 
 No data ever leaves your machine.
 

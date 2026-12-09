@@ -13,12 +13,15 @@ import AuthenticationServices
 
 struct SignInView: View {
     let profileStore: ProfileStore
+    let dataStore: DataStore
+
+    @State private var profilePendingDeletion: UserProfile?
 
     @State private var mode: Mode = .options
     @State private var email: String = ""
     @State private var name: String = ""
     @State private var errorMessage: String = ""
-    @AppStorage("isDarkMode") private var isDarkMode: Bool = true
+    @Environment(\.colorScheme) private var colorScheme
 
     enum Mode: Equatable {
         case options
@@ -95,7 +98,7 @@ struct SignInView: View {
                 },
                 onCompletion: handleAppleResult
             )
-            .signInWithAppleButtonStyle(isDarkMode ? .white : .black)
+            .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
             .frame(height: 44)
 
             providerButton(
@@ -184,8 +187,37 @@ struct SignInView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .contextMenu {
+                    Button("Delete Profile\u{2026}", role: .destructive) {
+                        profilePendingDeletion = profile
+                    }
+                }
             }
         }
+        .confirmationDialog(
+            "Delete the profile \u{201C}\(profilePendingDeletion?.displayName ?? "")\u{201D}?",
+            isPresented: Binding(
+                get: { profilePendingDeletion != nil },
+                set: { if !$0 { profilePendingDeletion = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: profilePendingDeletion
+        ) { profile in
+            Button("Delete Profile and Chats", role: .destructive) {
+                dataStore.deleteConversations(ownedBy: profile.id)
+                profileStore.deleteProfile(profile.id)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { profile in
+            Text(Self.deletionMessage(chatCount: dataStore.conversationCount(ownedBy: profile.id)))
+        }
+    }
+
+    /// What deleting a profile takes with it, for the confirmation.
+    nonisolated static func deletionMessage(chatCount: Int) -> String {
+        let chats = chatCount == 0 ? "It has no chats."
+            : "Its \(chatCount) chat\(chatCount == 1 ? "" : "s") will be deleted too."
+        return "\(chats) Its projects, automations and focus sessions go with it. This can\u{2019}t be undone."
     }
 
     // MARK: - Email form
@@ -229,6 +261,7 @@ struct SignInView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(!isFormValid)
+                .keyboardShortcut(.defaultAction)
             }
             .padding(.top, AppTheme.Spacing.sm)
 
@@ -263,8 +296,15 @@ struct SignInView: View {
 
     private func continueAsGuest() {
         // Number the guest so multiple "Guest" profiles stay distinguishable.
-        let existingGuests = profileStore.profiles.filter { $0.signInMethod == .guest }.count
-        let name = existingGuests == 0 ? "Guest" : "Guest \(existingGuests + 1)"
+        // The first free name, not a count: after "Guest" is deleted, a count
+        // would hand out a second "Guest 2".
+        let taken = Set(profileStore.profiles.map(\.displayName))
+        var name = "Guest"
+        var number = 2
+        while taken.contains(name) {
+            name = "Guest \(number)"
+            number += 1
+        }
         profileStore.createProfile(
             displayName: name,
             email: "",
@@ -386,7 +426,8 @@ struct AvatarCircle: View {
 
     var body: some View {
         ZStack {
-            if let data = imageData, let nsImage = NSImage(data: data) {
+            if let data = imageData,
+               let nsImage = DecodedImageCache.shared.image(forKey: "avatar-" + DecodedImageCache.fingerprint(of: data), make: { NSImage(data: data) }) {
                 // Render uploaded avatar — cropped to a circle. We resize on
                 // import (see ProfileSettingsView.optimizeAvatar) so the
                 // SwiftUI Image doesn't need to scale down a huge bitmap on

@@ -179,6 +179,25 @@ final class MCPOAuthRequestTests: XCTestCase {
         // redirect, or a normal "ask" would be swallowed by the OAuth handler.
         XCTAssertNil(MCPOAuthRequests.parseCallback(URL(string: "localmind://ask?prompt=hi")!))
         XCTAssertNil(MCPOAuthRequests.parseCallback(URL(string: "localmind://oauth-callback?code=only")!))
+    }
+
+    func testCallbackErrorsAreRecognised() throws {
+        let denied = try XCTUnwrap(MCPOAuthRequests.parseCallbackError(
+            URL(string: "localmind://oauth-callback?error=access_denied&state=abc")!
+        ))
+        XCTAssertEqual(denied.error, "access_denied")
+        XCTAssertEqual(denied.state, "abc")
+        XCTAssertEqual(MCPOAuthRequests.callbackErrorMessage(error: denied.error, description: denied.description),
+                       "Access was denied in the browser.")
+
+        let described = try XCTUnwrap(MCPOAuthRequests.parseCallbackError(
+            URL(string: "localmind://oauth-callback?error=server_error&error_description=Try%20later")!
+        ))
+        XCTAssertEqual(MCPOAuthRequests.callbackErrorMessage(error: described.error, description: described.description),
+                       "Try later")
+
+        XCTAssertNil(MCPOAuthRequests.parseCallbackError(URL(string: "localmind://oauth-callback?code=x&state=y")!))
+        XCTAssertNil(MCPOAuthRequests.parseCallbackError(URL(string: "localmind://ask?error=x")!))
         XCTAssertNil(MCPOAuthRequests.parseCallback(URL(string: "https://example.com/oauth-callback?code=a&state=b")!))
     }
 }
@@ -278,6 +297,28 @@ final class UsageInsightsTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(insights.models.first?.averageTokensPerSecond), 30, accuracy: 0.001)
     }
 
+    func testOverallThroughputWeighsEveryAnswerAlike() throws {
+        // Three answers from the model in daily use and one quick try of a
+        // fast one: the overall figure is about the daily model.
+        let convo = Conversation(title: "t", messages: [
+            assistant(model: "daily", tps: 10),
+            assistant(model: "daily", tps: 10),
+            assistant(model: "daily", tps: 10),
+            assistant(model: "tried", tps: 90)
+        ])
+        let insights = UsageInsights.compute(from: [convo])
+        XCTAssertEqual(try XCTUnwrap(insights.averageTokensPerSecond), 30, accuracy: 0.001)
+    }
+
+    func testEqualCountsAreOrderedByName() {
+        let convo = Conversation(title: "t", messages: [
+            assistant(model: "mistral"), assistant(model: "llama"), assistant(model: "qwen"),
+            assistant(model: "gemma"), assistant(model: "gemma")
+        ])
+        XCTAssertEqual(UsageInsights.compute(from: [convo]).models.map(\.name),
+                       ["gemma", "llama", "mistral", "qwen"])
+    }
+
     func testUnattributedAnswersGroupUnderUnknown() {
         let insights = UsageInsights.compute(from: [
             Conversation(title: "t", messages: [assistant(model: nil)])
@@ -327,6 +368,22 @@ final class UsageInsightsTests: XCTestCase {
         XCTAssertEqual(insights.agents.count, 2)
         XCTAssertEqual(insights.agents.first?.name, "Coder")
         XCTAssertEqual(insights.agents.first?.messages, 2)
+    }
+
+    func testPipelineStepsCountTowardsTheirAgent() {
+        let insights = UsageInsights.compute(from: [
+            Conversation(title: "t", messages: [
+                assistant(model: "m", agent: "Writer (step 1)"),
+                assistant(model: "m", agent: "Critic (step 2)"),
+                assistant(model: "m", agent: "Writer (step 3)"),
+                assistant(model: "m", agent: "LocalMind (step 4)")   // default assistant
+            ])
+        ])
+        XCTAssertEqual(insights.agents.map(\.name), ["Writer", "Critic"])
+        XCTAssertEqual(insights.agents.first?.messages, 2)
+        XCTAssertEqual(UsageInsights.agentName(fromLabel: "Step (step) maker"), "Step (step) maker")
+        XCTAssertNil(UsageInsights.agentName(fromLabel: "  "))
+        XCTAssertNil(UsageInsights.agentName(fromLabel: "Assistant (step 2)"), "older pipeline runs")
     }
 
     func testBusiestDayPicksTheHighestCount() throws {

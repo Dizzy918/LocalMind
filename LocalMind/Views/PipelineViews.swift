@@ -36,7 +36,14 @@ struct PipelineEditorView: View {
         _emoji = State(initialValue: pipeline?.emoji ?? "🔗")
         // One starter step, pre-filled so a new user sees what an instruction
         // looks like instead of a blank form.
-        _steps = State(initialValue: pipeline?.steps ?? [PipelineStep(instruction: "")])
+        // A step whose agent has been deleted runs as the default assistant;
+        // say so in its picker instead of leaving it blank.
+        let agentIDs = Set(dataStore.agents.map(\.id))
+        _steps = State(initialValue: pipeline?.steps.map { step in
+            var step = step
+            if let id = step.agentID, !agentIDs.contains(id) { step.agentID = nil }
+            return step
+        } ?? [PipelineStep(instruction: "")])
     }
 
     var body: some View {
@@ -94,10 +101,7 @@ struct PipelineEditorView: View {
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(AppTheme.Colors.accentPrimary)
 
-                Picker("", selection: Binding(
-                    get: { steps[index].agentID },
-                    set: { steps[index].agentID = $0 }
-                )) {
+                Picker("", selection: binding(for: step.id, \.agentID, default: nil)) {
                     Text("Default assistant").tag(UUID?.none)
                     ForEach(dataStore.agents) { agent in
                         Text("\(agent.emoji) \(agent.name)").tag(Optional(agent.id))
@@ -110,6 +114,28 @@ struct PipelineEditorView: View {
                 Spacer()
 
                 Button {
+                    moveStep(step.id, by: -1)
+                } label: {
+                    Image(systemName: "chevron.up").font(.system(size: 11))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .disabled(index == 0)
+                .help("Move step up")
+                .accessibilityLabel("Move step up")
+
+                Button {
+                    moveStep(step.id, by: 1)
+                } label: {
+                    Image(systemName: "chevron.down").font(.system(size: 11))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .disabled(index == steps.count - 1)
+                .help("Move step down")
+                .accessibilityLabel("Move step down")
+
+                Button {
                     steps.removeAll { $0.id == step.id }
                 } label: {
                     Image(systemName: "trash").font(.system(size: 11))
@@ -117,14 +143,13 @@ struct PipelineEditorView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
                 .disabled(steps.count <= 1)
+                .help("Remove step")
+                .accessibilityLabel("Remove step")
             }
 
             TextField(
                 index == 0 ? "Instruction (e.g. Draft an answer to the request)" : "Instruction (e.g. Critique the draft above)",
-                text: Binding(
-                    get: { steps[index].instruction },
-                    set: { steps[index].instruction = $0 }
-                ),
+                text: binding(for: step.id, \.instruction, default: ""),
                 axis: .vertical
             )
             .textFieldStyle(.roundedBorder)
@@ -136,6 +161,31 @@ struct PipelineEditorView: View {
             RoundedRectangle(cornerRadius: 6)
                 .fill(AppTheme.Colors.backgroundSecondary.opacity(0.5))
         )
+    }
+
+    /// A field of one step, found by id rather than position: a binding
+    /// holding a position reads past the end once a step above is removed.
+    private func binding<Value>(
+        for id: UUID,
+        _ keyPath: WritableKeyPath<PipelineStep, Value>,
+        default fallback: Value
+    ) -> Binding<Value> {
+        Binding(
+            get: { steps.first { $0.id == id }?[keyPath: keyPath] ?? fallback },
+            set: { value in
+                guard let index = steps.firstIndex(where: { $0.id == id }) else { return }
+                steps[index][keyPath: keyPath] = value
+            }
+        )
+    }
+
+    private func moveStep(_ id: UUID, by offset: Int) {
+        guard let index = steps.firstIndex(where: { $0.id == id }) else { return }
+        let target = index + offset
+        guard steps.indices.contains(target) else { return }
+        withAnimation(AppTheme.Animations.quick) {
+            steps.swapAt(index, target)
+        }
     }
 
     private func save() {
@@ -152,6 +202,14 @@ struct PipelineEditorView: View {
 /// Runs a pipeline: one prompt in, each step streaming its output in order,
 /// with the final result saveable as a conversation.
 struct PipelineRunnerView: View {
+    /// How a finished step ran, kept for the saved chat's stats.
+    private struct StepStats {
+        let seconds: Double
+        let model: String?
+        let usage: AIUsage?
+        let tokensPerSecond: Double?
+    }
+
     let pipeline: AgentPipeline
     let aiManager: AIServiceManager
     let dataStore: DataStore
@@ -162,8 +220,18 @@ struct PipelineRunnerView: View {
     /// Tools each step ran, so a pipeline isn't a black box when a step
     /// depends on a tool that failed or returned something unexpected.
     @State private var stepToolRuns: [[ToolRun]] = []
+    /// What each step was sent, how long it took and what it thought, so a
+    /// step that went wrong can be traced to what it was given.
+    @State private var stepInputs: [String] = []
+    @State private var stepStats: [StepStats?] = []
+    @State private var stepReasoning: [String?] = []
+    @State private var expandedInputs: Set<Int> = []
     @State private var currentStep = -1
     @State private var isRunning = false
+    /// The run allowed to write state. A stopped run is still unwinding when
+    /// Stop → Run starts the next, and its tail used to mark the new run
+    /// finished and append its last words to the new step outputs.
+    @State private var activeRunID: UUID?
     @State private var runError: String?
     @State private var runTask: Task<Void, Never>?
     @FocusState private var inputFocused: Bool
@@ -265,7 +333,7 @@ struct PipelineRunnerView: View {
 
     private var stepsSummary: String {
         pipeline.steps.enumerated().map { index, step in
-            let name = dataStore.agent(withID: step.agentID)?.name ?? "Assistant"
+            let name = dataStore.agent(withID: step.agentID)?.name ?? "LocalMind"
             return "\(index + 1). \(name)"
         }.joined(separator: " → ")
     }
@@ -287,7 +355,7 @@ struct PipelineRunnerView: View {
                     .frame(width: 16, height: 16)
                     .background(Circle().fill(AppTheme.Colors.accentPrimary.opacity(0.15)))
                     .foregroundStyle(AppTheme.Colors.accentPrimary)
-                Text("\(agent?.emoji ?? "🤖") \(agent?.name ?? "Assistant")")
+                Text("\(agent?.emoji ?? "🤖") \(agent?.name ?? "LocalMind")")
                     .font(.system(size: 12, weight: .semibold))
                 if !step.instruction.isEmpty {
                     Text("— \(step.instruction)")
@@ -298,13 +366,55 @@ struct PipelineRunnerView: View {
                 Spacer()
                 if currentStep == index {
                     ProgressView().controlSize(.mini)
+                } else if index < stepStats.count, let seconds = stepStats[index]?.seconds {
+                    Text(AgentPipeline.durationLabel(seconds))
+                        .font(AppTheme.Typography.captionSecondary)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+                if currentStep != index, index < stepOutputs.count, !stepOutputs[index].isEmpty {
+                    Button {
+                        copy(stepOutputs[index])
+                    } label: {
+                        Image(systemName: "doc.on.doc")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Copy this step's output")
+                    .accessibilityLabel("Copy step \(index + 1) output")
+                }
+            }
+            if index < stepInputs.count, !stepInputs[index].isEmpty {
+                DisclosureGroup(isExpanded: Binding(
+                    get: { expandedInputs.contains(index) },
+                    set: { if $0 { expandedInputs.insert(index) } else { expandedInputs.remove(index) } }
+                )) {
+                    ScrollView {
+                        Text(stepInputs[index])
+                            .font(.system(size: 11, design: .monospaced))
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(maxHeight: 160)
+                    .padding(AppTheme.Spacing.sm)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(AppTheme.Colors.backgroundSecondary.opacity(0.5))
+                    )
+                } label: {
+                    Text("What this step was sent")
+                        .font(AppTheme.Typography.captionSecondary)
+                        .foregroundStyle(.secondary)
                 }
             }
             if index < stepToolRuns.count, !stepToolRuns[index].isEmpty {
                 ToolRunTranscript(runs: stepToolRuns[index])
             }
-            if index < stepOutputs.count, !stepOutputs[index].isEmpty {
-                MessageMarkdownView(text: stepOutputs[index])
+            // A reasoning model streams its thinking inside <think> tags;
+            // show only the answer, as the chat does.
+            let raw = index < stepOutputs.count ? stepOutputs[index] : ""
+            let shown = raw.strippingThinkBlocks
+            if !shown.isEmpty {
+                MessageMarkdownView(text: shown)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(AppTheme.Spacing.sm)
                     .background(
@@ -312,7 +422,7 @@ struct PipelineRunnerView: View {
                             .fill(AppTheme.Colors.backgroundSecondary.opacity(0.5))
                     )
             } else if currentStep == index {
-                Text("Working…")
+                Text(raw.contains("<think>") ? "Thinking…" : "Working…")
                     .font(AppTheme.Typography.caption)
                     .foregroundStyle(.secondary)
             }
@@ -324,40 +434,39 @@ struct PipelineRunnerView: View {
         runError = nil
         stepOutputs = Array(repeating: "", count: pipeline.steps.count)
         stepToolRuns = Array(repeating: [], count: pipeline.steps.count)
+        stepInputs = Array(repeating: "", count: pipeline.steps.count)
+        stepStats = Array(repeating: nil, count: pipeline.steps.count)
+        stepReasoning = Array(repeating: nil, count: pipeline.steps.count)
+        expandedInputs = []
         isRunning = true
         let request = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        let runID = UUID()
+        activeRunID = runID
 
         runTask = Task {
             var previousOutput = request
             for (index, step) in pipeline.steps.enumerated() {
-                if Task.isCancelled { break }
+                if Task.isCancelled || activeRunID != runID { break }
                 currentStep = index
 
                 let agent = dataStore.agent(withID: step.agentID)
                 guard let service = await aiManager.service(matching: agent?.backend) else {
-                    runError = AIServiceError.noBackendAvailable.localizedDescription
+                    if activeRunID == runID {
+                        runError = AIServiceError.noBackendAvailable.localizedDescription
+                    }
                     break
                 }
 
-                let systemPrompt = agent?.systemPrompt
-                    ?? "You are a capable assistant executing one stage of a multi-step workflow."
-                let instruction = step.instruction.isEmpty
-                    ? (index == 0 ? "Complete the request." : "Improve on the previous step's output.")
-                    : step.instruction
-                let userContent: String
-                if index == 0 {
-                    userContent = "\(request)\n\nYour task: \(instruction)"
-                } else {
-                    userContent = """
-                    Original request:
-                    \(request)
-
-                    Output from the previous step:
-                    \(previousOutput)
-
-                    Your task: \(instruction)
-                    """
-                }
+                let systemPrompt = agent.flatMap { $0.systemPrompt.isEmpty ? nil : $0.systemPrompt }
+                    ?? AgentPipeline.defaultStepSystemPrompt
+                let userContent = AgentPipeline.stepPrompt(
+                    index: index,
+                    request: request,
+                    previousOutput: previousOutput,
+                    instruction: step.instruction
+                )
+                stepInputs[index] = userContent
+                let started = Date()
 
                 let model: String?
                 if let pinned = agent?.modelID {
@@ -391,15 +500,28 @@ struct PipelineRunnerView: View {
                         tools: aiManager.tools(for: agent),
                         shouldContinue: { !Task.isCancelled },
                         onDelta: { delta in
-                            stepOutputs[index] += delta
+                            if activeRunID == runID { stepOutputs[index] += delta }
                         }
                     )
+                    // Stopped mid-step: that's the user's doing, not an empty step.
+                    if Task.isCancelled || activeRunID != runID { break }
                     // Keep the clean text for the next step; the markers the
                     // user watched stay out of what gets handed downstream.
-                    stepOutputs[index] = outcome.text
+                    let parts = outcome.text.separatingThinkBlocks
+                    stepOutputs[index] = parts.answer
+                    stepReasoning[index] = parts.reasoning
                     stepToolRuns[index] = outcome.toolRuns
+                    let seconds = Date().timeIntervalSince(started)
+                    stepStats[index] = StepStats(
+                        seconds: seconds,
+                        model: model ?? aiManager.defaultModelLabel(for: service.backend),
+                        usage: outcome.usage,
+                        tokensPerSecond: ChatGenerationService.tokensPerSecond(
+                            usage: outcome.usage, wallSeconds: seconds, displayText: outcome.displayText
+                        )
+                    )
                 } catch {
-                    if !Task.isCancelled {
+                    if !Task.isCancelled, activeRunID == runID {
                         runError = error.localizedDescription
                     }
                     break
@@ -412,6 +534,7 @@ struct PipelineRunnerView: View {
                 }
                 previousOutput = stepOutputs[index]
             }
+            guard activeRunID == runID else { return }
             currentStep = -1
             isRunning = false
         }
@@ -419,8 +542,12 @@ struct PipelineRunnerView: View {
 
     private func copyFinalOutput() {
         guard let final = stepOutputs.last, !final.isEmpty else { return }
+        copy(final)
+    }
+
+    private func copy(_ text: String) {
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(final, forType: .string)
+        NSPasteboard.general.setString(text, forType: .string)
     }
 
     /// Saves the whole run as a conversation — the request, then every step's
@@ -431,12 +558,28 @@ struct PipelineRunnerView: View {
         for (index, step) in pipeline.steps.enumerated() where index < stepOutputs.count && !stepOutputs[index].isEmpty {
             let agent = dataStore.agent(withID: step.agentID)
             var message = ChatMessage(role: .assistant, content: stepOutputs[index])
-            message.agentName = "\(agent?.name ?? "Assistant") (step \(index + 1))"
+            // "LocalMind" for the default assistant, as the chat names it.
+            message.agentName = "\(agent?.name ?? "LocalMind") (step \(index + 1))"
             message.agentEmoji = agent?.emoji
+            if index < stepReasoning.count { message.reasoning = stepReasoning[index] }
+            if index < stepStats.count, let stats = stepStats[index] {
+                message.generationSeconds = stats.seconds
+                message.modelUsed = stats.model
+                message.tokensPerSecond = stats.tokensPerSecond
+                message.promptTokens = stats.usage?.promptTokens
+                message.completionTokens = stats.usage?.completionTokens
+                if stats.usage?.reachedLengthLimit == true { message.stoppedAtLengthLimit = true }
+            }
+            // Keep what each step ran, so the saved chat shows the tools too.
+            if index < stepToolRuns.count, !stepToolRuns[index].isEmpty {
+                message.toolRuns = stepToolRuns[index]
+            }
             messages.append(message)
         }
         var conversation = Conversation(
-            title: "\(pipeline.emoji) " + String(request.prefix(44)) + (request.count > 44 ? "..." : ""),
+            // On one line, like any chat title: a request with line breaks
+            // used to give the sidebar a multi-line title.
+            title: "\(pipeline.emoji) " + (Conversation.provisionalTitle(from: request) ?? pipeline.name),
             messages: messages,
             toolType: .chat,
             emoji: pipeline.emoji

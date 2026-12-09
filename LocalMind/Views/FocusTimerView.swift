@@ -6,35 +6,28 @@
 //
 
 import SwiftUI
-import UserNotifications
 
 /// Pomodoro-style Focus Timer with AI-generated session goals
 struct FocusTimerView: View {
     let aiManager: AIServiceManager
     let dataStore: DataStore
     
-    @State private var selectedPreset: FocusDurationPreset = .short
+    /// Owns the running session, so closing this window doesn't stop it.
+    private let focus = FocusTimerModel.shared
+
     @State private var customMinutes: Int = 25
-    @State private var currentSession: FocusSession?
-    @State private var remainingSeconds: Int = 0
-    @State private var timerActive = false
-    @State private var timer: Timer?
     @State private var aiGoal = ""
     @State private var isGeneratingGoal = false
     @State private var goalContext = ""
-    @State private var showHistory = false
-    
-    private var progress: Double {
-        guard let session = currentSession else { return 0 }
-        let total = Double(session.durationSeconds)
-        let elapsed = total - Double(remainingSeconds)
-        return total > 0 ? elapsed / total : 0
-    }
-    
+
+    private var timerActive: Bool { focus.isActive }
+
+    private var progress: Double { focus.progress }
+
+    /// The countdown while running; the chosen length while idle.
     private var timeString: String {
-        let minutes = remainingSeconds / 60
-        let seconds = remainingSeconds % 60
-        return String(format: "%02d:%02d", minutes, seconds)
+        let seconds = timerActive ? focus.remainingSeconds : customMinutes * 60
+        return String(format: "%02d:%02d", seconds / 60, seconds % 60)
     }
     
     var body: some View {
@@ -57,7 +50,7 @@ struct FocusTimerView: View {
                     goalSection
                     
                     // Session history
-                    if !dataStore.focusSessions.isEmpty {
+                    if !dataStore.focusSessionsForActiveProfile.isEmpty {
                         historySection
                     }
                     
@@ -67,8 +60,12 @@ struct FocusTimerView: View {
             }
         }
         .background(AppTheme.Colors.backgroundPrimary)
-        .onDisappear {
-            timer?.invalidate()
+        .onAppear {
+            // Reopened mid-session: show what's running, not an empty field.
+            if let session = focus.session {
+                goalContext = session.aiGeneratedGoal
+                customMinutes = session.durationMinutes
+            }
         }
     }
     
@@ -141,15 +138,13 @@ struct FocusTimerView: View {
                     ForEach(FocusDurationPreset.allCases, id: \.self) { preset in
                         Button {
                             withAnimation(AppTheme.Animations.quick) {
-                                selectedPreset = preset
                                 customMinutes = preset.rawValue
-                                remainingSeconds = preset.rawValue * 60
                             }
                         } label: {
                             Text(preset.displayName)
                                 .font(AppTheme.Typography.caption)
                                 .foregroundStyle(
-                                    selectedPreset == preset
+                                    customMinutes == preset.rawValue
                                         ? AppTheme.Colors.textPrimary
                                         : AppTheme.Colors.textSecondary
                                 )
@@ -158,14 +153,14 @@ struct FocusTimerView: View {
                                 .background {
                                     RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusSmall)
                                         .fill(
-                                            selectedPreset == preset
+                                            customMinutes == preset.rawValue
                                                 ? AppTheme.Colors.accentPrimary.opacity(0.15)
                                                 : AppTheme.Colors.backgroundTertiary
                                         )
                                         .overlay {
                                             RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusSmall)
                                                 .stroke(
-                                                    selectedPreset == preset
+                                                    customMinutes == preset.rawValue
                                                         ? AppTheme.Colors.accentPrimary.opacity(0.3)
                                                         : AppTheme.Colors.border,
                                                     lineWidth: 1
@@ -176,6 +171,15 @@ struct FocusTimerView: View {
                         .buttonStyle(.plain)
                     }
                 }
+
+                // Any length, not just the presets.
+                Stepper(value: $customMinutes, in: 5...180, step: 5) {
+                    Text("\(customMinutes) minutes")
+                        .font(AppTheme.Typography.caption)
+                        .foregroundStyle(AppTheme.Colors.textSecondary)
+                        .monospacedDigit()
+                }
+                .fixedSize()
             }
             
             // Start / Stop button
@@ -286,13 +290,13 @@ struct FocusTimerView: View {
                 
                 Spacer()
                 
-                let completedCount = dataStore.focusSessions.filter(\.wasCompleted).count
+                let completedCount = dataStore.focusSessionsForActiveProfile.filter(\.wasCompleted).count
                 Text("\(completedCount) completed")
                     .font(AppTheme.Typography.captionSecondary)
                     .foregroundStyle(AppTheme.Colors.accentGreen)
             }
             
-            ForEach(dataStore.focusSessions.prefix(5)) { session in
+            ForEach(dataStore.focusSessionsForActiveProfile.prefix(5)) { session in
                 HStack(spacing: AppTheme.Spacing.md) {
                     Image(systemName: session.wasCompleted ? "checkmark.circle.fill" : "xmark.circle")
                         .font(.system(size: 16))
@@ -332,46 +336,17 @@ struct FocusTimerView: View {
     // MARK: - Timer Actions
     
     private func startTimer() {
-        let session = FocusSession(
-            durationMinutes: customMinutes,
-            aiGeneratedGoal: goalContext,
-            startedAt: Date()
+        focus.start(
+            minutes: customMinutes,
+            goal: goalContext.trimmingCharacters(in: .whitespacesAndNewlines),
+            dataStore: dataStore
         )
-        currentSession = session
-        remainingSeconds = session.durationSeconds
-        timerActive = true
-        
-        timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
-            if remainingSeconds > 0 {
-                withAnimation(.linear(duration: 0.3)) {
-                    remainingSeconds -= 1
-                }
-            } else {
-                stopTimer(completed: true)
-            }
-        }
     }
-    
+
     private func stopTimer(completed: Bool) {
-        timer?.invalidate()
-        timer = nil
-        timerActive = false
-        
-        if var session = currentSession {
-            session.completedAt = Date()
-            session.wasCompleted = completed
-            session.userNotes = goalContext
-            dataStore.saveFocusSession(session)
-            
-            if completed {
-                sendCompletionNotification()
-            }
-        }
-        
-        currentSession = nil
-        remainingSeconds = customMinutes * 60
+        focus.finish(completed: completed)
     }
-    
+
     private func generateGoal() {
         guard let service = aiManager.currentService else { return }
         
@@ -389,28 +364,20 @@ struct FocusTimerView: View {
             """
             
             do {
-                aiGoal = try await service.generateOnce(prompt: prompt, systemPrompt: "You are a productivity coach. Suggest specific, achievable focus goals.")
-                aiGoal = aiGoal.trimmingCharacters(in: .whitespacesAndNewlines)
+                let reply = try await service.generateOnce(
+                    prompt: prompt,
+                    systemPrompt: "You are a productivity coach. Suggest specific, achievable focus goals.",
+                    modelOverride: nil,
+                    parameters: aiManager.aiParameters,
+                    tools: nil
+                )
+                // Reasoning models think out loud first; keep only the goal.
+                aiGoal = FocusSession.cleanedGoal(from: reply) ?? "Focus deeply on your most important task."
             } catch {
                 aiGoal = "Focus deeply on your most important task."
             }
             
             isGeneratingGoal = false
         }
-    }
-    
-    private func sendCompletionNotification() {
-        let content = UNMutableNotificationContent()
-        content.title = "Focus Session Complete! 🎉"
-        content.body = "Great work! You stayed focused for \(customMinutes) minutes."
-        content.sound = .default
-        
-        let request = UNNotificationRequest(
-            identifier: UUID().uuidString,
-            content: content,
-            trigger: nil
-        )
-        
-        UNUserNotificationCenter.current().add(request)
     }
 }

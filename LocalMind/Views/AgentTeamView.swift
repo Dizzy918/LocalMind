@@ -23,6 +23,9 @@ struct AgentTeamView: View {
 
     /// Per-agent streaming state for the current run.
     private struct TeamRun {
+        /// Identifies the run so a stopped one finishing late can't write
+        /// into (or mark finished) the run that replaced it.
+        let id = UUID()
         var text = ""
         var error: String?
         var isStreaming = true
@@ -329,15 +332,18 @@ struct AgentTeamView: View {
                 }
             }
 
+            // A reasoning model streams its thinking in <think> tags first;
+            // that showed up raw in the column until the answer finished.
+            let visible = run.text.strippingThinkBlocks
             ScrollView {
-                if run.text.isEmpty && run.isStreaming {
+                if visible.isEmpty && run.isStreaming {
                     HStack(spacing: AppTheme.Spacing.sm) {
                         ProgressView().controlSize(.small)
                         Text("Thinking…").foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
-                    MessageMarkdownView(text: run.error.map { run.text + "\n\n⚠️ \($0)" } ?? run.text)
+                    MessageMarkdownView(text: run.error.map { visible + "\n\n⚠️ \($0)" } ?? visible)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
@@ -435,7 +441,8 @@ struct AgentTeamView: View {
                 .disabled(text.isEmpty || isWorking)
             }
             ScrollView {
-                MessageMarkdownView(text: text.isEmpty ? "Working…" : text)
+                let visible = text.strippingThinkBlocks
+                MessageMarkdownView(text: visible.isEmpty ? "Working…" : visible)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(maxHeight: 160)
@@ -485,7 +492,15 @@ struct AgentTeamView: View {
         guard previous.count >= 2 else { return }
 
         round += 1
+        // A synthesis or verdict of the previous round would keep streaming
+        // into the cleared panels.
+        synthesisTask?.cancel()
+        synthesisTask = nil
+        isSynthesizing = false
         synthesisText = ""
+        judgeTask?.cancel()
+        judgeTask = nil
+        isJudging = false
         verdictText = ""
 
         for agent in runAgents {
@@ -514,7 +529,10 @@ struct AgentTeamView: View {
     /// Streams one agent's answer to `userContent` into its column. Shared by
     /// the first run and every debate round.
     private func launchAgentTask(agent: Agent, userContent: String) {
-        runs[agent.id] = TeamRun()
+        runTasks[agent.id]?.cancel()
+        let run = TeamRun()
+        runs[agent.id] = run
+        let runID = run.id
 
         let personalContext = ProfileStore.currentPersonalContext()
 
@@ -556,8 +574,10 @@ struct AgentTeamView: View {
             // e.g. Ollama and Apple Intelligence and run them truly in
             // parallel. Unreachable pins fall back to the current service.
             guard let service = await aiManager.service(matching: agent.backend) else {
-                runs[agent.id]?.error = AIServiceError.noBackendAvailable.localizedDescription
-                runs[agent.id]?.isStreaming = false
+                if runs[agent.id]?.id == runID {
+                    runs[agent.id]?.error = AIServiceError.noBackendAvailable.localizedDescription
+                    runs[agent.id]?.isStreaming = false
+                }
                 return
             }
             var systemPrompt = agent.systemPrompt
@@ -567,7 +587,10 @@ struct AgentTeamView: View {
             // Ground knowledge-base agents in their documents (respecting
             // their collection subscriptions), same as normal chats.
             if agent.useKnowledgeBase {
-                let hits = await KnowledgeBaseStore.shared.retrieve(userContent, collections: agent.knowledgeCollections)
+                let hits = await KnowledgeBaseStore.shared.retrieve(
+                    ChatGenerationService.retrievalQuery(from: userContent),
+                    collections: agent.knowledgeCollections
+                )
                 if !hits.isEmpty {
                     let excerpts = hits.enumerated()
                         .map { "[\($0.offset + 1)] (\($0.element.documentName)) \($0.element.text)" }
@@ -597,14 +620,15 @@ struct AgentTeamView: View {
                     tools: tools,
                     shouldContinue: { !Task.isCancelled },
                     onDelta: { delta in
-                        runs[agent.id]?.text += delta
+                        if runs[agent.id]?.id == runID { runs[agent.id]?.text += delta }
                     }
                 )
             } catch {
-                if !Task.isCancelled {
+                if !Task.isCancelled, runs[agent.id]?.id == runID {
                     runs[agent.id]?.error = error.localizedDescription
                 }
             }
+            guard runs[agent.id]?.id == runID else { return }
             // Drop hidden <think> reasoning so copies, saved chats, and
             // the synthesis prompt only carry the visible answer.
             if let raw = runs[agent.id]?.text {
@@ -644,7 +668,7 @@ struct AgentTeamView: View {
                     messages: [ChatMessage(role: .user, content: judgePrompt)],
                     systemPrompt: "You are a fair, decisive moderator. No fence-sitting.",
                     modelOverride: nil,
-                    parameters: AIParameters(temperature: 0.3),
+                    parameters: aiManager.parameters(temperature: 0.3),
                     tools: nil
                 ) {
                     if Task.isCancelled { break }
@@ -655,6 +679,9 @@ struct AgentTeamView: View {
                     verdictText += "\n\n⚠️ \(error.localizedDescription)"
                 }
             }
+            // Cancelled: cancelAll has reset the state, and a new verdict may
+            // already be streaming — this tail mustn't touch it.
+            guard !Task.isCancelled else { return }
             verdictText = verdictText.strippingThinkBlocks
             isJudging = false
         }
@@ -714,6 +741,7 @@ struct AgentTeamView: View {
                     synthesisText += "\n\n⚠️ \(error.localizedDescription)"
                 }
             }
+            guard !Task.isCancelled else { return }
             synthesisText = synthesisText.strippingThinkBlocks
             isSynthesizing = false
         }
@@ -723,11 +751,16 @@ struct AgentTeamView: View {
     /// asks the main window to open it so the user can keep talking.
     private func continueAsChat(agent: Agent, answer: String) {
         let question = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Labelled with the agent, like the answers that follow; it used to
+        // read "LocalMind" above the agent's own words.
+        var reply = ChatMessage(role: .assistant, content: answer)
+        reply.agentName = agent.name
+        reply.agentEmoji = agent.emoji
         var conversation = Conversation(
-            title: String(question.prefix(50)) + (question.count > 50 ? "..." : ""),
+            title: Conversation.provisionalTitle(from: question) ?? "New Conversation",
             messages: [
                 ChatMessage(role: .user, content: question),
-                ChatMessage(role: .assistant, content: answer)
+                reply
             ],
             toolType: .chat,
             emoji: agent.emoji,

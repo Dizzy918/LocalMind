@@ -21,6 +21,10 @@ struct AgentSettingsView: View {
     @State private var editingPipeline: AgentPipeline?
     @State private var isCreatingPipeline = false
     @State private var runningPipeline: AgentPipeline?
+    @State private var agentPendingDeletion: Agent?
+    @State private var pipelinePendingDeletion: AgentPipeline?
+    /// The latest status message; an older message's timer doesn't clear it.
+    @State private var statusID = UUID()
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.md) {
@@ -64,6 +68,7 @@ struct AgentSettingsView: View {
                 .menuStyle(.borderlessButton)
                 .fixedSize()
                 .help("Share agents and pipelines as JSON files")
+                .accessibilityLabel("Import and Export")
 
                 Button {
                     isCreating = true
@@ -109,6 +114,7 @@ struct AgentSettingsView: View {
                 agent: nil,
                 aiManager: aiManager,
                 mcpToolNames: aiManager.getAvailableTools().map(\.name),
+                otherAgentNames: dataStore.agents.map(\.name),
                 onSave: { agent in
                     dataStore.saveAgent(agent)
                     isCreating = false
@@ -121,6 +127,7 @@ struct AgentSettingsView: View {
                 agent: agent,
                 aiManager: aiManager,
                 mcpToolNames: aiManager.getAvailableTools().map(\.name),
+                otherAgentNames: dataStore.agents.filter { $0.id != agent.id }.map(\.name),
                 onSave: { updated in
                     dataStore.saveAgent(updated)
                     editingAgent = nil
@@ -149,6 +156,32 @@ struct AgentSettingsView: View {
                 },
                 onCancel: { editingPipeline = nil }
             )
+        }
+        // Deleting is one click from the row and can't be undone, so ask:
+        // an agent's prompt can be a lot of work to rebuild.
+        .confirmationDialog(
+            "Delete \(agentPendingDeletion?.name ?? "agent")?",
+            isPresented: Binding(
+                get: { agentPendingDeletion != nil },
+                set: { if !$0 { agentPendingDeletion = nil } }
+            ),
+            presenting: agentPendingDeletion
+        ) { agent in
+            Button("Delete", role: .destructive) { dataStore.deleteAgent(agent) }
+        } message: { _ in
+            Text("This can't be undone. Export your agents first if you might want it back.")
+        }
+        .confirmationDialog(
+            "Delete \(pipelinePendingDeletion?.name ?? "pipeline")?",
+            isPresented: Binding(
+                get: { pipelinePendingDeletion != nil },
+                set: { if !$0 { pipelinePendingDeletion = nil } }
+            ),
+            presenting: pipelinePendingDeletion
+        ) { pipeline in
+            Button("Delete", role: .destructive) { dataStore.deletePipeline(pipeline) }
+        } message: { _ in
+            Text("This can't be undone. The agents it uses are kept.")
         }
         .sheet(item: $runningPipeline) { pipeline in
             PipelineRunnerView(
@@ -203,7 +236,7 @@ struct AgentSettingsView: View {
                         Button("Edit") { editingPipeline = pipeline }
                             .buttonStyle(.plain)
                             .foregroundStyle(AppTheme.Colors.accentPrimary)
-                        Button("Delete", role: .destructive) { dataStore.deletePipeline(pipeline) }
+                        Button("Delete", role: .destructive) { pipelinePendingDeletion = pipeline }
                             .buttonStyle(.plain)
                             .foregroundStyle(AppTheme.Colors.accentRed)
                     }
@@ -293,9 +326,10 @@ struct AgentSettingsView: View {
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
             .help("Duplicate")
+            .accessibilityLabel("Duplicate \(agent.name)")
 
             Button("Delete", role: .destructive) {
-                dataStore.deleteAgent(agent)
+                agentPendingDeletion = agent
             }
             .buttonStyle(.plain)
             .foregroundStyle(AppTheme.Colors.accentRed)
@@ -305,6 +339,26 @@ struct AgentSettingsView: View {
 
     // MARK: - Import / Export
 
+    /// Saves an export, saying so if it fails instead of failing silently.
+    private func write(_ data: Data, to url: URL) {
+        do {
+            try data.write(to: url, options: .atomic)
+            showStatus("Saved \(url.lastPathComponent).")
+        } catch {
+            showStatus("Couldn't save \(url.lastPathComponent): \(error.localizedDescription)")
+        }
+    }
+
+    private func showStatus(_ message: String) {
+        let id = UUID()
+        statusID = id
+        importStatus = message
+        Task {
+            try? await Task.sleep(for: .seconds(4))
+            if statusID == id { importStatus = "" }
+        }
+    }
+
     private func exportAgents() {
         guard let data = dataStore.exportAgentsData() else { return }
         let panel = NSSavePanel()
@@ -312,7 +366,7 @@ struct AgentSettingsView: View {
         panel.nameFieldStringValue = "LocalMind-Agents.json"
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
-            try? data.write(to: url)
+            write(data, to: url)
         }
     }
 
@@ -324,13 +378,9 @@ struct AgentSettingsView: View {
             guard response == .OK, let url = panel.url,
                   let data = try? Data(contentsOf: url) else { return }
             let count = dataStore.importAgents(from: data)
-            importStatus = count > 0
+            showStatus(count > 0
                 ? "Imported \(count) agent\(count == 1 ? "" : "s")."
-                : "That file doesn't contain any agents."
-            Task {
-                try? await Task.sleep(for: .seconds(4))
-                importStatus = ""
-            }
+                : "That file doesn't contain any agents.")
         }
     }
 
@@ -341,7 +391,7 @@ struct AgentSettingsView: View {
         panel.nameFieldStringValue = "LocalMind-Pipelines.json"
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
-            try? data.write(to: url)
+            write(data, to: url)
         }
     }
 
@@ -353,13 +403,9 @@ struct AgentSettingsView: View {
             guard response == .OK, let url = panel.url,
                   let data = try? Data(contentsOf: url) else { return }
             let count = dataStore.importPipelines(from: data)
-            importStatus = count > 0
+            showStatus(count > 0
                 ? "Imported \(count) pipeline\(count == 1 ? "" : "s")."
-                : "That file doesn't contain any pipelines."
-            Task {
-                try? await Task.sleep(for: .seconds(4))
-                importStatus = ""
-            }
+                : "That file doesn't contain any pipelines.")
         }
     }
 }
@@ -371,6 +417,8 @@ struct AgentEditorView: View {
     let aiManager: AIServiceManager
     /// Names of the MCP tools currently connected (for the allowlist).
     let mcpToolNames: [String]
+    /// The other agents' names, to warn about a duplicate.
+    var otherAgentNames: [String] = []
     let onSave: (Agent) -> Void
     let onCancel: () -> Void
 
@@ -401,12 +449,14 @@ struct AgentEditorView: View {
         agent: Agent?,
         aiManager: AIServiceManager,
         mcpToolNames: [String],
+        otherAgentNames: [String] = [],
         onSave: @escaping (Agent) -> Void,
         onCancel: @escaping () -> Void
     ) {
         self.existing = agent
         self.aiManager = aiManager
         self.mcpToolNames = mcpToolNames
+        self.otherAgentNames = otherAgentNames
         self.onSave = onSave
         self.onCancel = onCancel
         _name = State(initialValue: agent?.name ?? "")
@@ -452,6 +502,11 @@ struct AgentEditorView: View {
                             .frame(width: 60)
                             .help("One emoji used as this agent's face")
                         TextField("Name", text: $name)
+                    }
+                    if Agent.isName(name, takenAmong: otherAgentNames) {
+                        Label("Another agent has this name. Auto-routing and links that name an agent can't tell them apart.", systemImage: "exclamationmark.triangle")
+                            .font(AppTheme.Typography.captionSecondary)
+                            .foregroundStyle(AppTheme.Colors.accentOrange)
                     }
 
                     TextField("Tagline (shown in pickers)", text: $tagline)
@@ -612,7 +667,8 @@ struct AgentEditorView: View {
     private func save() {
         var agent = existing ?? Agent(name: name, systemPrompt: systemPrompt)
         agent.name = name.trimmingCharacters(in: .whitespaces)
-        agent.emoji = emoji.isEmpty ? "🤖" : String(emoji.prefix(2))
+        let trimmedEmoji = emoji.trimmingCharacters(in: .whitespacesAndNewlines)
+        agent.emoji = trimmedEmoji.isEmpty ? "🤖" : String(trimmedEmoji.prefix(2))
         agent.tagline = tagline.trimmingCharacters(in: .whitespaces)
         agent.systemPrompt = systemPrompt
         agent.backend = backend
@@ -621,7 +677,11 @@ struct AgentEditorView: View {
         agent.allowTools = allowTools
         agent.allowedToolIDs = (allowTools && restrictTools) ? Array(selectedToolNames).sorted() : nil
         agent.useKnowledgeBase = useKnowledgeBase
-        agent.knowledgeCollections = (useKnowledgeBase && restrictCollections) ? Array(selectedCollections).sorted() : nil
+        // As in the project editor: only collections that still exist, and
+        // a restriction to nothing means no restriction, which is how
+        // retrieval reads an empty list anyway.
+        let collections = selectedCollections.intersection(KnowledgeBaseStore.shared.collections).sorted()
+        agent.knowledgeCollections = (useKnowledgeBase && restrictCollections && !collections.isEmpty) ? collections : nil
         agent.updatedAt = Date()
         onSave(agent)
     }

@@ -21,6 +21,22 @@ final class UpdaterService {
     static let shared = UpdaterService()
 
     private let controller: SPUStandardUpdaterController
+    /// Whether `shared` has been made, so Settings can change the schedule
+    /// without starting Sparkle (and its first-run prompt) just for that.
+    private static var isRunning = false
+
+    /// Sparkle's own preference key for background checks.
+    nonisolated static let automaticChecksKey = "SUEnableAutomaticChecks"
+
+    /// Turns background update checks on or off. Sparkle keeps the choice in
+    /// `automaticChecksKey`; a running updater is told directly so its
+    /// schedule changes now rather than after the next check.
+    static func setAutomaticChecks(_ enabled: Bool) {
+        UserDefaults.standard.set(enabled, forKey: automaticChecksKey)
+        if isRunning {
+            shared.controller.updater.automaticallyChecksForUpdates = enabled
+        }
+    }
 
     private init() {
         // startingUpdater: true schedules Sparkle's normal lifecycle (it
@@ -31,6 +47,7 @@ final class UpdaterService {
             updaterDelegate: nil,
             userDriverDelegate: nil
         )
+        Self.isRunning = true
     }
 
     /// User-initiated check with UI (menu item / settings button).

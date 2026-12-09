@@ -7,31 +7,35 @@ LocalMind's core promise: **your conversations, documents, and memory never leav
 | Data | Where it lives |
 |------|----------------|
 | Conversations | `~/Library/Application Support/LocalMind/conversations/` |
-| Knowledge base documents & embeddings | `~/Library/Application Support/LocalMind/knowledge.json` |
+| Knowledge base documents & embeddings | `~/Library/Application Support/LocalMind/knowledge-base.json` |
 | Cross-chat memory index | `~/Library/Application Support/LocalMind/` |
 | Agents, projects, pipelines, snippets, automations | `~/Library/Application Support/LocalMind/` |
+| Profiles (name, personal context) | `~/Library/Application Support/LocalMind/profiles/` |
 | Settings | `~/Library/Preferences` (UserDefaults) |
+| Keys and tokens: the OpenAI-compatible server's token, MCP servers' environment variables and headers, MCP sign-in tokens | Your login Keychain |
 
-All of it is plain JSON on your disk. You can read it, back it up, or delete it at any time. There is no account, no sign-up, and no server-side anything.
+Apart from the Keychain items, all of it is plain JSON on your disk (long chats gzip-compressed). You can read it, back it up, or delete it at any time. There is no account, no sign-up, and no server-side anything.
 
 ## Every network connection, listed
 
-LocalMind itself makes **no connections to the internet**. Here is the complete list of what it does connect to:
+LocalMind makes **no connections to the internet on its own** — only when you ask for something that needs one. Here is the complete list of what it connects to:
 
 1. **`localhost` AI backends.** Ollama (`127.0.0.1:11434`), LM Studio (`127.0.0.1:1234`), or any OpenAI-compatible server URL you configure. Your prompts go to that process on your machine and nowhere else. If you point the OpenAI-compatible backend at a *remote* URL, your prompts go to that server — that's your choice and under your control.
 
 2. **Model downloads.** When you pull a model from the in-app Model Manager, LocalMind asks your local Ollama daemon to download it; Ollama then fetches it from `ollama.com`. LocalMind never talks to the registry itself.
 
-3. **MCP servers you install.** MCP tools run as local processes you configure (typically via `npx`, which downloads the server package from the npm registry on first run). A tool like "Web Search" will, obviously, search the web when an agent calls it. MCP tools are off by default, opt-in per agent, and every configured server is visible in Settings → MCP Servers.
+3. **MCP servers you install.** MCP tools run as local processes you configure (typically via `npx`, which downloads the server package from the npm registry on first run). A tool like "Web Search" will, obviously, search the web when an agent calls it. A *remote* MCP server you add by URL is reached over HTTPS, and signing in to it talks to that server's own sign-in pages. MCP tools are off by default, opt-in per agent, and every configured server is visible in Settings → MCP Servers.
 
-4. **Software updates.** Update checks fetch a static file from this repository's GitHub releases to compare version numbers. No identifier, no telemetry — a plain HTTPS GET that can be disabled in Settings.
+4. **Web pages you add.** Adding a page to the knowledge base by its address, dropping a link into a chat, or the Shortcuts action that adds a page downloads that one page, once, when you ask; only its text is kept. Nothing else is fetched and the address isn't sent anywhere else.
+
+5. **Software updates.** Update checks fetch a static file from this repository's GitHub releases to compare version numbers. No identifier, no telemetry — a plain HTTPS GET that can be turned off in Settings → About → Check for updates automatically.
 
 That's the whole list.
 
 ## What LocalMind does not do
 
 - **No telemetry, no analytics, no crash reporting.** There is no tracking SDK in the binary. Nothing is phoned home, ever.
-- **No accounts.** Profiles in LocalMind are local display names, not cloud identities.
+- **No accounts.** Profiles in LocalMind are local display names, not cloud identities. Each keeps its chats, projects, automations, focus sessions, remembered exchanges and tool approvals apart from the others. The knowledge base, agents, pipelines, prompt snippets, custom tools and settings are shared by every profile, so a document one person imports can ground another’s answers. Profiles also share one macOS user account and its files: for real privacy between people, give each their own Mac login.
 - **No silent cloud fallback.** If no local backend is available, the app says so — it never quietly routes your prompt to a hosted API.
 
 ## Verify it yourself
@@ -44,7 +48,7 @@ Don't trust — check:
 
 ## Microphone & speech
 
-Voice input and voice mode use Apple's on-device speech recognition (`SFSpeechRecognizer` with on-device recognition where supported). Audio is processed locally; the app asks for microphone and speech permissions the first time you use a voice feature, and never records in the background.
+Voice input and voice mode use Apple's on-device speech recognition (`SFSpeechRecognizer`, required to run on-device). Audio is processed locally: for a language macOS can't recognise on-device, LocalMind says so rather than sending your voice to Apple's servers; the app asks for microphone and speech permissions the first time you use a voice feature, and never records in the background.
 
 ## Questions
 

@@ -18,7 +18,19 @@ import NaturalLanguage
 /// Empirically tracks tiktoken's cl100k_base within ~5% for English prose and
 /// within ~8% for code, without requiring a vocabulary file (the project ships
 /// with zero external dependencies).
-enum TokenEstimator {
+///
+/// Chinese, Japanese and Korean run about a token per character, whatever
+/// the word length: counted by length they came out at half that, so a long
+/// chat in those languages overflowed the context window it was trimmed for.
+nonisolated enum TokenEstimator {
+    /// What the chat's token count says on hover: a note once the chat is
+    /// longer than the context window, where the model no longer reads all
+    /// of it and the oldest messages go into a summary. nil while it fits.
+    static func contextNote(tokens: Int, window: Int) -> String? {
+        guard window > 0, tokens > window else { return nil }
+        return "This chat is longer than the \(window / 1024)K-token context window (Settings → Chat), so the model reads a summary of its oldest messages instead of the messages themselves."
+    }
+
     static func estimate(_ text: String) -> Int {
         guard !text.isEmpty else { return 0 }
 
@@ -27,6 +39,11 @@ enum TokenEstimator {
         tokenizer.string = text
         tokenizer.enumerateTokens(in: text.startIndex..<text.endIndex) { range, _ in
             let length = text.distance(from: range.lowerBound, to: range.upperBound)
+            let dense = text[range].reduce(0) { $0 + (isDenseScript($1) ? 1 : 0) }
+            if dense > 0 {
+                wordTokens += dense + Int((Double(length - dense) / 3.5).rounded(.up))
+                return true
+            }
             switch length {
             case ...4: wordTokens += 1
             case 5...8: wordTokens += 2
@@ -43,5 +60,24 @@ enum TokenEstimator {
         }
         let symbolTokens = nonWordChars / 3
         return max(1, wordTokens + symbolTokens)
+    }
+
+    /// Han ideographs, kana and Hangul: scripts a tokenizer splits close to
+    /// one token per character.
+    private static func isDenseScript(_ character: Character) -> Bool {
+        guard let scalar = character.unicodeScalars.first?.value else { return false }
+        switch scalar {
+        case 0x1100...0x11FF,   // Hangul Jamo
+             0x3040...0x30FF,   // Hiragana, Katakana
+             0x3130...0x318F,   // Hangul Compatibility Jamo
+             0x3400...0x4DBF,   // CJK Extension A
+             0x4E00...0x9FFF,   // CJK Unified Ideographs
+             0xAC00...0xD7AF,   // Hangul Syllables
+             0xF900...0xFAFF,   // CJK Compatibility Ideographs
+             0x20000...0x2FFFF: // CJK Extensions B and later
+            return true
+        default:
+            return false
+        }
     }
 }

@@ -15,6 +15,7 @@ struct AutomationsSettingsView: View {
 
     @State private var editingRun: ScheduledRun?
     @State private var isCreating = false
+    @State private var runPendingDeletion: ScheduledRun?
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.md) {
@@ -35,7 +36,7 @@ struct AutomationsSettingsView: View {
                 }
             }
 
-            if scheduleService.runs.isEmpty {
+            if scheduleService.visibleRuns.isEmpty {
                 VStack(spacing: AppTheme.Spacing.sm) {
                     Image(systemName: "clock.badge")
                         .font(.system(size: 30))
@@ -48,7 +49,7 @@ struct AutomationsSettingsView: View {
                 .padding(.vertical, AppTheme.Spacing.xl)
             } else {
                 List {
-                    ForEach(scheduleService.runs) { run in
+                    ForEach(scheduleService.visibleRuns) { run in
                         runRow(run)
                     }
                 }
@@ -58,6 +59,18 @@ struct AutomationsSettingsView: View {
         .padding(AppTheme.Spacing.xl)
         // Anchor to the top — see the note in CustomToolSettingsView.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .confirmationDialog(
+            "Delete \"\(runPendingDeletion?.name ?? "automation")\"?",
+            isPresented: Binding(
+                get: { runPendingDeletion != nil },
+                set: { if !$0 { runPendingDeletion = nil } }
+            ),
+            presenting: runPendingDeletion
+        ) { run in
+            Button("Delete", role: .destructive) { scheduleService.delete(run) }
+        } message: { _ in
+            Text("It stops running. Chats it already made are kept.")
+        }
         .sheet(isPresented: $isCreating) {
             ScheduledRunEditorView(
                 run: nil,
@@ -82,6 +95,15 @@ struct AutomationsSettingsView: View {
         }
     }
 
+    /// "today 09:00", "tomorrow 09:00" or "Mon 09:00".
+    private static func nextRunLabel(_ date: Date) -> String {
+        let time = date.formatted(date: .omitted, time: .shortened)
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) { return "today \(time)" }
+        if calendar.isDateInTomorrow(date) { return "tomorrow \(time)" }
+        return "\(date.formatted(.dateTime.weekday(.abbreviated))) \(time)"
+    }
+
     private func runRow(_ run: ScheduledRun) -> some View {
         HStack(spacing: AppTheme.Spacing.md) {
             Toggle("", isOn: Binding(
@@ -95,6 +117,7 @@ struct AutomationsSettingsView: View {
             .labelsHidden()
             .toggleStyle(.switch)
             .controlSize(.mini)
+            .accessibilityLabel("Run \(run.name) on schedule")
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(run.name)
@@ -113,15 +136,27 @@ struct AutomationsSettingsView: View {
                             .font(AppTheme.Typography.captionSecondary)
                             .foregroundStyle(.tertiary)
                     }
+                    if let next = ScheduleService.nextRun(run, after: Date(), calendar: .current) {
+                        Text(next <= Date() ? "due now" : "next \(Self.nextRunLabel(next))")
+                            .font(AppTheme.Typography.captionSecondary)
+                            .foregroundStyle(.tertiary)
+                    }
                 }
             }
 
             Spacer()
 
+            Button("Run now") { scheduleService.runNow(run) }
+            .buttonStyle(.plain)
+            .foregroundStyle(AppTheme.Colors.accentPrimary)
+            .disabled(!scheduleService.canRunNow)
+            .help(scheduleService.canRunNow
+                  ? "Run it once now — the answer arrives as an unread chat; the schedule is unchanged"
+                  : "Connect a model backend first")
             Button("Edit") { editingRun = run }
                 .buttonStyle(.plain)
                 .foregroundStyle(AppTheme.Colors.accentPrimary)
-            Button("Delete", role: .destructive) { scheduleService.delete(run) }
+            Button("Delete", role: .destructive) { runPendingDeletion = run }
                 .buttonStyle(.plain)
                 .foregroundStyle(AppTheme.Colors.accentRed)
         }
@@ -157,11 +192,16 @@ struct ScheduledRunEditorView: View {
         self.onCancel = onCancel
         _name = State(initialValue: run?.name ?? "")
         _prompt = State(initialValue: run?.prompt ?? "")
-        _agentID = State(initialValue: run?.agentID)
-        var components = DateComponents()
-        components.hour = run?.hour ?? 9
-        components.minute = run?.minute ?? 0
-        _time = State(initialValue: Calendar.current.date(from: components) ?? Date())
+        // A deleted agent would leave the picker blank; show what will
+        // actually answer, the default assistant.
+        _agentID = State(initialValue: run?.agentID.flatMap { id in
+            dataStore.agents.contains { $0.id == id } ? id : nil
+        })
+        // On today's date: hour and minute alone make a date in year 1, when
+        // time zones were local mean time, offset by odd minutes and seconds.
+        _time = State(initialValue: Calendar.current.date(
+            bySettingHour: run?.hour ?? 9, minute: run?.minute ?? 0, second: 0, of: Date()
+        ) ?? Date())
         _frequency = State(initialValue: run?.frequency ?? .daily)
         _weekday = State(initialValue: run?.weekday ?? 2) // Monday
     }
@@ -182,7 +222,7 @@ struct ScheduledRunEditorView: View {
                 TextField("Name (leave empty to name it after the prompt)", text: $name)
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Prompt to run")
+                    Text("Prompt to run — {{date}} and {{time}} fill in when it runs")
                         .font(AppTheme.Typography.caption)
                         .foregroundStyle(.secondary)
                     TextEditor(text: $prompt)

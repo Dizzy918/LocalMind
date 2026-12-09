@@ -73,7 +73,7 @@ final class AppIntentExecutionTests: XCTestCase {
     func testAskIntentReturnsAnAnswer() async throws {
         try await requireLiveBackend()
 
-        var intent = AskLocalMindIntent()
+        let intent = AskLocalMindIntent()
         intent.prompt = "Reply with a single short sentence saying hello."
         intent.keepInHistory = true
 
@@ -92,14 +92,14 @@ final class AppIntentExecutionTests: XCTestCase {
 
         let before = dataStore.conversations.count
 
-        var keep = AskLocalMindIntent()
+        let keep = AskLocalMindIntent()
         keep.prompt = "Say the word: kept"
         keep.keepInHistory = true
         _ = try await keep.perform()
         XCTAssertEqual(dataStore.conversations.count, before + 1, "saved asks appear in history")
 
 
-        var discard = AskLocalMindIntent()
+        let discard = AskLocalMindIntent()
         discard.prompt = "Say the word: discarded"
         discard.keepInHistory = false
         _ = try await discard.perform()
@@ -117,7 +117,7 @@ final class AppIntentExecutionTests: XCTestCase {
         )
         dataStore.saveAgent(agent)
 
-        var intent = AskLocalMindIntent()
+        let intent = AskLocalMindIntent()
         intent.prompt = "Greet me."
         intent.agentName = "pirate"   // case-insensitive lookup
         intent.keepInHistory = true
@@ -129,7 +129,7 @@ final class AppIntentExecutionTests: XCTestCase {
     }
 
     func testAskIntentRejectsAnEmptyPrompt() async throws {
-        var intent = AskLocalMindIntent()
+        let intent = AskLocalMindIntent()
         intent.prompt = "   \n "
         intent.keepInHistory = false
 
@@ -161,7 +161,7 @@ final class AppIntentExecutionTests: XCTestCase {
             }
         }
 
-        var intent = SearchKnowledgeBaseIntent()
+        let intent = SearchKnowledgeBaseIntent()
         intent.query = "how much for meals"
         intent.limit = 3
 
@@ -172,8 +172,21 @@ final class AppIntentExecutionTests: XCTestCase {
         XCTAssertTrue(passages.allSatisfy { $0.contains("PolicyNotes.txt:") })
     }
 
+    func testAddWebPageIntentRefusesAnythingButAWebAddress() async throws {
+        let intent = AddWebPageIntent()
+        intent.address = URL(string: "file:///etc/hosts")!
+        do {
+            _ = try await intent.perform()
+            XCTFail("only http and https pages can be added")
+        } catch {
+            guard case .notAWebAddress? = error as? AutomationIntentError else {
+                return XCTFail("unexpected error: \(error)")
+            }
+        }
+    }
+
     func testSearchIntentRejectsAnEmptyQuery() async throws {
-        var intent = SearchKnowledgeBaseIntent()
+        let intent = SearchKnowledgeBaseIntent()
         intent.query = ""
         do {
             _ = try await intent.perform()
@@ -214,6 +227,56 @@ final class KnowledgeBaseEndToEndTests: XCTestCase {
         let url = folder.appendingPathComponent(name)
         try contents.write(to: url, atomically: true, encoding: .utf8)
         return url
+    }
+
+    func testAWebPagesCitationCarriesItsAddress() async throws {
+        try XCTSkipUnless(EmbeddingService.isAvailable, "no on-device embeddings — skipping")
+        let store = KnowledgeBaseStore.shared
+        let indexed = await store.addDocument(
+            name: "e2e-Sourdough — example.com",
+            text: "A sourdough starter is fed flour and water every day until it doubles.",
+            webAddress: "https://example.com/sourdough"
+        )
+        try XCTSkipIf(indexed == 0, "document produced no vectors — skipping")
+        defer {
+            if let doc = store.documents.first(where: { $0.name == "e2e-Sourdough — example.com" }) {
+                store.removeDocument(doc)
+            }
+        }
+        let hits = await store.retrieve("how often is a sourdough starter fed", topK: 10, threshold: 0)
+        let hit = try XCTUnwrap(hits.first { $0.documentName == "e2e-Sourdough — example.com" })
+        XCTAssertEqual(hit.webAddress, "https://example.com/sourdough")
+    }
+
+    func testCollectionsCanBeRenamedMergedAndDissolved() async throws {
+        try XCTSkipUnless(EmbeddingService.isAvailable, "no on-device embeddings — skipping")
+        let store = KnowledgeBaseStore.shared
+        let garden = await store.addDocument(
+            name: "e2e-garden.txt", text: "Notes on the garden: tomatoes need sun and daily water.", collection: "e2e-garden"
+        )
+        let kitchen = await store.addDocument(
+            name: "e2e-kitchen.txt", text: "Notes on the kitchen: the bread recipe wants a hot oven.", collection: "e2e-Kitchen"
+        )
+        try XCTSkipIf(garden == 0 || kitchen == 0, "documents produced no vectors — skipping")
+
+        // A name already in use, in any case, merges into that collection.
+        XCTAssertEqual(store.renameCollection("e2e-garden", to: "  e2e-kitchen "), "e2e-Kitchen")
+        XCTAssertEqual(store.documentCount(inCollection: "e2e-Kitchen"), 2)
+        XCTAssertFalse(store.collections.contains("e2e-garden"))
+        XCTAssertNil(store.renameCollection("e2e-Kitchen", to: "  "), "a blank name changes nothing")
+
+        // Ungrouping keeps the documents.
+        store.dissolveCollection("e2e-Kitchen", deletingDocuments: false)
+        let ours = store.documents.filter { $0.name.hasPrefix("e2e-") }
+        XCTAssertEqual(ours.count, 2)
+        XCTAssertTrue(ours.allSatisfy { $0.collection == nil })
+
+        // Deleting takes the collection's documents, and only those.
+        let gardenDocument = try XCTUnwrap(ours.first { $0.name == "e2e-garden.txt" })
+        store.setCollection("e2e-trash", for: gardenDocument)
+        store.dissolveCollection("e2e-trash", deletingDocuments: true)
+        XCTAssertFalse(store.documents.contains { $0.name == "e2e-garden.txt" })
+        XCTAssertTrue(store.documents.contains { $0.name == "e2e-kitchen.txt" })
     }
 
     func testTextAndMarkdownFilesExtractAndRetrieve() async throws {

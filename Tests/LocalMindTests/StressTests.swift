@@ -392,6 +392,9 @@ final class WriteFailureTests: XCTestCase {
         var conversation = Conversation(title: "Keep me")
         conversation.messages.append(ChatMessage(role: .user, content: "small enough to stay uncompressed"))
         store.saveConversation(conversation)
+        // Saves are queued, and a queued save is skipped when a newer one of
+        // the same chat is waiting — so let the good copy reach the disk first.
+        DataStore.waitForPendingSaves()
 
         // Block the compressed path so the next (large) save can't be
         // written — the shape of a full disk or a permissions problem.

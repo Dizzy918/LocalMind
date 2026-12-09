@@ -48,10 +48,25 @@ struct AskLocalMindIntent: AppIntent {
     )
     var keepInHistory: Bool
 
+    @Parameter(
+        title: "Without Markdown",
+        description: "Return the answer as plain text, without the asterisks, pound signs and backticks of its formatting — for a message, an email or a note.",
+        default: false
+    )
+    var plainText: Bool
+
+    @Parameter(
+        title: "Chat",
+        description: "Ask in this chat, so the answer builds on it. Leave empty for a new chat."
+    )
+    var conversation: ConversationEntity?
+
     static var parameterSummary: some ParameterSummary {
         Summary("Ask LocalMind \(\.$prompt)") {
+            \.$conversation
             \.$agentName
             \.$keepInHistory
+            \.$plainText
         }
     }
 
@@ -61,16 +76,24 @@ struct AskLocalMindIntent: AppIntent {
         guard !trimmed.isEmpty else {
             throw AutomationIntentError.emptyPrompt
         }
+        await AppServices.waitUntilReady(needsBackend: true)
         guard AppServices.isReadyForAutomation, let generation = AppServices.generationService else {
             throw AutomationIntentError.notReady
         }
 
+        if let conversation, AppServices.dataStore?.belongsToActiveProfile(conversation.id) != true {
+            throw AutomationIntentError.noSuchChat
+        }
         let answer = try await generation.generateForAutomation(
             prompt: trimmed,
             agentName: agentName,
-            keepInHistory: keepInHistory
+            keepInHistory: keepInHistory,
+            continuing: conversation?.id
         )
-        return .result(value: answer, dialog: IntentDialog(stringLiteral: answer))
+        // What Siri shows or reads out is always plain: it would say the
+        // asterisks.
+        let plain = MarkdownPlainText.convert(answer)
+        return .result(value: plainText ? plain : answer, dialog: IntentDialog(stringLiteral: plain))
     }
 }
 
@@ -110,6 +133,140 @@ struct SearchKnowledgeBaseIntent: AppIntent {
     }
 }
 
+// MARK: - Add a web page to the knowledge base
+
+struct AddWebPageIntent: AppIntent {
+    static var title: LocalizedStringResource = "Add Web Page to LocalMind"
+    static var description = IntentDescription(
+        "Download a web page once and add its text to your LocalMind documents, so chats can cite it.",
+        categoryName: "Knowledge"
+    )
+
+    static var openAppWhenRun: Bool = true
+
+    @Parameter(title: "Web Page", requestValueDialog: "Which page should I add?")
+    var address: URL
+
+    @Parameter(
+        title: "Collection",
+        description: "A collection to file the page in. Leave empty to add it ungrouped."
+    )
+    var collection: String?
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Add \(\.$address) to LocalMind documents") {
+            \.$collection
+        }
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ReturnsValue<String> {
+        guard let url = WebPageImporter.webAddress(from: address.absoluteString) else {
+            throw AutomationIntentError.notAWebAddress
+        }
+        await AppServices.waitUntilReady(needsBackend: false)
+        guard AppServices.isReadyForAutomation else { throw AutomationIntentError.notReady }
+
+        let page: WebPageImporter.Page
+        do {
+            page = try await WebPageImporter.fetch(url)
+        } catch {
+            throw AutomationIntentError.couldNotAdd(error.localizedDescription)
+        }
+        let trimmedCollection = collection?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let added = await KnowledgeBaseStore.shared.addDocument(
+            name: page.name,
+            text: page.text,
+            collection: trimmedCollection?.isEmpty == false ? trimmedCollection : nil,
+            webAddress: url.absoluteString
+        )
+        guard added > 0 else {
+            throw AutomationIntentError.couldNotAdd("The embedding model isn't available right now.")
+        }
+        // As adding one in the app does: documents are only useful switched on.
+        UserDefaults.standard.set(true, forKey: "useKnowledgeBase")
+        return .result(value: page.name)
+    }
+}
+
+// MARK: - Open a chat
+
+/// A chat, as Shortcuts lists and searches them: the signed-in profile's.
+nonisolated struct ConversationEntity: AppEntity, Sendable {
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Chat"
+    static let defaultQuery = ConversationEntityQuery()
+
+    let id: UUID
+    let title: String
+    let lastActive: Date
+
+    var displayRepresentation: DisplayRepresentation {
+        DisplayRepresentation(
+            title: "\(title)",
+            subtitle: "\(lastActive.formatted(.relative(presentation: .named)))"
+        )
+    }
+}
+
+nonisolated struct ConversationEntityQuery: EntityStringQuery {
+    func entities(for identifiers: [UUID]) async throws -> [ConversationEntity] {
+        let wanted = Set(identifiers)
+        return await Self.chats().filter { wanted.contains($0.id) }
+    }
+
+    /// Every word typed, in any order, as the ⌘T picker matches them.
+    func entities(matching string: String) async throws -> [ConversationEntity] {
+        let words = string.split(whereSeparator: \.isWhitespace).map(String.init)
+        return await Self.chats().filter { chat in
+            words.allSatisfy { chat.title.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+        }
+    }
+
+    /// The most recent, as the sidebar lists them.
+    func suggestedEntities() async throws -> [ConversationEntity] {
+        Array(await Self.chats().prefix(30))
+    }
+
+    private static func chats() async -> [ConversationEntity] {
+        await MainActor.run {
+            (AppServices.dataStore?.conversationsForActiveProfile(includeArchived: true) ?? [])
+                .map { ConversationEntity(id: $0.id, title: $0.title, lastActive: $0.updatedAt) }
+        }
+    }
+}
+
+struct OpenConversationIntent: AppIntent {
+    static var title: LocalizedStringResource = "Open LocalMind Chat"
+    static var description = IntentDescription(
+        "Open one of your LocalMind chats, to carry on with it.",
+        categoryName: "Chat"
+    )
+
+    static var openAppWhenRun: Bool = true
+
+    @Parameter(title: "Chat", requestValueDialog: "Which chat?")
+    var conversation: ConversationEntity
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Open \(\.$conversation)")
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        await AppServices.waitUntilReady(needsBackend: false)
+        guard AppServices.isReadyForAutomation, let dataStore = AppServices.dataStore else {
+            throw AutomationIntentError.notReady
+        }
+        guard dataStore.belongsToActiveProfile(conversation.id) else {
+            throw AutomationIntentError.noSuchChat
+        }
+        // With no window open, the next one to open shows it.
+        if FrontWindow.token == nil { FrontWindow.pendingConversationID = conversation.id }
+        NotificationCenter.default.post(name: .openConversation, object: conversation.id)
+        return .result()
+    }
+}
+
 // MARK: - Start a new conversation
 
 struct NewConversationIntent: AppIntent {
@@ -123,6 +280,7 @@ struct NewConversationIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
+        await AppServices.waitUntilReady(needsBackend: false)
         guard AppServices.isReadyForAutomation else { throw AutomationIntentError.notReady }
         NotificationCenter.default.post(name: .newConversation, object: nil)
         return .result()
@@ -134,6 +292,9 @@ struct NewConversationIntent: AppIntent {
 enum AutomationIntentError: Error, CustomLocalizedStringResourceConvertible {
     case notReady
     case emptyPrompt
+    case notAWebAddress
+    case couldNotAdd(String)
+    case noSuchChat
 
     var localizedStringResource: LocalizedStringResource {
         switch self {
@@ -141,6 +302,12 @@ enum AutomationIntentError: Error, CustomLocalizedStringResourceConvertible {
             return "LocalMind isn't ready yet — open it and sign in, then try again."
         case .emptyPrompt:
             return "The prompt was empty."
+        case .notAWebAddress:
+            return "That isn't a web page address. Give it an http or https link."
+        case .couldNotAdd(let reason):
+            return "The page couldn't be added. \(reason)"
+        case .noSuchChat:
+            return "That chat isn't in LocalMind any more, or belongs to another profile."
         }
     }
 }
@@ -172,6 +339,15 @@ struct LocalMindShortcuts: AppShortcutsProvider {
             systemImageName: "doc.text.magnifyingglass"
         )
         AppShortcut(
+            intent: AddWebPageIntent(),
+            phrases: [
+                "Add a web page to \(.applicationName)",
+                "Save this page to \(.applicationName)"
+            ],
+            shortTitle: "Add Web Page",
+            systemImageName: "globe"
+        )
+        AppShortcut(
             intent: NewConversationIntent(),
             phrases: [
                 "New chat in \(.applicationName)",
@@ -179,6 +355,15 @@ struct LocalMindShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "New Chat",
             systemImageName: "square.and.pencil"
+        )
+        AppShortcut(
+            intent: OpenConversationIntent(),
+            phrases: [
+                "Open a chat in \(.applicationName)",
+                "Open a \(.applicationName) chat"
+            ],
+            shortTitle: "Open Chat",
+            systemImageName: "bubble.left.and.bubble.right"
         )
     }
 }
