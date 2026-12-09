@@ -254,6 +254,7 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       sidebar and ⇧⌃Tab the one above, scrolling the list to keep it in view.
       With a search or a tag filter on, they step through what's listed.
 - [ ] Switch profiles: the sidebar and tab strip show only that profile's chats.
+- [ ] Quit, damage `scheduled_runs.json` (e.g. delete its last character), relaunch: automations start empty and the old file sits beside it as `scheduled_runs.json.unreadable-<time>`.
 - [ ] Start a long answer, then sign out (or switch profile) before it ends: it stops, and signing back in shows what it had written, marked stopped.
 - [ ] Make an automation in one profile, switch profiles: Settings → Automations doesn't list it, and it doesn't fire until the first profile signs in again.
 - [ ] Chat → Copy Chat → As Plain Text, paste into TextEdit: the title, each speaker and their words, with no Markdown symbols in the answers.
