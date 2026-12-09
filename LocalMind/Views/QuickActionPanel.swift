@@ -327,6 +327,10 @@ struct QuickActionPanel: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
             if isGenerating { stopGenerating() }
         }
+        // So does signing out: the answer doesn't carry on for the next person.
+        .onReceive(NotificationCenter.default.publisher(for: .profileSignedOut)) { _ in
+            if isGenerating { stopGenerating() }
+        }
     }
     
     private func quickHint(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
@@ -496,7 +500,12 @@ struct QuickActionPanel: View {
         activeRunID = nil
         isGenerating = false
 
-        refreshCurrentConversation()
+        // The stored copy, even when its profile has just signed out: what
+        // the answer had is kept in that profile's own chat.
+        if let id = currentConversation?.id {
+            currentConversation = dataStore.conversations.first { $0.id == id }
+        }
+        defer { refreshCurrentConversation() }
         let (reasoning, answer) = resultText.separatingThinkBlocks
         guard !answer.isEmpty, currentConversation?.messages.last?.role == .user else { return }
         var partial = ChatMessage(role: .assistant, content: answer)
