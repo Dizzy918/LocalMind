@@ -341,6 +341,9 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 - [ ] Press the shortcut with the pointer on a second display: the bubble
       opens there. Its screenshot button captures the screen without the
       bubble in it, and the model can read text in the screenshot.
+- [ ] Turn LocalMind off in Privacy & Security → Screen Recording and press the
+      bubble's screenshot button: a notice explains why, and **Open Settings**
+      goes to that pane.
 - [ ] Select a paragraph in Safari or Notes → right-click → Services →
       **Summarize with LocalMind**. A chat opens titled "Summary: …", the text
       folded as "Selected text", and a summary streams in. **Ask LocalMind**
