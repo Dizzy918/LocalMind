@@ -568,6 +568,15 @@ final class MCPOAuthService {
         cachedClientSecret[serverName] = nil
     }
 
+    /// Signs out and drops the client registration too, for a server that's
+    /// gone or now points somewhere else. Its tokens and client id were
+    /// issued for the old address; a server added later under the same name
+    /// must not be sent them.
+    func forget(serverName: String) {
+        signOut(serverName: serverName)
+        UserDefaults.standard.removeObject(forKey: Self.clientDefaultsKey(for: serverName))
+    }
+
     func isSignedIn(serverName: String) -> Bool {
         MCPTokenStore.load(for: serverName) != nil
     }
