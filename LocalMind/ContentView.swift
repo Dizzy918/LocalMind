@@ -138,7 +138,9 @@ struct ContentView: View {
         FrontWindow.token == nil || FrontWindow.token == windowToken
     }
 
-    var body: some View {
+    /// The window's layout. Its own property: one more modifier in `body`
+    /// was more than the type checker would take.
+    private var currentLayout: some View {
         Group {
             switch layout {
             case .classic: classicLayout
@@ -147,6 +149,10 @@ struct ContentView: View {
         }
         // For the Chat menu, which acts on the front window's chat.
         .focusedSceneValue(\.selectedConversationID, selectedConversationID)
+    }
+
+    var body: some View {
+        currentLayout
         // NOTE: do not put .animation(_:value:) on this Group. Animating the
         // whole shell on selectedConversationID puts the tab strip inside an
         // animated ancestor that competes with its own
