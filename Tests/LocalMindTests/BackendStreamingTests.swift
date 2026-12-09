@@ -213,7 +213,7 @@ final class OpenAICompatibleStreamingTests: XCTestCase {
         }
         try server.start()
         let pasted = try XCTUnwrap(URL(string: server.baseURL.absoluteString + "/v1"))
-        let service = OpenAICompatibleService(baseURL: pasted, model: "m1", displayName: "LM Studio")
+        let service = await MainActor.run { OpenAICompatibleService(baseURL: pasted, model: "m1", displayName: "LM Studio") }
         let up = await service.checkAvailability()
         XCTAssertTrue(up)
         let models = try await service.listModels()
