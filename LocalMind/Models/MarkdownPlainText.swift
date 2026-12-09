@@ -79,9 +79,12 @@ nonisolated enum MarkdownPlainText {
         return indent + inline(body)
     }
 
+    /// A row between pipes, as models write tables. Pipes at both ends, so
+    /// "|x| = 3" stays maths.
     private static func isTableRow(_ line: String) -> Bool {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
-        return trimmed.hasPrefix("|") && trimmed.count > 1 && trimmed.dropFirst().contains("|")
+        return trimmed.count > 2 && trimmed.hasPrefix("|") && trimmed.hasSuffix("|")
+            && trimmed.dropFirst().dropLast().contains("|")
     }
 
     private static func tableCells(_ line: String) -> [String] {
