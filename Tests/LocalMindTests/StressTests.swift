@@ -202,6 +202,10 @@ final class ApprovalQueueStressTests: XCTestCase {
         savedRequireApproval = UserDefaults.standard.object(forKey: "mcpRequireApproval")
         UserDefaults.standard.set(true, forKey: "mcpRequireApproval")
         service = MCPService(dataStore: DataStore(baseDirectoryOverride: testDir))
+        // A chat view is "on screen", so prompts stay in-window. Without one
+        // the service raises a standalone modal alert, which nobody can
+        // dismiss on a headless CI runner: the test then hangs to its limit.
+        service.approvalPresenters = 1
     }
 
     override func tearDown() {
