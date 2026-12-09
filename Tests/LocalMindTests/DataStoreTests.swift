@@ -356,6 +356,24 @@ final class DataStoreTests: XCTestCase {
         XCTAssertTrue(dataStore.conversations.allSatisfy { $0.tags.isEmpty })
     }
 
+    func testDeletingATagLeavesOtherProfilesTagsAlone() {
+        let me = UUID(), other = UUID()
+        var mine = Conversation(title: "Mine", messages: [ChatMessage(role: .user, content: "a")])
+        mine.profileID = me
+        mine.tags = ["work"]
+        var theirs = Conversation(title: "Theirs", messages: [ChatMessage(role: .user, content: "b")])
+        theirs.profileID = other
+        theirs.tags = ["work"]
+        dataStore.saveConversation(mine)
+        dataStore.saveConversation(theirs)
+        dataStore.defaults.set(me.uuidString, forKey: "activeProfileID")
+
+        XCTAssertEqual(dataStore.conversationCount(taggedWith: "Work"), 1)
+        dataStore.deleteTagEverywhere("work")
+        XCTAssertEqual(dataStore.conversations.first { $0.id == mine.id }?.tags, [])
+        XCTAssertEqual(dataStore.conversations.first { $0.id == theirs.id }?.tags, ["work"])
+    }
+
     func testSidebarActionsOnAnOldCopyKeepNewerMessages() {
         // The sidebar row was drawn before the answer finished streaming.
         let rowCopy = savedConversation("Streaming")

@@ -595,10 +595,24 @@ final class DataStore {
     }
 
     /// Drops a tag from every conversation that carries it.
+    /// Takes a tag off every chat of the active profile. Tags are each
+    /// profile's own: another profile's chats keep theirs.
     func deleteTagEverywhere(_ tag: String) {
         let target = tag.lowercased()
-        for conversation in conversations where conversation.tags.contains(target) {
+        for conversation in conversationsTagged(target) {
             removeTag(target, from: conversation)
+        }
+    }
+
+    /// How many of the active profile's chats, archived ones too, carry a tag.
+    func conversationCount(taggedWith tag: String) -> Int {
+        conversationsTagged(tag.lowercased()).count
+    }
+
+    private func conversationsTagged(_ tag: String) -> [Conversation] {
+        let activeID = activeProfileID()
+        return conversations.filter { convo in
+            convo.tags.contains(tag) && convo.profileID == activeID
         }
     }
 

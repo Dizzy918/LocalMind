@@ -315,7 +315,7 @@ struct SidebarView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: { tag in
-            let count = dataStore.conversations.filter { $0.tags.contains(tag.lowercased()) }.count
+            let count = dataStore.conversationCount(taggedWith: tag)
             Text("It comes off \(count == 1 ? "the chat" : "all \(count) chats") it's on. The chats are kept.")
         }
     }
