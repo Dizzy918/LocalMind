@@ -84,7 +84,7 @@ struct KnowledgeHit: Sendable {
     var webAddress: String? = nil
 }
 
-private struct KnowledgeArchive: Codable {
+private nonisolated struct KnowledgeArchive: Codable, Sendable {
     var documents: [KnowledgeDocument]
     var chunks: [KnowledgeChunk]
     var embedderID: String?
@@ -1427,9 +1427,21 @@ final class KnowledgeBaseStore {
             watchedFolders: watchedFolders,
             excludedSourcePaths: excludedSourcePaths.isEmpty ? nil : excludedSourcePaths.sorted()
         )
-        if let data = try? JSONEncoder().encode(archive),
-           (try? data.write(to: fileURL, options: .atomic)) != nil {
-            try? FileManager.default.removeItem(at: legacyFileURL)
+        // It holds every vector, so it can run to tens of megabytes:
+        // encoded and written off the main thread, in order.
+        let url = fileURL, legacyURL = legacyFileURL
+        Self.saveQueue.async {
+            if let data = try? JSONEncoder().encode(archive),
+               (try? data.write(to: url, options: .atomic)) != nil {
+                try? FileManager.default.removeItem(at: legacyURL)
+            }
         }
+    }
+
+    private nonisolated static let saveQueue = DispatchQueue(label: "com.localmind.knowledge-save", qos: .utility)
+
+    /// Blocks until every save asked for so far is on disk.
+    nonisolated static func waitForPendingSaves() {
+        saveQueue.sync {}
     }
 }
