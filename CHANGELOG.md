@@ -116,6 +116,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Searching a large knowledge base, and recalling past chats, is faster: similarity scoring uses Accelerate's vector routines instead of a plain loop.
 - Settings → Chat → Memory counts and forgets only the signed-in profile's remembered exchanges; **Forget everything** used to erase every profile's memory.
 - Automations belong to the profile that made them: they run only while it's signed in (catching up later that day if missed), deliver into its chats, and only it sees them in Settings → Automations. Before, every profile saw every automation, and one could fire into whoever happened to be signed in. Automations made earlier stay shared. Deleting a profile deletes its automations too.
 - An answer that finishes after its profile signed out no longer shows a notification to the profile signed in now.

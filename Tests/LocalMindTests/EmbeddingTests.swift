@@ -27,6 +27,16 @@ final class EmbeddingTests: XCTestCase {
         XCTAssertEqual(EmbeddingService.cosineSimilarity([1, 0], [-1, 0]), -1.0, accuracy: 1e-9)
     }
 
+    func testCosineMatchesTheTextbookFormulaOnEmbeddingSizedVectors() {
+        var generator = SystemRandomNumberGenerator()
+        let a = (0..<512).map { _ in Double.random(in: -1...1, using: &generator) }
+        let b = (0..<512).map { _ in Double.random(in: -1...1, using: &generator) }
+        let dot = zip(a, b).map(*).reduce(0, +)
+        let norms = sqrt(a.map { $0 * $0 }.reduce(0, +)) * sqrt(b.map { $0 * $0 }.reduce(0, +))
+        XCTAssertEqual(EmbeddingService.cosineSimilarity(a, b), dot / norms, accuracy: 1e-9)
+        XCTAssertEqual(EmbeddingService.cosineSimilarity(a, a.map { $0 * 3 }), 1.0, accuracy: 1e-9)
+    }
+
     func testCosineWithMismatchedLengthsIsZero() {
         XCTAssertEqual(EmbeddingService.cosineSimilarity([1, 2, 3], [1, 2]), 0.0)
     }
