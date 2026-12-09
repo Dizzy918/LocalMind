@@ -237,6 +237,25 @@ final class DataStoreTests: XCTestCase {
         XCTAssertEqual(SignInView.deletionMessage(chatCount: 12), "Its 12 chats will be deleted too. This can\u{2019}t be undone.")
     }
 
+    func testLaunchReadsEveryChatPlainOrCompressedAndSkipsBrokenFiles() throws {
+        var saved: [UUID] = []
+        for index in 0..<40 {
+            // Every fourth one is big enough to be stored compressed.
+            let text = index % 4 == 0 ? String(repeating: "long answer ", count: 6_000) : "short \(index)"
+            let convo = Conversation(title: "Chat \(index)", messages: [ChatMessage(role: .user, content: text)])
+            dataStore.saveConversation(convo)
+            saved.append(convo.id)
+        }
+        let folder = testDir.appendingPathComponent("conversations")
+        try Data("not json".utf8).write(to: folder.appendingPathComponent("\(UUID().uuidString).json"))
+        let files = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        XCTAssertTrue(files.contains { $0.hasSuffix(".json.gz") }, "some were compressed")
+
+        let loaded = DataStore.loadConversations(in: folder)
+        XCTAssertEqual(Set(loaded.map(\.id)), Set(saved))
+        XCTAssertEqual(loaded.first { $0.id == saved[0] }?.messages.first?.content.count, 72_000)
+    }
+
     func testUndoIsLetGoByForgettingAndByDeletingEverything() {
         let first = Conversation(title: "First")
         dataStore.saveConversation(first)
