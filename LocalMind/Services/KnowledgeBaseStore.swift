@@ -1517,7 +1517,12 @@ final class KnowledgeBaseStore {
         // It holds every vector, so it can run to tens of megabytes:
         // encoded and written off the main thread, in order.
         let url = fileURL, legacyURL = legacyFileURL
+        let ticket = Self.saveTickets.issue()
         Self.saveQueue.async {
+            // A newer save is queued behind this one and holds everything
+            // this one does: importing fifty files used to encode and write
+            // the whole archive fifty times over.
+            guard Self.saveTickets.isLatest(ticket) else { return }
             do {
                 try JSONEncoder().encode(archive).write(to: url, options: .atomic)
                 try? FileManager.default.removeItem(at: legacyURL)
@@ -1531,6 +1536,7 @@ final class KnowledgeBaseStore {
     nonisolated private static let logger = Logger(subsystem: "com.localmind.app", category: "KnowledgeBase")
 
     private nonisolated static let saveQueue = DispatchQueue(label: "com.localmind.knowledge-save", qos: .utility)
+    private nonisolated static let saveTickets = LatestTicket()
 
     /// Blocks until every save asked for so far is on disk.
     nonisolated static func waitForPendingSaves() {

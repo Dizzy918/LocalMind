@@ -485,3 +485,14 @@ final class SaveFailureReporterTests: XCTestCase {
             lastShown: start, now: start.addingTimeInterval(SaveFailureReporter.quietPeriod)))
     }
 }
+
+final class LatestTicketTests: XCTestCase {
+    func testOnlyTheNewestTicketIsLatest() {
+        let tickets = LatestTicket()
+        let first = tickets.issue()
+        XCTAssertTrue(tickets.isLatest(first))
+        let second = tickets.issue()
+        XCTAssertFalse(tickets.isLatest(first))
+        XCTAssertTrue(tickets.isLatest(second))
+    }
+}
