@@ -364,20 +364,21 @@ nonisolated enum DocumentImporter {
         defer { try? FileManager.default.removeItem(at: workDir) }
         try? FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
 
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
-        process.arguments = ["-qq", "-o", url.path, "-d", workDir.path]
-        // Unread pipes would stall unzip once its warnings filled them.
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        do {
-            try process.run()
-            process.waitUntilExit()
-        } catch {
-            return nil
+        // Only the entries wanted come out: a deck's pictures and videos
+        // can run to hundreds of megabytes that would otherwise be unpacked
+        // just to read a few pages of XML. If a name could be taken for a
+        // wildcard, or picking them out fails, everything is unpacked, as
+        // before.
+        var wanted: [String] = []
+        if let listed = zipEntryNames(of: url) {
+            wanted = listed.filter { name in !name.hasSuffix("/") && predicate("/" + name.lowercased()) }
+            guard !wanted.isEmpty else { return nil }
+            let wildcard = CharacterSet(charactersIn: "[]*?\\")
+            if wanted.contains(where: { name in name.rangeOfCharacter(from: wildcard) != nil }) { wanted = [] }
         }
-        guard process.terminationStatus == 0,
-              let enumerator = FileManager.default.enumerator(atPath: workDir.path) else { return nil }
+        let unpacked = (!wanted.isEmpty && unzip(url, entries: wanted, into: workDir))
+            || unzip(url, entries: [], into: workDir)
+        guard unpacked, let enumerator = FileManager.default.enumerator(atPath: workDir.path) else { return nil }
 
         var matches: [String] = []
         for case let relative as String in enumerator where predicate("/" + relative.lowercased()) {
@@ -394,6 +395,43 @@ nonisolated enum DocumentImporter {
         return entries.isEmpty ? nil : entries
     }
     #endif
+
+    /// Unpacks `entries` of the archive, or all of it when there are none.
+    private static func unzip(_ url: URL, entries: [String], into folder: URL) -> Bool {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
+        process.arguments = ["-qq", "-o", url.path] + entries + ["-d", folder.path]
+        // Unread pipes would stall unzip once its warnings filled them.
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+            process.waitUntilExit()
+        } catch {
+            return false
+        }
+        return process.terminationStatus == 0
+    }
+
+    /// The names of the entries in a zip archive, or nil if it can't be listed.
+    private static func zipEntryNames(of url: URL) -> [String]? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
+        process.arguments = ["-Z1", url.path]
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+        } catch {
+            return nil
+        }
+        // Read before waiting: a long listing fills the pipe and would stall.
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0, let listing = String(data: data, encoding: .utf8) else { return nil }
+        return listing.split(whereSeparator: \.isNewline).map(String.init)
+    }
 
     /// An EPUB's chapters in reading order: the package file's spine. File
     /// names often say nothing about order ("c3f9a.xhtml"), so sorting them

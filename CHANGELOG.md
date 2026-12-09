@@ -115,6 +115,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Adding a Word, PowerPoint, Excel, OpenDocument or EPUB file unpacks only the parts with its text, not its pictures and videos, so a media-heavy deck no longer writes hundreds of megabytes to a temporary folder first.
 - Chat memory and the knowledge base save in the background instead of on the main thread, so a large index no longer makes the window hitch as an answer finishes or documents are added. Quitting waits for the last save.
 - The knowledge base and chat memory save their embeddings packed instead of written out as numbers: the file is about half the size and reads many times faster at launch. The knowledge base moves to knowledge-base.json on the first launch; knowledge.json is removed once the new file is written.
 - Launch reads saved chats on every core at once instead of one file at a time, so a long history opens faster.
