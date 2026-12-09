@@ -118,6 +118,7 @@ final class ChatGenerationService {
     /// keeping nothing. Its answer used to be saved when it finished, which
     /// brought the deleted chat back.
     func discard(conversationID: UUID) {
+        AnswerNotifier.shared.withdraw(conversationID: conversationID)
         tasks[conversationID]?.cancel()
         tasks[conversationID] = nil
         runIDs[conversationID] = nil
@@ -151,7 +152,9 @@ final class ChatGenerationService {
     }
 
     func markSeen(_ conversationID: UUID) {
-        unseenFinished.remove(conversationID)
+        if unseenFinished.remove(conversationID) != nil {
+            AnswerNotifier.shared.withdraw(conversationID: conversationID)
+        }
     }
 
     /// How many conversations are generating right now.
