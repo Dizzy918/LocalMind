@@ -134,6 +134,12 @@ struct ChatView: View {
                 .keyboardShortcut("f", modifiers: .command)
                 .opacity(0)
 
+            // ⌘L puts the cursor back in the message box, from a message,
+            // the find field or anywhere else in the chat.
+            Button("") { isInputFocused = true }
+                .keyboardShortcut("l", modifiers: .command)
+                .opacity(0)
+
             // ⌘G and ⇧⌘G go to the next and previous match, as across macOS.
             Button("") { if isChatSearching { stepMatch(1) } }
                 .keyboardShortcut("g", modifiers: .command)

@@ -1127,6 +1127,7 @@ struct SidebarView: View {
                 shortcutRow("↑ ↓", "Cycle previous prompts")
                 shortcutRow("⌘F", "Search this conversation")
                 shortcutRow("⌘G / ⇧⌘G", "Next / previous match")
+                shortcutRow("⌘L", "Go to the message box")
                 shortcutRow("⌘+ / ⌘− / ⌘0", "Bigger / smaller / standard text")
                 shortcutRow("⌥⌘F", "Search all chats")
                 shortcutRow("Esc", "Exit search")
