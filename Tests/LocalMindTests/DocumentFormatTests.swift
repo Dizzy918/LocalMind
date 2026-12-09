@@ -380,3 +380,27 @@ final class KnowledgeBaseFilterTests: XCTestCase {
         XCTAssertTrue(KnowledgeBaseView.document(report, matches: "  "))
     }
 }
+
+final class OversizedTextFileTests: XCTestCase {
+    func testTextFileOverTheCapIsNotRead() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LocalMindTests-huge-\(UUID().uuidString).log")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data("start".utf8).write(to: url)
+        // Sparse: takes no real space on disk.
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.truncate(atOffset: UInt64(DocumentImporter.maxTextFileBytes) + 1)
+        try handle.close()
+
+        XCTAssertNil(DocumentImporter.readText(at: url))
+        XCTAssertNil(DocumentImporter.extractText(from: url))
+    }
+
+    func testTextFileUnderTheCapIsRead() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LocalMindTests-small-\(UUID().uuidString).log")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data("hello".utf8).write(to: url)
+        XCTAssertEqual(DocumentImporter.readText(at: url), "hello")
+    }
+}

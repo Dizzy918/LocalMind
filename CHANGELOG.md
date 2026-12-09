@@ -118,6 +118,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- A text file over 50 MB (a log or a data dump, usually) is no longer read into memory and indexed. A growing log in a watched folder used to be re-read whole on every change.
 - When a save fails (for example, the disk is full), an alert now says so, instead of the failure only going to the log. A run of failures shows one alert every 10 minutes at most.
 - VoiceOver reads the tool names in the collapsed sidebar, and which one is selected, instead of the icons' names.
 - If the saved MCP server list can't be read, a copy is now kept before the list is next saved.
