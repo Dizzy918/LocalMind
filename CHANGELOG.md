@@ -116,6 +116,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- After switching profiles, the floating bubble starts a new chat instead of showing, and sending into, the previous profile's chat.
 - Scrolling a long chat no longer re-reads every message's Markdown, or re-colours its code, as rows come back into view.
 - Searching the sidebar with a long history checks chats on every core, so typing in the search field keeps up.
 - Quitting while an answer is being written, in a chat or the menu bar panel, keeps what it had written so far, as the Stop button does; it used to be lost.
