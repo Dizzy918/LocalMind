@@ -25,6 +25,53 @@ nonisolated struct KnowledgeChunk: Codable, Identifiable, Sendable {
     let documentID: UUID
     let text: String
     let embedding: [Double]
+
+    enum CodingKeys: String, CodingKey {
+        case id, documentID, text
+        /// The vector as numbers in JSON, as archives before 1.0 hold it.
+        case embedding
+        /// The vector as packed 64-bit floats: about half the size of the
+        /// numbers written out, and many times quicker to read at launch.
+        case vector
+    }
+}
+
+nonisolated extension KnowledgeChunk {
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        documentID = try container.decode(UUID.self, forKey: .documentID)
+        text = try container.decode(String.self, forKey: .text)
+        if let packed = try container.decodeIfPresent(Data.self, forKey: .vector) {
+            embedding = Self.unpack(packed)
+        } else {
+            embedding = try container.decode([Double].self, forKey: .embedding)
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(documentID, forKey: .documentID)
+        try container.encode(text, forKey: .text)
+        try container.encode(Self.pack(embedding), forKey: .vector)
+    }
+
+    /// Little-endian, so an archive reads the same on any Mac.
+    static func pack(_ vector: [Double]) -> Data {
+        let bits = vector.map { $0.bitPattern.littleEndian }
+        return bits.withUnsafeBytes { Data($0) }
+    }
+
+    static func unpack(_ data: Data) -> [Double] {
+        let count = data.count / MemoryLayout<UInt64>.size
+        return data.withUnsafeBytes { raw in
+            (0..<count).map { index in
+                let bits = raw.loadUnaligned(fromByteOffset: index * MemoryLayout<UInt64>.size, as: UInt64.self)
+                return Double(bitPattern: UInt64(littleEndian: bits))
+            }
+        }
+    }
 }
 
 nonisolated struct KnowledgeDocument: Codable, Identifiable, Sendable {
@@ -759,6 +806,10 @@ final class KnowledgeBaseStore {
         didSet { lexicalIndexCache = nil }
     }
     private let fileURL: URL
+    /// Where archives with the vectors written out as numbers were kept.
+    /// Read when there's nothing newer, and removed once the new file is
+    /// written.
+    private let legacyFileURL: URL
     private var watcher: FolderWatcher?
 
     /// BM25 index over `chunks`, built lazily and dropped whenever the corpus
@@ -785,7 +836,8 @@ final class KnowledgeBaseStore {
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("LocalMind", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        fileURL = dir.appendingPathComponent("knowledge.json")
+        fileURL = dir.appendingPathComponent("knowledge-base.json")
+        legacyFileURL = dir.appendingPathComponent("knowledge.json")
         load()
         startWatchingIfNeeded()
     }
@@ -1362,13 +1414,16 @@ final class KnowledgeBaseStore {
     // MARK: - Persistence
 
     private func load() {
-        guard let data = try? Data(contentsOf: fileURL),
+        let source = FileManager.default.fileExists(atPath: fileURL.path) ? fileURL : legacyFileURL
+        guard let data = try? Data(contentsOf: source),
               let archive = try? JSONDecoder().decode(KnowledgeArchive.self, from: data) else { return }
         documents = archive.documents
         chunks = archive.chunks
         embedderID = archive.embedderID ?? "apple"
         watchedFolders = archive.watchedFolders ?? []
         excludedSourcePaths = Set(archive.excludedSourcePaths ?? [])
+        // Rewritten once in the compact form, so later launches are quick.
+        if source == legacyFileURL { writeArchive() }
     }
 
     private func save() {
@@ -1388,8 +1443,9 @@ final class KnowledgeBaseStore {
             watchedFolders: watchedFolders,
             excludedSourcePaths: excludedSourcePaths.isEmpty ? nil : excludedSourcePaths.sorted()
         )
-        if let data = try? JSONEncoder().encode(archive) {
-            try? data.write(to: fileURL, options: .atomic)
+        if let data = try? JSONEncoder().encode(archive),
+           (try? data.write(to: fileURL, options: .atomic)) != nil {
+            try? FileManager.default.removeItem(at: legacyFileURL)
         }
     }
 }

@@ -402,3 +402,34 @@ final class CollectionSubscriptionTests: XCTestCase {
         XCTAssertEqual(KnowledgeBaseStore.renamingSubscription(["Work"], from: "Notes", to: "Journal"), ["Work"])
     }
 }
+
+final class KnowledgeChunkArchiveTests: XCTestCase {
+    func testVectorsSurviveBeingPackedExactly() throws {
+        let vector = [0.0, -1.5, .pi, 1e-300, -0.000123456789, .greatestFiniteMagnitude]
+        let chunk = KnowledgeChunk(id: UUID(), documentID: UUID(), text: "hello", embedding: vector)
+        let data = try JSONEncoder().encode(chunk)
+        let decoded = try JSONDecoder().decode(KnowledgeChunk.self, from: data)
+        XCTAssertEqual(decoded.embedding, vector)
+        XCTAssertEqual(decoded.text, "hello")
+        let json = try XCTUnwrap(String(data: data, encoding: .utf8))
+        XCTAssertTrue(json.contains("\"vector\""))
+        XCTAssertFalse(json.contains("\"embedding\""), "the long form isn't written any more")
+    }
+
+    func testAnArchiveFromBeforeStillReads() throws {
+        let id = UUID(), document = UUID()
+        let old = """
+        {"id":"\(id.uuidString)","documentID":"\(document.uuidString)","text":"old","embedding":[0.25,-0.5,1]}
+        """
+        let decoded = try JSONDecoder().decode(KnowledgeChunk.self, from: Data(old.utf8))
+        XCTAssertEqual(decoded.embedding, [0.25, -0.5, 1])
+        XCTAssertEqual(decoded.id, id)
+    }
+
+    func testPackedIsSmallerThanWrittenOut() throws {
+        let vector = (0..<512).map { _ in Double.random(in: -1...1) }
+        let packed = try JSONEncoder().encode(KnowledgeChunk.pack(vector))
+        let written = try JSONEncoder().encode(vector)
+        XCTAssertLessThan(packed.count, written.count * 2 / 3)
+    }
+}
