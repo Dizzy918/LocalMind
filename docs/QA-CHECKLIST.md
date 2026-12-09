@@ -254,6 +254,7 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       sidebar and ⇧⌃Tab the one above, scrolling the list to keep it in view.
       With a search or a tag filter on, they step through what's listed.
 - [ ] Switch profiles: the sidebar and tab strip show only that profile's chats.
+- [ ] Start a focus session, sign out: it stops. Sign in as another profile: the Focus Timer's history doesn't list the first profile's sessions.
 - [ ] Make the data folder read-only (`chmod a-w`), send a message: one "couldn't save" alert appears, not one per save. Restore with `chmod u+w`.
 - [ ] Quit, damage `scheduled_runs.json` (e.g. delete its last character), relaunch: automations start empty and the old file sits beside it as `scheduled_runs.json.unreadable-<time>`.
 - [ ] Start a long answer, then sign out (or switch profile) before it ends: it stops, and signing back in shows what it had written, marked stopped.

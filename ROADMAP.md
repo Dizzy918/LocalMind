@@ -13,7 +13,7 @@ What's planned for LocalMind, roughly in order. This is a living document — it
 ## Shipped
 
 - **Faster with long histories** — chats load on every core at launch, save in the background, and search runs in parallel; knowledge-base retrieval is vectorised and off the main thread
-- **Profiles that keep to themselves** — chats, tags, automations and remembered exchanges stay with the profile that made them, and a profile can be deleted with everything it owns
+- **Profiles that keep to themselves** — chats, tags, automations, focus sessions and remembered exchanges stay with the profile that made them, and a profile can be deleted with everything it owns
 - **Chip-aware model recommendation** — onboarding weighs the processor (Intel, base M-series, Pro/Max/Ultra) as well as memory
 - **Pipeline step transcripts** — each step shows what it was sent, how long it took, and its output, ready to copy
 - **Knowledge base collection manager** — rename, merge, ungroup or delete collections; agents and projects follow a rename

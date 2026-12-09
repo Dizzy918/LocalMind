@@ -50,7 +50,7 @@ struct FocusTimerView: View {
                     goalSection
                     
                     // Session history
-                    if !dataStore.focusSessions.isEmpty {
+                    if !dataStore.focusSessionsForActiveProfile.isEmpty {
                         historySection
                     }
                     
@@ -290,13 +290,13 @@ struct FocusTimerView: View {
                 
                 Spacer()
                 
-                let completedCount = dataStore.focusSessions.filter(\.wasCompleted).count
+                let completedCount = dataStore.focusSessionsForActiveProfile.filter(\.wasCompleted).count
                 Text("\(completedCount) completed")
                     .font(AppTheme.Typography.captionSecondary)
                     .foregroundStyle(AppTheme.Colors.accentGreen)
             }
             
-            ForEach(dataStore.focusSessions.prefix(5)) { session in
+            ForEach(dataStore.focusSessionsForActiveProfile.prefix(5)) { session in
                 HStack(spacing: AppTheme.Spacing.md) {
                     Image(systemName: session.wasCompleted ? "checkmark.circle.fill" : "xmark.circle")
                         .font(.system(size: 16))
