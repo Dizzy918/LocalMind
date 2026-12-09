@@ -263,14 +263,19 @@ final class ChatMemoryStore {
         guard Self.isEnabled, !entries.isEmpty,
               await provider.probe(),
               let queryVector = await provider.embed(query) else { return [] }
-        return entries
-            .filter { $0.conversationID != conversationID }
-            .filter { allowed?.contains($0.conversationID) ?? true }
-            .map { (entry: $0, score: EmbeddingService.cosineSimilarity(queryVector, $0.embedding)) }
-            .filter { $0.score >= threshold }
-            .sorted { $0.score > $1.score }
-            .prefix(topK)
-            .map { ChatMemoryHit(title: $0.entry.title, text: $0.entry.text, date: $0.entry.updatedAt) }
+        // Scored off the main actor, as the knowledge base is: years of
+        // chats are a lot of vectors.
+        let candidates = entries
+        return await Task.detached(priority: .userInitiated) {
+            candidates
+                .filter { $0.conversationID != conversationID }
+                .filter { allowed?.contains($0.conversationID) ?? true }
+                .map { (entry: $0, score: EmbeddingService.cosineSimilarity(queryVector, $0.embedding)) }
+                .filter { $0.score >= threshold }
+                .sorted { $0.score > $1.score }
+                .prefix(topK)
+                .map { ChatMemoryHit(title: $0.entry.title, text: $0.entry.text, date: $0.entry.updatedAt) }
+        }.value
     }
 
     // MARK: - Chunking
