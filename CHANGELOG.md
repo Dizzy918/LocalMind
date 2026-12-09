@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Chat → Delete… deletes the front window's chat, after asking; Edit → Undo brings it back, as from the sidebar.
 - Control-click the sidebar's ARCHIVED header → Delete All Archived… clears out archived chats in one go, after asking.
 - Settings → Data → Delete This Profile's Chats…, when there is more than one profile: clears your chats without touching anyone else's. Clear All Chat History now says it covers every profile.
 - Settings → Profile → Delete Profile… removes a profile and its chats, after saying how many will go; so does Delete Profile… in a profile's context menu on the sign-in screen. Profiles could not be deleted before.

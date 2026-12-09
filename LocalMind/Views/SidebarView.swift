@@ -1001,6 +1001,11 @@ struct SidebarView: View {
     /// Puts "Undo Delete Chat" in the Edit menu. It opens the chat it brings
     /// back in the front window, as the Undo button does.
     private func registerUndo(ofDeleting id: UUID) {
+        Self.registerUndo(ofDeleting: id, in: dataStore, with: undoManager)
+    }
+
+    /// Edit → Undo Delete Chat, for the chat just deleted with `undoable`.
+    static func registerUndo(ofDeleting id: UUID, in dataStore: DataStore, with undoManager: UndoManager?) {
         guard let undoManager else { return }
         // Only the latest delete can be undone.
         undoManager.removeAllActions(withTarget: dataStore)
