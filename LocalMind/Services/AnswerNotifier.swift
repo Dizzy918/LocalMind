@@ -69,11 +69,6 @@ final class AnswerNotifier {
 
     /// The start of an answer on one line, without its thinking or Markdown.
     nonisolated static func preview(of answer: String, limit: Int = 160) -> String {
-        let flattened = MarkdownPlainText.convert(answer.strippingThinkBlocks)
-            .components(separatedBy: .whitespacesAndNewlines)
-            .filter { !$0.isEmpty }
-            .joined(separator: " ")
-        guard flattened.count > limit else { return flattened }
-        return String(flattened.prefix(limit)).trimmingCharacters(in: .whitespaces) + "…"
+        MarkdownPlainText.oneLine(answer.strippingThinkBlocks, limit: limit)
     }
 }

@@ -30,6 +30,17 @@ nonisolated enum MarkdownPlainText {
         return output.joined(separator: "\n")
     }
 
+    /// The start of `markdown` as plain text on one line, cut at `limit`
+    /// characters with "…" — for a notification or a row in a list.
+    static func oneLine(_ markdown: String, limit: Int) -> String {
+        let flattened = convert(markdown)
+            .components(separatedBy: .whitespacesAndNewlines)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+        guard flattened.count > limit else { return flattened }
+        return String(flattened.prefix(limit)).trimmingCharacters(in: .whitespaces) + "…"
+    }
+
     /// One line of prose, or nil for a line that's only Markdown (a table's
     /// alignment row).
     private static func proseLine(_ line: String) -> String? {

@@ -849,7 +849,7 @@ struct ChatView: View {
                 Text(branch.label)
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(AppTheme.Colors.textPrimary)
-                Text("\(branch.messages.count) messages" + (branch.messages.last.map { " · \($0.content.strippingThinkBlocks.prefix(48))" } ?? ""))
+                Text("\(branch.messages.count) messages" + (branch.messages.last.map { " · " + MarkdownPlainText.oneLine($0.content.strippingThinkBlocks, limit: 48) } ?? ""))
                     .font(AppTheme.Typography.captionSecondary)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)

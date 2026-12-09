@@ -83,4 +83,9 @@ final class MarkdownPlainTextTests: XCTestCase {
         let answer = ChatMessage(role: .assistant, content: "<think>Hmm.</think>\n\n**Yes** — see [here](https://x.org).")
         XCTAssertEqual(ConversationExport.plainText(of: answer), "Yes — see here (https://x.org).")
     }
+
+    func testOneLineFlattensAndCuts() {
+        XCTAssertEqual(MarkdownPlainText.oneLine("# Title\n\n**Bold**   words\nhere", limit: 100), "Title Bold words here")
+        XCTAssertEqual(MarkdownPlainText.oneLine("one two three four", limit: 8), "one two…")
+    }
 }
