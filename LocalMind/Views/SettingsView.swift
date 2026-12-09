@@ -478,20 +478,21 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                         Spacer()
                         Button("Forget everything") {
-                            ChatMemoryStore.shared.forgetEverything()
+                            ChatMemoryStore.shared.forget(conversations: profileConversationIDs)
                             memoryEntryCount = 0
                         }
                         .controlSize(.small)
+                        .help("Forgets what was remembered from your chats. Other profiles' memory is left alone.")
                     }
                 }
             }
-            .onAppear { memoryEntryCount = ChatMemoryStore.shared.entryCount }
+            .onAppear { memoryEntryCount = ChatMemoryStore.shared.entryCount(within: profileConversationIDs) }
             .onChange(of: rememberPastChats) { _, enabled in
                 // Backfill the index the moment the feature is switched on.
                 guard enabled else { return }
                 Task {
                     await ChatMemoryStore.shared.syncAll(dataStore.conversations)
-                    memoryEntryCount = ChatMemoryStore.shared.entryCount
+                    memoryEntryCount = ChatMemoryStore.shared.entryCount(within: profileConversationIDs)
                 }
             }
             
@@ -679,6 +680,12 @@ struct SettingsView: View {
         }
     }
     
+    /// The signed-in profile's chats, archived ones too: what Memory counts
+    /// and forgets here.
+    private var profileConversationIDs: Set<UUID> {
+        Set(dataStore.conversationsForActiveProfile(includeArchived: true).map(\.id))
+    }
+
     private var profileChatCount: Int {
         profileStore.currentProfile.map { dataStore.conversationCount(ownedBy: $0.id) } ?? 0
     }
