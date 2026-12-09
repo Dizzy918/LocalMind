@@ -75,6 +75,11 @@ final class MarkdownPlainTextTests: XCTestCase {
         XCTAssertEqual(MarkdownPlainText.convert(markdown), "Name\tScore\nAna\t3 | 4")
     }
 
+    func testAbsoluteValuesArentTakenForATable() {
+        XCTAssertEqual(MarkdownPlainText.convert("If |x| = 3, then x = ±3"), "If |x| = 3, then x = ±3")
+        XCTAssertEqual(MarkdownPlainText.convert("|x| = 3"), "|x| = 3")
+    }
+
     func testRulesBecomeBlankLines() {
         XCTAssertEqual(MarkdownPlainText.convert("Above\n\n---\n\nBelow"), "Above\n\n\n\nBelow")
     }
