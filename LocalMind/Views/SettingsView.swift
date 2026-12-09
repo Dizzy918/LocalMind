@@ -817,7 +817,9 @@ struct SettingsView: View {
     private var aboutTab: some View {
         VStack(spacing: AppTheme.Spacing.xl) {
             Spacer()
-            AppIconMark(size: 104)
+            Image(systemName: "brain.head.profile")
+                .font(.system(size: 64, weight: .light))
+                .foregroundStyle(AppTheme.Colors.accentGradient)
             VStack(spacing: AppTheme.Spacing.sm) {
                 Text("LocalMind")
                     .font(.system(size: 28, weight: .bold, design: .serif))

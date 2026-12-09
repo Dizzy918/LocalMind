@@ -56,7 +56,9 @@ struct OnboardingView: View {
     private var welcomeStep: some View {
         VStack(spacing: AppTheme.Spacing.lg) {
             Spacer()
-            AppIconMark(size: 96)
+            Image(systemName: "brain.head.profile")
+                .font(.system(size: 56))
+                .foregroundStyle(AppTheme.Colors.accentPrimary)
             Text("Welcome to LocalMind")
                 .font(.system(size: 26, weight: .bold))
             Text("A private AI assistant that reads your documents, remembers your conversations, and works on a schedule — without a single byte leaving your Mac.")

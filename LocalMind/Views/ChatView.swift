@@ -1132,7 +1132,9 @@ struct ChatView: View {
 
             VStack(spacing: AppTheme.Spacing.xxl) {
                 VStack(spacing: AppTheme.Spacing.lg) {
-                    AppIconMark(size: 76)
+                    Image(systemName: "brain.head.profile")
+                        .font(.system(size: 44, weight: .light))
+                        .foregroundStyle(AppTheme.Colors.accentGradient)
 
                     Text("What can I help you with?")
                         .font(.system(size: 24, weight: .semibold))
