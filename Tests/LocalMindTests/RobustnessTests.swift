@@ -475,3 +475,13 @@ final class UnreadableFileTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
     }
 }
+
+final class SaveFailureReporterTests: XCTestCase {
+    func testFirstFailureShowsAndRepeatsWaitForTheQuietPeriod() {
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        XCTAssertTrue(SaveFailureReporter.shouldShow(lastShown: nil, now: start))
+        XCTAssertFalse(SaveFailureReporter.shouldShow(lastShown: start, now: start.addingTimeInterval(30)))
+        XCTAssertTrue(SaveFailureReporter.shouldShow(
+            lastShown: start, now: start.addingTimeInterval(SaveFailureReporter.quietPeriod)))
+    }
+}

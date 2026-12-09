@@ -85,6 +85,7 @@ final class ProfileStore {
             try encoder.encode(profile).write(to: profileURL(for: profile.id), options: .atomic)
         } catch {
             Self.logger.error("Profile not saved: \(error.localizedDescription, privacy: .public)")
+            SaveFailureReporter.report(error)
         }
     }
 

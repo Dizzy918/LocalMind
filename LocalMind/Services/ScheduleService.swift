@@ -319,6 +319,7 @@ final class ScheduleService {
             try JSONEncoder().encode(runs).write(to: fileURL, options: .atomic)
         } catch {
             Self.logger.error("Automations not saved: \(error.localizedDescription, privacy: .public)")
+            SaveFailureReporter.report(error)
         }
     }
 

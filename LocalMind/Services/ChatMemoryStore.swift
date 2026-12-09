@@ -346,6 +346,7 @@ final class ChatMemoryStore {
                 try JSONEncoder().encode(archive).write(to: url, options: .atomic)
             } catch {
                 Self.logger.error("Chat memory not saved: \(error.localizedDescription, privacy: .public)")
+                SaveFailureReporter.report(error)
             }
         }
     }

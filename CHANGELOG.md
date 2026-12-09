@@ -118,6 +118,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- When a save fails (for example, the disk is full), an alert now says so, instead of the failure only going to the log. A run of failures shows one alert every 10 minutes at most.
 - VoiceOver reads the tool names in the collapsed sidebar, and which one is selected, instead of the icons' names.
 - If the saved MCP server list can't be read, a copy is now kept before the list is next saved.
 - If the chat memory, automations or knowledge base file can't be read, it is now moved aside as `<name>.unreadable-<time>` instead of being overwritten by the next save, so the data can still be recovered.
