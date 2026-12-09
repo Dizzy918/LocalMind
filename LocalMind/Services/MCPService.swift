@@ -193,6 +193,12 @@ final class MCPService {
             // the Keychain.
             saveConfigs()
         } else {
+            // Kept under another key, so adding a server doesn't erase a
+            // list this version couldn't read.
+            if let data = UserDefaults.standard.data(forKey: "mcpServerConfigs") {
+                UserDefaults.standard.set(data, forKey: "mcpServerConfigs.unreadable")
+                Self.logger.error("Saved MCP servers couldn't be read; kept a copy under mcpServerConfigs.unreadable")
+            }
             serverConfigs = []
         }
     }
