@@ -270,6 +270,11 @@ struct ChatView: View {
             guard note.object as? UUID == conversation.id else { return }
             startPendingFind()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .exportConversation)) { note in
+            guard controlActiveState == .key, !conversation.messages.isEmpty,
+                  let raw = note.object as? String, let format = ExportFormat(rawValue: raw) else { return }
+            exportChat(as: format)
+        }
         .onReceive(NotificationCenter.default.publisher(for: .renameConversation)) { _ in
             guard controlActiveState == .key else { return }
             beginRenaming()
@@ -2101,7 +2106,8 @@ struct ChatView: View {
     
     // MARK: - Export
 
-    enum ExportFormat {
+    /// The raw values are what File → Export As sends.
+    enum ExportFormat: String {
         case markdown, json, plainText, html, pdf
 
         var fileExtension: String {

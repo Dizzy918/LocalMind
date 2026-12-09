@@ -254,6 +254,10 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       sidebar and ⇧⌃Tab the one above, scrolling the list to keep it in view.
       With a search or a tag filter on, they step through what's listed.
 - [ ] Switch profiles: the sidebar and tab strip show only that profile's chats.
+- [ ] File → Export As → Markdown (.md)… on a chat with messages opens a
+      save panel named after the chat, and the file matches the export menu's.
+      With two windows open, only the front one's chat is saved. On a new
+      empty chat, Export As is dimmed.
 - [ ] With a chat showing, the menu bar's Chat menu: Rename… asks for a name;
       Pin moves it under Pinned and the item then reads Unpin; Archive hides
       it from the list; Move to Project lists the projects, its own dimmed;

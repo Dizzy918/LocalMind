@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- **File → Export As** saves the front window's chat as Markdown, plain text, HTML, PDF or JSON, like the export menu above the chat
 - A **Chat** menu in the menu bar renames, pins, archives, moves to a project, duplicates or copies a link to the chat in the front window, without going through the sidebar
 - A conversation exported as plain text (.txt) has its answers without Markdown, the same way Copy as Plain Text gives them
 - The sidebar scrolls to the chat that's showing when it's opened from elsewhere — ⌘T, a link, a notification or Undo — so it's never selected out of sight
