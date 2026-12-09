@@ -75,7 +75,18 @@ final class MCPService {
 
     /// Exposed tool names the user chose to "always allow", persisted across
     /// launches. Revocable in one tap from MCP settings.
-    private var autoApprovedTools: Set<String> = []
+    /// Kept per profile: one person choosing "always allow" for a tool that
+    /// writes files shouldn't let it run unasked in someone else's chats.
+    private var autoApprovedTools: Set<String> {
+        get { autoApprovedByProfile[Self.approvalProfileKey()] ?? [] }
+        set { autoApprovedByProfile[Self.approvalProfileKey()] = newValue }
+    }
+    /// Standing approvals by profile ID ("" before anyone has signed in).
+    private var autoApprovedByProfile: [String: Set<String>] = [:]
+
+    nonisolated private static func approvalProfileKey() -> String {
+        UserDefaults.standard.string(forKey: "activeProfileID") ?? ""
+    }
 
     /// Scheduled reconnect tasks, keyed by server name. Canceled when the
     /// user disables a server or a connect attempt finally succeeds.
@@ -119,16 +130,27 @@ final class MCPService {
     }
 
     private func loadAutoApprovedTools() {
-        if let names = UserDefaults.standard.array(forKey: "mcpAutoApprovedTools") as? [String] {
-            autoApprovedTools = Set(names)
+        if let stored = UserDefaults.standard.dictionary(forKey: "mcpAutoApprovedToolsByProfile") as? [String: [String]] {
+            autoApprovedByProfile = stored.mapValues(Set.init)
+        }
+        // Approvals from before they were kept per profile go to the profile
+        // signed in now, most likely whoever granted them.
+        if let legacy = UserDefaults.standard.array(forKey: "mcpAutoApprovedTools") as? [String] {
+            autoApprovedTools.formUnion(legacy)
+            UserDefaults.standard.removeObject(forKey: "mcpAutoApprovedTools")
+            saveAutoApprovedTools()
         }
     }
 
     private func saveAutoApprovedTools() {
-        UserDefaults.standard.set(Array(autoApprovedTools).sorted(), forKey: "mcpAutoApprovedTools")
+        let stored = autoApprovedByProfile
+            .filter { !$0.value.isEmpty }
+            .mapValues { Array($0).sorted() }
+        UserDefaults.standard.set(stored, forKey: "mcpAutoApprovedToolsByProfile")
     }
 
-    /// How many tools the user has granted standing "always allow" approval to.
+    /// How many tools the signed-in profile has granted standing "always
+    /// allow" approval to.
     var approvedToolCount: Int { autoApprovedTools.count }
 
     /// Names of connected tools that will execute without an approval prompt —
@@ -142,7 +164,8 @@ final class MCPService {
         return names.filter { autoApprovedTools.contains($0) }
     }
 
-    /// Revoke every standing approval so each tool must be confirmed again.
+    /// Revoke the signed-in profile's standing approvals so each tool must be
+    /// confirmed again.
     func resetApprovedTools() {
         autoApprovedTools.removeAll()
         saveAutoApprovedTools()
