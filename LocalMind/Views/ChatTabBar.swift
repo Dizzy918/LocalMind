@@ -364,6 +364,8 @@ struct WindowDragArea: NSViewRepresentable {
 /// configurator that disappears with its branch never gets the chance.
 struct WindowChrome: NSViewRepresentable {
     let mergesTitleBar: Bool
+    /// Told the window the view is in, once it's in one.
+    var onWindow: ((NSWindow) -> Void)? = nil
 
     /// Applies on `viewDidMoveToWindow` rather than a dispatched block.
     ///
@@ -374,6 +376,7 @@ struct WindowChrome: NSViewRepresentable {
     /// living inside it. This hook fires precisely when the window attaches.
     final class ChromeView: NSView {
         var mergesTitleBar = false
+        var onWindow: ((NSWindow) -> Void)?
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -382,6 +385,7 @@ struct WindowChrome: NSViewRepresentable {
 
         func applyChrome() {
             guard let window else { return }
+            onWindow?(window)
 
             // Opt into AppKit's document-window open/close animation.
             // Minimising is untouched — the genie is a WindowServer effect the
@@ -408,11 +412,13 @@ struct WindowChrome: NSViewRepresentable {
     func makeNSView(context: Context) -> ChromeView {
         let view = ChromeView()
         view.mergesTitleBar = mergesTitleBar
+        view.onWindow = onWindow
         return view
     }
 
     func updateNSView(_ nsView: ChromeView, context: Context) {
         nsView.mergesTitleBar = mergesTitleBar
+        nsView.onWindow = onWindow
         nsView.applyChrome()
     }
 }

@@ -111,6 +111,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- A chat started with ⌘N, or opened from a notification, the menu bar panel or a link, brings its window to the front; with Settings or the Focus Timer in front it appeared behind them
 - In the tabbed layout, **⌘W** with Settings or the Focus Timer in front closes that window; it closed a chat tab in the window behind
 - A `localmind://open` link, or an answer's notification, for a chat of another profile on the Mac does nothing, rather than opening that profile's chat
 - **Merge into…** lists only the signed-in profile's chats; it listed every profile's, and merging into another's chat moved the conversation out of sight
