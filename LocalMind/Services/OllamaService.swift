@@ -18,8 +18,7 @@ actor OllamaService: AIServiceProtocol {
     /// memory runs out. Other apps' models are theirs to manage.
     private var modelsUsed: Set<String> = []
 
-    // Nonisolated, as OpenAICompatibleService's is.
-    nonisolated init(baseURL: URL = URL(string: "http://localhost:11434")!, model: String = "qwen3:8b") {
+    init(baseURL: URL = URL(string: "http://localhost:11434")!, model: String = "qwen3:8b") {
         self.baseURL = baseURL
         self.selectedModel = model
     }
