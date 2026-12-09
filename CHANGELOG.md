@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- **⌘T** (File → Open Conversation…) works without tabs too: type part of a chat's name and press Return to open it
 - **Edit → Undo Merge Chats** splits a chat merged with **Merge into…** back into the two it was, as long as nothing has been added to it since
 - **Edit → Undo Delete Message (⌘Z)** puts a message deleted from a chat back where it was
 - The **Ask LocalMind** Shortcuts action has a **Without Markdown** option that returns the answer as plain text, for a message, an email or a note; what Siri shows or reads out is always plain

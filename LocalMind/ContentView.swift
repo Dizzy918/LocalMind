@@ -322,7 +322,8 @@ struct ContentView: View {
             DispatchQueue.main.async { select(id) }
         }
         .onReceive(NotificationCenter.default.publisher(for: .showTabPicker)) { _ in
-            guard isCommandTarget, layout == .tabbed else { return }
+            // Without tabs it's a quick way to any chat by name too.
+            guard isCommandTarget else { return }
             DispatchQueue.main.async { showingTabPicker = true }
         }
     }

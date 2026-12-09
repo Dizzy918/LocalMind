@@ -548,12 +548,12 @@ struct LocalMindApp: App {
                 }
                 .keyboardShortcut("f", modifiers: [.command, .option])
 
-                if layout == .tabbed {
-                    Button("Open Conversation…") {
-                        NotificationCenter.default.post(name: .showTabPicker, object: nil)
-                    }
-                    .keyboardShortcut("t", modifiers: .command)
+                Button("Open Conversation…") {
+                    NotificationCenter.default.post(name: .showTabPicker, object: nil)
+                }
+                .keyboardShortcut("t", modifiers: .command)
 
+                if layout == .tabbed {
                     Button("Reopen Closed Tab") {
                         NotificationCenter.default.post(name: .reopenClosedTab, object: nil)
                     }

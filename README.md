@@ -329,7 +329,8 @@ Config/
 | `Cmd + L` | Put the cursor in the message box |
 | `Cmd + N` | New conversation (new tab in the tabbed layout) |
 | `Cmd + Shift + N` | New window |
-| `Cmd + T` / `Cmd + Shift + T` | Open a conversation in a tab / reopen the closed tab (tabbed layout) |
+| `Cmd + T` | Open a conversation by name (in a tab, in the tabbed layout) |
+| `Cmd + Shift + T` | Reopen the closed tab (tabbed layout) |
 | `Cmd + W` | Close the tab (tabbed layout) or the window |
 | `Ctrl + Tab` / `Ctrl + Shift + Tab` | Next / previous tab, or next / previous chat in the sidebar without tabs |
 | `Cmd + 1` … `Cmd + 9` | The tab at that place; `Cmd + 9` the last |
