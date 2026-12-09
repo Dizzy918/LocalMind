@@ -42,6 +42,10 @@ nonisolated struct ScheduledRun: Identifiable, Codable, Sendable, Hashable {
     /// than this is skipped, so a 9:00 automation made at 15:00 starts
     /// tomorrow instead of firing on the spot. Optional so older runs decode.
     var armedAt: Date?
+    /// The profile that made the run: it fires only while that profile is
+    /// signed in, into its chats, and only it sees the run in Settings. nil
+    /// for runs made before profiles owned them, which every profile shares.
+    var profileID: UUID?
 
     init(
         id: UUID = UUID(),
@@ -54,7 +58,8 @@ nonisolated struct ScheduledRun: Identifiable, Codable, Sendable, Hashable {
         weekday: Int? = nil,
         enabled: Bool = true,
         lastRunDate: Date? = nil,
-        armedAt: Date? = nil
+        armedAt: Date? = nil,
+        profileID: UUID? = nil
     ) {
         self.id = id
         self.name = name
@@ -67,6 +72,12 @@ nonisolated struct ScheduledRun: Identifiable, Codable, Sendable, Hashable {
         self.enabled = enabled
         self.lastRunDate = lastRunDate
         self.armedAt = armedAt
+        self.profileID = profileID
+    }
+
+    /// Whether the signed-in profile `profile` owns or shares this run.
+    func belongs(to profile: UUID?) -> Bool {
+        profileID == nil || profileID == profile
     }
 
     /// Whether `other` fires at different times than this run.
@@ -117,6 +128,18 @@ final class ScheduleService {
         updateTimerState()
     }
 
+    /// The signed-in profile's automations, for Settings.
+    var visibleRuns: [ScheduledRun] {
+        let profile = activeProfileID
+        return runs.filter { $0.belongs(to: profile) }
+    }
+
+    /// Read through the data store's defaults: the store owns that key, and
+    /// in tests it points at an isolated suite.
+    private var activeProfileID: UUID? {
+        dataStore.defaults.string(forKey: "activeProfileID").flatMap(UUID.init(uuidString:))
+    }
+
     // MARK: - CRUD
 
     func save(_ run: ScheduledRun, now: Date = Date()) {
@@ -134,6 +157,7 @@ final class ScheduleService {
             runs[index] = run
         } else {
             if run.enabled, run.armedAt == nil { run.armedAt = now }
+            if run.profileID == nil { run.profileID = activeProfileID }
             runs.append(run)
         }
         persist()
@@ -218,10 +242,11 @@ final class ScheduleService {
         // Reads the profile through the data store's defaults rather than
         // `.standard` — the store owns that key, and in tests it points at an
         // isolated suite so a parallel test process can't flip this check.
-        guard generationService.hasAvailableBackend,
-              dataStore.defaults.string(forKey: "activeProfileID") != nil else { return }
+        guard generationService.hasAvailableBackend, let profile = activeProfileID else { return }
         let calendar = Calendar.current
-        for run in runs where Self.isDue(run, now: now, calendar: calendar) {
+        // Another profile's runs wait for it to sign in; a slot missed
+        // meanwhile still catches up that day, as at launch.
+        for run in runs where run.belongs(to: profile) && Self.isDue(run, now: now, calendar: calendar) {
             fire(run, at: now)
         }
     }
@@ -234,7 +259,7 @@ final class ScheduleService {
     /// Runs an automation immediately, to try it out. Its schedule is left
     /// alone: running the 9:00 briefing at 8:00 doesn't skip the 9:00 run.
     func runNow(_ run: ScheduledRun, now: Date = Date()) {
-        guard canRunNow else { return }
+        guard canRunNow, run.belongs(to: activeProfileID) else { return }
         deliver(run, at: now)
     }
 

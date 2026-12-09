@@ -561,6 +561,39 @@ final class ScheduleServiceLifecycleTests: XCTestCase {
         XCTAssertNil(service.runs.first?.lastRunDate, "a trial run mustn't use up today's slot")
         XCTAssertTrue(ScheduleService.isDue(try XCTUnwrap(service.runs.first), now: monday(hour: 9, minute: 1), calendar: calendar))
     }
+
+    func testRunsBelongToTheProfileThatMadeThem() throws {
+        let mock = MockAIService()
+        mock.chunks = ["Done"]
+        aiManager.setServiceForTesting(mock)
+        let alice = UUID(), bob = UUID()
+        dataStore.defaults.set(alice.uuidString, forKey: "activeProfileID")
+        service.save(ScheduledRun(name: "Alice's", prompt: "hi", hour: 9), now: monday(hour: 8))
+        XCTAssertEqual(service.runs.first?.profileID, alice)
+        XCTAssertEqual(service.visibleRuns.map(\.name), ["Alice's"])
+
+        dataStore.defaults.set(bob.uuidString, forKey: "activeProfileID")
+        XCTAssertTrue(service.visibleRuns.isEmpty, "Bob doesn't see Alice's automation")
+
+        service.save(ScheduledRun(name: "Bob's", prompt: "hi", hour: 9), now: monday(hour: 8))
+        service.runNow(try XCTUnwrap(service.runs.first { $0.profileID == alice }), now: monday(hour: 8))
+        XCTAssertFalse(dataStore.conversations.contains { $0.title.hasPrefix("⏰ Alice") }, "Run Now can't fire another profile's run")
+        service.runNow(try XCTUnwrap(service.runs.first { $0.profileID == bob }), now: monday(hour: 8))
+        let delivered = try XCTUnwrap(dataStore.conversations.first { $0.title.hasPrefix("⏰ Bob") })
+        XCTAssertEqual(delivered.profileID, bob)
+    }
+
+    func testRunsFromBeforeProfilesAreShared() throws {
+        let legacy = ScheduledRun(name: "Old", prompt: "hi")
+        XCTAssertNil(legacy.profileID)
+        XCTAssertTrue(legacy.belongs(to: UUID()))
+        XCTAssertTrue(legacy.belongs(to: nil))
+        var owned = legacy
+        owned.profileID = UUID()
+        XCTAssertFalse(owned.belongs(to: UUID()))
+        let decoded = try JSONDecoder().decode(ScheduledRun.self, from: JSONEncoder().encode(owned))
+        XCTAssertEqual(decoded.profileID, owned.profileID)
+    }
 }
 
 final class SnippetExpansionEdgeTests: XCTestCase {
