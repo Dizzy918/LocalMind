@@ -71,6 +71,11 @@ struct ChatCommands: Commands {
         }
     }
 
+    private func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
     /// The chat as saved; a new chat not yet sent has nothing to act on.
     private var conversation: Conversation? {
         guard let selectedID else { return nil }
@@ -141,6 +146,20 @@ struct ChatCommands: Commands {
                 NSPasteboard.general.setString(ConversationLink.url(for: conversation.id).absoluteString, forType: .string)
             }
             .disabled(conversation == nil)
+
+            // The whole chat, to paste into a note or a message: as the
+            // Markdown and plain-text exports write it.
+            Menu("Copy Chat") {
+                Button("As Markdown") {
+                    guard let conversation else { return }
+                    copy(ConversationExport.markdown(title: conversation.title, messages: conversation.messages))
+                }
+                Button("As Plain Text") {
+                    guard let conversation else { return }
+                    copy(ConversationExport.plainText(title: conversation.title, messages: conversation.messages))
+                }
+            }
+            .disabled(conversation?.messages.isEmpty ?? true)
 
             Divider()
 

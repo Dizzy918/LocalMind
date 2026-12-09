@@ -665,6 +665,16 @@ struct ChatView: View {
                 } label: {
                     Label("Copy as Markdown", systemImage: "doc.on.doc")
                 }
+                Button {
+                    // Answers without their asterisks and pound signs.
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(
+                        ConversationExport.plainText(title: conversation.title, messages: conversation.messages),
+                        forType: .string
+                    )
+                } label: {
+                    Label("Copy as Plain Text", systemImage: "doc.plaintext")
+                }
                 // Mail, Messages, Notes and the rest of the share menu.
                 ShareLink(
                     item: SharedConversation(title: conversation.title, messages: conversation.messages),
