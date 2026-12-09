@@ -254,6 +254,7 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       sidebar and ⇧⌃Tab the one above, scrolling the list to keep it in view.
       With a search or a tag filter on, they step through what's listed.
 - [ ] Switch profiles: the sidebar and tab strip show only that profile's chats.
+- [ ] Control-click ARCHIVED (n) → Delete All Archived…: the count matches, they go, and unarchived chats stay.
 - [ ] Settings → Profile → Delete Profile…: the dialog gives the chat count; deleting signs out, the profile is gone from the sign-in list, and another profile still has all its chats.
 - [ ] Signed out, Control-click a profile on the sign-in screen → Delete Profile…: it asks first, then the profile leaves the list.
 - [ ] With two profiles, Settings → Data → Delete This Profile's Chats…: the count matches; afterwards the other profile still has its chats.
