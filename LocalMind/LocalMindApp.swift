@@ -536,7 +536,9 @@ struct LocalMindApp: App {
                 // Close item in the File menu, so it wins the binding and has to
                 // hand the action back when there are no tabs to close.
                 Button(layout == .tabbed ? "Close Tab" : "Close Window") {
-                    if AppLayout.current == .tabbed {
+                    // With Settings or the Focus Timer in front, ⌘W closes
+                    // that window; it closed a chat tab behind it.
+                    if AppLayout.current == .tabbed, FrontWindow.keyToken != nil {
                         NotificationCenter.default.post(name: .closeCurrentTab, object: nil)
                     } else {
                         NSApp.keyWindow?.performClose(nil)

@@ -17,6 +17,9 @@ import AppKit
 @MainActor
 enum FrontWindow {
     static var token: UUID?
+    /// The chat window that's key right now; nil while another window —
+    /// Settings, the Focus Timer — is in front.
+    static var keyToken: UUID?
     /// A chat to show in the next window that opens: "Open in New Window".
     static var pendingConversationID: UUID?
 }
@@ -257,9 +260,15 @@ struct ContentView: View {
             if state == .key || FrontWindow.token == nil {
                 FrontWindow.token = windowToken
             }
+            if state == .key {
+                FrontWindow.keyToken = windowToken
+            } else if FrontWindow.keyToken == windowToken {
+                FrontWindow.keyToken = nil
+            }
         }
         .onDisappear {
             if FrontWindow.token == windowToken { FrontWindow.token = nil }
+            if FrontWindow.keyToken == windowToken { FrontWindow.keyToken = nil }
         }
         .onReceive(NotificationCenter.default.publisher(for: .newConversation)) { _ in
             guard isCommandTarget else { return }
