@@ -7,6 +7,7 @@
 
 import SwiftUI
 import AppKit
+import os
 
 struct BubbleView: View {
     let aiManager: AIServiceManager
@@ -208,6 +209,8 @@ struct BubbleView: View {
         }
     }
 
+    nonisolated private static let logger = Logger(subsystem: "com.localmind.app", category: "Bubble")
+
     private nonisolated static func captureScreen() async -> Data? {
         await Task.detached(priority: .userInitiated) {
             let url = FileManager.default.temporaryDirectory
@@ -222,7 +225,7 @@ struct BubbleView: View {
                 try task.run()
                 task.waitUntilExit()
             } catch {
-                print("Failed to take screenshot: \(error)")
+                Self.logger.error("Screenshot failed: \(error.localizedDescription, privacy: .public)")
                 return nil
             }
             return try? Data(contentsOf: url)

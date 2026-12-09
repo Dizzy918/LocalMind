@@ -116,6 +116,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Adding a web page now stops downloading as soon as it passes the 25 MB limit (or at once, when the site gives the size up front), instead of loading the whole file into memory first; an error page isn't downloaded at all.
+- MCP and screenshot errors go to the system log (Console, subsystem com.localmind.app) instead of the app's standard output.
 - After switching profiles, the floating bubble and the menu bar panel start a new chat instead of showing, or sending into, the previous profile's chat.
 - Scrolling a long chat no longer re-reads every message's Markdown, or re-colours its code, as rows come back into view.
 - Searching the sidebar with a long history checks chats on every core, so typing in the search field keeps up.
