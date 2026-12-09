@@ -409,7 +409,10 @@ final class OpenAIWireTests: XCTestCase {
                 : ScriptedHTTPServer.json(#"{"data":[]}"#)
         }
         try server.start()
-        let service = OpenAICompatibleService(baseURL: server.baseURL, model: "m", displayName: "LM Studio", apiKey: "  sk-lm-secret \n")
+        let url = server.baseURL
+        let service = await MainActor.run {
+            OpenAICompatibleService(baseURL: url, model: "m", displayName: "LM Studio", apiKey: "  sk-lm-secret \n")
+        }
 
         let up = await service.checkAvailability()
         XCTAssertTrue(up)
@@ -427,7 +430,8 @@ final class OpenAIWireTests: XCTestCase {
     func testNoAuthorizationHeaderWithoutAToken() async throws {
         server = try ScriptedHTTPServer { _ in ScriptedHTTPServer.json(#"{"data":[]}"#) }
         try server.start()
-        let service = OpenAICompatibleService(baseURL: server.baseURL, apiKey: "   ")
+        let url = server.baseURL
+        let service = await MainActor.run { OpenAICompatibleService(baseURL: url, apiKey: "   ") }
         _ = await service.checkAvailability()
         XCTAssertEqual(server.receivedHeaders.count, 1)
         XCTAssertNil(authorizationHeader(in: server.receivedHeaders[0]))
@@ -454,7 +458,8 @@ final class OpenAIWireTests: XCTestCase {
             ScriptedHTTPServer.json(#"{"error":"invalid key"}"#, status: 401)
         }
         try server.start()
-        let service = OpenAICompatibleService(baseURL: server.baseURL, apiKey: "sk-wrong")
+        let url = server.baseURL
+        let service = await MainActor.run { OpenAICompatibleService(baseURL: url, apiKey: "sk-wrong") }
         do {
             _ = try await service.listModels()
             XCTFail("expected an error")
