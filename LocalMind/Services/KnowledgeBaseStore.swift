@@ -1243,10 +1243,15 @@ final class KnowledgeBaseStore {
         var vectorRanking: [UUID] = []
         var vectorScores: [UUID: Double] = [:]
         if let provider = await resolveProvider(), let queryVector = await provider.embed(query) {
-            let scored = searchable
-                .map { (id: $0.id, score: EmbeddingService.cosineSimilarity(queryVector, $0.embedding)) }
-                .filter { $0.score >= threshold }
-                .sorted { $0.score > $1.score }
+            // Off the main actor: a large knowledge base is many thousands
+            // of vectors to score, and the window shouldn't stall meanwhile.
+            let candidates = searchable
+            let scored = await Task.detached(priority: .userInitiated) {
+                candidates
+                    .map { (id: $0.id, score: EmbeddingService.cosineSimilarity(queryVector, $0.embedding)) }
+                    .filter { $0.score >= threshold }
+                    .sorted { $0.score > $1.score }
+            }.value
             vectorRanking = scored.map(\.id)
             vectorScores = Dictionary(scored.map { ($0.id, $0.score) }, uniquingKeysWith: { first, _ in first })
         }
