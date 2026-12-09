@@ -43,6 +43,19 @@ final class FocusTimerModel {
 
     var isActive: Bool { session != nil }
 
+    init() {
+        // A session keeps to its profile: signing out stops it, saved as
+        // stopped early, rather than leave its goal on screen for whoever
+        // signs in next.
+        NotificationCenter.default.addObserver(forName: .profileSignedOut, object: nil, queue: .main) { [weak self] note in
+            guard let id = note.object as? UUID else { return }
+            MainActor.assumeIsolated {
+                guard let self, let owner = self.session?.profileID, owner == id else { return }
+                self.finish(completed: false)
+            }
+        }
+    }
+
     var remainingSeconds: Int {
         guard let endDate else { return 0 }
         return max(0, Int(endDate.timeIntervalSince(now).rounded(.up)))
@@ -57,7 +70,10 @@ final class FocusTimerModel {
     func start(minutes: Int, goal: String, dataStore: DataStore, at date: Date = Date()) {
         stopTicker()
         if let replaced = session { alerts.cancel(replaced) }
-        let session = FocusSession(durationMinutes: max(1, minutes), aiGeneratedGoal: goal, startedAt: date)
+        let session = FocusSession(
+            durationMinutes: max(1, minutes), aiGeneratedGoal: goal, startedAt: date,
+            profileID: dataStore.activeProfileIDForNewItems
+        )
         let endDate = date.addingTimeInterval(TimeInterval(session.durationSeconds))
         self.session = session
         self.dataStore = dataStore

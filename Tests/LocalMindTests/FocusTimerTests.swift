@@ -41,6 +41,33 @@ final class FocusTimerModelTests: XCTestCase {
         super.tearDown()
     }
 
+    func testSessionsKeepToTheirProfile() {
+        let alice = UUID(), bob = UUID()
+        dataStore.defaults.set(alice.uuidString, forKey: "activeProfileID")
+        model.start(minutes: 25, goal: "Alice's report", dataStore: dataStore, at: start)
+        model.finish(completed: true, at: start.addingTimeInterval(60))
+        XCTAssertEqual(dataStore.focusSessionsForActiveProfile.map(\.aiGeneratedGoal), ["Alice's report"])
+
+        dataStore.defaults.set(bob.uuidString, forKey: "activeProfileID")
+        XCTAssertTrue(dataStore.focusSessionsForActiveProfile.isEmpty, "Bob doesn't see Alice's sessions")
+
+        NotificationCenter.default.post(name: .profileDeleted, object: alice)
+        XCTAssertTrue(dataStore.focusSessions.isEmpty, "they go with her profile")
+    }
+
+    func testSigningOutStopsTheProfilesSession() {
+        let alice = UUID()
+        dataStore.defaults.set(alice.uuidString, forKey: "activeProfileID")
+        model.start(minutes: 25, goal: "Alice's report", dataStore: dataStore, at: start)
+
+        NotificationCenter.default.post(name: .profileSignedOut, object: UUID())
+        XCTAssertTrue(model.isActive, "another profile signing out changes nothing")
+
+        NotificationCenter.default.post(name: .profileSignedOut, object: alice)
+        XCTAssertFalse(model.isActive)
+        XCTAssertEqual(dataStore.focusSessions.first?.wasCompleted, false, "saved as stopped early")
+    }
+
     func testCountsDownFromTheEndTime() {
         model.start(minutes: 25, goal: "Write the report", dataStore: dataStore, at: start)
         XCTAssertTrue(model.isActive)

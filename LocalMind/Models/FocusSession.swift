@@ -15,6 +15,9 @@ struct FocusSession: Identifiable, Codable, Sendable {
     var startedAt: Date?
     var completedAt: Date?
     var wasCompleted: Bool
+    /// The profile that ran it. nil for sessions from before profiles kept
+    /// them apart; those are shown to everyone, as before.
+    var profileID: UUID?
 
     init(
         id: UUID = UUID(),
@@ -23,7 +26,8 @@ struct FocusSession: Identifiable, Codable, Sendable {
         userNotes: String = "",
         startedAt: Date? = nil,
         completedAt: Date? = nil,
-        wasCompleted: Bool = false
+        wasCompleted: Bool = false,
+        profileID: UUID? = nil
     ) {
         self.id = id
         self.durationMinutes = durationMinutes
@@ -32,6 +36,7 @@ struct FocusSession: Identifiable, Codable, Sendable {
         self.startedAt = startedAt
         self.completedAt = completedAt
         self.wasCompleted = wasCompleted
+        self.profileID = profileID
     }
 
     var durationSeconds: Int { durationMinutes * 60 }

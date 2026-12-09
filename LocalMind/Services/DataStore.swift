@@ -94,6 +94,7 @@ final class DataStore {
         loadAll()
         adoptOrphansForExistingProfile()
         seedDefaultAgentsIfNeeded()
+        observeProfileDeletion()
     }
 
     /// Test-only initializer that lets the suite point at an isolated
@@ -108,6 +109,16 @@ final class DataStore {
         baseDirectory = baseDirectoryOverride
         ensureDirectories()
         loadAll()
+        observeProfileDeletion()
+    }
+
+    /// A deleted profile's focus sessions go with it. Its chats are deleted
+    /// by whoever deletes the profile, before it goes.
+    private func observeProfileDeletion() {
+        NotificationCenter.default.addObserver(forName: .profileDeleted, object: nil, queue: .main) { [weak self] note in
+            guard let id = note.object as? UUID else { return }
+            MainActor.assumeIsolated { self?.deleteFocusSessions(ownedBy: id) }
+        }
     }
 
     /// Upgrade path: if profiles already exist (user signed in on a prior
@@ -801,6 +812,26 @@ final class DataStore {
     }
 
     // MARK: - Focus Sessions
+
+    /// The signed-in profile's focus sessions, and those from before
+    /// profiles kept them apart.
+    var focusSessionsForActiveProfile: [FocusSession] {
+        let profile = activeProfileID()
+        return focusSessions.filter { $0.profileID == nil || $0.profileID == profile }
+    }
+
+    func deleteFocusSessions(ownedBy profileID: UUID) {
+        let owned = focusSessions.filter { $0.profileID == profileID }
+        guard !owned.isEmpty else { return }
+        focusSessions.removeAll { $0.profileID == profileID }
+        let dir = baseDirectory.appendingPathComponent("focus_sessions")
+        for session in owned {
+            try? fileManager.removeItem(at: dir.appendingPathComponent("\(session.id.uuidString).json"))
+        }
+    }
+
+    /// For a session being started now.
+    var activeProfileIDForNewItems: UUID? { activeProfileID() }
 
     func saveFocusSession(_ session: FocusSession) {
         if let index = focusSessions.firstIndex(where: { $0.id == session.id }) {
