@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Copy a whole chat as plain text, from the chat's export menu or Chat → Copy Chat (which has As Markdown too), to paste where Markdown would show as symbols.
 - Chat → Delete… deletes the front window's chat, after asking; Edit → Undo brings it back, as from the sidebar.
 - Control-click the sidebar's ARCHIVED header → Delete All Archived… clears out archived chats in one go, after asking.
 - Settings → Data → Delete This Profile's Chats…, when there is more than one profile: clears your chats without touching anyone else's. Clear All Chat History now says it covers every profile.
