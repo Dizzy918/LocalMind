@@ -359,6 +359,9 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 ## 8. Updates (2 min)
 
 - [ ] **LocalMind → Check for Updates…** completes without error.
+- [ ] Settings → About: turn **Check for updates automatically** off, relaunch:
+      it's still off, and `defaults read RS.LocalAIHelper SUEnableAutomaticChecks`
+      prints 0. **Check for Updates Now** runs a check.
 - [ ] `SUPublicEDKey` is set in `Config/Info.plist`. **If it is not, updates are
       only protected by the Developer ID signature and this is a release
       blocker** — generate the key with Sparkle's `generate_keys` and add it.
