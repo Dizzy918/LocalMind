@@ -214,6 +214,7 @@ struct ChatTabBar: View {
         .menuIndicator(.hidden)
         .frame(width: 22)
         .help("Recent conversations")
+        .accessibilityLabel("Recent conversations")
     }
 
     /// Safari's sizing rule: tabs share the strip evenly, growing to a cap and
