@@ -270,6 +270,10 @@ struct ChatView: View {
             guard note.object as? UUID == conversation.id else { return }
             startPendingFind()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .renameConversation)) { _ in
+            guard controlActiveState == .key else { return }
+            beginRenaming()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .printConversation)) { _ in
             // Every window's chat hears it; the one in the key window prints.
             guard controlActiveState == .key else { return }
