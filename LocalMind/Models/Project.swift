@@ -25,6 +25,9 @@ nonisolated struct Project: Identifiable, Codable, Sendable, Hashable {
     /// Knowledge collections project chats retrieve from; nil = all documents.
     var knowledgeCollections: [String]?
     let createdAt: Date
+    /// The profile that made it. nil for projects from before profiles kept
+    /// them apart; those are shown to everyone, as before.
+    var profileID: UUID?
 
     init(
         id: UUID = UUID(),
@@ -33,7 +36,8 @@ nonisolated struct Project: Identifiable, Codable, Sendable, Hashable {
         agentID: UUID? = nil,
         systemPrompt: String? = nil,
         knowledgeCollections: [String]? = nil,
-        createdAt: Date = Date()
+        createdAt: Date = Date(),
+        profileID: UUID? = nil
     ) {
         self.id = id
         self.name = name
@@ -42,5 +46,6 @@ nonisolated struct Project: Identifiable, Codable, Sendable, Hashable {
         self.systemPrompt = systemPrompt
         self.knowledgeCollections = knowledgeCollections
         self.createdAt = createdAt
+        self.profileID = profileID
     }
 }

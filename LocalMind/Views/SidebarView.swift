@@ -481,7 +481,7 @@ struct SidebarView: View {
 
     @ViewBuilder
     private var projectsSection: some View {
-        if !dataStore.projects.isEmpty || !isCompact {
+        if !dataStore.projectsForActiveProfile.isEmpty || !isCompact {
             VStack(spacing: AppTheme.Spacing.xs) {
                 if !isCompact {
                     HStack {
@@ -504,12 +504,12 @@ struct SidebarView: View {
                     .padding(.top, AppTheme.Spacing.md)
                 }
 
-                ForEach(dataStore.projects) { project in
+                ForEach(dataStore.projectsForActiveProfile) { project in
                     projectRow(project)
                         .padding(.horizontal, AppTheme.Spacing.sm)
                 }
             }
-            .padding(.bottom, dataStore.projects.isEmpty ? 0 : AppTheme.Spacing.sm)
+            .padding(.bottom, dataStore.projectsForActiveProfile.isEmpty ? 0 : AppTheme.Spacing.sm)
             .confirmationDialog(
                 "Delete the project “\(projectPendingDeletion?.name ?? "")”?",
                 isPresented: Binding(
@@ -534,7 +534,7 @@ struct SidebarView: View {
                      : "Its instructions and defaults are removed. Its \(count == 1 ? "chat moves" : "\(count) chats move") to Chats; none are deleted.")
             }
 
-            if !dataStore.projects.isEmpty {
+            if !dataStore.projectsForActiveProfile.isEmpty {
                 Divider().overlay(AppTheme.Colors.divider)
             }
         }
@@ -834,9 +834,9 @@ struct SidebarView: View {
                                         Label("Merge into…", systemImage: "arrow.triangle.merge")
                                     }
 
-                                    if !dataStore.projects.isEmpty {
+                                    if !dataStore.projectsForActiveProfile.isEmpty {
                                         Menu {
-                                            ForEach(dataStore.projects) { project in
+                                            ForEach(dataStore.projectsForActiveProfile) { project in
                                                 Button {
                                                     dataStore.moveConversation(conversation, toProject: project.id)
                                                 } label: {

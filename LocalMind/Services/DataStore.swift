@@ -112,12 +112,15 @@ final class DataStore {
         observeProfileDeletion()
     }
 
-    /// A deleted profile's focus sessions go with it. Its chats are deleted
+    /// A deleted profile's focus sessions and projects go with it. Its chats are deleted
     /// by whoever deletes the profile, before it goes.
     private func observeProfileDeletion() {
         NotificationCenter.default.addObserver(forName: .profileDeleted, object: nil, queue: .main) { [weak self] note in
             guard let id = note.object as? UUID else { return }
-            MainActor.assumeIsolated { self?.deleteFocusSessions(ownedBy: id) }
+            MainActor.assumeIsolated {
+                self?.deleteFocusSessions(ownedBy: id)
+                self?.deleteProjects(ownedBy: id)
+            }
         }
     }
 
@@ -1069,10 +1072,21 @@ final class DataStore {
 
     // MARK: - Projects
 
+    /// The signed-in profile's projects, and those from before profiles
+    /// kept them apart. Their names and standing instructions can be
+    /// personal, and every profile used to see every one.
+    var projectsForActiveProfile: [Project] {
+        let profile = activeProfileID()
+        return projects.filter { $0.profileID == nil || $0.profileID == profile }
+    }
+
     func saveProject(_ project: Project) {
+        var project = project
         if let index = projects.firstIndex(where: { $0.id == project.id }) {
             projects[index] = project
         } else {
+            // A new project belongs to whoever made it.
+            if project.profileID == nil { project.profileID = activeProfileID() }
             projects.append(project)
         }
         let url = baseDirectory
@@ -1096,6 +1110,12 @@ final class DataStore {
             var freed = conversation
             freed.projectID = nil
             saveConversation(freed)
+        }
+    }
+
+    func deleteProjects(ownedBy profileID: UUID) {
+        for project in projects where project.profileID == profileID {
+            deleteProject(project)
         }
     }
 
