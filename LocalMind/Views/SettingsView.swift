@@ -592,6 +592,12 @@ struct SettingsView: View {
                 Text("Exports all your chat history as a single JSON file.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                Button("Export as Markdown Files…") {
+                    exportMarkdownFiles()
+                }
+                Text("Saves each of your chats as a Markdown file in a new folder, to read or search in Notes, Obsidian or any text editor.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             Section("Import") {
@@ -692,6 +698,48 @@ struct SettingsView: View {
         }
     }
     
+    /// Every chat of the signed-in profile, archived ones too, as a
+    /// Markdown file in a new "LocalMind Chats" folder where the user picks.
+    /// A folder of its own, so nothing already there is overwritten.
+    private func exportMarkdownFiles() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Export"
+        panel.message = "Choose where to put a “LocalMind Chats” folder with a Markdown file for each chat."
+        panel.begin { response in
+            guard response == .OK, let parent = panel.url else { return }
+            let conversations = dataStore.conversationsForActiveProfile(includeArchived: true)
+                .filter { !$0.messages.isEmpty }
+            let fileManager = FileManager.default
+            var folder = parent.appendingPathComponent("LocalMind Chats", isDirectory: true)
+            var number = 2
+            while fileManager.fileExists(atPath: folder.path) {
+                folder = parent.appendingPathComponent("LocalMind Chats \(number)", isDirectory: true)
+                number += 1
+            }
+            do {
+                try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+                let names = ConversationExport.uniqueFileNames(for: conversations.map(\.title), ext: "md")
+                for (conversation, name) in zip(conversations, names) {
+                    let file = folder.appendingPathComponent(name)
+                    let text = ConversationExport.markdown(title: conversation.title, messages: conversation.messages)
+                    try text.write(to: file, atomically: true, encoding: .utf8)
+                    // Sorted by date in the Finder the way they are in the sidebar.
+                    try? fileManager.setAttributes([.modificationDate: conversation.updatedAt], ofItemAtPath: file.path)
+                }
+                NSWorkspace.shared.activateFileViewerSelecting([folder])
+            } catch {
+                let alert = NSAlert()
+                alert.messageText = "The chats couldn't all be exported"
+                alert.informativeText = error.localizedDescription
+                alert.alertStyle = .warning
+                alert.runModal()
+            }
+        }
+    }
+
     // MARK: - About Tab
 
     /// "Version 1.2 (45)", from the app bundle; the tab used to say 1.0
