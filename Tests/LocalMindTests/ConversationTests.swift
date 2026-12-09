@@ -169,6 +169,8 @@ final class GeneratedTitleTests: XCTestCase {
     func testPreambleQuotesAndEmphasisAreRemoved() {
         XCTAssertEqual(ChatView.cleanedTitle(from: "Title: \"Trip Planning for Kyoto\""), "Trip Planning for Kyoto")
         XCTAssertEqual(ChatView.cleanedTitle(from: "**Budget Spreadsheet Formulas**"), "Budget Spreadsheet Formulas")
+        XCTAssertEqual(ChatView.cleanedTitle(from: "Planning a **Kyoto** Trip"), "Planning a Kyoto Trip")
+        XCTAssertEqual(ChatView.cleanedTitle(from: "Using `git rebase` Safely"), "Using git rebase Safely")
         XCTAssertEqual(ChatView.cleanedTitle(from: "Fixing a Leaky Faucet."), "Fixing a Leaky Faucet")
     }
 
