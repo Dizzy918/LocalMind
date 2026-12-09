@@ -254,6 +254,10 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       sidebar and ⇧⌃Tab the one above, scrolling the list to keep it in view.
       With a search or a tag filter on, they step through what's listed.
 - [ ] Switch profiles: the sidebar and tab strip show only that profile's chats.
+- [ ] In Shortcuts, add Open LocalMind Chat: tapping Chat lists recent chats
+      with when each was last active, and typing words of a title narrows
+      them. Run it with LocalMind in the background: it comes forward showing
+      that chat.
 - [ ] In the tabbed layout with two tabs, open Settings (⌘,) and press ⌘W:
       Settings closes and both tabs are still open. ⌘W in the chat window
       then closes a tab.
