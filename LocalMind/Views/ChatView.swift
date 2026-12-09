@@ -100,6 +100,8 @@ struct ChatView: View {
 
     // Prompt library (saved snippets, inserted from the input bar)
     @State private var showingSnippets = false
+    /// A saved prompt waiting on "Delete?".
+    @State private var snippetPendingDeletion: PromptSnippet?
     @State private var newSnippetTitle = ""
 
     @Environment(\.openSettings) private var openSettingsAction
@@ -1498,7 +1500,7 @@ struct ChatView: View {
                                 .help(snippet.text)
 
                                 Button {
-                                    dataStore.deletePromptSnippet(snippet)
+                                    snippetPendingDeletion = snippet
                                 } label: {
                                     Image(systemName: "trash").font(.system(size: 10))
                                 }
@@ -1547,6 +1549,20 @@ struct ChatView: View {
         }
         .padding(AppTheme.Spacing.lg)
         .frame(width: 320)
+        .confirmationDialog(
+            "Delete the saved prompt “\(snippetPendingDeletion?.title ?? "")”?",
+            isPresented: Binding(
+                get: { snippetPendingDeletion != nil },
+                set: { if !$0 { snippetPendingDeletion = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: snippetPendingDeletion
+        ) { snippet in
+            Button("Delete", role: .destructive) {
+                dataStore.deletePromptSnippet(snippet)
+            }
+            Button("Cancel", role: .cancel) {}
+        }
     }
 
     /// The saved prompts offered for a "/" typed in the message box.
