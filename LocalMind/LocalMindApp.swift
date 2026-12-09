@@ -504,6 +504,9 @@ struct LocalMindApp: App {
                         // that would run it. The registry terminates the child
                         // processes directly, with no suspension.
                         MCPProcessRegistry.shared.terminateAll()
+                        // Chat memory saves in the background; let the last
+                        // one land.
+                        ChatMemoryStore.waitForPendingSaves()
                         // A focus session still running is saved as stopped
                         // rather than lost, and its alert is taken back.
                         MainActor.assumeIsolated {

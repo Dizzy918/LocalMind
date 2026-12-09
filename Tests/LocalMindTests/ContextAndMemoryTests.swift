@@ -127,6 +127,9 @@ final class ChatMemoryStoreTests: XCTestCase {
 
     override func tearDown() {
         UserDefaults.standard.set(savedFlag, forKey: "rememberPastChats")
+        // Saves land in the background; one still queued would write the
+        // file again after it's removed.
+        ChatMemoryStore.waitForPendingSaves()
         try? FileManager.default.removeItem(at: fileURL)
         store = nil
         super.tearDown()
