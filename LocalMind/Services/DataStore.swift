@@ -646,9 +646,11 @@ final class DataStore {
                 ?? content.endIndex
             let prefix = start > content.startIndex ? "…" : ""
             let suffix = end < content.endIndex ? "…" : ""
-            return prefix + content[start..<end]
-                .replacingOccurrences(of: "\n", with: " ")
-                .trimmingCharacters(in: .whitespaces) + suffix
+            // Read as the chat shows it: "**Kyoto**" without its asterisks.
+            let excerpt = MarkdownPlainText.inline(
+                content[start..<end].replacingOccurrences(of: "\n", with: " ")
+            )
+            return prefix + excerpt.trimmingCharacters(in: .whitespaces) + suffix
         }
         return nil
     }
