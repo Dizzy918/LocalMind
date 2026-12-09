@@ -169,6 +169,14 @@ final class ChatGenerationService {
         }
     }
 
+    /// Clears the unread dot on whichever of these chats have one.
+    func markAllSeen(_ conversationIDs: Set<UUID>) {
+        let seen = unseenFinished.intersection(conversationIDs)
+        guard !seen.isEmpty else { return }
+        unseenFinished.subtract(seen)
+        for id in seen { AnswerNotifier.shared.withdraw(conversationID: id) }
+    }
+
     /// How many conversations are generating right now.
     var activeGenerationCount: Int {
         live.values.filter(\.isStreaming).count
