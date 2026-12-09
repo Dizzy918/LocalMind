@@ -256,6 +256,7 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 - [ ] Switch profiles: the sidebar and tab strip show only that profile's chats.
 - [ ] Settings → Profile → Delete Profile…: the dialog gives the chat count; deleting signs out, the profile is gone from the sign-in list, and another profile still has all its chats.
 - [ ] Signed out, Control-click a profile on the sign-in screen → Delete Profile…: it asks first, then the profile leaves the list.
+- [ ] With two profiles, Settings → Data → Delete This Profile's Chats…: the count matches; afterwards the other profile still has its chats.
 - [ ] With Settings in front of the chat window, press ⌘N: the chat window
       comes forward with a new chat. Minimize the chat window and use the
       menu bar panel's Open in Chat: the window comes back showing that chat.

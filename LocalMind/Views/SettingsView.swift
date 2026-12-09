@@ -22,6 +22,7 @@ struct SettingsView: View {
     /// What the data folder takes on disk; nil until it's been measured.
     @State private var dataFolderSize: Int64?
     @State private var confirmingClearHistory = false
+    @State private var confirmingClearProfileHistory = false
 
     /// Optional deep-link tab. Anything in the app that wants Settings to
     /// land on a specific tab writes the tab's rawValue to this UserDefaults
@@ -634,11 +635,31 @@ struct SettingsView: View {
             }
 
             Section("Danger Zone") {
+                if profileStore.profiles.count > 1, profileStore.currentProfile != nil {
+                    Button("Delete This Profile\u{2019}s Chats\u{2026}") {
+                        confirmingClearProfileHistory = true
+                    }
+                    .foregroundStyle(AppTheme.Colors.statusOffline)
+                    .confirmationDialog(
+                        "Delete \(profileChatCount) chat\(profileChatCount == 1 ? "" : "s")?",
+                        isPresented: $confirmingClearProfileHistory,
+                        titleVisibility: .visible
+                    ) {
+                        Button("Delete", role: .destructive) {
+                            if let id = profileStore.currentProfile?.id {
+                                dataStore.deleteConversations(ownedBy: id)
+                            }
+                        }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text("Every chat of \u{201C}\(profileStore.currentProfile?.displayName ?? "")\u{201D}, archived ones too, will be permanently deleted. Other profiles keep theirs.")
+                    }
+                }
                 Button("Clear All Chat History") {
                     confirmingClearHistory = true
                 }
                 .foregroundStyle(AppTheme.Colors.statusOffline)
-                Text("This action cannot be undone. It will delete all stored messages.")
+                Text("This action cannot be undone. It will delete all stored messages, under every profile.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -658,6 +679,10 @@ struct SettingsView: View {
         }
     }
     
+    private var profileChatCount: Int {
+        profileStore.currentProfile.map { dataStore.conversationCount(ownedBy: $0.id) } ?? 0
+    }
+
     private func importConversations() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [UTType(filenameExtension: "json") ?? .data]
