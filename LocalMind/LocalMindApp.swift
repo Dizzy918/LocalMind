@@ -319,6 +319,12 @@ struct LocalMindApp: App {
                 NotificationCenter.default.post(name: .newConversation, object: nil)
                 return
             }
+            // With the id of one of the profile's chats (Copy Link gives
+            // it), the question goes to that chat.
+            if let raw = value("id"), let id = UUID(uuidString: raw),
+               askInExistingChat(id, prompt: prompt) {
+                return
+            }
             startQuickAsk(prompt: prompt, agentName: value("agent"))
 
         default:
@@ -357,6 +363,21 @@ struct LocalMindApp: App {
 
     /// Shared entry point for external asks (URL scheme, Services menu):
     /// creates a conversation, opens it, and starts generating.
+    /// Asks in a chat already there and shows it. False when it isn't the
+    /// signed-in profile's or is still answering, for a new chat instead.
+    private func askInExistingChat(_ id: UUID, prompt: String) -> Bool {
+        guard sharedDataStore.belongsToActiveProfile(id),
+              !sharedGenerationService.isStreaming(id),
+              var conversation = sharedDataStore.conversations.first(where: { $0.id == id }) else { return false }
+        conversation.messages.append(ChatMessage(role: .user, content: prompt))
+        conversation.updatedAt = Date()
+        sharedDataStore.saveConversation(conversation)
+        if FrontWindow.token == nil { FrontWindow.pendingConversationID = id }
+        NotificationCenter.default.post(name: .openConversation, object: id)
+        sharedGenerationService.start(conversationID: id)
+        return true
+    }
+
     private func startQuickAsk(prompt: String, agentName: String?, title: String? = nil) {
         var conversation = Conversation(
             title: title ?? Conversation.provisionalTitle(from: prompt) ?? "New Conversation",

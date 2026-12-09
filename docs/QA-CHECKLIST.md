@@ -254,6 +254,8 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       sidebar and ⇧⌃Tab the one above, scrolling the list to keep it in view.
       With a search or a tag filter on, they step through what's listed.
 - [ ] Switch profiles: the sidebar and tab strip show only that profile's chats.
+- [ ] Copy Link on a chat, then in Terminal: open "localmind://ask?prompt=Thanks&id=" followed
+      by the id from that link. The chat opens with "Thanks" added and answered.
 - [ ] In Shortcuts, add Open LocalMind Chat: tapping Chat lists recent chats
       with when each was last active, and typing words of a title narrows
       them. Run it with LocalMind in the background: it comes forward showing
