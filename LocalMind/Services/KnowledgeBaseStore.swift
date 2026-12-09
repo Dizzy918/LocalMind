@@ -1455,8 +1455,14 @@ final class KnowledgeBaseStore {
 
     private func load() {
         let source = FileManager.default.fileExists(atPath: fileURL.path) ? fileURL : legacyFileURL
-        guard let data = try? Data(contentsOf: source),
-              let archive = try? JSONDecoder().decode(KnowledgeArchive.self, from: data) else { return }
+        guard let data = try? Data(contentsOf: source) else { return }
+        let archive: KnowledgeArchive
+        do {
+            archive = try JSONDecoder().decode(KnowledgeArchive.self, from: data)
+        } catch {
+            UnreadableFile.setAside(source, error: error)
+            return
+        }
         documents = archive.documents
         chunks = archive.chunks
         embedderID = archive.embedderID ?? "apple"

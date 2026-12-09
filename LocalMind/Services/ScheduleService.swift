@@ -306,9 +306,12 @@ final class ScheduleService {
     // MARK: - Persistence
 
     private func load() {
-        guard let data = try? Data(contentsOf: fileURL),
-              let decoded = try? JSONDecoder().decode([ScheduledRun].self, from: data) else { return }
-        runs = decoded
+        guard let data = try? Data(contentsOf: fileURL) else { return }
+        do {
+            runs = try JSONDecoder().decode([ScheduledRun].self, from: data)
+        } catch {
+            UnreadableFile.setAside(fileURL, error: error)
+        }
     }
 
     private func persist() {

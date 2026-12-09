@@ -319,8 +319,14 @@ final class ChatMemoryStore {
     // MARK: - Persistence
 
     private func load() {
-        guard let data = try? Data(contentsOf: fileURL),
-              let archive = try? JSONDecoder().decode(ChatMemoryArchive.self, from: data) else { return }
+        guard let data = try? Data(contentsOf: fileURL) else { return }
+        let archive: ChatMemoryArchive
+        do {
+            archive = try JSONDecoder().decode(ChatMemoryArchive.self, from: data)
+        } catch {
+            UnreadableFile.setAside(fileURL, error: error)
+            return
+        }
         entries = archive.entries
         indexedExchangeCounts = archive.indexedExchangeCounts
         contentSignatures = archive.contentSignatures ?? [:]
