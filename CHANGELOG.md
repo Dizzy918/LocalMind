@@ -118,6 +118,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- VoiceOver reads the tool names in the collapsed sidebar, and which one is selected, instead of the icons' names.
 - If the saved MCP server list can't be read, a copy is now kept before the list is next saved.
 - If the chat memory, automations or knowledge base file can't be read, it is now moved aside as `<name>.unreadable-<time>` instead of being overwritten by the next save, so the data can still be recovered.
 - When saving chat memory, automations, profiles or the knowledge base fails (for example, the disk is full), the failure is now logged instead of being ignored.

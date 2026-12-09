@@ -1117,6 +1117,10 @@ struct ToolButton: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // Collapsed, the row is only an icon: VoiceOver would read the
+        // symbol's name instead of the tool's.
+        .accessibilityLabel(displayName)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .onHover { hovering in
             withAnimation(AppTheme.Animations.quick) {
                 isHovered = hovering
