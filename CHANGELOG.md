@@ -118,6 +118,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- When saving chat memory, automations, profiles or the knowledge base fails (for example, the disk is full), the failure is now logged instead of being ignored.
 - Signing out, or switching profiles, stops that profile's answers still being written (keeping what they had, as Stop does), so none carries on, or asks to run a tool, in front of whoever signs in next.
 - Once connected to your preferred AI backend, LocalMind checks on it every 10 seconds instead of every 3, so an idle app wakes the Mac less; it still looks every 3 seconds while no backend, or not the preferred one, is up.
 - Voice input never sends audio off the Mac: for a language macOS can't recognise on-device, it explains how to get it instead of quietly using Apple's servers.

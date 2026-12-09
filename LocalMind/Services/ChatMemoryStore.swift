@@ -9,6 +9,7 @@
 //
 
 import Foundation
+import os
 
 nonisolated struct ChatMemoryEntry: Codable, Sendable, Identifiable {
     let id: UUID
@@ -335,11 +336,15 @@ final class ChatMemoryStore {
         )
         let url = fileURL
         Self.saveQueue.async {
-            if let data = try? JSONEncoder().encode(archive) {
-                try? data.write(to: url, options: .atomic)
+            do {
+                try JSONEncoder().encode(archive).write(to: url, options: .atomic)
+            } catch {
+                Self.logger.error("Chat memory not saved: \(error.localizedDescription, privacy: .public)")
             }
         }
     }
+
+    nonisolated private static let logger = Logger(subsystem: "com.localmind.app", category: "ChatMemory")
 
     private nonisolated static let saveQueue = DispatchQueue(label: "com.localmind.chat-memory-save", qos: .utility)
 
