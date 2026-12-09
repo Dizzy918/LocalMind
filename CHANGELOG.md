@@ -116,7 +116,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
-- Automations belong to the profile that made them: they run only while it's signed in (catching up later that day if missed), deliver into its chats, and only it sees them in Settings → Automations. Before, every profile saw every automation, and one could fire into whoever happened to be signed in. Automations made earlier stay shared.
+- Automations belong to the profile that made them: they run only while it's signed in (catching up later that day if missed), deliver into its chats, and only it sees them in Settings → Automations. Before, every profile saw every automation, and one could fire into whoever happened to be signed in. Automations made earlier stay shared. Deleting a profile deletes its automations too.
 - An answer that finishes after its profile signed out no longer shows a notification to the profile signed in now.
 - Adding a web page now stops downloading as soon as it passes the 25 MB limit (or at once, when the site gives the size up front), instead of loading the whole file into memory first; an error page isn't downloaded at all.
 - MCP and screenshot errors go to the system log (Console, subsystem com.localmind.app) instead of the app's standard output.

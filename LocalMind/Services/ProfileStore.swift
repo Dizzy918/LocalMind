@@ -6,10 +6,9 @@
 //  ~/Library/Application Support/LocalMind/profiles/, plus a UserDefaults
 //  pointer for the active profile so it survives relaunch.
 //
-//  Profiles partition Personal Context (and only Personal Context, for v1):
-//  switching profile swaps the global instructions injected into every chat.
-//  Conversations themselves stay shared across profiles to keep migration
-//  painless for existing users.
+//  Each profile has its own Personal Context (the instructions injected into
+//  every chat), its own conversations and its own automations. Agents,
+//  projects and the knowledge base are shared by everyone on this Mac.
 //
 
 import Foundation
@@ -161,6 +160,7 @@ final class ProfileStore {
         profiles.removeAll { $0.id == id }
         try? fileManager.removeItem(at: profileURL(for: id))
         if currentProfileID == id { signOut() }
+        NotificationCenter.default.post(name: .profileDeleted, object: id)
     }
 
     // MARK: - Static accessor for non-View code paths

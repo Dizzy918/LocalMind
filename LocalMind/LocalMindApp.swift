@@ -10,6 +10,9 @@ import SwiftUI
 import UserNotifications
 
 extension Notification.Name {
+    /// Posted by ProfileStore with the deleted profile's UUID as the object,
+    /// so what that profile owned elsewhere (its automations) goes too.
+    static let profileDeleted = Notification.Name("LocalMind.profileDeleted")
     /// Posted by the ⌘N menu command; ContentView starts a fresh conversation.
     static let newConversation = Notification.Name("LocalMind.newConversation")
     /// Posted with a conversation UUID as the object; ContentView selects it.

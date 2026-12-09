@@ -583,6 +583,20 @@ final class ScheduleServiceLifecycleTests: XCTestCase {
         XCTAssertEqual(delivered.profileID, bob)
     }
 
+    func testDeletingAProfileDeletesItsRuns() {
+        let alice = UUID()
+        dataStore.defaults.set(alice.uuidString, forKey: "activeProfileID")
+        service.save(ScheduledRun(name: "Alice's", prompt: "hi"), now: monday(hour: 8))
+        service.save(ScheduledRun(name: "Shared", prompt: "hi", profileID: nil), now: monday(hour: 8))
+        // The second save stamped Alice too; make one genuinely shared.
+        var shared = service.runs[1]
+        shared.profileID = nil
+        service.save(shared, now: monday(hour: 8))
+
+        NotificationCenter.default.post(name: .profileDeleted, object: alice)
+        XCTAssertEqual(service.runs.map(\.name), ["Shared"])
+    }
+
     func testRunsFromBeforeProfilesAreShared() throws {
         let legacy = ScheduledRun(name: "Old", prompt: "hi")
         XCTAssertNil(legacy.profileID)
