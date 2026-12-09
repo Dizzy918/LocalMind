@@ -108,7 +108,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
-- A `localmind://open` link to a chat of another profile on the Mac does nothing, rather than opening it
+- A `localmind://open` link, or an answer's notification, for a chat of another profile on the Mac does nothing, rather than opening that profile's chat
 - **Merge into…** lists only the signed-in profile's chats; it listed every profile's, and merging into another's chat moved the conversation out of sight
 - **Export All Conversations** saves the signed-in profile's chats; it saved every profile's on the Mac, so one person's export held another's
 - VoiceOver reads a chat in the sidebar as its title, then whether it's pinned, being answered or has a new reply, and when it was last active; the pin and the dots were silent

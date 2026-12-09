@@ -268,7 +268,10 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: .openConversation)) { note in
             // The Agent Team panel saves a run as a conversation and asks us
             // to show it so the user can keep talking to that agent.
-            guard isCommandTarget, let id = note.object as? UUID else { return }
+            // Not another profile's chat — a notification for one of its
+            // answers, say.
+            guard isCommandTarget, let id = note.object as? UUID,
+                  dataStore.belongsToActiveProfile(id) else { return }
             DispatchQueue.main.async {
                 // The list the chat is in — a copy of a project chat stays
                 // in the project.
