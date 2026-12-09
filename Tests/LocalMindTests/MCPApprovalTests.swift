@@ -59,6 +59,42 @@ final class MCPApprovalTests: XCTestCase {
         XCTAssertNil(service.pendingApproval)
     }
 
+    func testAlwaysAllowHoldsOnlyForTheProfileThatChoseIt() async {
+        let savedProfile = UserDefaults.standard.string(forKey: "activeProfileID")
+        defer {
+            if let savedProfile {
+                UserDefaults.standard.set(savedProfile, forKey: "activeProfileID")
+            } else {
+                UserDefaults.standard.removeObject(forKey: "activeProfileID")
+            }
+        }
+        let alice = UUID().uuidString, bob = UUID().uuidString
+        let tool = toolName()
+
+        UserDefaults.standard.set(alice, forKey: "activeProfileID")
+        let ask = Task { await service.requestApproval(toolName: tool, serverName: "s", arguments: [:]) }
+        await waitForPrompt()
+        service.pendingApproval?.respond(.allowAlways)
+        let firstAnswer = await ask.value
+        XCTAssertTrue(firstAnswer)
+        let unprompted = await service.requestApproval(toolName: tool, serverName: "s", arguments: [:])
+        XCTAssertTrue(unprompted, "Alice isn't asked again")
+
+        UserDefaults.standard.set(bob, forKey: "activeProfileID")
+        XCTAssertEqual(service.approvedToolCount, 0)
+        let bobAsks = Task { await service.requestApproval(toolName: tool, serverName: "s", arguments: [:]) }
+        await waitForPrompt()
+        XCTAssertNotNil(service.pendingApproval, "Bob is asked")
+        service.pendingApproval?.respond(.deny)
+        let bobAnswer = await bobAsks.value
+        XCTAssertFalse(bobAnswer)
+
+        UserDefaults.standard.set(alice, forKey: "activeProfileID")
+        XCTAssertEqual(service.approvedToolCount, 1)
+        service.resetApprovedTools()
+        XCTAssertEqual(service.approvedToolCount, 0)
+    }
+
     func testStoppingTheAnswerWithdrawsItsPrompt() async {
         let ask = Task { await service.requestApproval(toolName: toolName(), serverName: "s", arguments: [:]) }
         await waitForPrompt()
