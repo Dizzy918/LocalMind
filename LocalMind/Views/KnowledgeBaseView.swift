@@ -652,7 +652,7 @@ struct KnowledgeBaseView: View {
                 guard let text = await DocumentImporter.extractTextInBackground(from: url),
                       !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                       await store.addDocument(name: name, text: text) > 0 else {
-                    failures.append(name)
+                    failures.append(DocumentImporter.isTooLargeToRead(url) ? "\(name) (over 50 MB)" : name)
                     continue
                 }
                 anyAdded = true
