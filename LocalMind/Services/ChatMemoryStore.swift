@@ -341,11 +341,11 @@ final class ChatMemoryStore {
             contentSignatures: contentSignatures
         )
         let url = fileURL
-        let ticket = Self.saveTickets.issue()
+        let tickets = saveTickets, ticket = tickets.issue()
         Self.saveQueue.async {
             // Indexing a long history saves after each chat; a save with a
             // newer one queued behind it has nothing left to write.
-            guard Self.saveTickets.isLatest(ticket) else { return }
+            guard tickets.isLatest(ticket) else { return }
             do {
                 try JSONEncoder().encode(archive).write(to: url, options: .atomic)
             } catch {
@@ -358,7 +358,8 @@ final class ChatMemoryStore {
     nonisolated private static let logger = Logger(subsystem: "com.localmind.app", category: "ChatMemory")
 
     private nonisolated static let saveQueue = DispatchQueue(label: "com.localmind.chat-memory-save", qos: .utility)
-    private nonisolated static let saveTickets = LatestTicket()
+    /// One per store: each writes its own file.
+    private let saveTickets = LatestTicket()
 
     /// Blocks until every save asked for so far is on disk.
     nonisolated static func waitForPendingSaves() {
