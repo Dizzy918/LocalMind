@@ -82,8 +82,15 @@ final class ChatGenerationService {
 
     /// Conversations whose generation finished while the user was elsewhere.
     /// The sidebar shows these with an unread dot; ChatView clears its own
-    /// entry whenever it's visible.
-    private(set) var unseenFinished: Set<UUID> = []
+    /// entry whenever it's visible. Kept across launches, so an automation's
+    /// answer still shows as new after LocalMind restarts.
+    private(set) var unseenFinished: Set<UUID> = [] {
+        didSet {
+            guard unseenFinished != oldValue else { return }
+            dataStore.defaults.set(unseenFinished.map(\.uuidString).sorted(), forKey: Self.unseenKey)
+        }
+    }
+    nonisolated static let unseenKey = "unseenConversationIDs"
 
     private var tasks: [UUID: Task<Void, Never>] = [:]
     /// Which run owns each conversation's entry in `tasks`. A stopped run is
@@ -109,6 +116,11 @@ final class ChatGenerationService {
     init(dataStore: DataStore, aiManager: AIServiceManager) {
         self.dataStore = dataStore
         self.aiManager = aiManager
+        // Only chats that still exist; a stale ID would never be cleared.
+        let stored = (dataStore.defaults.array(forKey: Self.unseenKey) as? [String] ?? [])
+            .compactMap(UUID.init(uuidString:))
+        let live = Set(dataStore.conversations.map(\.id))
+        unseenFinished = Set(stored.filter(live.contains))
         dataStore.onConversationsDeleted = { [weak self] ids in
             for id in ids { self?.discard(conversationID: id) }
         }
