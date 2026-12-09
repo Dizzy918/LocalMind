@@ -750,12 +750,13 @@ final class AIServiceManager {
     private func startPolling() {
         pollingTask = Task { [weak self] in
             while !Task.isCancelled {
-                // Poll every 3 seconds. `try?` would swallow the cancellation
-                // error the sleep throws, letting one more check run after the
-                // task was cancelled — which is exactly when something else has
-                // just taken ownership of the connection.
+                // `try?` would swallow the cancellation error the sleep
+                // throws, letting one more check run after the task was
+                // cancelled — which is exactly when something else has just
+                // taken ownership of the connection.
+                let interval = self?.nextPollInterval ?? .seconds(3)
                 do {
-                    try await Task.sleep(for: .seconds(3))
+                    try await Task.sleep(for: interval)
                 } catch {
                     return
                 }
@@ -766,6 +767,20 @@ final class AIServiceManager {
         }
     }
     
+    /// Every 3 seconds while looking for a backend, or for the preferred one
+    /// to come up; every 10 once settled on it. Probing a healthy local
+    /// server every 3 seconds for as long as the app ran woke the Mac for
+    /// nothing.
+    private var nextPollInterval: Duration {
+        Self.pollInterval(current: currentBackend, preferred: preferredBackend)
+    }
+
+    nonisolated static func pollInterval(current: AIBackend, preferred: AIBackend?) -> Duration {
+        guard current != .none else { return .seconds(3) }
+        if let preferred, preferred != .none, preferred != current { return .seconds(3) }
+        return .seconds(10)
+    }
+
     /// Silently checks if a better AI backend has come online, or if our current one dropped
     private func performSilentCheck() async {
         guard !isCheckingAvailability else { return }

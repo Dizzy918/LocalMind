@@ -484,3 +484,14 @@ final class OpenAIWireTests: XCTestCase {
         XCTAssertFalse(AIServiceManager.sameServer(lmStudio, URL(string: "http://192.168.1.5:1234")!))
     }
 }
+
+final class BackendPollIntervalTests: XCTestCase {
+    func testPollsQuicklyOnlyWhileLookingForABackend() {
+        XCTAssertEqual(AIServiceManager.pollInterval(current: .none, preferred: nil), .seconds(3))
+        XCTAssertEqual(AIServiceManager.pollInterval(current: .ollama, preferred: .openAICompatible), .seconds(3),
+                       "still waiting for the preferred backend")
+        XCTAssertEqual(AIServiceManager.pollInterval(current: .ollama, preferred: .ollama), .seconds(10))
+        XCTAssertEqual(AIServiceManager.pollInterval(current: .ollama, preferred: nil), .seconds(10))
+        XCTAssertEqual(AIServiceManager.pollInterval(current: .ollama, preferred: AIBackend.none), .seconds(10))
+    }
+}
