@@ -141,7 +141,7 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
         var text = MarkdownFence.segments(of: markdown.strippingThinkBlocks)
             .map { segment -> String in
                 switch segment {
-                case .prose(let lines): return lines.joined(separator: "\n")
+                case .prose(let lines): return speakableTables(in: lines).joined(separator: "\n")
                 case .code: return "\nCode omitted.\n"
                 }
             }
@@ -166,11 +166,26 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
         replace("^[ \\t]*>[ \\t]?", with: "", lines: true)                           // quotes
         replace("^[ \\t]*([-*+]|\\d+[.)])[ \\t]+", with: "", lines: true)            // list markers
         replace("(\\*\\*|\\*|~~)(?=\\S)(.+?)(?<=\\S)\\1", with: "$2")                // emphasis
-        replace("^[ \\t]*\\|[ \\t]*(.*?)[ \\t]*\\|[ \\t]*$", with: "$1", lines: true) // table row edges
-        replace("[ \\t]*\\|[ \\t]*", with: ", ")                                     // table cells
         replace("https?://\\S+", with: "link")                                 // bare URLs
         replace("\\n{3,}", with: "\n\n")
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Tables, found as the chat finds them, read a row at a time with
+    /// commas between the cells. Other pipes, as in "|x| = 3", are left be.
+    private nonisolated static func speakableTables(in lines: [String]) -> [String] {
+        var result: [String] = []
+        var index = 0
+        while index < lines.count {
+            if let found = MessageMarkdownView.table(in: lines, at: index) {
+                result += ([found.0.header] + found.0.rows).map { $0.joined(separator: ", ") }
+                index = found.1
+            } else {
+                result.append(lines[index])
+                index += 1
+            }
+        }
+        return result
     }
 
     func stopSpeaking() {
