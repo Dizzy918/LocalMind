@@ -9,7 +9,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import AppKit
 
-enum SidebarSelection: Hashable {
+nonisolated enum SidebarSelection: Hashable, Sendable {
     case chat
     case customTool(String)
     case project(UUID)
