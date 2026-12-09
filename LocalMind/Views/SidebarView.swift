@@ -51,6 +51,8 @@ struct SidebarView: View {
 
     @Environment(\.openSettings) private var openSettingsAction
     @Environment(\.openWindow) private var openWindow
+    /// The window's: Edit → Undo Delete Chat (⌘Z) brings a deleted chat back.
+    @Environment(\.undoManager) private var undoManager
 
     @AppStorage(AppAppearance.darkModeKey) private var isDarkMode: Bool = true
     @AppStorage(AppAppearance.matchSystemKey) private var matchSystemAppearance: Bool = false
@@ -74,6 +76,9 @@ struct SidebarView: View {
     @State private var projectPendingDeletion: Project?
     /// A tag waiting on "Delete everywhere?".
     @State private var tagPendingDeletion: String?
+    /// The deleted chat whose Undo bar has had its time. ⌘Z still brings it
+    /// back until another chat is deleted.
+    @State private var undoBarDismissedID: UUID?
     @State private var isCreatingProject = false
     /// Tag currently filtering the list; nil shows everything.
     @State private var activeTag: String?
@@ -142,7 +147,7 @@ struct SidebarView: View {
                 .padding(.vertical, AppTheme.Spacing.xs)
             }
 
-            if let deleted = dataStore.recentlyDeleted {
+            if let deleted = dataStore.recentlyDeleted, deleted.id != undoBarDismissedID {
                 undoDeleteBar(deleted)
             }
 
@@ -205,12 +210,13 @@ struct SidebarView: View {
         ) { conversation in
             Button("Delete", role: .destructive) {
                 dataStore.deleteConversation(conversation, undoable: true)
+                registerUndo(ofDeleting: conversation.id)
                 if selectedConversationID == conversation.id {
                     selectedConversationID = nil
                 }
             }
         } message: { _ in
-            Text("The chat and everything LocalMind remembers from it are removed. Undo in the sidebar brings it back for a few seconds.")
+            Text("The chat and everything LocalMind remembers from it are removed. Edit → Undo brings it back.")
         }
         .alert("New Tag", isPresented: Binding(
             get: { taggingConversation != nil },
@@ -922,19 +928,36 @@ struct SidebarView: View {
             }
         }
         .transition(.opacity)
-        // Offered for a while, then the chat is gone for good.
+        // Offered for a while; after that, Edit → Undo is the way back.
         .task(id: deleted.id) {
             try? await Task.sleep(for: .seconds(10))
-            guard !Task.isCancelled, dataStore.recentlyDeleted?.id == deleted.id else { return }
-            withAnimation(AppTheme.Animations.quick) { dataStore.forgetRecentlyDeleted() }
+            guard !Task.isCancelled else { return }
+            withAnimation(AppTheme.Animations.quick) { undoBarDismissedID = deleted.id }
         }
     }
 
     private func undoDelete() {
+        // The Edit menu's Undo would now restore nothing.
+        undoManager?.removeAllActions(withTarget: dataStore)
         guard let id = dataStore.undoDelete() else { return }
         withAnimation(AppTheme.Animations.quick) {
             selectedConversationID = id
         }
+    }
+
+    /// Puts "Undo Delete Chat" in the Edit menu. It opens the chat it brings
+    /// back in the front window, as the Undo button does.
+    private func registerUndo(ofDeleting id: UUID) {
+        guard let undoManager else { return }
+        // Only the latest delete can be undone.
+        undoManager.removeAllActions(withTarget: dataStore)
+        undoManager.registerUndo(withTarget: dataStore) { store in
+            MainActor.assumeIsolated {
+                guard store.recentlyDeleted?.id == id, let restored = store.undoDelete() else { return }
+                NotificationCenter.default.post(name: .openConversation, object: restored)
+            }
+        }
+        undoManager.setActionName("Delete Chat")
     }
 
     private var statusFooter: some View {

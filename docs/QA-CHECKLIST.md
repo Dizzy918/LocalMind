@@ -285,7 +285,8 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       row that's already showing doesn't move the list.
 - [ ] Type a draft in a chat, then delete the chat from the sidebar: "Deleted
       …" with Undo shows under the list. Undo brings the chat back, selected,
-      with its draft. Left alone, the bar goes after ten seconds.
+      with its draft. Left alone, the bar goes after ten seconds; Edit then
+      reads Undo Delete Chat, and ⌘Z with the sidebar focused brings it back.
 - [ ] Settings → General → Theme → **Match System**, then switch macOS between
       Light and Dark: every window, the quick panel and the bubble follow. The
       sidebar's sun/moon button then holds the other look.
