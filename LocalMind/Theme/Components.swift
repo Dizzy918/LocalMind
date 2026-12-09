@@ -123,12 +123,14 @@ struct PulsingDot: View {
     @State private var isAnimating = false
     var color: Color = AppTheme.Colors.accentPrimary
     var size: CGFloat = 8
-    
+    /// With Reduce Motion on, the dot fades instead of growing and shrinking.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         Circle()
             .fill(color)
             .frame(width: size, height: size)
-            .scaleEffect(isAnimating ? 1.3 : 0.8)
+            .scaleEffect(reduceMotion ? 1 : (isAnimating ? 1.3 : 0.8))
             .opacity(isAnimating ? 1.0 : 0.5)
             .animation(
                 .easeInOut(duration: 0.8)
@@ -143,14 +145,17 @@ struct PulsingDot: View {
 
 struct TypingIndicator: View {
     @State private var dotOffset: [Bool] = [false, false, false]
-    
+    /// With Reduce Motion on, the dots brighten in turn instead of bouncing.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         HStack(spacing: 4) {
             ForEach(0..<3, id: \.self) { index in
                 Circle()
                     .fill(AppTheme.Colors.textTertiary)
                     .frame(width: 6, height: 6)
-                    .offset(y: dotOffset[index] ? -4 : 0)
+                    .offset(y: !reduceMotion && dotOffset[index] ? -4 : 0)
+                    .opacity(reduceMotion && !dotOffset[index] ? 0.4 : 1)
             }
         }
         .onAppear {
