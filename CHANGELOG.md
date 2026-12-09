@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- **Ask LocalMind** in Shortcuts can ask in one of your chats (its new **Chat** option), so the answer builds on that conversation, instead of starting a new one each time
 - An **Open LocalMind Chat** action in Shortcuts picks one of your chats — the most recent listed, or any found by typing words of its title — and opens it, for a shortcut that goes straight back to a chat you keep returning to
 - **Export as Markdown Files…** in Settings → Data saves each chat as its own Markdown file, dated like the chat, in a new "LocalMind Chats" folder — for Notes, Obsidian or any text editor
 - **⌘T** (File → Open Conversation…) works without tabs too: type part of a chat's name and press Return to open it

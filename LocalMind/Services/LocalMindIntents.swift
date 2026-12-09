@@ -55,8 +55,15 @@ struct AskLocalMindIntent: AppIntent {
     )
     var plainText: Bool
 
+    @Parameter(
+        title: "Chat",
+        description: "Ask in this chat, so the answer builds on it. Leave empty for a new chat."
+    )
+    var conversation: ConversationEntity?
+
     static var parameterSummary: some ParameterSummary {
         Summary("Ask LocalMind \(\.$prompt)") {
+            \.$conversation
             \.$agentName
             \.$keepInHistory
             \.$plainText
@@ -74,10 +81,14 @@ struct AskLocalMindIntent: AppIntent {
             throw AutomationIntentError.notReady
         }
 
+        if let conversation, AppServices.dataStore?.belongsToActiveProfile(conversation.id) != true {
+            throw AutomationIntentError.noSuchChat
+        }
         let answer = try await generation.generateForAutomation(
             prompt: trimmed,
             agentName: agentName,
-            keepInHistory: keepInHistory
+            keepInHistory: keepInHistory,
+            continuing: conversation?.id
         )
         // What Siri shows or reads out is always plain: it would say the
         // asterisks.

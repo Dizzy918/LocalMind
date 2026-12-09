@@ -633,6 +633,36 @@ final class ChatGenerationServiceTests: XCTestCase {
                        "a Shortcut running on a loop shouldn't fill the sidebar")
     }
 
+    func testAutomationCanAskInAnExistingChat() async throws {
+        let earlier = Conversation(title: "Trip", messages: [
+            ChatMessage(role: .user, content: "Plan Kyoto"),
+            ChatMessage(role: .assistant, content: "Day one: temples.")
+        ])
+        dataStore.saveConversation(earlier)
+        mock.chunks = ["Day two: markets."]
+
+        let answer = try await generationService.generateForAutomation(
+            prompt: "And day two?", keepInHistory: false, continuing: earlier.id
+        )
+
+        XCTAssertEqual(answer, "Day two: markets.")
+        let chat = try XCTUnwrap(dataStore.conversations.first { $0.id == earlier.id },
+                                 "a chat asked in is kept, whatever keepInHistory says")
+        XCTAssertEqual(chat.messages.map(\.content), ["Plan Kyoto", "Day one: temples.", "And day two?", "Day two: markets."])
+        XCTAssertTrue(mock.streamCalls.contains { $0.messageContents.contains("Day one: temples.") },
+                      "the model is sent what came before")
+    }
+
+    func testAskingInAChatThatsGoneFails() async {
+        mock.chunks = ["unused"]
+        do {
+            _ = try await generationService.generateForAutomation(prompt: "hi", continuing: UUID())
+            XCTFail("expected a throw")
+        } catch {
+            XCTAssertTrue(error is ChatGenerationService.AutomationError)
+        }
+    }
+
     func testAutomationUsesTheNamedAgent() async throws {
         let agent = Agent(name: "Editor", emoji: "✏️", systemPrompt: "You edit prose.")
         dataStore.saveAgent(agent)

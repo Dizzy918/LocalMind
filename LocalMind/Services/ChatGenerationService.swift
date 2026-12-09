@@ -290,17 +290,37 @@ final class ChatGenerationService {
     /// - Parameter keepInHistory: when false the conversation is removed once
     ///   the answer is read, so a Shortcut that runs on a loop doesn't fill the
     ///   sidebar.
+    /// - Parameter existingID: a chat to ask in, instead of a new one.
     func generateForAutomation(
         prompt: String,
         agentName: String? = nil,
         keepInHistory: Bool = true,
+        continuing existingID: UUID? = nil,
         timeout: TimeInterval = 180
     ) async throws -> String {
         guard hasAvailableBackend else { throw AutomationError.noBackend }
 
+        let question = ChatMessage(role: .user, content: prompt)
+
+        // Asked in a chat already there: the answer builds on what was said
+        // there, as the chat's agent, and the chat is kept whatever
+        // `keepInHistory` says.
+        if let existingID {
+            guard var existing = dataStore.conversations.first(where: { $0.id == existingID }) else {
+                throw AutomationError.failed("That chat isn't in LocalMind any more.")
+            }
+            guard !isStreaming(existingID) else {
+                throw AutomationError.failed("That chat is still answering. Try again when it's done.")
+            }
+            existing.messages.append(question)
+            existing.updatedAt = Date()
+            dataStore.saveConversation(existing)
+            return try await awaitAutomationAnswer(in: existingID, to: question.id, removeAfter: false, timeout: timeout)
+        }
+
         var conversation = Conversation(
             title: Conversation.provisionalTitle(from: prompt) ?? "New Conversation",
-            messages: [ChatMessage(role: .user, content: prompt)]
+            messages: [question]
         )
         let requestedAgent = agentName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !requestedAgent.isEmpty {
@@ -313,7 +333,16 @@ final class ChatGenerationService {
             conversation.emoji = agent.emoji
         }
         dataStore.saveConversation(conversation)
-        let id = conversation.id
+        return try await awaitAutomationAnswer(in: conversation.id, to: question.id,
+                                               removeAfter: !keepInHistory, timeout: timeout)
+    }
+
+    /// Runs the chat's answer to `questionID` and waits for it. With
+    /// `removeAfter`, the chat goes once it's done.
+    private func awaitAutomationAnswer(
+        in id: UUID, to questionID: UUID, removeAfter: Bool, timeout: TimeInterval
+    ) async throws -> String {
+        let keepInHistory = !removeAfter
         quietConversations.insert(id)
         defer { quietConversations.remove(id) }
 
@@ -337,10 +366,11 @@ final class ChatGenerationService {
             try? await Task.sleep(for: .milliseconds(120))
         }
 
-        let answer = dataStore.conversations
-            .first { $0.id == id }?
-            .messages.last { $0.role == .assistant }?
-            .content ?? ""
+        // The answer to this question: in a chat with history, an earlier
+        // answer mustn't stand in for one that never came.
+        let messages = dataStore.conversations.first { $0.id == id }?.messages ?? []
+        let asked = messages.firstIndex { $0.id == questionID } ?? messages.endIndex
+        let answer = messages[asked...].last { $0.role == .assistant }?.content ?? ""
 
         // The pipeline reports failures as an assistant message rather than by
         // throwing, so an automation caller has to be told it actually failed
