@@ -363,6 +363,9 @@ final class MCPService {
         // two rows with the same id.
         if let existingIndex = serverConfigs.firstIndex(where: { $0.name == config.name }) {
             await disconnect(config: serverConfigs[existingIndex])
+            if Self.address(of: serverConfigs[existingIndex]) != Self.address(of: config) {
+                MCPOAuthService.shared.forget(serverName: config.name)
+            }
             serverConfigs[existingIndex] = config
         } else {
             serverConfigs.append(config)
@@ -390,8 +393,17 @@ final class MCPService {
     func removeServer(_ config: MCPServerConfig) async {
         await disconnect(config: config)
         serverConfigs.removeAll { $0.name == config.name }
+        // Its sign-in goes with it, or a server added later under the same
+        // name, wherever it points, would be sent this one's token.
+        MCPOAuthService.shared.forget(serverName: config.name)
         saveConfigs()
         await refreshTools()
+    }
+
+    /// The remote address a sign-in was issued for; nil for a local server.
+    nonisolated static func address(of config: MCPServerConfig) -> String? {
+        guard case .http(let url, _) = config.transport else { return nil }
+        return url.trimmingCharacters(in: .whitespaces)
     }
 
     func refreshTools() async {

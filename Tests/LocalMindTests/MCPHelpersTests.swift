@@ -472,3 +472,12 @@ final class MCPSecretsTests: XCTestCase {
         XCTAssertEqual(config.fillingSecrets(MCPSecrets(env: ["A": "b"])), config)
     }
 }
+
+final class MCPAddressTests: XCTestCase {
+    func testOnlyRemoteServersHaveAnAddress() {
+        let remote = MCPServerConfig(name: "R", transport: .http(url: " https://a.example/mcp ", headers: nil), enabled: true)
+        let local = MCPServerConfig(name: "L", transport: .stdio(command: "npx", args: [], env: nil), enabled: true)
+        XCTAssertEqual(MCPService.address(of: remote), "https://a.example/mcp")
+        XCTAssertNil(MCPService.address(of: local))
+    }
+}

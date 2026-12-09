@@ -365,6 +365,7 @@ a trial rather than a regression check.
 - [ ] Its tools appear and can be called.
 - [ ] Quit and relaunch: still signed in (the token is in the Keychain).
 - [ ] **Sign Out** and confirm the server stops authenticating.
+- [ ] Delete a signed-in server and add it again under the same name: it asks you to sign in again.
 - [ ] Give a server an environment variable or header, quit and relaunch: it still connects, `defaults read RS.LocalAIHelper mcpServerConfigs` shows the value blank, and Keychain Access has a "com.localmind.app.mcp-secrets" item.
 
 ---
