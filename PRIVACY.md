@@ -17,15 +17,17 @@ Apart from the Keychain items, all of it is plain JSON on your disk. You can rea
 
 ## Every network connection, listed
 
-LocalMind itself makes **no connections to the internet**. Here is the complete list of what it does connect to:
+LocalMind makes **no connections to the internet on its own** — only when you ask for something that needs one. Here is the complete list of what it connects to:
 
 1. **`localhost` AI backends.** Ollama (`127.0.0.1:11434`), LM Studio (`127.0.0.1:1234`), or any OpenAI-compatible server URL you configure. Your prompts go to that process on your machine and nowhere else. If you point the OpenAI-compatible backend at a *remote* URL, your prompts go to that server — that's your choice and under your control.
 
 2. **Model downloads.** When you pull a model from the in-app Model Manager, LocalMind asks your local Ollama daemon to download it; Ollama then fetches it from `ollama.com`. LocalMind never talks to the registry itself.
 
-3. **MCP servers you install.** MCP tools run as local processes you configure (typically via `npx`, which downloads the server package from the npm registry on first run). A tool like "Web Search" will, obviously, search the web when an agent calls it. MCP tools are off by default, opt-in per agent, and every configured server is visible in Settings → MCP Servers.
+3. **MCP servers you install.** MCP tools run as local processes you configure (typically via `npx`, which downloads the server package from the npm registry on first run). A tool like "Web Search" will, obviously, search the web when an agent calls it. A *remote* MCP server you add by URL is reached over HTTPS, and signing in to it talks to that server's own sign-in pages. MCP tools are off by default, opt-in per agent, and every configured server is visible in Settings → MCP Servers.
 
-4. **Software updates.** Update checks fetch a static file from this repository's GitHub releases to compare version numbers. No identifier, no telemetry — a plain HTTPS GET that can be disabled in Settings.
+4. **Web pages you add to the knowledge base.** Adding a page by its address downloads that one page, once, when you ask; only its text is kept. Nothing else is fetched and the address isn't sent anywhere else.
+
+5. **Software updates.** Update checks fetch a static file from this repository's GitHub releases to compare version numbers. No identifier, no telemetry — a plain HTTPS GET that can be disabled in Settings.
 
 That's the whole list.
 
