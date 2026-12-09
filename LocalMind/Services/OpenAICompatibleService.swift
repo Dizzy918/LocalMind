@@ -33,7 +33,9 @@ actor OpenAICompatibleService: AIServiceProtocol {
         case unavailable
     }
 
-    init(
+    // Nonisolated: the project's default main-actor isolation reached this
+    // initializer, so an actor couldn't be made off the main actor.
+    nonisolated init(
         baseURL: URL = URL(string: "http://localhost:1234")!,
         model: String = "default",
         displayName: String = "LM Studio",
