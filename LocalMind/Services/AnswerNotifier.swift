@@ -53,14 +53,23 @@ final class AnswerNotifier {
         center.add(request)
     }
 
+    /// Takes a chat's notice out of Notification Center once the chat has
+    /// been read or deleted, so it doesn't point at an answer already seen
+    /// or a chat that's gone.
+    func withdraw(conversationID: UUID) {
+        guard NSClassFromString("XCTestCase") == nil else { return }
+        UNUserNotificationCenter.current()
+            .removeDeliveredNotifications(withIdentifiers: ["answer-\(conversationID.uuidString)"])
+    }
+
     private func appBecameActive() {
         finishedWhileAway.removeAll()
         NSApplication.shared.dockTile.badgeLabel = nil
     }
 
-    /// The start of an answer on one line, without its thinking.
+    /// The start of an answer on one line, without its thinking or Markdown.
     nonisolated static func preview(of answer: String, limit: Int = 160) -> String {
-        let flattened = answer.strippingThinkBlocks
+        let flattened = MarkdownPlainText.convert(answer.strippingThinkBlocks)
             .components(separatedBy: .whitespacesAndNewlines)
             .filter { !$0.isEmpty }
             .joined(separator: " ")

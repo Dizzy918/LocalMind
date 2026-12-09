@@ -254,6 +254,9 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       sidebar and ⇧⌃Tab the one above, scrolling the list to keep it in view.
       With a search or a tag filter on, they step through what's listed.
 - [ ] Switch profiles: the sidebar and tab strip show only that profile's chats.
+- [ ] Ask for a bulleted answer and switch to another app: the notification
+      reads "Plan • …" without # or *. Open the chat from the sidebar instead
+      of the notification: the notification leaves Notification Center.
 - [ ] File → Export As → Markdown (.md)… on a chat with messages opens a
       save panel named after the chat, and the file matches the export menu's.
       With two windows open, only the front one's chat is saved. On a new

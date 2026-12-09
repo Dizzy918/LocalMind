@@ -322,6 +322,8 @@ final class AppAppearanceTests: XCTestCase {
         let long = String(repeating: "word ", count: 100)
         let preview = AnswerNotifier.preview(of: long, limit: 20)
         XCTAssertEqual(preview, "word word word word…")
+        XCTAssertEqual(AnswerNotifier.preview(of: "## Plan\n- **Pack** light\n- See [the map](https://m.org)"),
+                       "Plan • Pack light • See the map (https://m.org)", "no Markdown symbols")
     }
 
     func testQuotingAMessageForAReply() {
