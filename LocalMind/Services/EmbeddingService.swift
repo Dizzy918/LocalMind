@@ -7,6 +7,7 @@
 //  to power "chat with your documents" (local retrieval-augmented generation).
 //
 
+import Accelerate
 import Foundation
 import NaturalLanguage
 
@@ -123,14 +124,13 @@ nonisolated enum EmbeddingService {
         }
     }
 
+    /// Vectorised with Accelerate: retrieval scores every chunk in the
+    /// knowledge base, and a plain loop made that the slow part of a large one.
     static func cosineSimilarity(_ a: [Double], _ b: [Double]) -> Double {
         guard a.count == b.count, !a.isEmpty else { return 0 }
-        var dot = 0.0, normA = 0.0, normB = 0.0
-        for i in 0..<a.count {
-            dot += a[i] * b[i]
-            normA += a[i] * a[i]
-            normB += b[i] * b[i]
-        }
+        let dot = vDSP.dot(a, b)
+        let normA = vDSP.sumOfSquares(a)
+        let normB = vDSP.sumOfSquares(b)
         guard normA > 0, normB > 0 else { return 0 }
         return dot / (sqrt(normA) * sqrt(normB))
     }
