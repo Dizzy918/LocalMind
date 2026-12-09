@@ -254,6 +254,9 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       sidebar and ⇧⌃Tab the one above, scrolling the list to keep it in view.
       With a search or a tag filter on, they step through what's listed.
 - [ ] Switch profiles: the sidebar and tab strip show only that profile's chats.
+- [ ] With VoiceOver on (⌘F5), move to a pinned chat in the sidebar: it reads
+      the title, then "pinned" and when it was last active, and "selected"
+      on the chat that's showing.
 - [ ] Right-click a chat → Merge into… another, then Edit → Undo Merge Chats:
       both chats are back with their own messages.
 - [ ] Right-click the middle message of a chat → Delete, confirm, then Edit →
