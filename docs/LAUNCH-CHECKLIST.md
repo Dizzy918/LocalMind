@@ -10,7 +10,7 @@ The steps that need a human (you) — roughly in order. Everything code-side is 
 - [ ] **Demo video** (~60s): the killer flow — drag a folder of PDFs in → ask a question → cited answer, offline. Screen Studio or QuickTime is fine. Embed on the landing page; upload to YouTube for embedding elsewhere.
 - [x] **Enable GitHub Pages**: repo Settings → Pages → Source: "GitHub Actions". The site workflow deploys `site/` automatically after that.
 - [x] **Enable GitHub Discussions** (repo Settings → General → Features) as the community home.
-- [ ] **App icon**: commission or design a proper icon (the SF Symbol placeholder won't survive a Product Hunt thumbnail).
+- [x] **App icon**: the brain.head.profile mark on a light tile, rendered as a real macOS icon by `swift scripts/make-app-icon.swift`.
 - [ ] Tag `v1.0.0` and verify the release DMG installs cleanly on a fresh Mac (or a new macOS user account).
 
 ## Launch week
