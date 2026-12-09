@@ -107,6 +107,8 @@ struct ChatView: View {
     @Environment(\.openSettings) private var openSettingsAction
     /// .key in the window menu commands are meant for.
     @Environment(\.controlActiveState) private var controlActiveState
+    /// The window's: Edit → Undo Delete Message puts a deleted message back.
+    @Environment(\.undoManager) private var undoManager
 
     // One-time onboarding hint shown on the empty welcome screen.
     @AppStorage("hasSeenWelcomeHint") private var hasSeenWelcomeHint = false
@@ -1851,9 +1853,22 @@ struct ChatView: View {
 
     /// Delete a single message from the conversation.
     private func deleteMessage(_ message: ChatMessage) {
-        conversation.messages.removeAll { $0.id == message.id }
+        guard let index = conversation.messages.firstIndex(where: { $0.id == message.id }) else { return }
+        conversation.messages.remove(at: index)
         conversation.updatedAt = Date()
         dataStore.saveConversation(conversation)
+
+        // Edit → Undo Delete Message puts it back where it was.
+        let conversationID = conversation.id
+        undoManager?.registerUndo(withTarget: dataStore) { store in
+            MainActor.assumeIsolated {
+                guard var restored = store.conversations.first(where: { $0.id == conversationID }),
+                      !restored.messages.contains(where: { $0.id == message.id }) else { return }
+                restored.messages.insert(message, at: min(index, restored.messages.count))
+                store.saveConversation(restored)
+            }
+        }
+        undoManager?.setActionName("Delete Message")
     }
 
     /// Editing a question asks it again. Editing an answer keeps the change
