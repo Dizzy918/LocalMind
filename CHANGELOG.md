@@ -128,7 +128,7 @@ Notable changes to LocalMind. Dates are release dates.
 - Delete Tag Everywhere… takes the tag off this profile's chats only, and counts only those; it used to strip it from every profile's.
 - Read Aloud finds tables as the chat does, so "|x| = 3" is read as written rather than with commas for the pipes.
 - Importing chats exported by another profile on this Mac puts them in the profile importing them; they used to go back to the old profile, unseen.
-- VoiceOver names the quick panel's gear menu "More", and pointing at it says so.
+- VoiceOver names the icon-only controls that had no name: the quick panel's gear menu, the tab strip's recent-conversations menu, and Settings → Agents' import/export menu and Duplicate buttons.
 - Plain-text copies find tables as the chat does — a header and an alignment row — so a line like "|x| = 3" is no longer taken for a row, and a table written without outer pipes still becomes columns.
 - A chat started with ⌘N, or opened from a notification, the menu bar panel or a link, brings its window to the front; with Settings or the Focus Timer in front it appeared behind them
 - In the tabbed layout, **⌘W** with Settings or the Focus Timer in front closes that window; it closed a chat tab in the window behind

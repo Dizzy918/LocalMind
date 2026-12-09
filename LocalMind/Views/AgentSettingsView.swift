@@ -68,6 +68,7 @@ struct AgentSettingsView: View {
                 .menuStyle(.borderlessButton)
                 .fixedSize()
                 .help("Share agents and pipelines as JSON files")
+                .accessibilityLabel("Import and Export")
 
                 Button {
                     isCreating = true
@@ -325,6 +326,7 @@ struct AgentSettingsView: View {
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
             .help("Duplicate")
+            .accessibilityLabel("Duplicate \(agent.name)")
 
             Button("Delete", role: .destructive) {
                 agentPendingDeletion = agent
