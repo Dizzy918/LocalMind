@@ -161,6 +161,14 @@ struct QuickActionPanel: View {
                                 .foregroundStyle(showCopied ? AppTheme.Colors.accentGreen : AppTheme.Colors.textSecondary)
                             }
                             .buttonStyle(.plain)
+                            .help("Copy the answer; right-click to copy it as plain text")
+                            .contextMenu {
+                                Button("Copy as Plain Text") {
+                                    NSPasteboard.general.clearContents()
+                                    NSPasteboard.general.setString(
+                                        MarkdownPlainText.convert(displayedResult), forType: .string)
+                                }
+                            }
                         }
                     }
                 }
