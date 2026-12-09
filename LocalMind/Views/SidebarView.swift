@@ -7,6 +7,7 @@
 
 import SwiftUI
 import UniformTypeIdentifiers
+import AppKit
 
 enum SidebarSelection: Hashable {
     case chat
@@ -710,6 +711,14 @@ struct SidebarView: View {
                                         openWindow(id: "main")
                                     } label: {
                                         Label("Open in New Window", systemImage: "macwindow.badge.plus")
+                                    }
+
+                                    Button {
+                                        let link = ConversationLink.url(for: conversation.id)
+                                        NSPasteboard.general.clearContents()
+                                        NSPasteboard.general.setString(link.absoluteString, forType: .string)
+                                    } label: {
+                                        Label("Copy Link", systemImage: "link")
                                     }
 
                                     Button {

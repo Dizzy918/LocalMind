@@ -361,4 +361,14 @@ final class AppAppearanceTests: XCTestCase {
         let question = ChatMessage(role: .user, content: "Why?")
         XCTAssertEqual(ConversationExport.copiedText(of: question), "Why?")
     }
+
+    func testAChatsLinkOpensThatChat() {
+        let id = UUID()
+        let link = ConversationLink.url(for: id)
+        XCTAssertEqual(link.absoluteString, "localmind://open?id=\(id.uuidString)")
+        XCTAssertEqual(ConversationLink.conversationID(from: link), id)
+        XCTAssertNil(ConversationLink.conversationID(from: URL(string: "localmind://ask?prompt=hi")!))
+        XCTAssertNil(ConversationLink.conversationID(from: URL(string: "localmind://open?id=nonsense")!))
+        XCTAssertNil(ConversationLink.conversationID(from: URL(string: "https://open?id=\(id.uuidString)")!))
+    }
 }

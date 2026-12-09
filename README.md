@@ -364,7 +364,7 @@ All settings are available in the app's Settings panel (`Cmd + ,`):
   - **Ask LocalMind** — prompt (plus an optional agent) in, the answer out, so it can feed the next step. Runs through the normal pipeline, so it gets the agent's persona, your knowledge base, memory, and tools. "Save to History" is on by default; turn it off for shortcuts that run on a loop.
   - **Search LocalMind Documents** — returns the passages that match, without generating an answer
   - **New LocalMind Chat** — opens a fresh conversation
-- **URL scheme** — `localmind://ask?prompt=Summarize%20this&agent=Coder` (or `localmind://new`) from scripts or other apps. Fire-and-forget: it starts the ask but returns nothing, so prefer the Shortcuts actions when you need the answer.
+- **URL scheme** — `localmind://ask?prompt=Summarize%20this&agent=Coder` (or `localmind://new`) from scripts or other apps; `localmind://open?id=…`, from a chat's **Copy Link**, opens that chat. Fire-and-forget: it starts the ask but returns nothing, so prefer the Shortcuts actions when you need the answer.
 - **Services menu** — select text in any app → right-click → Services → "Ask LocalMind", or "Summarize with LocalMind" for a summary of it
 - See [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md) for building signed releases and publishing a Homebrew cask
 

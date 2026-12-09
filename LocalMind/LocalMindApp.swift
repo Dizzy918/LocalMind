@@ -178,6 +178,7 @@ struct LocalMindApp: App {
     /// scripts, other apps). Supported:
     ///   localmind://new                          — start a blank conversation
     ///   localmind://ask?prompt=…&agent=Coder     — ask (optionally via an agent)
+    ///   localmind://open?id=…                    — show a chat (Copy Link)
     private func handleIncomingURL(_ url: URL) {
         guard url.scheme?.lowercased() == "localmind" else { return }
 
@@ -198,6 +199,13 @@ struct LocalMindApp: App {
         switch url.host?.lowercased() ?? "ask" {
         case "new":
             NotificationCenter.default.post(name: .newConversation, object: nil)
+
+        case "open":
+            guard let id = ConversationLink.conversationID(from: url),
+                  sharedDataStore.conversations.contains(where: { $0.id == id }) else { return }
+            // With no window open, the next one to open shows it.
+            if FrontWindow.token == nil { FrontWindow.pendingConversationID = id }
+            NotificationCenter.default.post(name: .openConversation, object: id)
 
         case "ask":
             let prompt = (value("prompt") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
