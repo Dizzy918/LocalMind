@@ -5,7 +5,7 @@ The steps that need a human (you) — roughly in order. Everything code-side is 
 ## Before launch (blockers)
 
 - [ ] **Apple Developer account** ($99/yr) → set the six signing secrets from [DISTRIBUTION.md](DISTRIBUTION.md) so releases are signed & notarized. Do not launch with unsigned builds.
-- [ ] **Sparkle keys**: run `./bin/generate_keys` from a [Sparkle release](https://github.com/sparkle-project/Sparkle/releases) once; put the public key in `Config/Info.plist` (`SUPublicEDKey`) and add the private key as the `SPARKLE_ED_PRIVATE_KEY` repo secret. Details in [DISTRIBUTION.md](DISTRIBUTION.md).
+- [x] **Sparkle keys** (done 2026-12-09; public key in `Config/Info.plist`, private key in the Keychain under account `LocalMind` and in the repo secret): run `./bin/generate_keys` from a [Sparkle release](https://github.com/sparkle-project/Sparkle/releases) once; put the public key in `Config/Info.plist` (`SUPublicEDKey`) and add the private key as the `SPARKLE_ED_PRIVATE_KEY` repo secret. Details in [DISTRIBUTION.md](DISTRIBUTION.md).
 - [ ] **Screenshots**: capture 4-5 (chat with citations, agent team, automations, voice mode, dark mode hero) into `docs/images/`, link them from the README and landing page.
 - [ ] **Demo video** (~60s): the killer flow — drag a folder of PDFs in → ask a question → cited answer, offline. Screen Studio or QuickTime is fine. Embed on the landing page; upload to YouTube for embedding elsewhere.
 - [x] **Enable GitHub Pages**: repo Settings → Pages → Source: "GitHub Actions". The site workflow deploys `site/` automatically after that.

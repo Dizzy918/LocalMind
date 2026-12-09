@@ -17,10 +17,14 @@
 	</array>
 	<!-- Sparkle auto-updates: the feed is the appcast attached to the latest
 	     GitHub release (a stable redirect URL). Update integrity: Developer ID
-	     code-signing chain; add SUPublicEDKey here once you generate Sparkle
-	     EdDSA keys (see docs/DISTRIBUTION.md) for signature validation too. -->
+	     code-signing chain plus an EdDSA signature on every appcast entry. The
+	     private key is in the maintainer's login Keychain (account
+	     "LocalMind") and in the SPARKLE_ED_PRIVATE_KEY repo secret; losing it
+	     means no build carrying this public key can ever be updated again. -->
 	<key>SUFeedURL</key>
 	<string>https://github.com/Dizzy918/LocalMind/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>Pk0ibtHf89X1XTnaz7vV/ReaenNeNz202OQab6zgR5Y=</string>
 	<!-- "Ask LocalMind" in the Services menu: select text in any app,
 	     right-click → Services → Ask LocalMind. -->
 	<key>NSServices</key>

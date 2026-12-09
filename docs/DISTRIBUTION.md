@@ -57,7 +57,9 @@ If these repository secrets are set, the release is signed with your Developer I
 
 The app checks `https://github.com/Dizzy918/LocalMind/releases/latest/download/appcast.xml` for updates (`SUFeedURL` in `Config/Info.plist`); the release workflow generates and attaches that appcast automatically, so in-app updates work as soon as two consecutive releases exist. Sparkle asks the user before enabling automatic checks, and a manual check lives under **LocalMind → Check for Updates…**
 
-To add EdDSA signatures (recommended, on top of the Developer ID chain):
+EdDSA signing is set up: `SUPublicEDKey` is in `Config/Info.plist`, and the private key lives in the maintainer's login Keychain (account `LocalMind`) and in the `SPARKLE_ED_PRIVATE_KEY` repository secret. **Back the key up** (`./bin/generate_keys --account LocalMind -x key.txt` into a password manager): if it is lost, no installed copy can ever be updated again.
+
+To set it up from scratch (a fork, or after rotating the key):
 
 1. Download a [Sparkle release](https://github.com/sparkle-project/Sparkle/releases) and run `./bin/generate_keys` once. It prints a public key and stores the private key in your keychain.
 2. Put the public key into `Config/Info.plist` as `SUPublicEDKey`.
