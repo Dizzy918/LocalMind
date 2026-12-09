@@ -103,7 +103,10 @@ nonisolated enum ConversationExport {
             output += "[\(speaker(for: message).uppercased())]\n"
             if hasPicture(message) { output += "Attached: a picture\n" }
             if let file = message.attachedFileName { output += "Attached: \(file)\n" }
-            output += "\(visibleText(of: message))\n"
+            // Answers without their Markdown, as they read on screen; what
+            // you typed stays as you typed it.
+            let text = visibleText(of: message)
+            output += "\(message.role == .assistant ? MarkdownPlainText.convert(text) : text)\n"
             let cited = citedSources(of: message).map { source in
                 webLink(of: source).map { "\(source.documentName) (\($0))" } ?? source.documentName
             }
