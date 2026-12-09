@@ -69,6 +69,8 @@ struct SidebarView: View {
     @State private var conversationPendingDeletion: Conversation?
     /// Whether the archived chats under the list are showing.
     @State private var showsArchived = false
+    /// The archived chats Delete All Archived… is asking about.
+    @State private var archivedPendingDeletion: [Conversation] = []
     @State private var showingProfileMenu = false
     @State private var showingHelp = false
     @State private var editingProject: Project?
@@ -318,6 +320,57 @@ struct SidebarView: View {
             let count = dataStore.conversationCount(taggedWith: tag)
             Text("It comes off \(count == 1 ? "the chat" : "all \(count) chats") it's on. The chats are kept.")
         }
+    }
+
+    /// The fold-out header over archived chats; its context menu deletes
+    /// them all.
+    private func archivedHeader(_ archived: [Conversation]) -> some View {
+        Button {
+            withAnimation(AppTheme.Animations.quick) { showsArchived.toggle() }
+        } label: {
+            HStack(spacing: AppTheme.Spacing.xs) {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .rotationEffect(.degrees(showsArchived ? 90 : 0))
+                Text("ARCHIVED (\(archived.count))")
+                    .tracking(1.2)
+                Spacer()
+            }
+            .font(AppTheme.Typography.captionSecondary)
+            .foregroundStyle(AppTheme.Colors.textTertiary)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, AppTheme.Spacing.lg)
+        .padding(.top, AppTheme.Spacing.md)
+        .accessibilityLabel(showsArchived ? "Hide archived chats" : "Show \(archived.count) archived chats")
+        .contextMenu {
+            Button("Delete All Archived\u{2026}", role: .destructive) {
+                archivedPendingDeletion = archived
+            }
+        }
+        .confirmationDialog(
+            "Delete \(archivedPendingDeletion.count) archived chat\(archivedPendingDeletion.count == 1 ? "" : "s")?",
+            isPresented: Binding(
+                get: { !archivedPendingDeletion.isEmpty },
+                set: { if !$0 { archivedPendingDeletion = [] } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Delete", role: .destructive, action: deleteArchivedPendingDeletion)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("They\u{2019}re deleted for good, with what memory recalls of them. This can\u{2019}t be undone.")
+        }
+    }
+
+    private func deleteArchivedPendingDeletion() {
+        let doomed = archivedPendingDeletion
+        archivedPendingDeletion = []
+        if let selected = selectedConversationID, doomed.contains(where: { $0.id == selected }) {
+            selectedConversationID = nil
+        }
+        for conversation in doomed { dataStore.deleteConversation(conversation) }
     }
 
     // MARK: - App Header
@@ -821,25 +874,7 @@ struct SidebarView: View {
                         let archived = searchQuery.isEmpty && !isCompact && activeTag == nil
                             ? dataStore.archivedConversations(for: selectedSelection) : []
                         if !archived.isEmpty {
-                            Button {
-                                withAnimation(AppTheme.Animations.quick) { showsArchived.toggle() }
-                            } label: {
-                                HStack(spacing: AppTheme.Spacing.xs) {
-                                    Image(systemName: "chevron.right")
-                                        .font(.system(size: 9, weight: .semibold))
-                                        .rotationEffect(.degrees(showsArchived ? 90 : 0))
-                                    Text("ARCHIVED (\(archived.count))")
-                                        .tracking(1.2)
-                                    Spacer()
-                                }
-                                .font(AppTheme.Typography.captionSecondary)
-                                .foregroundStyle(AppTheme.Colors.textTertiary)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .padding(.horizontal, AppTheme.Spacing.lg)
-                            .padding(.top, AppTheme.Spacing.md)
-                            .accessibilityLabel(showsArchived ? "Hide archived chats" : "Show \(archived.count) archived chats")
+                            archivedHeader(archived)
 
                             if showsArchived {
                                 ForEach(archived) { conversation in
