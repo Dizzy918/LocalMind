@@ -590,9 +590,16 @@ struct ContentView: View {
             // doesn't trip the "Modifying state during view update" trap
             // if onAppear happens to fire during the same frame as the
             // parent's render.
+            //
+            // Only if nothing was selected meanwhile: at launch this pane
+            // appears before the window restores its tabs, so an unconditional
+            // draft landed on top of them and every launch opened on a blank
+            // "New Chat" instead of the tab that was active.
             Color.clear
                 .onAppear {
-                    DispatchQueue.main.async { startNewConversation() }
+                    DispatchQueue.main.async {
+                        if selectedConversationID == nil { startNewConversation() }
+                    }
                 }
         }
     }
