@@ -254,6 +254,9 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       sidebar and ⇧⌃Tab the one above, scrolling the list to keep it in view.
       With a search or a tag filter on, they step through what's listed.
 - [ ] Switch profiles: the sidebar and tab strip show only that profile's chats.
+- [ ] In the tabbed layout with two tabs, open Settings (⌘,) and press ⌘W:
+      Settings closes and both tabs are still open. ⌘W in the chat window
+      then closes a tab.
 - [ ] With two profiles, each with chats, Export All Conversations from one:
       the JSON has only that profile's chats (archived ones included).
 - [ ] Settings → Data → Export as Markdown Files…, pick the Desktop: a
