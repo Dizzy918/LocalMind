@@ -389,7 +389,7 @@ final class ConversationExportTests: XCTestCase {
         let text = ConversationExport.plainText(title: "Trip", messages: sample())
         XCTAssertTrue(text.hasPrefix("Trip\n====\n\n"))
         XCTAssertTrue(text.contains("[YOU]\nAttached: report.pdf\nSummarize this\n\n"))
-        XCTAssertTrue(text.contains("[🔎 RESEARCHER]\n**Done.**\n\n"))
+        XCTAssertTrue(text.contains("[🔎 RESEARCHER]\nDone.\n\n"), "answers lose their Markdown")
     }
 
     func testExportedAnswersNameTheirSourcesOnce() {
