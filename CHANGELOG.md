@@ -115,6 +115,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Searching the sidebar with a long history checks chats on every core, so typing in the search field keeps up.
 - Quitting while an answer is being written, in a chat or the menu bar panel, keeps what it had written so far, as the Stop button does; it used to be lost.
 - Adding a Word, PowerPoint, Excel, OpenDocument or EPUB file unpacks only the parts with its text, not its pictures and videos, so a media-heavy deck no longer writes hundreds of megabytes to a temporary folder first.
 - Chat memory and the knowledge base save in the background instead of on the main thread, so a large index no longer makes the window hitch as an answer finishes or documents are added. Quitting waits for the last save.
