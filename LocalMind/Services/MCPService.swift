@@ -103,6 +103,11 @@ final class MCPService {
         loadConfigs()
         loadDisabledTools()
         loadAutoApprovedTools()
+        // A deleted profile's standing approvals go with it.
+        NotificationCenter.default.addObserver(forName: .profileDeleted, object: nil, queue: .main) { [weak self] note in
+            guard let id = note.object as? UUID else { return }
+            MainActor.assumeIsolated { self?.forgetApprovals(ofProfile: id) }
+        }
 
         // XCTest hosts this app to run the suite, so without this guard every
         // test run spawned one server process per configured server — the
@@ -162,6 +167,11 @@ final class MCPService {
         let names = availableTools.map(\.name)
         if !requireApproval { return names }
         return names.filter { autoApprovedTools.contains($0) }
+    }
+
+    func forgetApprovals(ofProfile id: UUID) {
+        guard autoApprovedByProfile.removeValue(forKey: id.uuidString) != nil else { return }
+        saveAutoApprovedTools()
     }
 
     /// Revoke the signed-in profile's standing approvals so each tool must be
