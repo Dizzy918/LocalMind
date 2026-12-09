@@ -126,6 +126,12 @@ final class ScheduleService {
         }
         load()
         updateTimerState()
+        // The service lives as long as the app; the weak capture keeps a
+        // test's discarded instance from acting on later notifications.
+        NotificationCenter.default.addObserver(forName: .profileDeleted, object: nil, queue: .main) { [weak self] note in
+            guard let id = note.object as? UUID else { return }
+            MainActor.assumeIsolated { self?.deleteRuns(ownedBy: id) }
+        }
     }
 
     /// The signed-in profile's automations, for Settings.
@@ -166,6 +172,15 @@ final class ScheduleService {
 
     func delete(_ run: ScheduledRun) {
         runs.removeAll { $0.id == run.id }
+        persist()
+        updateTimerState()
+    }
+
+    /// Removes a deleted profile's automations. Shared runs stay.
+    func deleteRuns(ownedBy profile: UUID) {
+        let before = runs.count
+        runs.removeAll { $0.profileID == profile }
+        guard runs.count != before else { return }
         persist()
         updateTimerState()
     }
