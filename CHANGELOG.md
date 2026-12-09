@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- The **Ask LocalMind** Shortcuts action has a **Without Markdown** option that returns the answer as plain text, for a message, an email or a note; what Siri shows or reads out is always plain
 - **File → Export As** saves the front window's chat as Markdown, plain text, HTML, PDF or JSON, like the export menu above the chat
 - A **Chat** menu in the menu bar renames, pins, archives, moves to a project, duplicates or copies a link to the chat in the front window, without going through the sidebar
 - A conversation exported as plain text (.txt) has its answers without Markdown, the same way Copy as Plain Text gives them
