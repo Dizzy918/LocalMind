@@ -22,6 +22,28 @@ enum FrontWindow {
     static var keyToken: UUID?
     /// A chat to show in the next window that opens: "Open in New Window".
     static var pendingConversationID: UUID?
+
+    /// Each chat window, by its token, to bring forward.
+    private static var windows: [UUID: WeakWindow] = [:]
+
+    private final class WeakWindow {
+        weak var window: NSWindow?
+        init(_ window: NSWindow) { self.window = window }
+    }
+
+    static func register(_ window: NSWindow, for token: UUID) {
+        guard windows[token]?.window !== window else { return }
+        windows = windows.filter { $0.value.window != nil }
+        windows[token] = WeakWindow(window)
+    }
+
+    /// Puts the token's window in front: a chat started or opened from the
+    /// menu with Settings in front used to appear behind it.
+    static func bringForward(_ token: UUID) {
+        guard let window = windows[token]?.window, !window.isKeyWindow else { return }
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
+    }
 }
 
 struct ContentView: View {
@@ -137,6 +159,10 @@ struct ContentView: View {
         )
     }
 
+    private func registerWindow(_ window: NSWindow) {
+        FrontWindow.register(window, for: windowToken)
+    }
+
     private var isCommandTarget: Bool {
         FrontWindow.token == nil || FrontWindow.token == windowToken
     }
@@ -163,7 +189,7 @@ struct ContentView: View {
         // invalidation — it renders one interaction behind, so closing a tab
         // appears to do nothing until the next click. The pane crossfade is
         // scoped to detailView instead.
-        .background(WindowChrome(mergesTitleBar: layout == .tabbed))
+        .background(WindowChrome(mergesTitleBar: layout == .tabbed, onWindow: registerWindow))
         .onAppear {
             // Clamp any previously-persisted width to the current cap, so a
             // value saved before the cap existed can't reopen the sidebar wide.
@@ -272,7 +298,10 @@ struct ContentView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .newConversation)) { _ in
             guard isCommandTarget else { return }
-            DispatchQueue.main.async { startNewConversation() }
+            DispatchQueue.main.async {
+                startNewConversation()
+                FrontWindow.bringForward(windowToken)
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .openConversation)) { note in
             // The Agent Team panel saves a run as a conversation and asks us
@@ -287,6 +316,7 @@ struct ContentView: View {
                 selectedSelection = dataStore.conversations.first { $0.id == id }
                     .map(SidebarSelection.init(for:)) ?? .chat
                 select(id)
+                FrontWindow.bringForward(windowToken)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .closeCurrentTab)) { _ in
