@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- **Edit → Undo Merge Chats** splits a chat merged with **Merge into…** back into the two it was, as long as nothing has been added to it since
 - **Edit → Undo Delete Message (⌘Z)** puts a message deleted from a chat back where it was
 - The **Ask LocalMind** Shortcuts action has a **Without Markdown** option that returns the answer as plain text, for a message, an email or a note; what Siri shows or reads out is always plain
 - **File → Export As** saves the front window's chat as Markdown, plain text, HTML, PDF or JSON, like the export menu above the chat
@@ -105,6 +106,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- **Merge into…** merges the chats as saved; it took the copies the sidebar drew, and could drop an answer that came in after the list was drawn
 - Deleting a saved prompt from the Prompt Library asks first; one click on its trash button removed it
 - **Delete Tag Everywhere…** asks first, saying how many chats it comes off
 - **Delete Project…** asks first, and says its chats are kept; one click used to remove the project's instructions and defaults

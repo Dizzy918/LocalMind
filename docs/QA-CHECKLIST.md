@@ -254,6 +254,8 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       sidebar and ⇧⌃Tab the one above, scrolling the list to keep it in view.
       With a search or a tag filter on, they step through what's listed.
 - [ ] Switch profiles: the sidebar and tab strip show only that profile's chats.
+- [ ] Right-click a chat → Merge into… another, then Edit → Undo Merge Chats:
+      both chats are back with their own messages.
 - [ ] Right-click the middle message of a chat → Delete, confirm, then Edit →
       Undo Delete Message: it's back in the same place.
 - [ ] In the Prompt Library popover, click a saved prompt's trash button: a
