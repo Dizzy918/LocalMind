@@ -106,6 +106,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- VoiceOver reads a chat in the sidebar as its title, then whether it's pinned, being answered or has a new reply, and when it was last active; the pin and the dots were silent
 - **Merge into…** merges the chats as saved; it took the copies the sidebar drew, and could drop an answer that came in after the list was drawn
 - Deleting a saved prompt from the Prompt Library asks first; one click on its trash button removed it
 - **Delete Tag Everywhere…** asks first, saying how many chats it comes off

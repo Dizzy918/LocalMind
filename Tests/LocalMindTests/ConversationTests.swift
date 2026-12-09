@@ -328,6 +328,15 @@ final class AppAppearanceTests: XCTestCase {
                        "Plan • Pack light • See the map (https://m.org)", "no Markdown symbols")
     }
 
+    func testVoiceOverHearsAChatRowsState() {
+        XCTAssertEqual(ConversationRow.accessibilityState(isPinned: true, isAnswering: false, hasUnseenReply: true, lastActive: "2 hours ago"),
+                       "pinned, new reply, 2 hours ago")
+        XCTAssertEqual(ConversationRow.accessibilityState(isPinned: false, isAnswering: true, hasUnseenReply: true, lastActive: "now"),
+                       "answering, now", "answering outranks an older unread reply")
+        XCTAssertEqual(ConversationRow.accessibilityState(isPinned: false, isAnswering: false, hasUnseenReply: false, lastActive: "yesterday"),
+                       "yesterday")
+    }
+
     func testQuotingAMessageForAReply() {
         var answer = ChatMessage(role: .assistant, content: "First line\n\nSecond line")
         answer.reasoning = "hidden"

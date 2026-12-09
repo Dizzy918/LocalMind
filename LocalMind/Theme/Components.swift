@@ -1209,11 +1209,35 @@ struct ConversationRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // VoiceOver read the emoji, the title and the date, and nothing of
+        // the pin, the answer coming in or the unread dot.
+        .accessibilityLabel(conversation.title)
+        .accessibilityValue(Self.accessibilityState(
+            isPinned: conversation.isPinned,
+            isAnswering: isGeneratingResponse,
+            hasUnseenReply: hasUnseenReply,
+            lastActive: conversation.updatedAt.formatted(.relative(presentation: .named))
+        ))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .onHover { hovering in
             withAnimation(AppTheme.Animations.quick) {
                 isHovered = hovering
             }
         }
+    }
+
+    /// What VoiceOver says after a chat's title: "pinned, new reply, 2 hours ago".
+    nonisolated static func accessibilityState(isPinned: Bool, isAnswering: Bool,
+                                               hasUnseenReply: Bool, lastActive: String) -> String {
+        var parts: [String] = []
+        if isPinned { parts.append("pinned") }
+        if isAnswering {
+            parts.append("answering")
+        } else if hasUnseenReply {
+            parts.append("new reply")
+        }
+        parts.append(lastActive)
+        return parts.joined(separator: ", ")
     }
 }
 
