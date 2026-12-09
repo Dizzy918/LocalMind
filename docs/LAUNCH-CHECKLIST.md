@@ -15,6 +15,8 @@ The steps that need a human (you) — roughly in order. Everything code-side is 
 
 ## Launch week
 
+Drafts for these posts are in [LAUNCH-POSTS.md](LAUNCH-POSTS.md).
+
 - [ ] **Show HN** post — title like "Show HN: LocalMind – a native macOS AI assistant that never phones home (MIT)". Be present in comments all day.
 - [ ] **r/LocalLLaMA** post — lead with the demo video and the agents/RAG/automations angle; that crowd already has Ollama running.
 - [ ] **r/macapps** — native-app angle.
