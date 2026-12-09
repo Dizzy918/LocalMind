@@ -40,24 +40,31 @@ final class MainWindowFrameTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
     }
 
-    func testTheSavedFrameIsPutBack() {
-        defaults.set("120 140 1100 780 0 0 2056 1290 ", forKey: MainWindowFrame.defaultsKey)
+    func testTheSavedFrameIsPutBack() throws {
+        // Saved on this machine's screen, at a size any screen fits — AppKit
+        // shrinks a frame that doesn't (CI runners have small displays).
+        let screen = try XCTUnwrap(NSScreen.main?.visibleFrame)
+        let saved = NSRect(x: screen.minX + 40, y: screen.minY + 40, width: 700, height: 500)
+        let descriptor = [saved.minX, saved.minY, saved.width, saved.height,
+                          screen.minX, screen.minY, screen.width, screen.height]
+            .map { String(Int($0)) }.joined(separator: " ") + " "
+        defaults.set(descriptor, forKey: MainWindowFrame.defaultsKey)
         let window = makeWindow()
         MainWindowFrame.adopt(window, defaults: defaults)
         settle()
-        XCTAssertEqual(window.frame.size, NSSize(width: 1100, height: 780))
+        XCTAssertEqual(window.frame.size, NSSize(width: 700, height: 500))
     }
 
     func testResizingSavesTheFrame() {
         let window = makeWindow()
         MainWindowFrame.adopt(window, defaults: defaults)
         settle()
-        window.setFrame(NSRect(x: 50, y: 60, width: 1000, height: 700), display: false)
+        window.setFrame(NSRect(x: 50, y: 60, width: 720, height: 520), display: false)
         let saved = defaults.string(forKey: MainWindowFrame.defaultsKey)
         XCTAssertNotNil(saved)
         let restored = makeWindow()
         restored.setFrame(from: saved ?? "")
-        XCTAssertEqual(restored.frame.size, NSSize(width: 1000, height: 700))
+        XCTAssertEqual(restored.frame.size, NSSize(width: 720, height: 520))
     }
 
     func testWithNothingSavedTheWindowKeepsItsSize() {

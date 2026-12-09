@@ -13,6 +13,7 @@
 import XCTest
 @testable import LocalMind
 
+@MainActor
 final class ScreenshotSeedTests: XCTestCase {
 
     func testSeedScreenshotWorkspace() throws {
