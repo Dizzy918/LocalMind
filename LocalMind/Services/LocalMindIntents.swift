@@ -48,10 +48,18 @@ struct AskLocalMindIntent: AppIntent {
     )
     var keepInHistory: Bool
 
+    @Parameter(
+        title: "Without Markdown",
+        description: "Return the answer as plain text, without the asterisks, pound signs and backticks of its formatting — for a message, an email or a note.",
+        default: false
+    )
+    var plainText: Bool
+
     static var parameterSummary: some ParameterSummary {
         Summary("Ask LocalMind \(\.$prompt)") {
             \.$agentName
             \.$keepInHistory
+            \.$plainText
         }
     }
 
@@ -71,7 +79,10 @@ struct AskLocalMindIntent: AppIntent {
             agentName: agentName,
             keepInHistory: keepInHistory
         )
-        return .result(value: answer, dialog: IntentDialog(stringLiteral: answer))
+        // What Siri shows or reads out is always plain: it would say the
+        // asterisks.
+        let plain = MarkdownPlainText.convert(answer)
+        return .result(value: plainText ? plain : answer, dialog: IntentDialog(stringLiteral: plain))
     }
 }
 
