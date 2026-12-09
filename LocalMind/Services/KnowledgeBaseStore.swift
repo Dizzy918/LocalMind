@@ -825,8 +825,14 @@ final class KnowledgeBaseStore {
     /// property rather than to each call site means a future edit that adds or
     /// removes chunks can't silently leave a stale keyword index behind.
     private var chunks: [KnowledgeChunk] = [] {
-        didSet { lexicalIndexCache = nil }
+        didSet {
+            lexicalIndexCache = nil
+            chunksVersion &+= 1
+        }
     }
+    /// Bumped with every change to `chunks`, so an index built in the
+    /// background from an older corpus isn't cached as current.
+    private var chunksVersion = 0
     private let fileURL: URL
     /// Where archives with the vectors written out as numbers were kept.
     /// Read when there's nothing newer, and removed once the new file is
@@ -1257,7 +1263,7 @@ final class KnowledgeBaseStore {
         }
 
         // Keyword leg.
-        let lexicalScores = lexicalIndex(for: searchable).scores(for: query)
+        let lexicalScores = await lexicalScores(of: query, in: searchable)
         let lexicalRanking = lexicalScores
             .sorted { $0.value > $1.value }
             .map(\.key)
@@ -1296,18 +1302,24 @@ final class KnowledgeBaseStore {
 
     /// The BM25 index for `searchable`, rebuilt when the corpus it was built
     /// from no longer matches (documents added, removed, or re-indexed).
-    private func lexicalIndex(for searchable: [KnowledgeChunk]) -> LexicalIndex {
+    /// The keyword scores of `searchable` for `query`. Building the index
+    /// and scoring both happen off the main actor: tokenising a large
+    /// knowledge base took long enough to stall the window.
+    private func lexicalScores(of query: String, in searchable: [KnowledgeChunk]) async -> [UUID: Double] {
         // A collection-filtered query works over a subset, so only the
         // full-corpus index is worth caching.
-        guard searchable.count == chunks.count else {
-            return LexicalIndex(documents: searchable.map { ($0.id, $0.text) })
+        let isWholeCorpus = searchable.count == chunks.count
+        if isWholeCorpus, let cached = lexicalIndexCache, cached.count == chunks.count {
+            return await Task.detached(priority: .userInitiated) { cached.scores(for: query) }.value
         }
-        if let cached = lexicalIndexCache, cached.count == chunks.count {
-            return cached
+        let version = chunksVersion
+        let index = await Task.detached(priority: .userInitiated) {
+            LexicalIndex(documents: searchable.map { ($0.id, $0.text) })
+        }.value
+        if isWholeCorpus, version == chunksVersion {
+            lexicalIndexCache = index
         }
-        let index = LexicalIndex(documents: chunks.map { ($0.id, $0.text) })
-        lexicalIndexCache = index
-        return index
+        return await Task.detached(priority: .userInitiated) { index.scores(for: query) }.value
     }
 
     // MARK: - Watched Folders
