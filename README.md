@@ -326,6 +326,7 @@ Config/
 |----------|--------|
 | `Return` or `Cmd + Return` | Send message |
 | `Option + Return` | New line in the message |
+| `Cmd + L` | Put the cursor in the message box |
 | `Cmd + N` | New conversation (new tab in the tabbed layout) |
 | `Cmd + Shift + N` | New window |
 | `Cmd + T` / `Cmd + Shift + T` | Open a conversation in a tab / reopen the closed tab (tabbed layout) |

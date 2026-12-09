@@ -139,6 +139,8 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       each chat under the day it was last active. Pin one: it moves under
       PINNED. The headings hide when the sidebar is collapsed to icons.
 - [ ] Search the sidebar. Results appear as you type, with no lag.
+- [ ] Click into the find field (⌘F), then press **⌘L**: the cursor is in the
+      message box and typing goes there.
 - [ ] In a chat, **⌘F** and type a word that's in several answers: the
       current match's message is tinted and the word in it is marked yellow;
       ↓ moves the marking to the next one. ⌘G does the same, ⇧⌘G goes back,
