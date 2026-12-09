@@ -274,6 +274,30 @@ final class ChatMemoryStoreTests: XCTestCase {
         XCTAssertEqual(store.entryCount, 0)
     }
 
+    func testForgettingOneProfilesChatsKeepsTheRest() async throws {
+        guard EmbeddingService.isAvailable else {
+            throw XCTSkip("On-device embeddings unavailable on this machine")
+        }
+        let mine = Conversation(title: "Mine", messages: [
+            ChatMessage(role: .user, content: "Remember my bike is blue"),
+            ChatMessage(role: .assistant, content: "Noted.")
+        ])
+        let theirs = Conversation(title: "Theirs", messages: [
+            ChatMessage(role: .user, content: "Remember my car is red"),
+            ChatMessage(role: .assistant, content: "Noted.")
+        ])
+        await store.indexConversation(mine)
+        await store.indexConversation(theirs)
+        let theirCount = store.entryCount(within: [theirs.id])
+        XCTAssertGreaterThan(store.entryCount(within: [mine.id]), 0)
+        XCTAssertGreaterThan(theirCount, 0)
+
+        store.forget(conversations: [mine.id])
+        XCTAssertEqual(store.entryCount(within: [mine.id]), 0)
+        XCTAssertEqual(store.entryCount(within: [theirs.id]), theirCount)
+        XCTAssertEqual(store.entryCount, theirCount)
+    }
+
     func testRecallStaysWithinTheAllowedConversations() async throws {
         guard EmbeddingService.isAvailable else {
             throw XCTSkip("On-device embeddings unavailable on this machine")

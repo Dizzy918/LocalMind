@@ -114,6 +114,12 @@ final class ChatMemoryStore {
 
     var entryCount: Int { entries.count }
 
+    /// How many exchanges are remembered from these conversations — one
+    /// profile's, say, since the index is shared by every profile.
+    func entryCount(within conversations: Set<UUID>) -> Int {
+        entries.filter { conversations.contains($0.conversationID) }.count
+    }
+
     // MARK: - Indexing
 
     /// Indexes any exchanges of this conversation that aren't embedded yet.
@@ -213,6 +219,20 @@ final class ChatMemoryStore {
         entries.removeAll { $0.conversationID == conversationID }
         indexedExchangeCounts[conversationID] = nil
         contentSignatures[conversationID] = nil
+        if entries.count != before { save() }
+    }
+
+    /// Drops everything remembered from these conversations, leaving other
+    /// profiles' memory alone.
+    func forget(conversations ids: Set<UUID>) {
+        forgetEpoch += 1
+        for id in ids { queuedWhileIndexing[id] = nil }
+        let before = entries.count
+        entries.removeAll { ids.contains($0.conversationID) }
+        for id in ids {
+            indexedExchangeCounts[id] = nil
+            contentSignatures[id] = nil
+        }
         if entries.count != before { save() }
     }
 
