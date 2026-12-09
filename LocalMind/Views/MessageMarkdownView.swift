@@ -45,7 +45,30 @@ struct MessageMarkdownView: View {
     @Environment(\.revealedText) private var revealedText
     @Environment(\.messageTextSize) private var textSize
 
-    private var blocks: [MarkdownBlock] { Self.parse(text) }
+    private var blocks: [MarkdownBlock] { Self.cachedParse(text) }
+
+    /// Rows are rebuilt as a long chat scrolls, and each rebuild parsed its
+    /// message again; finished messages don't change, so their blocks are
+    /// kept.
+    /// NSCache is safe to use from any thread.
+    private nonisolated(unsafe) static let parseCache: NSCache<NSString, ParsedBlocks> = {
+        let cache = NSCache<NSString, ParsedBlocks>()
+        cache.countLimit = 400
+        return cache
+    }()
+
+    private nonisolated final class ParsedBlocks {
+        let blocks: [MarkdownBlock]
+        init(_ blocks: [MarkdownBlock]) { self.blocks = blocks }
+    }
+
+    nonisolated static func cachedParse(_ text: String) -> [MarkdownBlock] {
+        let key = text as NSString
+        if let cached = parseCache.object(forKey: key) { return cached.blocks }
+        let blocks = parse(text)
+        parseCache.setObject(ParsedBlocks(blocks), forKey: key)
+        return blocks
+    }
 
     /// Splits a message into renderable blocks. `Text` only understands
     /// inline markdown, so headings, rules, tables, fenced code and images are

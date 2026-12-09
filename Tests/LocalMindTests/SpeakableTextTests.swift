@@ -52,6 +52,12 @@ final class SpeakableTextTests: XCTestCase {
         XCTAssertEqual(result, "Name, Age\nAna, 30")
     }
 
+    func testCachedParseMatchesParse() {
+        let text = "# Title\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nDone."
+        XCTAssertEqual(MessageMarkdownView.cachedParse(text), MessageMarkdownView.parse(text))
+        XCTAssertEqual(MessageMarkdownView.cachedParse(text), MessageMarkdownView.parse(text), "and again, from the cache")
+    }
+
     func testPipesOutsideATableAreLeftBe() {
         XCTAssertEqual(spoken("If |x| = 3 then x is 3 or -3."), "If |x| = 3 then x is 3 or -3.")
     }
