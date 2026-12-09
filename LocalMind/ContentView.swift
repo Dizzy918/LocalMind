@@ -58,6 +58,9 @@ struct ContentView: View {
     /// ⌃Tab or ⇧⌃Tab without tabs: the sidebar selects the chat after or before.
     @State private var adjacentChatRequest: AdjacentChatRequest?
     @Environment(\.controlActiveState) private var controlActiveState
+    @Environment(\.undoManager) private var undoManager
+    /// The chat Chat → Delete… is asking about.
+    @State private var conversationPendingDeletion: Conversation?
     /// Identifies this window to `FrontWindow`.
     @State private var windowToken = UUID()
     @State private var selectedConversationID: UUID?
@@ -178,6 +181,35 @@ struct ContentView: View {
         }
         // For the Chat menu, which acts on the front window's chat.
         .focusedSceneValue(\.selectedConversationID, selectedConversationID)
+        .onReceive(NotificationCenter.default.publisher(for: .deleteConversation)) { note in
+            guard isCommandTarget, let id = note.object as? UUID,
+                  let conversation = dataStore.conversations.first(where: { $0.id == id }) else { return }
+            DispatchQueue.main.async { conversationPendingDeletion = conversation }
+        }
+        .confirmationDialog(
+            "Delete \u{201C}\(conversationPendingDeletion?.title ?? "this chat")\u{201D}?",
+            isPresented: Binding(
+                get: { conversationPendingDeletion != nil },
+                set: { if !$0 { conversationPendingDeletion = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: conversationPendingDeletion
+        ) { conversation in
+            Button("Delete", role: .destructive) { deleteFromMenu(conversation) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("The chat and everything LocalMind remembers from it are removed. Edit \u{2192} Undo brings it back.")
+        }
+    }
+
+    /// Chat → Delete…, confirmed. With tabs the strip moves to a neighbour
+    /// when the chat goes; without, a new chat takes its place.
+    private func deleteFromMenu(_ conversation: Conversation) {
+        dataStore.deleteConversation(conversation, undoable: true)
+        SidebarView.registerUndo(ofDeleting: conversation.id, in: dataStore, with: undoManager)
+        if layout == .classic, selectedConversationID == conversation.id {
+            selectedConversationID = nil
+        }
     }
 
     var body: some View {

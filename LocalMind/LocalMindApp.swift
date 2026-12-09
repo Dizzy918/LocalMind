@@ -40,6 +40,9 @@ extension Notification.Name {
     static let printConversation = Notification.Name("LocalMind.printConversation")
     /// Posted by Chat → Rename…; the chat in the key window asks for a name.
     static let renameConversation = Notification.Name("LocalMind.renameConversation")
+    /// Posted by Chat → Delete…; the object is the chat's id. The front
+    /// window asks before deleting it.
+    static let deleteConversation = Notification.Name("LocalMind.deleteConversation")
     /// Posted by File → Export As; the object is the format's raw value.
     static let exportConversation = Notification.Name("LocalMind.exportConversation")
 }
@@ -136,6 +139,15 @@ struct ChatCommands: Commands {
                 guard let conversation else { return }
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(ConversationLink.url(for: conversation.id).absoluteString, forType: .string)
+            }
+            .disabled(conversation == nil)
+
+            Divider()
+
+            // No ⌘⌫: in the message box that deletes to the start of the line.
+            Button("Delete\u{2026}") {
+                guard let conversation else { return }
+                NotificationCenter.default.post(name: .deleteConversation, object: conversation.id)
             }
             .disabled(conversation == nil)
         }
