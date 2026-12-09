@@ -421,3 +421,56 @@ final class MemoryPressureTransitionTests: XCTestCase {
         XCTAssertFalse(result.announce)
     }
 }
+
+/// A damaged single-file store is moved aside, not overwritten by the next save.
+final class UnreadableFileTests: XCTestCase {
+
+    private var dir: URL!
+
+    override func setUp() {
+        super.setUp()
+        dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LocalMindTests-unreadable-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() {
+        ChatMemoryStore.waitForPendingSaves()
+        try? FileManager.default.removeItem(at: dir)
+        super.tearDown()
+    }
+
+    private func asideCopies(of url: URL) -> [URL] {
+        let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+        return files.filter { $0.lastPathComponent.hasPrefix(url.lastPathComponent + ".unreadable-") }
+    }
+
+    func testDamagedMemoryFileIsKeptAside() throws {
+        let url = dir.appendingPathComponent("memory.json")
+        let garbage = Data("{ not json".utf8)
+        try garbage.write(to: url)
+
+        let store = ChatMemoryStore(fileURLOverride: url)
+        XCTAssertTrue(store.entries.isEmpty)
+
+        let copies = asideCopies(of: url)
+        XCTAssertEqual(copies.count, 1)
+        XCTAssertEqual(try Data(contentsOf: copies[0]), garbage)
+    }
+
+    func testSecondFailureDoesNotReplaceFirstCopy() throws {
+        let url = dir.appendingPathComponent("runs.json")
+        let when = Date(timeIntervalSince1970: 1_700_000_000)
+        struct Damaged: Error {}
+
+        try Data("first".utf8).write(to: url)
+        let first = try XCTUnwrap(UnreadableFile.setAside(url, error: Damaged(), at: when))
+        try Data("second".utf8).write(to: url)
+        let second = try XCTUnwrap(UnreadableFile.setAside(url, error: Damaged(), at: when))
+
+        XCTAssertNotEqual(first, second)
+        XCTAssertEqual(try Data(contentsOf: first), Data("first".utf8))
+        XCTAssertEqual(try Data(contentsOf: second), Data("second".utf8))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
+}
