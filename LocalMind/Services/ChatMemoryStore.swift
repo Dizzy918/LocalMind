@@ -17,6 +17,40 @@ nonisolated struct ChatMemoryEntry: Codable, Sendable, Identifiable {
     let text: String
     let embedding: [Double]
     let updatedAt: Date
+
+    enum CodingKeys: String, CodingKey {
+        case id, conversationID, title, text, updatedAt
+        /// Written out as numbers, as before; still read.
+        case embedding
+        /// Packed, as saved now.
+        case vector
+    }
+}
+
+nonisolated extension ChatMemoryEntry {
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        conversationID = try container.decode(UUID.self, forKey: .conversationID)
+        title = try container.decode(String.self, forKey: .title)
+        text = try container.decode(String.self, forKey: .text)
+        updatedAt = try container.decode(Date.self, forKey: .updatedAt)
+        if let packed = try container.decodeIfPresent(Data.self, forKey: .vector) {
+            embedding = EmbeddingService.unpack(packed)
+        } else {
+            embedding = try container.decode([Double].self, forKey: .embedding)
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(conversationID, forKey: .conversationID)
+        try container.encode(title, forKey: .title)
+        try container.encode(text, forKey: .text)
+        try container.encode(updatedAt, forKey: .updatedAt)
+        try container.encode(EmbeddingService.pack(embedding), forKey: .vector)
+    }
 }
 
 nonisolated struct ChatMemoryHit: Sendable {

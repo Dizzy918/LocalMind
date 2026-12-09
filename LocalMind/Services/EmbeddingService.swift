@@ -105,6 +105,24 @@ nonisolated enum EmbeddingService {
     }
 
     /// Cosine similarity in [-1, 1]; 0 when either vector is degenerate.
+    /// A vector as packed 64-bit floats, for saving: about half the size of
+    /// the numbers written out in JSON and many times quicker to read back.
+    /// Little-endian, so a file reads the same on any Mac.
+    static func pack(_ vector: [Double]) -> Data {
+        let bits = vector.map { $0.bitPattern.littleEndian }
+        return bits.withUnsafeBytes { Data($0) }
+    }
+
+    static func unpack(_ data: Data) -> [Double] {
+        let count = data.count / MemoryLayout<UInt64>.size
+        return data.withUnsafeBytes { raw in
+            (0..<count).map { index in
+                let bits = raw.loadUnaligned(fromByteOffset: index * MemoryLayout<UInt64>.size, as: UInt64.self)
+                return Double(bitPattern: UInt64(littleEndian: bits))
+            }
+        }
+    }
+
     static func cosineSimilarity(_ a: [Double], _ b: [Double]) -> Double {
         guard a.count == b.count, !a.isEmpty else { return 0 }
         var dot = 0.0, normA = 0.0, normB = 0.0

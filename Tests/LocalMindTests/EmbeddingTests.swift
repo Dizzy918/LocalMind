@@ -426,9 +426,22 @@ final class KnowledgeChunkArchiveTests: XCTestCase {
         XCTAssertEqual(decoded.id, id)
     }
 
+    func testAMemoryEntryRoundTripsAndOldOnesRead() throws {
+        let entry = ChatMemoryEntry(id: UUID(), conversationID: UUID(), title: "T", text: "x",
+                                    embedding: [0.5, -2], updatedAt: Date(timeIntervalSince1970: 100))
+        let decoded = try JSONDecoder().decode(ChatMemoryEntry.self, from: JSONEncoder().encode(entry))
+        XCTAssertEqual(decoded.embedding, [0.5, -2])
+        XCTAssertEqual(decoded.updatedAt, entry.updatedAt)
+
+        let old = """
+        {"id":"\(UUID().uuidString)","conversationID":"\(UUID().uuidString)","title":"T","text":"x","embedding":[1,2],"updatedAt":100}
+        """
+        XCTAssertEqual(try JSONDecoder().decode(ChatMemoryEntry.self, from: Data(old.utf8)).embedding, [1, 2])
+    }
+
     func testPackedIsSmallerThanWrittenOut() throws {
         let vector = (0..<512).map { _ in Double.random(in: -1...1) }
-        let packed = try JSONEncoder().encode(KnowledgeChunk.pack(vector))
+        let packed = try JSONEncoder().encode(EmbeddingService.pack(vector))
         let written = try JSONEncoder().encode(vector)
         XCTAssertLessThan(packed.count, written.count * 2 / 3)
     }
