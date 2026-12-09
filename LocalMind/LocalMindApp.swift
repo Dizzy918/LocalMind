@@ -13,6 +13,9 @@ extension Notification.Name {
     /// Posted by ProfileStore with the deleted profile's UUID as the object,
     /// so what that profile owned elsewhere (its automations) goes too.
     static let profileDeleted = Notification.Name("LocalMind.profileDeleted")
+    /// Posted by ProfileStore with the UUID of a profile that has just
+    /// stopped being the signed-in one (sign-out or a switch).
+    static let profileSignedOut = Notification.Name("LocalMind.profileSignedOut")
     /// Posted by the ⌘N menu command; ContentView starts a fresh conversation.
     static let newConversation = Notification.Name("LocalMind.newConversation")
     /// Posted with a conversation UUID as the object; ContentView selects it.

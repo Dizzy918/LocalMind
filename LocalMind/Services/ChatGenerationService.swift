@@ -124,6 +124,20 @@ final class ChatGenerationService {
         dataStore.onConversationsDeleted = { [weak self] ids in
             for id in ids { self?.discard(conversationID: id) }
         }
+        NotificationCenter.default.addObserver(forName: .profileSignedOut, object: nil, queue: .main) { [weak self] note in
+            guard let profile = note.object as? UUID else { return }
+            MainActor.assumeIsolated { self?.stopAll(ownedBy: profile) }
+        }
+    }
+
+    /// Stops the answers being written in a profile's chats, keeping what
+    /// they had written as the Stop button does. Called when the profile
+    /// signs out.
+    func stopAll(ownedBy profile: UUID) {
+        let owned = Set(dataStore.conversations.filter { $0.profileID == profile }.map(\.id))
+        for id in Array(live.keys) where owned.contains(id) && live[id]?.isStreaming == true {
+            stop(conversationID: id)
+        }
     }
 
     /// Ends whatever is running for a conversation that has been deleted,

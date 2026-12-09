@@ -122,8 +122,10 @@ final class ProfileStore {
     }
 
     func selectProfile(_ id: UUID) {
+        let previous = currentProfileID
         currentProfileID = id
         UserDefaults.standard.set(id.uuidString, forKey: activeProfileKey)
+        announceLeaving(previous)
     }
 
     func updateCurrentPersonalContext(_ text: String) {
@@ -152,8 +154,18 @@ final class ProfileStore {
     }
 
     func signOut() {
+        let previous = currentProfileID
         currentProfileID = nil
         UserDefaults.standard.removeObject(forKey: activeProfileKey)
+        announceLeaving(previous)
+    }
+
+    /// Tells the app a profile is no longer the signed-in one, so its
+    /// answers still being written stop rather than carry on — and ask for
+    /// tool approvals — in front of whoever signs in next.
+    private func announceLeaving(_ previous: UUID?) {
+        guard let previous, previous != currentProfileID else { return }
+        NotificationCenter.default.post(name: .profileSignedOut, object: previous)
     }
 
     func deleteProfile(_ id: UUID) {
