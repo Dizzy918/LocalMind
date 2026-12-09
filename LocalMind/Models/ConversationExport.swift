@@ -23,6 +23,14 @@ nonisolated enum ConversationExport {
         visibleText(of: message.forModel)
     }
 
+    /// An answer as Copy as Plain Text gives it: without Markdown or thinking.
+    static func plainText(of message: ChatMessage) -> String {
+        MarkdownPlainText.convert(
+            copiedText(of: message).strippingThinkBlocks
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        )
+    }
+
     /// A message as a Markdown quote, for replying to it: each line behind
     /// "> ", without thinking, attached files' text or a stopped answer's note.
     static func quote(of message: ChatMessage) -> String {
