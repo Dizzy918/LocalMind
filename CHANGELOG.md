@@ -113,7 +113,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
-- The knowledge base saves its embeddings packed instead of written out as numbers: the file is about half the size and reads many times faster at launch. It moves to knowledge-base.json on the first launch; knowledge.json is removed once the new file is written.
+- The knowledge base and chat memory save their embeddings packed instead of written out as numbers: the file is about half the size and reads many times faster at launch. The knowledge base moves to knowledge-base.json on the first launch; knowledge.json is removed once the new file is written.
 - Launch reads saved chats on every core at once instead of one file at a time, so a long history opens faster.
 - Deleting a remote MCP server, or pointing it at another address, now signs it out and forgets its client registration. Its token used to stay in the Keychain and would have been sent to a server added later under the same name.
 - MCP servers' environment variables and HTTP headers — API keys and bearer tokens, often — are kept in the Keychain instead of in the clear in LocalMind's preferences. Keys saved by earlier versions move over on the next launch.

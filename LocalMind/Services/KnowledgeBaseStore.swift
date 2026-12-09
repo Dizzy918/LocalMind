@@ -43,7 +43,7 @@ nonisolated extension KnowledgeChunk {
         documentID = try container.decode(UUID.self, forKey: .documentID)
         text = try container.decode(String.self, forKey: .text)
         if let packed = try container.decodeIfPresent(Data.self, forKey: .vector) {
-            embedding = Self.unpack(packed)
+            embedding = EmbeddingService.unpack(packed)
         } else {
             embedding = try container.decode([Double].self, forKey: .embedding)
         }
@@ -54,23 +54,7 @@ nonisolated extension KnowledgeChunk {
         try container.encode(id, forKey: .id)
         try container.encode(documentID, forKey: .documentID)
         try container.encode(text, forKey: .text)
-        try container.encode(Self.pack(embedding), forKey: .vector)
-    }
-
-    /// Little-endian, so an archive reads the same on any Mac.
-    static func pack(_ vector: [Double]) -> Data {
-        let bits = vector.map { $0.bitPattern.littleEndian }
-        return bits.withUnsafeBytes { Data($0) }
-    }
-
-    static func unpack(_ data: Data) -> [Double] {
-        let count = data.count / MemoryLayout<UInt64>.size
-        return data.withUnsafeBytes { raw in
-            (0..<count).map { index in
-                let bits = raw.loadUnaligned(fromByteOffset: index * MemoryLayout<UInt64>.size, as: UInt64.self)
-                return Double(bitPattern: UInt64(littleEndian: bits))
-            }
-        }
+        try container.encode(EmbeddingService.pack(embedding), forKey: .vector)
     }
 }
 
