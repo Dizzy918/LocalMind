@@ -35,7 +35,7 @@ That's the whole list.
 ## What LocalMind does not do
 
 - **No telemetry, no analytics, no crash reporting.** There is no tracking SDK in the binary. Nothing is phoned home, ever.
-- **No accounts.** Profiles in LocalMind are local display names, not cloud identities. Each keeps its chats, projects, automations, focus sessions, remembered exchanges and tool approvals apart from the others, but they share one macOS user account and its files: for real privacy between people, give each their own Mac login.
+- **No accounts.** Profiles in LocalMind are local display names, not cloud identities. Each keeps its chats, projects, automations, focus sessions, remembered exchanges and tool approvals apart from the others. The knowledge base, agents, pipelines, prompt snippets, custom tools and settings are shared by every profile, so a document one person imports can ground another’s answers. Profiles also share one macOS user account and its files: for real privacy between people, give each their own Mac login.
 - **No silent cloud fallback.** If no local backend is available, the app says so — it never quietly routes your prompt to a hosted API.
 
 ## Verify it yourself
