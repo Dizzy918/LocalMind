@@ -1249,8 +1249,8 @@ struct SidebarView: View {
                 shortcutRow("⇧⌘N", "New window")
                 // Only advertise the tab bindings where they exist — in the
                 // sidebar layout ⌘W still closes the window.
+                shortcutRow("⌘T", "Open conversation…")
                 if layout == .tabbed {
-                    shortcutRow("⌘T", "Open conversation…")
                     shortcutRow("⌘W", "Close tab")
                     shortcutRow("⇧⌘T", "Reopen closed tab")
                     shortcutRow("⌘1…⌘9", "Tab at that place; ⌘9 the last")
