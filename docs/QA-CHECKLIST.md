@@ -254,6 +254,7 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       sidebar and ⇧⌃Tab the one above, scrolling the list to keep it in view.
       With a search or a tag filter on, they step through what's listed.
 - [ ] Switch profiles: the sidebar and tab strip show only that profile's chats.
+- [ ] Quit (⌘Q) mid-answer and relaunch: the chat has the answer as far as it got, marked stopped.
 - [ ] Chat → Delete… with the sidebar hidden: it asks, deletes, and ⌘Z brings the chat back. In the message box ⌘⌫ still deletes to the start of the line.
 - [ ] Control-click ARCHIVED (n) → Delete All Archived…: the count matches, they go, and unarchived chats stay.
 - [ ] Settings → Profile → Delete Profile…: the dialog gives the chat count; deleting signs out, the profile is gone from the sign-in list, and another profile still has all its chats.

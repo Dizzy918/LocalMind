@@ -496,7 +496,7 @@ struct LocalMindApp: App {
                         forName: NSApplication.willTerminateNotification,
                         object: nil,
                         queue: .main
-                    ) { _ in
+                    ) { [sharedGenerationService] _ in
                         // Synchronous on purpose. This runs on the main thread
                         // moments before the process exits, so an async hop
                         // would simply never get scheduled — and waiting on a
@@ -504,6 +504,12 @@ struct LocalMindApp: App {
                         // that would run it. The registry terminates the child
                         // processes directly, with no suspension.
                         MCPProcessRegistry.shared.terminateAll()
+                        // An answer still being written is kept as far as it
+                        // got, marked stopped, as the Stop button keeps it.
+                        // It used to be lost, the question left unanswered.
+                        MainActor.assumeIsolated {
+                            sharedGenerationService.stopAll()
+                        }
                         // Chat memory and the knowledge base save in the
                         // background; let the last saves land.
                         ChatMemoryStore.waitForPendingSaves()
