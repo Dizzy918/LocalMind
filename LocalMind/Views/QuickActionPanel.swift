@@ -317,6 +317,10 @@ struct QuickActionPanel: View {
                 }
             }
         }
+        // Quitting mid-answer keeps what has arrived, as Stop does.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+            if isGenerating { stopGenerating() }
+        }
     }
     
     private func quickHint(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
