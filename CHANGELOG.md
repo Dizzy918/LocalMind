@@ -104,6 +104,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- A document's trash button in the knowledge base asks before removing it (and its right-click menu has Remove… too); one click took it and its index away, with no way back but adding and indexing it again
 - A generated chat title loses Markdown inside it too ("Planning a **Kyoto** Trip"), not only around it
 - The lines under a chat in the sidebar's search results, and the last message shown for each branch of a chat, read without Markdown — **Kyoto** used to show its asterisks
 - An answer-ready notification shows the answer without Markdown symbols, and leaves Notification Center once the chat has been read or deleted
