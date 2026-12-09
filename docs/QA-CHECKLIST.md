@@ -254,6 +254,8 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       sidebar and ⇧⌃Tab the one above, scrolling the list to keep it in view.
       With a search or a tag filter on, they step through what's listed.
 - [ ] Switch profiles: the sidebar and tab strip show only that profile's chats.
+- [ ] With two profiles, each with chats, Export All Conversations from one:
+      the JSON has only that profile's chats (archived ones included).
 - [ ] Settings → Data → Export as Markdown Files…, pick the Desktop: a
       "LocalMind Chats" folder opens in the Finder with a .md file per chat,
       two chats with the same title as "Title.md" and "Title 2.md". Doing it

@@ -108,6 +108,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- **Export All Conversations** saves the signed-in profile's chats; it saved every profile's on the Mac, so one person's export held another's
 - VoiceOver reads a chat in the sidebar as its title, then whether it's pinned, being answered or has a new reply, and when it was last active; the pin and the dots were silent
 - **Merge into…** merges the chats as saved; it took the copies the sidebar drew, and could drop an answer that came in after the list was drawn
 - Deleting a saved prompt from the Prompt Library asks first; one click on its trash button removed it
