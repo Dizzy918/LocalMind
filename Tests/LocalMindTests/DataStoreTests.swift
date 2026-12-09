@@ -192,6 +192,22 @@ final class DataStoreTests: XCTestCase {
         XCTAssertTrue(reloaded.conversations.contains { $0.id == conversation.id })
     }
 
+    func testAChatBelongsToTheProfileItWasMadeIn() {
+        let suite = "LocalMindTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = DataStore(baseDirectoryOverride: testDir, defaults: defaults)
+        let first = UUID()
+        defaults.set(first.uuidString, forKey: "activeProfileID")
+        let mine = Conversation(title: "Mine")
+        store.saveConversation(mine)
+        XCTAssertTrue(store.belongsToActiveProfile(mine.id))
+
+        defaults.set(UUID().uuidString, forKey: "activeProfileID")
+        XCTAssertFalse(store.belongsToActiveProfile(mine.id), "another profile's chat")
+        XCTAssertFalse(store.belongsToActiveProfile(UUID()), "no such chat")
+    }
+
     func testUndoIsLetGoByForgettingAndByDeletingEverything() {
         let first = Conversation(title: "First")
         dataStore.saveConversation(first)

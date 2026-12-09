@@ -306,8 +306,9 @@ struct LocalMindApp: App {
             NotificationCenter.default.post(name: .newConversation, object: nil)
 
         case "open":
+            // Another profile's chat stays closed, as it is in the sidebar.
             guard let id = ConversationLink.conversationID(from: url),
-                  sharedDataStore.conversations.contains(where: { $0.id == id }) else { return }
+                  sharedDataStore.belongsToActiveProfile(id) else { return }
             // With no window open, the next one to open shows it.
             if FrontWindow.token == nil { FrontWindow.pendingConversationID = id }
             NotificationCenter.default.post(name: .openConversation, object: id)
