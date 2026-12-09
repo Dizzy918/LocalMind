@@ -330,3 +330,24 @@ nonisolated struct Conversation: Identifiable, Codable, Sendable {
         return String(flattened.prefix(50)) + (flattened.count > 50 ? "..." : "")
     }
 }
+
+/// A link that opens a chat, for keeping one at hand in Notes, a reminder or
+/// another app: localmind://open?id=… Opening it only shows the chat; links
+/// in answers still never open (see MarkdownHTML.isOpenableLink).
+nonisolated enum ConversationLink {
+    static func url(for id: UUID) -> URL {
+        var components = URLComponents()
+        components.scheme = "localmind"
+        components.host = "open"
+        components.queryItems = [URLQueryItem(name: "id", value: id.uuidString)]
+        return components.url ?? URL(string: "localmind://open")!
+    }
+
+    /// The chat a localmind://open link names; nil for any other link.
+    static func conversationID(from url: URL) -> UUID? {
+        guard url.scheme?.lowercased() == "localmind", url.host?.lowercased() == "open" else { return nil }
+        let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first { $0.name == "id" }?.value
+        return id.flatMap(UUID.init(uuidString:))
+    }
+}

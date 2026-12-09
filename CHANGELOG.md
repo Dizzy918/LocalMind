@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- **Copy Link** in a chat's right-click menu in the sidebar: a `localmind://open?id=…` link that opens the chat from Notes, a reminder or any other app
 - **Drag tabs** to put them in another order; a chat dragged from the sidebar onto a tab opens there
 - Each window is titled after the chat it shows, so several windows can be told apart in the Window menu and Mission Control
 - **Open in New Window** in a chat's right-click menu in the sidebar, to keep two chats side by side

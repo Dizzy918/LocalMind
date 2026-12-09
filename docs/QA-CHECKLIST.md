@@ -114,6 +114,10 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 - [ ] Right-click a chat in the sidebar → **Open in New Window**: a second
       window opens showing that chat, and the first keeps its own. The Window
       menu lists both windows by their chats' titles.
+- [ ] Right-click a chat → **Copy Link**, paste it into Notes and click it
+      with another chat showing: LocalMind comes forward showing the linked
+      chat. Close every window and click it again: note whether a window
+      opens with the chat.
 - [ ] Right-click a chat in the sidebar → **Duplicate**: "<title> copy" opens
       with every message. Right-click the first answer of a longer chat →
       **New Chat from Here**: a copy ending at that answer opens; the original
