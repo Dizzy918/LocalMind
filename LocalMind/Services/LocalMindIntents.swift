@@ -178,6 +178,84 @@ struct AddWebPageIntent: AppIntent {
     }
 }
 
+// MARK: - Open a chat
+
+/// A chat, as Shortcuts lists and searches them: the signed-in profile's.
+nonisolated struct ConversationEntity: AppEntity, Sendable {
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Chat"
+    static let defaultQuery = ConversationEntityQuery()
+
+    let id: UUID
+    let title: String
+    let lastActive: Date
+
+    var displayRepresentation: DisplayRepresentation {
+        DisplayRepresentation(
+            title: "\(title)",
+            subtitle: "\(lastActive.formatted(.relative(presentation: .named)))"
+        )
+    }
+}
+
+nonisolated struct ConversationEntityQuery: EntityStringQuery {
+    func entities(for identifiers: [UUID]) async throws -> [ConversationEntity] {
+        let wanted = Set(identifiers)
+        return await Self.chats().filter { wanted.contains($0.id) }
+    }
+
+    /// Every word typed, in any order, as the ⌘T picker matches them.
+    func entities(matching string: String) async throws -> [ConversationEntity] {
+        let words = string.split(whereSeparator: \.isWhitespace).map(String.init)
+        return await Self.chats().filter { chat in
+            words.allSatisfy { chat.title.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+        }
+    }
+
+    /// The most recent, as the sidebar lists them.
+    func suggestedEntities() async throws -> [ConversationEntity] {
+        Array(await Self.chats().prefix(30))
+    }
+
+    private static func chats() async -> [ConversationEntity] {
+        await MainActor.run {
+            (AppServices.dataStore?.conversationsForActiveProfile(includeArchived: true) ?? [])
+                .map { ConversationEntity(id: $0.id, title: $0.title, lastActive: $0.updatedAt) }
+        }
+    }
+}
+
+struct OpenConversationIntent: AppIntent {
+    static var title: LocalizedStringResource = "Open LocalMind Chat"
+    static var description = IntentDescription(
+        "Open one of your LocalMind chats, to carry on with it.",
+        categoryName: "Chat"
+    )
+
+    static var openAppWhenRun: Bool = true
+
+    @Parameter(title: "Chat", requestValueDialog: "Which chat?")
+    var conversation: ConversationEntity
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Open \(\.$conversation)")
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        await AppServices.waitUntilReady(needsBackend: false)
+        guard AppServices.isReadyForAutomation, let dataStore = AppServices.dataStore else {
+            throw AutomationIntentError.notReady
+        }
+        guard dataStore.belongsToActiveProfile(conversation.id) else {
+            throw AutomationIntentError.noSuchChat
+        }
+        // With no window open, the next one to open shows it.
+        if FrontWindow.token == nil { FrontWindow.pendingConversationID = conversation.id }
+        NotificationCenter.default.post(name: .openConversation, object: conversation.id)
+        return .result()
+    }
+}
+
 // MARK: - Start a new conversation
 
 struct NewConversationIntent: AppIntent {
@@ -205,6 +283,7 @@ enum AutomationIntentError: Error, CustomLocalizedStringResourceConvertible {
     case emptyPrompt
     case notAWebAddress
     case couldNotAdd(String)
+    case noSuchChat
 
     var localizedStringResource: LocalizedStringResource {
         switch self {
@@ -216,6 +295,8 @@ enum AutomationIntentError: Error, CustomLocalizedStringResourceConvertible {
             return "That isn't a web page address. Give it an http or https link."
         case .couldNotAdd(let reason):
             return "The page couldn't be added. \(reason)"
+        case .noSuchChat:
+            return "That chat isn't in LocalMind any more, or belongs to another profile."
         }
     }
 }
@@ -263,6 +344,15 @@ struct LocalMindShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "New Chat",
             systemImageName: "square.and.pencil"
+        )
+        AppShortcut(
+            intent: OpenConversationIntent(),
+            phrases: [
+                "Open a chat in \(.applicationName)",
+                "Open a \(.applicationName) chat"
+            ],
+            shortTitle: "Open Chat",
+            systemImageName: "bubble.left.and.bubble.right"
         )
     }
 }
