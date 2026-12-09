@@ -7,7 +7,7 @@ LocalMind's core promise: **your conversations, documents, and memory never leav
 | Data | Where it lives |
 |------|----------------|
 | Conversations | `~/Library/Application Support/LocalMind/conversations/` |
-| Knowledge base documents & embeddings | `~/Library/Application Support/LocalMind/knowledge.json` |
+| Knowledge base documents & embeddings | `~/Library/Application Support/LocalMind/knowledge-base.json` |
 | Cross-chat memory index | `~/Library/Application Support/LocalMind/` |
 | Agents, projects, pipelines, snippets, automations | `~/Library/Application Support/LocalMind/` |
 | Settings | `~/Library/Preferences` (UserDefaults) |
