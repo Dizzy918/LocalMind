@@ -762,16 +762,15 @@ struct LocalMindApp: App {
         .menuBarExtraStyle(.window)
     }
 
-    /// Builds an always-white "brain.head.profile" symbol for the menu bar.
-    /// Calling `.isTemplate = false` is the key step — without it, macOS
-    /// repaints the symbol based on menu-bar appearance, flipping to black
-    /// on light menu bars.
+    /// The always-white app mark for the menu bar (MenuBarMark, rendered by
+    /// scripts/make-app-icon.swift). `.isTemplate = false` is the key step —
+    /// without it, macOS repaints the image based on menu-bar appearance,
+    /// flipping it to black on light menu bars.
     static func whiteMenuBarIcon() -> NSImage? {
-        let config = NSImage.SymbolConfiguration(pointSize: 16, weight: .regular)
-            .applying(NSImage.SymbolConfiguration(paletteColors: [.white]))
-        let image = NSImage(systemSymbolName: "brain.head.profile", accessibilityDescription: "LocalMind")?
-            .withSymbolConfiguration(config)
+        let image = NSImage(named: "MenuBarMark")
+        image?.size = NSSize(width: 18, height: 18)
         image?.isTemplate = false
+        image?.accessibilityDescription = "LocalMind"
         return image
     }
 

@@ -56,9 +56,7 @@ struct SignInView: View {
 
     private var header: some View {
         VStack(spacing: AppTheme.Spacing.sm) {
-            Image(systemName: "brain.head.profile")
-                .font(.system(size: 56, weight: .light))
-                .foregroundStyle(AppTheme.Colors.accentGradient)
+            AppIconMark(size: 96)
                 .padding(.top, AppTheme.Spacing.xl)
 
             Text("Welcome to LocalMind")

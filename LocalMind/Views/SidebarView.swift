@@ -379,9 +379,7 @@ struct SidebarView: View {
         HStack(spacing: isCompact ? 0 : AppTheme.Spacing.md) {
             if isCompact { Spacer(minLength: 0) }
             
-            Image(systemName: "brain.head.profile")
-                .font(.system(size: 22, weight: .medium))
-                .foregroundStyle(AppTheme.Colors.accentGradient)
+            AppIconMark(size: 32)
             
             if !isCompact {
                 VStack(alignment: .leading, spacing: AppTheme.Spacing.xxs) {

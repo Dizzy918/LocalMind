@@ -229,7 +229,6 @@ struct ContentView: View {
             // Clamp any previously-persisted width to the current cap, so a
             // value saved before the cap existed can't reopen the sidebar wide.
             liveSidebarWidth = min(persistedSidebarWidth, maxSidebarWidth)
-            setAppIcon()
             // Bring back last session's tabs before seeding, so a restored
             // strip isn't clobbered by a fresh draft.
             restoreOpenTabs()
@@ -805,14 +804,5 @@ struct ContentView: View {
         // the new id once `draftConversations` holds it.
         draftConversations[newConversation.id] = newConversation
         select(newConversation.id)
-    }
-
-    private func setAppIcon() {
-        #if os(macOS)
-        let config = NSImage.SymbolConfiguration(pointSize: 128, weight: .regular)
-        if let image = NSImage(systemSymbolName: "brain.head.profile", accessibilityDescription: nil)?.withSymbolConfiguration(config) {
-            NSApplication.shared.applicationIconImage = image
-        }
-        #endif
     }
 }
