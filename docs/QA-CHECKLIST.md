@@ -333,6 +333,8 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       Its row says "next today HH:MM"; when the time passes an unread chat
       arrives and the row moves on to the next weekday. Make another for a time
       already past today as a daily run: it says "next tomorrow", not "due now".
+- [ ] Leave an automation's unread chat unopened and quit LocalMind: after
+      relaunch it still has its unread dot, until you open it.
 - [ ] Settings → General → Hotkeys: enable the global shortcut. macOS does not
       ask for Accessibility access. Record ⌥A; the button reads "⌥ A" and stays
       that way after relaunch. ⇧A alone beeps and isn't taken.
