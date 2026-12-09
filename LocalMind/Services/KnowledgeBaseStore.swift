@@ -180,10 +180,19 @@ nonisolated enum DocumentImporter {
         }.value
     }
 
+    /// Bigger than this, a text file is a log or a data dump: reading it
+    /// held all of it in memory, and indexing it took hours. A watched
+    /// folder with a growing log in it did that on every change.
+    static let maxTextFileBytes = 50 * 1024 * 1024
+
     /// A text file's contents in whatever encoding it uses. Plenty of older
     /// .txt and .csv files are Latin-1 or Windows-1252, or UTF-16 from
     /// Windows tools; reading them strictly as UTF-8 failed the import.
     static func readText(at url: URL) -> String? {
+        if let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize,
+           size > maxTextFileBytes {
+            return nil
+        }
         guard let data = try? Data(contentsOf: url) else { return nil }
         return decodeText(data)
     }
