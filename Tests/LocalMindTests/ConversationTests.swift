@@ -390,3 +390,12 @@ final class AppAppearanceTests: XCTestCase {
         XCTAssertNil(ConversationLink.conversationID(from: URL(string: "https://open?id=\(id.uuidString)")!))
     }
 }
+
+final class ExportFileNameTests: XCTestCase {
+    func testExportIsNamedWithTheLocalDate() {
+        // 23:30 on 14 March in New York is already 15 March in UTC.
+        let date = Date(timeIntervalSince1970: 1_710_473_400)
+        let newYork = TimeZone(identifier: "America/New_York")!
+        XCTAssertEqual(SettingsView.exportFileName(on: date, timeZone: newYork), "LocalMind Export 2024-03-14.json")
+    }
+}

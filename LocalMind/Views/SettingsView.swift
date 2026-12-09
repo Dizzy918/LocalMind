@@ -715,16 +715,21 @@ struct SettingsView: View {
     /// The signed-in profile's chats, archived ones too. Every profile's on
     /// this Mac went into the file, so one person's export held another's.
     private func exportAllData() {
-        if let data = try? JSONEncoder().encode(dataStore.conversationsForActiveProfile(includeArchived: true)) {
-            let savePanel = NSSavePanel()
-            savePanel.allowedContentTypes = [UTType(filenameExtension: "json") ?? .data]
-            savePanel.nameFieldStringValue = "LocalMind_Export.json"
-            
-            savePanel.begin { response in
-                guard response == .OK, let url = savePanel.url else { return }
-                do {
-                    try data.write(to: url, options: .atomic)
-                } catch {
+        let conversations = dataStore.conversationsForActiveProfile(includeArchived: true)
+        let savePanel = NSSavePanel()
+        savePanel.allowedContentTypes = [UTType(filenameExtension: "json") ?? .data]
+        // Dated, so a second export sits beside the first in the Finder.
+        savePanel.nameFieldStringValue = Self.exportFileName(on: Date())
+
+        savePanel.begin { response in
+            guard response == .OK, let url = savePanel.url else { return }
+            // Encoded after the panel, not before it, and off the main
+            // thread: with a long history the panel took seconds to appear.
+            Task { @MainActor in
+                let result = await Task.detached(priority: .userInitiated) {
+                    Result { try JSONEncoder().encode(conversations).write(to: url, options: .atomic) }
+                }.value
+                if case .failure(let error) = result {
                     let alert = NSAlert()
                     alert.messageText = "The export couldn't be saved"
                     alert.informativeText = error.localizedDescription
@@ -733,6 +738,11 @@ struct SettingsView: View {
                 }
             }
         }
+    }
+
+    /// "LocalMind Export 2026-03-14.json", dated in the Mac's own time zone.
+    nonisolated static func exportFileName(on date: Date, timeZone: TimeZone = .current) -> String {
+        "LocalMind Export \(date.formatted(Date.ISO8601FormatStyle(timeZone: timeZone).year().month().day())).json"
     }
     
     /// Every chat of the signed-in profile, archived ones too, as a
