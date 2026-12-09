@@ -133,7 +133,10 @@ nonisolated struct ChatMessage: Identifiable, Codable, Sendable {
     }
 }
 
-extension String {
+// Pure string processing, called from the backend actors as well as the UI.
+// Without `nonisolated`, the target's default MainActor isolation makes the
+// backends' calls a compile error on Swift 6.3 (Xcode 26).
+nonisolated extension String {
     /// Splits `<think>…</think>` reasoning blocks (emitted inline by thinking
     /// models like qwen3 and deepseek-r1) away from the visible answer.
     ///
