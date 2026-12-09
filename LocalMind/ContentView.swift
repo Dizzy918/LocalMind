@@ -205,6 +205,9 @@ struct ContentView: View {
                 openTabIDs: Set(openTabIDs),
                 onPick: { id in
                     showingTabPicker = false
+                    // The sidebar shows the list the chat is in, as a link does.
+                    selectedSelection = dataStore.conversations.first { $0.id == id }
+                        .map(SidebarSelection.init(for:)) ?? .chat
                     select(id)
                 },
                 onNewChat: {
