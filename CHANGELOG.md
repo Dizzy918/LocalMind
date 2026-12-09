@@ -8,6 +8,8 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- A conversation exported as plain text (.txt) has its answers without Markdown, the same way Copy as Plain Text gives them
+- The sidebar scrolls to the chat that's showing when it's opened from elsewhere — ⌘T, a link, a notification or Undo — so it's never selected out of sight
 - **Copy as Plain Text** in an answer's right-click menu, for Mail, Pages or a web form: no asterisks or pound signs, bullets as •, links as their words with the address after, code without its fences and tables as tab-separated rows that paste into a spreadsheet as columns
 - **Undo** a chat deleted from the sidebar: for ten seconds after it goes, a bar under the list names it with an Undo button that brings it back with its unsent draft
 - **⌘1** to **⌘8** show the tab at that place and **⌘9** the last, as in Safari
@@ -99,6 +101,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- With **Reduce Motion** on (System Settings → Accessibility → Display), the dot beside a chat being answered fades instead of pulsing in size, and the dots of an answer on its way brighten in turn instead of bouncing
 - Copying, quoting or reading aloud an answer you stopped no longer includes the "[Generation stopped]" note
 - View → Toggle Sidebar (⌃⌘S) did nothing; it now narrows the sidebar to icons and back, or opens and closes the sidebar in the tabbed layout
 - A chat title cut short in the sidebar shows in full when the pointer rests on it, as it does on a tab
