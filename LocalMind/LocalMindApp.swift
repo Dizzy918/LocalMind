@@ -532,10 +532,11 @@ struct LocalMindApp: App {
                         MainActor.assumeIsolated {
                             sharedGenerationService.stopAll()
                         }
-                        // Chat memory and the knowledge base save in the
-                        // background; let the last saves land.
+                        // Chat memory, the knowledge base and conversations
+                        // save in the background; let the last saves land.
                         ChatMemoryStore.waitForPendingSaves()
                         KnowledgeBaseStore.waitForPendingSaves()
+                        DataStore.waitForPendingSaves()
                         // A focus session still running is saved as stopped
                         // rather than lost, and its alert is taken back.
                         MainActor.assumeIsolated {

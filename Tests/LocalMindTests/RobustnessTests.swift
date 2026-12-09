@@ -265,6 +265,7 @@ final class StoreRobustnessTests: XCTestCase {
         convo.messages.append(ChatMessage(role: .user, content: paragraph))
         store.saveConversation(convo)
         store.deleteConversation(convo)
+        DataStore.waitForPendingSaves()
 
         let remaining = try FileManager.default.contentsOfDirectory(at: conversationsDir, includingPropertiesForKeys: nil)
             .filter { $0.lastPathComponent.contains(convo.id.uuidString) }

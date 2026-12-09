@@ -58,7 +58,19 @@ final class DataStore {
     /// silent data loss. They're at least visible in Console now.
     nonisolated private static let logger = Logger(subsystem: "com.localmind.app", category: "DataStore")
 
-    private static let compressionThreshold = 50_000 // 50KB
+    nonisolated private static let compressionThreshold = 50_000 // 50KB
+
+    /// Conversation files are encoded, compressed and written here, off the
+    /// main thread: a long chat with pictures is megabytes, and each answer
+    /// saved it on the main thread. Deletions go through the same queue, so
+    /// a delete can't be overtaken by a save of the chat still on its way.
+    nonisolated private static let conversationWrites = DispatchQueue(label: "com.localmind.conversation-writes", qos: .utility)
+
+    /// Blocks until every queued conversation write and delete has reached
+    /// the disk: at quit, and before conversations are read back.
+    nonisolated static func waitForPendingSaves() {
+        conversationWrites.sync {}
+    }
     private let pageSize = 20
 
     // MARK: - Initialization
@@ -123,7 +135,7 @@ final class DataStore {
 
     // MARK: - Compression
 
-    private func compressData(_ data: Data) -> Data? {
+    private nonisolated static func compressData(_ data: Data) -> Data? {
         let destinationBuffer = UnsafeMutablePointer<UInt8>.allocate(capacity: data.count)
         defer { destinationBuffer.deallocate() }
 
@@ -176,6 +188,11 @@ final class DataStore {
     /// Writes with atomic semantics and logs failures instead of dropping them.
     @discardableResult
     private func writeOrLog(_ data: Data, to url: URL) -> Bool {
+        Self.writeOrLog(data, to: url)
+    }
+
+    @discardableResult
+    private nonisolated static func writeOrLog(_ data: Data, to url: URL) -> Bool {
         do {
             try data.write(to: url, options: .atomic)
             return true
@@ -188,26 +205,38 @@ final class DataStore {
     /// Writes the new copy, then removes the other format's copy — only once
     /// the write succeeded. Removing it regardless meant a failed write (disk
     /// full) deleted the last good copy of the conversation.
-    private func writeWithCompression(_ data: Data, to url: URL) {
+    private nonisolated static func writeWithCompression(_ data: Data, to url: URL) {
         let compressedURL = url.deletingPathExtension().appendingPathExtension("json.gz")
-        if data.count > Self.compressionThreshold, let compressed = compressData(data) {
+        if data.count > compressionThreshold, let compressed = compressData(data) {
             if writeOrLog(compressed, to: compressedURL) {
-                try? fileManager.removeItem(at: url)
+                try? FileManager.default.removeItem(at: url)
             }
         } else {
             if writeOrLog(data, to: url) {
-                try? fileManager.removeItem(at: compressedURL)
+                try? FileManager.default.removeItem(at: compressedURL)
             }
         }
     }
 
-    private func readWithDecompression(from url: URL) -> Data? {
-        // Try compressed first
-        let compressedURL = url.deletingPathExtension().appendingPathExtension("json.gz")
-        if let compressed = try? Data(contentsOf: compressedURL) {
-            return Self.decompressData(compressed)
+    /// Queues a conversation to be written; see `conversationWrites`.
+    private func enqueueWrite(_ conversation: Conversation) {
+        let url = conversationURL(for: conversation.id)
+        Self.conversationWrites.async {
+            guard let data = try? JSONEncoder().encode(conversation) else {
+                Self.logger.error("Couldn’t encode a conversation for saving")
+                return
+            }
+            Self.writeWithCompression(data, to: url)
         }
-        return try? Data(contentsOf: url)
+    }
+
+    /// Queues the removal of a conversation's file, plain or compressed.
+    private func enqueueRemoval(of id: UUID) {
+        let url = conversationURL(for: id)
+        Self.conversationWrites.async {
+            try? FileManager.default.removeItem(at: url)
+            try? FileManager.default.removeItem(at: url.deletingPathExtension().appendingPathExtension("json.gz"))
+        }
     }
 
     // MARK: - Conversations
@@ -246,10 +275,7 @@ final class DataStore {
             conversations.insert(stamped, at: 0)
         }
 
-        let url = conversationURL(for: stamped.id)
-        if let data = try? JSONEncoder().encode(stamped) {
-            writeWithCompression(data, to: url)
-        }
+        enqueueWrite(stamped)
     }
 
     /// One-time migration: when the user creates their first profile, claim
@@ -261,10 +287,7 @@ final class DataStore {
             var updated = convo
             updated.profileID = profileID
             conversations[idx] = updated
-            let url = conversationURL(for: updated.id)
-            if let data = try? JSONEncoder().encode(updated) {
-                writeWithCompression(data, to: url)
-            }
+            enqueueWrite(updated)
             changed += 1
         }
         if changed > 0 {
@@ -299,10 +322,7 @@ final class DataStore {
         defaults.removeObject(forKey: Self.draftKey(for: conversation.id))
         defaults.removeObject(forKey: Self.draftAttachmentsKey(for: conversation.id))
 
-        let url = conversationURL(for: conversation.id)
-        try? fileManager.removeItem(at: url)
-        let compressedURL = url.deletingPathExtension().appendingPathExtension("json.gz")
-        try? fileManager.removeItem(at: compressedURL)
+        enqueueRemoval(of: conversation.id)
 
         // Deleting a chat must also delete what the memory index remembers of
         // it — otherwise "deleted" conversations would keep resurfacing.
@@ -388,9 +408,10 @@ final class DataStore {
         }
 
         let dir = baseDirectory.appendingPathComponent("conversations")
-        if let files = try? fileManager.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
+        Self.conversationWrites.async {
+            let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
             for file in files {
-                try? fileManager.removeItem(at: file)
+                try? FileManager.default.removeItem(at: file)
             }
         }
 
@@ -796,10 +817,7 @@ final class DataStore {
 
         self.conversations = allConversations.filter { conversation in
             if conversation.messages.isEmpty {
-                let url = conversationURL(for: conversation.id)
-                try? fileManager.removeItem(at: url)
-                let compressedURL = url.deletingPathExtension().appendingPathExtension("json.gz")
-                try? fileManager.removeItem(at: compressedURL)
+                enqueueRemoval(of: conversation.id)
                 return false
             }
             return true
@@ -825,6 +843,8 @@ final class DataStore {
     /// with a long history this was most of the wait, one file at a time.
     /// In the folder's order; unreadable files are skipped.
     nonisolated static func loadConversations(in directory: URL) -> [Conversation] {
+        // Not before what's still being saved has landed.
+        waitForPendingSaves()
         guard let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else {
             return []
         }

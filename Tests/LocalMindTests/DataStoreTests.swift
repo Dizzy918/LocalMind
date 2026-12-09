@@ -246,6 +246,7 @@ final class DataStoreTests: XCTestCase {
             dataStore.saveConversation(convo)
             saved.append(convo.id)
         }
+        DataStore.waitForPendingSaves()
         let folder = testDir.appendingPathComponent("conversations")
         try Data("not json".utf8).write(to: folder.appendingPathComponent("\(UUID().uuidString).json"))
         let files = try FileManager.default.contentsOfDirectory(atPath: folder.path)
