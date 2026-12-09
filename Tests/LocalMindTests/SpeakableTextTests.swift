@@ -52,6 +52,10 @@ final class SpeakableTextTests: XCTestCase {
         XCTAssertEqual(result, "Name, Age\nAna, 30")
     }
 
+    func testPipesOutsideATableAreLeftBe() {
+        XCTAssertEqual(spoken("If |x| = 3 then x is 3 or -3."), "If |x| = 3 then x is 3 or -3.")
+    }
+
     func testRulesAreSilent() {
         XCTAssertEqual(spoken("Above\n\n---\n\nBelow"), "Above\n\nBelow")
     }

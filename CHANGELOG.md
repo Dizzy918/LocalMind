@@ -112,6 +112,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Read Aloud finds tables as the chat does, so "|x| = 3" is read as written rather than with commas for the pipes.
 - Importing chats exported by another profile on this Mac puts them in the profile importing them; they used to go back to the old profile, unseen.
 - VoiceOver names the quick panel's gear menu "More", and pointing at it says so.
 - Plain-text copies find tables as the chat does — a header and an alignment row — so a line like "|x| = 3" is no longer taken for a row, and a table written without outer pipes still becomes columns.
