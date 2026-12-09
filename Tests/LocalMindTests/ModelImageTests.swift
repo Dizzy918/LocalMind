@@ -65,3 +65,21 @@ final class ModelImageTests: XCTestCase {
         XCTAssertEqual(ModelImage.mimeType(of: Data()), "image/jpeg", "unknown bytes fall back to JPEG")
     }
 }
+
+final class DecodedImageCacheTests: XCTestCase {
+    func testDecodesOncePerKey() {
+        let cache = DecodedImageCache(countLimit: 4)
+        var decodes = 0
+        let make: () -> NSImage? = { decodes += 1; return NSImage(size: NSSize(width: 2, height: 2)) }
+        let first = cache.image(forKey: "a", make: make)
+        let second = cache.image(forKey: "a", make: make)
+        XCTAssertNotNil(first)
+        XCTAssertTrue(first === second)
+        XCTAssertEqual(decodes, 1)
+    }
+
+    func testUndecodableDataIsNotCached() {
+        let cache = DecodedImageCache()
+        XCTAssertNil(cache.image(for: Data("not an image".utf8), messageID: UUID()))
+    }
+}
