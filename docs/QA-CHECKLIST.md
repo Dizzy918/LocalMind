@@ -254,6 +254,10 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       sidebar and ⇧⌃Tab the one above, scrolling the list to keep it in view.
       With a search or a tag filter on, they step through what's listed.
 - [ ] Switch profiles: the sidebar and tab strip show only that profile's chats.
+- [ ] Settings → Data → Export as Markdown Files…, pick the Desktop: a
+      "LocalMind Chats" folder opens in the Finder with a .md file per chat,
+      two chats with the same title as "Title.md" and "Title 2.md". Doing it
+      again makes "LocalMind Chats 2" and leaves the first folder alone.
 - [ ] In the Classic layout, ⌘T opens the conversation picker; type part of
       a chat's name, pick it, and it shows, with the sidebar scrolled to it.
 - [ ] With VoiceOver on (⌘F5), move to a pinned chat in the sidebar: it reads

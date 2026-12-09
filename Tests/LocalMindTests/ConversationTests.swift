@@ -328,6 +328,11 @@ final class AppAppearanceTests: XCTestCase {
                        "Plan • Pack light • See the map (https://m.org)", "no Markdown symbols")
     }
 
+    func testExportedFileNamesNeverClash() {
+        XCTAssertEqual(ConversationExport.uniqueFileNames(for: ["Trip", "Trip", "trip", "Notes/Ideas"], ext: "md"),
+                       ["Trip.md", "Trip 2.md", "trip 3.md", "Notes-Ideas.md"])
+    }
+
     func testVoiceOverHearsAChatRowsState() {
         XCTAssertEqual(ConversationRow.accessibilityState(isPinned: true, isAnswering: false, hasUnseenReply: true, lastActive: "2 hours ago"),
                        "pinned, new reply, 2 hours ago")

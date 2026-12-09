@@ -181,6 +181,24 @@ nonisolated enum ConversationExport {
         return name.isEmpty ? "Conversation" : name
     }
 
+    /// A file name for each title, ending in `ext`, none the same as another
+    /// even on a disk that doesn't tell capitals from small letters:
+    /// "Trip.md", "Trip 2.md", "trip 3.md".
+    static func uniqueFileNames(for titles: [String], ext: String) -> [String] {
+        var taken = Set<String>()
+        return titles.map { title in
+            let base = fileName(for: title)
+            var candidate = "\(base).\(ext)"
+            var number = 2
+            while taken.contains(candidate.lowercased()) {
+                candidate = "\(base) \(number).\(ext)"
+                number += 1
+            }
+            taken.insert(candidate.lowercased())
+            return candidate
+        }
+    }
+
     /// An attached picture inlined, so the export stands on its own.
     static func imageDataURL(_ data: Data) -> String? {
         guard !data.isEmpty else { return nil }

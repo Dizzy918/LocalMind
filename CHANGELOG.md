@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- **Export as Markdown Files…** in Settings → Data saves each chat as its own Markdown file, dated like the chat, in a new "LocalMind Chats" folder — for Notes, Obsidian or any text editor
 - **⌘T** (File → Open Conversation…) works without tabs too: type part of a chat's name and press Return to open it
 - **Edit → Undo Merge Chats** splits a chat merged with **Merge into…** back into the two it was, as long as nothing has been added to it since
 - **Edit → Undo Delete Message (⌘Z)** puts a message deleted from a chat back where it was
