@@ -103,6 +103,34 @@ final class ProjectTests: XCTestCase {
         XCTAssertEqual(projectList.map(\.id), [inProject.id])
     }
 
+    @MainActor
+    func testProjectsKeepToTheirProfile() {
+        let alice = UUID(), bob = UUID()
+        let legacy = Project(name: "From before profiles")
+        dataStore.saveProject(legacy) // no one signed in yet
+        XCTAssertNil(dataStore.project(withID: legacy.id)?.profileID)
+
+        dataStore.defaults.set(alice.uuidString, forKey: "activeProfileID")
+        let project = Project(name: "Alice's thesis")
+        dataStore.saveProject(project)
+        XCTAssertEqual(dataStore.project(withID: project.id)?.profileID, alice, "a new project belongs to whoever made it")
+        let chat = Conversation(title: "Draft", messages: [ChatMessage(role: .user, content: "hi")], projectID: project.id)
+        dataStore.saveConversation(chat)
+
+        dataStore.defaults.set(bob.uuidString, forKey: "activeProfileID")
+        XCTAssertEqual(dataStore.projectsForActiveProfile.map(\.id), [legacy.id], "Bob sees only the shared old project")
+
+        // Renaming doesn't hand the project to whoever is signed in.
+        var renamed = dataStore.project(withID: project.id)!
+        renamed.name = "Thesis"
+        dataStore.saveProject(renamed)
+        XCTAssertEqual(dataStore.project(withID: project.id)?.profileID, alice)
+
+        NotificationCenter.default.post(name: .profileDeleted, object: alice)
+        XCTAssertEqual(dataStore.projects.map(\.id), [legacy.id], "her projects go with her profile")
+        XCTAssertNil(dataStore.conversations.first { $0.id == chat.id }?.projectID)
+    }
+
     func testProjectRoundtrip() throws {
         let project = Project(name: "P", emoji: "📊", agentID: UUID(), knowledgeCollections: ["Docs"])
         let decoded = try JSONDecoder().decode(Project.self, from: JSONEncoder().encode(project))

@@ -118,6 +118,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Projects keep to the profile that made them: their names and standing instructions no longer show in other profiles’ sidebars, and they’re deleted with the profile (any chats left in them become loose chats). Projects from before stay visible to everyone.
 - Focus sessions keep to the profile that ran them: their goals no longer show to other profiles, they're deleted with the profile, and signing out stops a running session (saved as stopped early). Sessions from before stay visible to everyone.
 - Adding many documents to the knowledge base at once no longer writes its file once per document: a save still waiting when a newer one is asked for is skipped. Chat memory does the same while it indexes a long history. So do chats: when a chat is saved again while an earlier save of it is still waiting, only the newest is written. Each write re-encoded the whole archive, which can run to tens of megabytes.
 - Images in messages are decoded once instead of on every redraw. Hovering over a message with a photo in it decoded the whole photo again each time, so chats with images stuttered. VoiceOver also announces them as attached images now. The same goes for an image waiting in the message field, which was decoded on every keystroke, and for profile pictures.

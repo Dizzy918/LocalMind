@@ -120,9 +120,9 @@ struct ChatCommands: Commands {
             }
             .disabled(conversation == nil)
 
-            if !dataStore.projects.isEmpty {
+            if !dataStore.projectsForActiveProfile.isEmpty {
                 Menu("Move to Project") {
-                    ForEach(dataStore.projects) { project in
+                    ForEach(dataStore.projectsForActiveProfile) { project in
                         Button("\(project.emoji) \(project.name)") {
                             if let conversation { dataStore.moveConversation(conversation, toProject: project.id) }
                         }
