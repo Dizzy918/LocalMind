@@ -250,6 +250,9 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       sidebar and ⇧⌃Tab the one above, scrolling the list to keep it in view.
       With a search or a tag filter on, they step through what's listed.
 - [ ] Switch profiles: the sidebar and tab strip show only that profile's chats.
+- [ ] Type a draft in a chat, then delete the chat from the sidebar: "Deleted
+      …" with Undo shows under the list. Undo brings the chat back, selected,
+      with its draft. Left alone, the bar goes after ten seconds.
 - [ ] Settings → General → Theme → **Match System**, then switch macOS between
       Light and Dark: every window, the quick panel and the bubble follow. The
       sidebar's sun/moon button then holds the other look.

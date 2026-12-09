@@ -138,6 +138,10 @@ struct SidebarView: View {
                 .padding(.vertical, AppTheme.Spacing.xs)
             }
 
+            if let deleted = dataStore.recentlyDeleted {
+                undoDeleteBar(deleted)
+            }
+
             Divider()
                 .overlay(AppTheme.Colors.divider)
 
@@ -196,13 +200,13 @@ struct SidebarView: View {
             presenting: conversationPendingDeletion
         ) { conversation in
             Button("Delete", role: .destructive) {
-                dataStore.deleteConversation(conversation)
+                dataStore.deleteConversation(conversation, undoable: true)
                 if selectedConversationID == conversation.id {
                     selectedConversationID = nil
                 }
             }
         } message: { _ in
-            Text("The chat and everything LocalMind remembers from it are removed. This can't be undone.")
+            Text("The chat and everything LocalMind remembers from it are removed. Undo in the sidebar brings it back for a few seconds.")
         }
         .alert("New Tag", isPresented: Binding(
             get: { taggingConversation != nil },
@@ -839,6 +843,54 @@ struct SidebarView: View {
 
     // MARK: - Status Footer
     
+    /// "Deleted …  Undo" under the list for a few seconds after a delete.
+    private func undoDeleteBar(_ deleted: DataStore.DeletedConversation) -> some View {
+        Group {
+            if isCompact {
+                HoverIconButton(
+                    systemName: "arrow.uturn.backward",
+                    size: 14,
+                    baseColor: AppTheme.Colors.textSecondary,
+                    hoverColor: AppTheme.Colors.textPrimary,
+                    helpText: "Undo Delete of \"\(deleted.conversation.title)\""
+                ) {
+                    undoDelete()
+                }
+                .padding(.vertical, AppTheme.Spacing.xs)
+            } else {
+                HStack(spacing: AppTheme.Spacing.sm) {
+                    Image(systemName: "trash")
+                        .font(.system(size: 11))
+                        .foregroundStyle(AppTheme.Colors.textTertiary)
+                    Text("Deleted \"\(deleted.conversation.title)\"")
+                        .font(AppTheme.Typography.captionSecondary)
+                        .foregroundStyle(AppTheme.Colors.textSecondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer()
+                    Button("Undo") { undoDelete() }
+                        .controlSize(.small)
+                }
+                .padding(.horizontal, AppTheme.Spacing.lg)
+                .padding(.vertical, AppTheme.Spacing.xs)
+            }
+        }
+        .transition(.opacity)
+        // Offered for a while, then the chat is gone for good.
+        .task(id: deleted.id) {
+            try? await Task.sleep(for: .seconds(10))
+            guard !Task.isCancelled, dataStore.recentlyDeleted?.id == deleted.id else { return }
+            withAnimation(AppTheme.Animations.quick) { dataStore.forgetRecentlyDeleted() }
+        }
+    }
+
+    private func undoDelete() {
+        guard let id = dataStore.undoDelete() else { return }
+        withAnimation(AppTheme.Animations.quick) {
+            selectedConversationID = id
+        }
+    }
+
     private var statusFooter: some View {
         Group {
             if isCompact {

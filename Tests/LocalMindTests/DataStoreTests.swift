@@ -120,6 +120,49 @@ final class DataStoreTests: XCTestCase {
 
         dataStore.deleteConversation(conversation)
         XCTAssertFalse(dataStore.conversations.contains { $0.id == conversation.id })
+        XCTAssertNil(dataStore.recentlyDeleted, "only the sidebar's delete can be undone")
+        XCTAssertNil(dataStore.undoDelete())
+    }
+
+    func testUndoBringsBackADeletedChatWithItsDraft() {
+        let suite = "LocalMindTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = DataStore(baseDirectoryOverride: testDir, defaults: defaults)
+
+        var conversation = Conversation(title: "Keep Me")
+        conversation.messages.append(ChatMessage(role: .user, content: "Hello"))
+        store.saveConversation(conversation)
+        defaults.set("half a thought", forKey: DataStore.draftKey(for: conversation.id))
+
+        store.deleteConversation(conversation, undoable: true)
+        XCTAssertFalse(store.conversations.contains { $0.id == conversation.id })
+        XCTAssertNil(defaults.string(forKey: DataStore.draftKey(for: conversation.id)))
+        XCTAssertEqual(store.recentlyDeleted?.id, conversation.id)
+
+        XCTAssertEqual(store.undoDelete(), conversation.id)
+        XCTAssertNil(store.recentlyDeleted)
+        XCTAssertEqual(store.conversations.first { $0.id == conversation.id }?.messages.first?.content, "Hello")
+        XCTAssertEqual(defaults.string(forKey: DataStore.draftKey(for: conversation.id)), "half a thought")
+
+        // Saved to disk again, so it survives a relaunch.
+        let reloaded = DataStore(baseDirectoryOverride: testDir, defaults: defaults)
+        XCTAssertTrue(reloaded.conversations.contains { $0.id == conversation.id })
+    }
+
+    func testUndoIsLetGoByForgettingAndByDeletingEverything() {
+        let first = Conversation(title: "First")
+        dataStore.saveConversation(first)
+        dataStore.deleteConversation(first, undoable: true)
+        dataStore.forgetRecentlyDeleted()
+        XCTAssertNil(dataStore.undoDelete())
+
+        let second = Conversation(title: "Second")
+        dataStore.saveConversation(second)
+        dataStore.deleteConversation(second, undoable: true)
+        dataStore.deleteAllConversations()
+        XCTAssertNil(dataStore.undoDelete(), "Delete All can't be undone one chat at a time")
+        XCTAssertTrue(dataStore.conversations.isEmpty)
     }
 
     // MARK: - Search
