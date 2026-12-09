@@ -352,12 +352,14 @@ struct MessageBubble: View {
                 // Message content
                 VStack(alignment: isUser ? .trailing : .leading, spacing: AppTheme.Spacing.sm) {
                     #if canImport(AppKit)
-                    if let imageData = message.imageData, let nsImage = NSImage(data: imageData) {
+                    if let imageData = message.imageData,
+                       let nsImage = DecodedImageCache.shared.image(for: imageData, messageID: message.id) {
                         Image(nsImage: nsImage)
                             .resizable()
                             .scaledToFit()
                             .frame(maxWidth: 300, maxHeight: 300)
                             .clipShape(RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusSmall))
+                            .accessibilityLabel("Attached image")
                     }
                     #elseif canImport(UIKit)
                     if let imageData = message.imageData, let uiImage = UIImage(data: imageData) {

@@ -618,11 +618,14 @@ struct InlineImageView: View {
         }
     }
 
+    /// Decoded once, not on every redraw of the message.
     private func decodeDataURI(_ uri: String) -> NSImage? {
-        guard let commaIdx = uri.firstIndex(of: ",") else { return nil }
-        let base64Part = String(uri[uri.index(after: commaIdx)...])
-        guard let data = Data(base64Encoded: base64Part) else { return nil }
-        return NSImage(data: data)
+        DecodedImageCache.shared.image(forKey: "data-uri-\(uri.count)-\(uri.hashValue)") {
+            guard let commaIdx = uri.firstIndex(of: ",") else { return nil }
+            let base64Part = String(uri[uri.index(after: commaIdx)...])
+            guard let data = Data(base64Encoded: base64Part) else { return nil }
+            return NSImage(data: data)
+        }
     }
 }
 
