@@ -118,6 +118,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Export All Conversations opens its save panel right away and writes the file in the background; with a long history the panel used to take seconds to appear. The file is now named with the date, e.g. "LocalMind Export 2026-03-14.json".
 - Export as Markdown Files writes in the background, so a long history no longer stalls the Settings window while it exports.
 - The Usage screen counts in the background, so a long history no longer makes it stall as it opens or as chats change. It shows a spinner instead of a brief "no usage yet" while it first counts.
 - A text file over 50 MB (a log or a data dump, usually) is no longer read into memory and indexed. A growing log in a watched folder used to be re-read whole on every change.
