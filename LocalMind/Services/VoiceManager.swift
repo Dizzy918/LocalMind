@@ -242,7 +242,15 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
         }
 
         guard speechRecognizer.isAvailable else {
-            errorMessage = "Speech recognition is not available right now. Check your internet connection or try later."
+            errorMessage = "Speech recognition isn't available right now. Try again in a moment."
+            return
+        }
+
+        // Where macOS has no on-device model for the language, recognition
+        // used to fall back to Apple's servers without a word. LocalMind
+        // doesn't send anything off the Mac unasked, so it says so instead.
+        guard speechRecognizer.supportsOnDeviceRecognition else {
+            errorMessage = Self.noOnDeviceRecognitionMessage(for: speechRecognizer.locale)
             return
         }
 
@@ -256,9 +264,7 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
         request.shouldReportPartialResults = true
         request.addsPunctuation = true
 
-        if #available(macOS 13.0, iOS 16.0, *) {
-            request.requiresOnDeviceRecognition = speechRecognizer.supportsOnDeviceRecognition
-        }
+        request.requiresOnDeviceRecognition = true
 
         recognitionRequest = request
 
@@ -382,6 +388,11 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
         guard tapInstalled else { return }
         audioEngine.inputNode.removeTap(onBus: 0)
         tapInstalled = false
+    }
+
+    nonisolated static func noOnDeviceRecognitionMessage(for locale: Locale) -> String {
+        let language = Locale.current.localizedString(forIdentifier: locale.identifier) ?? locale.identifier
+        return "This Mac can't recognise \(language) speech on-device, and LocalMind won't send your voice to Apple's servers. Turn on Dictation for \(language) in System Settings → Keyboard so macOS downloads it, then try again."
     }
 
     // MARK: - SFSpeechRecognizerDelegate

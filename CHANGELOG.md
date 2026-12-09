@@ -116,6 +116,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Voice input never sends audio off the Mac: for a language macOS can't recognise on-device, it explains how to get it instead of quietly using Apple's servers.
 - The bubble's screenshot button says when LocalMind needs Screen Recording access, with a button to the right settings pane, instead of doing nothing or attaching a picture of the bare desktop.
 - A chat's unread dot survives quitting LocalMind, so an automation's answer, or one that landed just before quitting, still shows as new next time.
 - **Always allow this tool** for an MCP tool now holds only for the profile that chose it; another profile is still asked before the tool runs. Revoke in Settings → MCP Servers clears your own approvals.

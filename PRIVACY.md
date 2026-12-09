@@ -45,7 +45,7 @@ Don't trust — check:
 
 ## Microphone & speech
 
-Voice input and voice mode use Apple's on-device speech recognition (`SFSpeechRecognizer` with on-device recognition where supported). Audio is processed locally; the app asks for microphone and speech permissions the first time you use a voice feature, and never records in the background.
+Voice input and voice mode use Apple's on-device speech recognition (`SFSpeechRecognizer`, required to run on-device). Audio is processed locally: for a language macOS can't recognise on-device, LocalMind says so rather than sending your voice to Apple's servers; the app asks for microphone and speech permissions the first time you use a voice feature, and never records in the background.
 
 ## Questions
 

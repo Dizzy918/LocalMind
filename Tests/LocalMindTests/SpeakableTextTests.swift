@@ -461,3 +461,13 @@ final class ConversationExportTests: XCTestCase {
         XCTAssertFalse(ConversationExport.markdown(title: "Q3", messages: [legacy]).contains("revenue"))
     }
 }
+
+final class OnDeviceSpeechMessageTests: XCTestCase {
+    func testNamesTheLanguageAndPromisesNothingLeavesTheMac() {
+        let message = VoiceManager.noOnDeviceRecognitionMessage(for: Locale(identifier: "fr_FR"))
+        let language = Locale.current.localizedString(forIdentifier: "fr_FR") ?? "fr_FR"
+        XCTAssertTrue(message.contains(language))
+        XCTAssertTrue(message.contains("won't send your voice"))
+        XCTAssertTrue(message.contains("Dictation"))
+    }
+}
