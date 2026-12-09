@@ -677,8 +677,10 @@ struct SettingsView: View {
         }
     }
 
+    /// The signed-in profile's chats, archived ones too. Every profile's on
+    /// this Mac went into the file, so one person's export held another's.
     private func exportAllData() {
-        if let data = try? JSONEncoder().encode(dataStore.conversations) {
+        if let data = try? JSONEncoder().encode(dataStore.conversationsForActiveProfile(includeArchived: true)) {
             let savePanel = NSSavePanel()
             savePanel.allowedContentTypes = [UTType(filenameExtension: "json") ?? .data]
             savePanel.nameFieldStringValue = "LocalMind_Export.json"
