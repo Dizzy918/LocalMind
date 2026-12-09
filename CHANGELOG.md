@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- **Copy as Plain Text** in an answer's right-click menu, for Mail, Pages or a web form: no asterisks or pound signs, bullets as •, links as their words with the address after, code without its fences and tables as tab-separated rows that paste into a spreadsheet as columns
 - **Undo** a chat deleted from the sidebar: for ten seconds after it goes, a bar under the list names it with an Undo button that brings it back with its unsent draft
 - **⌘1** to **⌘8** show the tab at that place and **⌘9** the last, as in Safari
 - **⌘L** puts the cursor in the message box, wherever focus is in the chat

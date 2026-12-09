@@ -561,6 +561,16 @@ struct MessageBubble: View {
                 Label("Copy", systemImage: "doc.on.doc")
             }
 
+            // For Mail, Pages or a web form, where Markdown shows as symbols.
+            if !isUser {
+                Button {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(ConversationExport.plainText(of: message), forType: .string)
+                } label: {
+                    Label("Copy as Plain Text", systemImage: "doc.plaintext")
+                }
+            }
+
             if let onQuote {
                 Button(action: onQuote) {
                     Label("Quote in Reply", systemImage: "text.quote")

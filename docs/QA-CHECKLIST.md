@@ -122,6 +122,10 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       with every message. Right-click the first answer of a longer chat →
       **New Chat from Here**: a copy ending at that answer opens; the original
       keeps all its messages. In a project, the copy stays in the project.
+- [ ] Right-click an answer with a heading, a list, a link and a table →
+      **Copy as Plain Text**, then paste in TextEdit (plain text): no #, * or
+      backticks; bullets show as •; the link reads "words (address)". Paste
+      the table rows into Numbers: one cell per column.
 - [ ] Type a few words, then right-click an answer → **Quote in Reply**: the
       answer appears above your words, each line starting with ">", and the
       message box has focus.

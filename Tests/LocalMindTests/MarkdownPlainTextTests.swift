@@ -1,0 +1,86 @@
+//
+//  MarkdownPlainTextTests.swift
+//  LocalMindTests
+//
+
+import XCTest
+@testable import LocalMind
+
+final class MarkdownPlainTextTests: XCTestCase {
+    func testHeadingsQuotesAndBulletsLoseTheirMarkers() {
+        let markdown = """
+        ## Steps ##
+        > A quote
+        > > nested
+        - first
+          * second
+        1. numbered
+        - [ ] to do
+        - [x] done
+        """
+        XCTAssertEqual(MarkdownPlainText.convert(markdown), """
+        Steps
+        A quote
+        nested
+        • first
+          • second
+        1. numbered
+        ☐ to do
+        ☑ done
+        """)
+    }
+
+    func testEmphasisGoesButArithmeticAndSnakeCaseStay() {
+        XCTAssertEqual(MarkdownPlainText.inline("**bold**, *italic*, ***both***, __strong__, ~~gone~~ and _under_"),
+                       "bold, italic, both, strong, gone and under")
+        XCTAssertEqual(MarkdownPlainText.inline("2 * 3 * 4 = 24"), "2 * 3 * 4 = 24")
+        XCTAssertEqual(MarkdownPlainText.inline("call snake_case_name"), "call snake_case_name")
+    }
+
+    func testLinksKeepTheirWordsAndAddress() {
+        XCTAssertEqual(MarkdownPlainText.inline("See [the docs](https://a.com/x)."), "See the docs (https://a.com/x).")
+        XCTAssertEqual(MarkdownPlainText.inline("<https://b.com> and [https://c.com](https://c.com)"),
+                       "https://b.com and https://c.com")
+        XCTAssertEqual(MarkdownPlainText.inline("![a cat](cat.png)"), "a cat")
+    }
+
+    func testInlineCodeKeepsWhatsInsideUntouched() {
+        XCTAssertEqual(MarkdownPlainText.inline("Run `**not bold**` then **this**"), "Run **not bold** then this")
+        XCTAssertEqual(MarkdownPlainText.inline("``a ` b``"), "a ` b")
+    }
+
+    func testCodeBlocksKeepTheirTextWithoutFences() {
+        let markdown = """
+        Try:
+        ```python
+        # not a heading
+        print("**hi**")
+        ```
+        Done.
+        """
+        XCTAssertEqual(MarkdownPlainText.convert(markdown), """
+        Try:
+        # not a heading
+        print("**hi**")
+        Done.
+        """)
+    }
+
+    func testTablesBecomeTabSeparatedRows() {
+        let markdown = """
+        | Name | Score |
+        |:-----|------:|
+        | **Ana** | 3 \\| 4 |
+        """
+        XCTAssertEqual(MarkdownPlainText.convert(markdown), "Name\tScore\nAna\t3 | 4")
+    }
+
+    func testRulesBecomeBlankLines() {
+        XCTAssertEqual(MarkdownPlainText.convert("Above\n\n---\n\nBelow"), "Above\n\n\n\nBelow")
+    }
+
+    func testAnAnswerCopiedAsPlainTextLeavesOutItsThinking() {
+        let answer = ChatMessage(role: .assistant, content: "<think>Hmm.</think>\n\n**Yes** — see [here](https://x.org).")
+        XCTAssertEqual(ConversationExport.plainText(of: answer), "Yes — see here (https://x.org).")
+    }
+}
