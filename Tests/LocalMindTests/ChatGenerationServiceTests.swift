@@ -234,6 +234,27 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertFalse(again.hasUnseenReply(unread.id))
     }
 
+    func testSigningOutStopsThatProfilesAnswersOnly() async {
+        mock.chunks = Array(repeating: "word ", count: 50)
+        mock.chunkDelayNanos = 50_000_000
+        let alice = UUID(), bob = UUID()
+        var hers = Conversation(title: "Hers", messages: [ChatMessage(role: .user, content: "Hi")])
+        hers.profileID = alice
+        var his = Conversation(title: "His", messages: [ChatMessage(role: .user, content: "Hi")])
+        his.profileID = bob
+        dataStore.saveConversation(hers)
+        dataStore.saveConversation(his)
+        generationService.start(conversationID: hers.id)
+        generationService.start(conversationID: his.id)
+        await waitForFirstText(hers.id)
+
+        NotificationCenter.default.post(name: .profileSignedOut, object: alice)
+        XCTAssertFalse(generationService.isStreaming(hers.id), "Alice's answer stops when she signs out")
+        XCTAssertTrue(generationService.isStreaming(his.id), "Bob's carries on")
+        XCTAssertEqual(storedConversation(hers.id)?.messages.last?.role, .assistant, "what she had is kept")
+        generationService.stop(conversationID: his.id)
+    }
+
     func testMarkAllSeenClearsOnlyTheGivenChats() async {
         let mine = makeConversation()
         let theirs = makeConversation()
