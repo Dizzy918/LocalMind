@@ -10,10 +10,11 @@ LocalMind's core promise: **your conversations, documents, and memory never leav
 | Knowledge base documents & embeddings | `~/Library/Application Support/LocalMind/knowledge-base.json` |
 | Cross-chat memory index | `~/Library/Application Support/LocalMind/` |
 | Agents, projects, pipelines, snippets, automations | `~/Library/Application Support/LocalMind/` |
+| Profiles (name, personal context) | `~/Library/Application Support/LocalMind/profiles/` |
 | Settings | `~/Library/Preferences` (UserDefaults) |
 | Keys and tokens: the OpenAI-compatible server's token, MCP servers' environment variables and headers, MCP sign-in tokens | Your login Keychain |
 
-Apart from the Keychain items, all of it is plain JSON on your disk. You can read it, back it up, or delete it at any time. There is no account, no sign-up, and no server-side anything.
+Apart from the Keychain items, all of it is plain JSON on your disk (long chats gzip-compressed). You can read it, back it up, or delete it at any time. There is no account, no sign-up, and no server-side anything.
 
 ## Every network connection, listed
 

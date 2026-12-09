@@ -407,7 +407,7 @@ All data is stored locally at:
 └── scheduled_runs.json    # Automations
 ```
 
-Settings live in the app's preferences, and keys for MCP servers and their sign-ins in the macOS Keychain. If one of the single files above can't be read, it's moved aside as `<name>.unreadable-<time>` rather than overwritten, so it can still be recovered.
+Settings live in the app's preferences; the OpenAI-compatible server's token, MCP servers' keys and their sign-ins live in the macOS Keychain. If one of the single files above can't be read, it's moved aside as `<name>.unreadable-<time>` rather than overwritten, so it can still be recovered.
 
 No data ever leaves your machine.
 
