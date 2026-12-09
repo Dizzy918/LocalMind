@@ -466,6 +466,13 @@ final class DataStore {
             .sorted { $0.updatedAt > $1.updatedAt }
     }
 
+    /// Whether a saved chat is the signed-in profile's, as the sidebar
+    /// decides it.
+    func belongsToActiveProfile(_ id: UUID) -> Bool {
+        guard let conversation = conversations.first(where: { $0.id == id }) else { return false }
+        return conversation.profileID == activeProfileID()
+    }
+
     private func activeProfileID() -> UUID? {
         guard let raw = defaults.string(forKey: "activeProfileID") else { return nil }
         return UUID(uuidString: raw)
