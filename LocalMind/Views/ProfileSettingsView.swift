@@ -12,6 +12,9 @@ import AppKit
 
 struct ProfileSettingsView: View {
     let profileStore: ProfileStore
+    let dataStore: DataStore
+
+    @State private var confirmingDeleteProfile = false
 
     @State private var personalContextDraft: String = ""
     @State private var displayNameDraft: String = ""
@@ -230,7 +233,39 @@ struct ProfileSettingsView: View {
                 profileStore.signOut()
             }
             .foregroundStyle(AppTheme.Colors.statusOffline)
+
+            Button("Delete Profile…") {
+                confirmingDeleteProfile = true
+            }
+            .foregroundStyle(AppTheme.Colors.statusOffline)
+            Text("Removes this profile and its chats from this Mac. Other profiles keep theirs.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
+        .confirmationDialog(
+            "Delete the profile \u{201C}\(profile?.displayName ?? "")\u{201D}?",
+            isPresented: $confirmingDeleteProfile,
+            titleVisibility: .visible
+        ) {
+            Button("Delete Profile and Chats", role: .destructive, action: deleteProfile)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(deleteProfileMessage)
+        }
+    }
+
+    private var deleteProfileMessage: String {
+        guard let id = profile?.id else { return "" }
+        let count = dataStore.conversationCount(ownedBy: id)
+        let chats = count == 0 ? "It has no chats."
+            : "Its \(count) chat\(count == 1 ? "" : "s") will be deleted too."
+        return "\(chats) This can\u{2019}t be undone. Consider exporting first."
+    }
+
+    private func deleteProfile() {
+        guard let id = profile?.id else { return }
+        dataStore.deleteConversations(ownedBy: id)
+        profileStore.deleteProfile(id)
     }
 
     private func methodLabel(_ method: SignInMethod) -> String {

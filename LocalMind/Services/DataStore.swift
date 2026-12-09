@@ -411,6 +411,23 @@ final class DataStore {
         onConversationsDeleted?(deletedIDs)
     }
 
+    /// Deletes every chat a profile owns, archived ones too, for when the
+    /// profile itself goes. Returns how many went.
+    @discardableResult
+    func deleteConversations(ownedBy profileID: UUID) -> Int {
+        let owned = conversations.filter { $0.profileID == profileID }
+        if let deleted = recentlyDeleted, deleted.conversation.profileID == profileID {
+            recentlyDeleted = nil
+        }
+        for conversation in owned { deleteConversation(conversation) }
+        return owned.count
+    }
+
+    /// How many chats a profile owns, archived ones too.
+    func conversationCount(ownedBy profileID: UUID) -> Int {
+        conversations.filter { $0.profileID == profileID }.count
+    }
+
     func conversationsForSelection(_ selection: SidebarSelection, includeArchived: Bool = false, tag: String? = nil) -> [Conversation] {
         let activeID = activeProfileID()
         return conversations

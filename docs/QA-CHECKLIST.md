@@ -254,6 +254,7 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       sidebar and ⇧⌃Tab the one above, scrolling the list to keep it in view.
       With a search or a tag filter on, they step through what's listed.
 - [ ] Switch profiles: the sidebar and tab strip show only that profile's chats.
+- [ ] Settings → Profile → Delete Profile…: the dialog gives the chat count; deleting signs out, the profile is gone from the sign-in list, and another profile still has all its chats.
 - [ ] With Settings in front of the chat window, press ⌘N: the chat window
       comes forward with a new chat. Minimize the chat window and use the
       menu bar panel's Open in Chat: the window comes back showing that chat.
