@@ -35,8 +35,8 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **Two Layouts** — Classic (sidebar and chat) or Tabbed (tabs you drag into order, with the sidebar as a drawer), in Settings → General; any chat can open in a window of its own
 - **Readable at Any Size** — View → Bigger Text (⌘+) and Smaller Text (⌘−) size conversations from 11 to 24 points
 - **Regenerate Responses** — get a different answer with one click
-- **Pin & Archive** — pin important conversations to the top, archive old ones; the list is grouped by Today, Yesterday, Previous 7 Days and so on
-- **Multi-format Export** — Markdown, JSON, HTML, plain text, or PDF on pages of your paper size, or Share to Mail, Messages and Notes
+- **Pin & Archive** — pin important conversations to the top, archive old ones, from the sidebar or the Chat menu; the list is grouped by Today, Yesterday, Previous 7 Days and so on, and a deleted chat can be brought back with Undo for a few seconds
+- **Multi-format Export** — Markdown, JSON, HTML, plain text, or PDF on pages of your paper size, or Share to Mail, Messages and Notes; **Copy as Plain Text** takes one answer without its Markdown, for Mail or a web form
 - **Token Counter** — approximate token count shown per conversation, in orange once the chat outgrows the context window
 - **Voice Input** — speech-to-text with live waveform visualization and auto-punctuation
 - **Text-to-Speech** — read AI responses aloud
