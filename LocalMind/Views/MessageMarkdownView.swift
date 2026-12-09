@@ -755,7 +755,7 @@ struct CodeBlockView: View {
             .padding(.vertical, AppTheme.Spacing.sm)
             .background(AppTheme.Colors.codeHeader)
 
-            Text(Self.highlighted(code, language: language))
+            Text(Self.cachedHighlight(code, language: language))
                 .font(.system(size: MessageTextSize.scaled(12, to: textSize), design: .monospaced))
                 .foregroundStyle(AppTheme.Colors.textPrimary)
                 .padding(AppTheme.Spacing.md)
@@ -768,6 +768,27 @@ struct CodeBlockView: View {
             RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusSmall)
                 .stroke(AppTheme.Colors.border, lineWidth: 1)
         )
+    }
+
+    /// Colouring a long block isn't free, and it was redone each time the
+    /// block's row came back into view.
+    private static let highlightCache: NSCache<NSString, Highlighted> = {
+        let cache = NSCache<NSString, Highlighted>()
+        cache.countLimit = 200
+        return cache
+    }()
+
+    private final class Highlighted {
+        let text: AttributedString
+        init(_ text: AttributedString) { self.text = text }
+    }
+
+    static func cachedHighlight(_ code: String, language: String) -> AttributedString {
+        let key = "\(language)\u{0}\(code)" as NSString
+        if let cached = highlightCache.object(forKey: key) { return cached.text }
+        let text = highlighted(code, language: language)
+        highlightCache.setObject(Highlighted(text), forKey: key)
+        return text
     }
 
     /// `code` with its keywords, strings, comments and numbers coloured,

@@ -115,7 +115,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
-- Scrolling a long chat no longer re-reads every message's Markdown as rows come back into view; finished messages keep their layout.
+- Scrolling a long chat no longer re-reads every message's Markdown, or re-colours its code, as rows come back into view.
 - Searching the sidebar with a long history checks chats on every core, so typing in the search field keeps up.
 - Quitting while an answer is being written, in a chat or the menu bar panel, keeps what it had written so far, as the Stop button does; it used to be lost.
 - Adding a Word, PowerPoint, Excel, OpenDocument or EPUB file unpacks only the parts with its text, not its pictures and videos, so a media-heavy deck no longer writes hundreds of megabytes to a temporary folder first.
