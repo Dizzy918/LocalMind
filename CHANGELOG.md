@@ -112,6 +112,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- VoiceOver names the quick panel's gear menu "More", and pointing at it says so.
 - Plain-text copies no longer take a line like "|x| = 3" for a table row.
 - A chat started with ⌘N, or opened from a notification, the menu bar panel or a link, brings its window to the front; with Settings or the Focus Timer in front it appeared behind them
 - In the tabbed layout, **⌘W** with Settings or the Focus Timer in front closes that window; it closed a chat tab in the window behind
