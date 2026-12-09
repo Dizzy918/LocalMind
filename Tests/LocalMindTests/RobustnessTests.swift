@@ -445,6 +445,7 @@ final class UnreadableFileTests: XCTestCase {
         return files.filter { $0.lastPathComponent.hasPrefix(url.lastPathComponent + ".unreadable-") }
     }
 
+    @MainActor
     func testDamagedMemoryFileIsKeptAside() throws {
         let url = dir.appendingPathComponent("memory.json")
         let garbage = Data("{ not json".utf8)
