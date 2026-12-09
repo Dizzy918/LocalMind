@@ -8,7 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
-- A **Chat** menu in the menu bar renames, pins, archives, duplicates or copies a link to the chat in the front window, without going through the sidebar
+- A **Chat** menu in the menu bar renames, pins, archives, moves to a project, duplicates or copies a link to the chat in the front window, without going through the sidebar
 - A conversation exported as plain text (.txt) has its answers without Markdown, the same way Copy as Plain Text gives them
 - The sidebar scrolls to the chat that's showing when it's opened from elsewhere — ⌘T, a link, a notification or Undo — so it's never selected out of sight
 - **Copy as Plain Text** in an answer's right-click menu, for Mail, Pages or a web form: no asterisks or pound signs, bullets as •, links as their words with the address after, code without its fences and tables as tab-separated rows that paste into a spreadsheet as columns

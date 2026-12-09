@@ -84,6 +84,24 @@ struct ChatCommands: Commands {
             }
             .disabled(conversation == nil)
 
+            if !dataStore.projects.isEmpty {
+                Menu("Move to Project") {
+                    ForEach(dataStore.projects) { project in
+                        Button("\(project.emoji) \(project.name)") {
+                            if let conversation { dataStore.moveConversation(conversation, toProject: project.id) }
+                        }
+                        .disabled(conversation?.projectID == project.id)
+                    }
+                    if conversation?.projectID != nil {
+                        Divider()
+                        Button("Remove from Project") {
+                            if let conversation { dataStore.moveConversation(conversation, toProject: nil) }
+                        }
+                    }
+                }
+                .disabled(conversation == nil)
+            }
+
             Divider()
 
             Button("Duplicate") {
