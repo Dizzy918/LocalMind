@@ -35,7 +35,7 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **Two Layouts** — Classic (sidebar and chat) or Tabbed (tabs you drag into order, with the sidebar as a drawer), in Settings → General; any chat can open in a window of its own
 - **Readable at Any Size** — View → Bigger Text (⌘+) and Smaller Text (⌘−) size conversations from 11 to 24 points
 - **Regenerate Responses** — get a different answer with one click
-- **Pin & Archive** — pin important conversations to the top, archive old ones, from the sidebar or the Chat menu; the list is grouped by Today, Yesterday, Previous 7 Days and so on, and a deleted chat can be brought back with Undo for a few seconds
+- **Pin & Archive** — pin important conversations to the top, archive old ones, from the sidebar or the Chat menu; the list is grouped by Today, Yesterday, Previous 7 Days and so on, a deleted chat (from the sidebar or Chat → Delete…) can be brought back with Undo, and archived chats can be cleared out together
 - **Multi-format Export** — Markdown, JSON, HTML, plain text, or PDF on pages of your paper size, or Share to Mail, Messages and Notes; every chat at once as JSON or as a folder of Markdown files; **Copy as Plain Text** takes one answer without its Markdown, for Mail or a web form
 - **Token Counter** — approximate token count shown per conversation, in orange once the chat outgrows the context window
 - **Voice Input** — speech-to-text with live waveform visualization and auto-punctuation
@@ -73,7 +73,7 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **Find in Conversation** — ⌘F inside any chat jumps between matches with the active one spotlighted; a chat opened from the sidebar's search results starts on the words you searched for
 - **Prompt Library** — save prompts you reuse and insert them from the input bar's book button, or type `/` and part of a name
 - **MCP Server Catalog** — 27 one-click servers across files, dev, web, productivity, communication, and Apple apps: filesystem, Git, GitHub, PostgreSQL, SQLite, Kubernetes, web fetch, DuckDuckGo & Brave search, browser automation (Playwright), YouTube transcripts, Google Maps, **Gmail, Google Calendar, Google Drive, Notion, Slack, Todoist**, **Apple Suite (Mail/Messages/Calendar/Reminders/Contacts), Apple Reminders, Apple Shortcuts, AppleScript, Apple Notes**, Obsidian vaults, memory, sequential thinking, and time. You supply your own API keys/OAuth — nothing is brokered through a cloud
-- **Custom & Remote MCP Servers** — add any server as a command on your Mac or as a URL; remote servers that use the MCP authorization spec are signed in to from the server's menu (OAuth with PKCE, tokens in the Keychain)
+- **Custom & Remote MCP Servers** — add any server as a command on your Mac or as a URL; remote servers that use the MCP authorization spec are signed in to from the server's menu (OAuth with PKCE, tokens in the Keychain); keys in a server's environment or headers are kept in the Keychain too
 - **Stop All** — when several chats are generating at once, the sidebar shows a count with a one-click kill switch
 - **Custom Tools** — create reusable AI tools with custom system prompts
 - **Menu Bar App** — quick access from the menu bar without switching windows
