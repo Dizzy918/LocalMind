@@ -70,6 +70,8 @@ struct SidebarView: View {
     @State private var showingProfileMenu = false
     @State private var showingHelp = false
     @State private var editingProject: Project?
+    /// A project waiting on "Delete?" — its instructions and defaults go.
+    @State private var projectPendingDeletion: Project?
     @State private var isCreatingProject = false
     /// Tag currently filtering the list; nil shows everything.
     @State private var activeTag: String?
@@ -426,6 +428,29 @@ struct SidebarView: View {
                 }
             }
             .padding(.bottom, dataStore.projects.isEmpty ? 0 : AppTheme.Spacing.sm)
+            .confirmationDialog(
+                "Delete the project “\(projectPendingDeletion?.name ?? "")”?",
+                isPresented: Binding(
+                    get: { projectPendingDeletion != nil },
+                    set: { if !$0 { projectPendingDeletion = nil } }
+                ),
+                titleVisibility: .visible,
+                presenting: projectPendingDeletion
+            ) { project in
+                Button("Delete Project", role: .destructive) {
+                    if selectedSelection == .project(project.id) {
+                        selectedSelection = .chat
+                        selectedConversationID = nil
+                    }
+                    dataStore.deleteProject(project)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { project in
+                let count = dataStore.conversations.filter { $0.projectID == project.id }.count
+                Text(count == 0
+                     ? "Its instructions and defaults are removed."
+                     : "Its instructions and defaults are removed. Its \(count == 1 ? "chat moves" : "\(count) chats move") to Chats; none are deleted.")
+            }
 
             if !dataStore.projects.isEmpty {
                 Divider().overlay(AppTheme.Colors.divider)
@@ -492,13 +517,9 @@ struct SidebarView: View {
             }
             Divider()
             Button(role: .destructive) {
-                if selectedSelection == .project(project.id) {
-                    selectedSelection = .chat
-                    selectedConversationID = nil
-                }
-                dataStore.deleteProject(project)
+                projectPendingDeletion = project
             } label: {
-                Label("Delete Project", systemImage: "trash")
+                Label("Delete Project…", systemImage: "trash")
             }
         }
     }
