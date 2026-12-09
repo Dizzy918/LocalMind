@@ -2441,7 +2441,12 @@ struct ChatView: View {
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             if readingAttachmentName == name { readingAttachmentName = nil }
             guard let text, !text.isEmpty else {
-                ChatAttachmentFailure.show(fileName: name)
+                ChatAttachmentFailure.show(
+                    fileName: name,
+                    reason: DocumentImporter.isTooLargeToRead(url)
+                        ? "It’s over 50 MB, more than LocalMind reads as text. Attach part of it instead."
+                        : nil
+                )
                 return
             }
             appendAttachment(named: name, text: text, source: url)
