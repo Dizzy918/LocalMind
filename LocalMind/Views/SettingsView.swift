@@ -609,7 +609,7 @@ struct SettingsView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                Text("Adds conversations from a previously-exported JSON file. Existing conversations are kept; updates merge by most recent timestamp.")
+                Text("Adds conversations from a previously-exported JSON file to this profile. Existing conversations are kept; updates merge by most recent timestamp.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
