@@ -749,32 +749,46 @@ struct SettingsView: View {
             guard response == .OK, let parent = panel.url else { return }
             let conversations = dataStore.conversationsForActiveProfile(includeArchived: true)
                 .filter { !$0.messages.isEmpty }
-            let fileManager = FileManager.default
-            var folder = parent.appendingPathComponent("LocalMind Chats", isDirectory: true)
-            var number = 2
-            while fileManager.fileExists(atPath: folder.path) {
-                folder = parent.appendingPathComponent("LocalMind Chats \(number)", isDirectory: true)
-                number += 1
-            }
-            do {
-                try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
-                let names = ConversationExport.uniqueFileNames(for: conversations.map(\.title), ext: "md")
-                for (conversation, name) in zip(conversations, names) {
-                    let file = folder.appendingPathComponent(name)
-                    let text = ConversationExport.markdown(title: conversation.title, messages: conversation.messages)
-                    try text.write(to: file, atomically: true, encoding: .utf8)
-                    // Sorted by date in the Finder the way they are in the sidebar.
-                    try? fileManager.setAttributes([.modificationDate: conversation.updatedAt], ofItemAtPath: file.path)
+            // Thousands of files: written off the main thread, so the
+            // window doesn't stall meanwhile.
+            Task { @MainActor in
+                let result = await Task.detached(priority: .userInitiated) {
+                    Result { try Self.writeMarkdownFiles(conversations, into: parent) }
+                }.value
+                switch result {
+                case .success(let folder):
+                    NSWorkspace.shared.activateFileViewerSelecting([folder])
+                case .failure(let error):
+                    let alert = NSAlert()
+                    alert.messageText = "The chats couldn't all be exported"
+                    alert.informativeText = error.localizedDescription
+                    alert.alertStyle = .warning
+                    alert.runModal()
                 }
-                NSWorkspace.shared.activateFileViewerSelecting([folder])
-            } catch {
-                let alert = NSAlert()
-                alert.messageText = "The chats couldn't all be exported"
-                alert.informativeText = error.localizedDescription
-                alert.alertStyle = .warning
-                alert.runModal()
             }
         }
+    }
+
+    /// Writes a Markdown file per chat into a new "LocalMind Chats" folder
+    /// in `parent`, and returns that folder.
+    private nonisolated static func writeMarkdownFiles(_ conversations: [Conversation], into parent: URL) throws -> URL {
+        let fileManager = FileManager.default
+        var folder = parent.appendingPathComponent("LocalMind Chats", isDirectory: true)
+        var number = 2
+        while fileManager.fileExists(atPath: folder.path) {
+            folder = parent.appendingPathComponent("LocalMind Chats \(number)", isDirectory: true)
+            number += 1
+        }
+        try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+        let names = ConversationExport.uniqueFileNames(for: conversations.map(\.title), ext: "md")
+        for (conversation, name) in zip(conversations, names) {
+            let file = folder.appendingPathComponent(name)
+            let text = ConversationExport.markdown(title: conversation.title, messages: conversation.messages)
+            try text.write(to: file, atomically: true, encoding: .utf8)
+            // Sorted by date in the Finder the way they are in the sidebar.
+            try? fileManager.setAttributes([.modificationDate: conversation.updatedAt], ofItemAtPath: file.path)
+        }
+        return folder
     }
 
     // MARK: - About Tab
