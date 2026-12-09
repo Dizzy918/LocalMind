@@ -254,6 +254,8 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       sidebar and ⇧⌃Tab the one above, scrolling the list to keep it in view.
       With a search or a tag filter on, they step through what's listed.
 - [ ] Switch profiles: the sidebar and tab strip show only that profile's chats.
+- [ ] In the Prompt Library popover, click a saved prompt's trash button: a
+      dialog names it. Cancel keeps it; Delete removes it from the list.
 - [ ] Right-click a project with two chats → Delete Project…: the dialog says
       the 2 chats move to Chats. Cancel keeps the project; Delete removes it
       and the chats show under Chats.
