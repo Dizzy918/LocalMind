@@ -59,7 +59,7 @@ nonisolated struct ChatMemoryHit: Sendable {
     let date: Date
 }
 
-private struct ChatMemoryArchive: Codable {
+private nonisolated struct ChatMemoryArchive: Codable, Sendable {
     var entries: [ChatMemoryEntry]
     var indexedExchangeCounts: [UUID: Int]
     /// Signature of the already-indexed exchange prefix per conversation, so an
@@ -300,14 +300,26 @@ final class ChatMemoryStore {
         contentSignatures = archive.contentSignatures ?? [:]
     }
 
+    /// Saves after every answer, so the encoding and writing happen off the
+    /// main thread, in order. `waitForPendingSaves` lets them finish at quit.
     private func save() {
         let archive = ChatMemoryArchive(
             entries: entries,
             indexedExchangeCounts: indexedExchangeCounts,
             contentSignatures: contentSignatures
         )
-        if let data = try? JSONEncoder().encode(archive) {
-            try? data.write(to: fileURL, options: .atomic)
+        let url = fileURL
+        Self.saveQueue.async {
+            if let data = try? JSONEncoder().encode(archive) {
+                try? data.write(to: url, options: .atomic)
+            }
         }
+    }
+
+    private nonisolated static let saveQueue = DispatchQueue(label: "com.localmind.chat-memory-save", qos: .utility)
+
+    /// Blocks until every save asked for so far is on disk.
+    nonisolated static func waitForPendingSaves() {
+        saveQueue.sync {}
     }
 }
