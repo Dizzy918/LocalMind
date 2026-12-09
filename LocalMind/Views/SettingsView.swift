@@ -80,7 +80,7 @@ struct SettingsView: View {
                 .tabItem { Label(SettingsTab.general.rawValue, systemImage: SettingsTab.general.icon) }
                 .tag(SettingsTab.general)
 
-            ProfileSettingsView(profileStore: profileStore)
+            ProfileSettingsView(profileStore: profileStore, dataStore: dataStore)
                 .tabItem { Label(SettingsTab.profile.rawValue, systemImage: SettingsTab.profile.icon) }
                 .tag(SettingsTab.profile)
 

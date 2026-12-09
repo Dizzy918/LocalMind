@@ -208,6 +208,29 @@ final class DataStoreTests: XCTestCase {
         XCTAssertFalse(store.belongsToActiveProfile(UUID()), "no such chat")
     }
 
+    func testDeletingAProfilesChatsLeavesOtherProfilesAlone() {
+        let gone = UUID(), kept = UUID()
+        var first = Conversation(title: "First", messages: [ChatMessage(role: .user, content: "hi")])
+        first.profileID = gone
+        var archived = Conversation(title: "Archived", messages: [ChatMessage(role: .user, content: "old")])
+        archived.profileID = gone
+        archived.isArchived = true
+        var other = Conversation(title: "Other", messages: [ChatMessage(role: .user, content: "mine")])
+        other.profileID = kept
+        var trashed = Conversation(title: "Trashed", messages: [ChatMessage(role: .user, content: "bin")])
+        trashed.profileID = gone
+        [first, archived, other, trashed].forEach(dataStore.saveConversation)
+        dataStore.deleteConversation(trashed, undoable: true)
+
+        XCTAssertEqual(dataStore.conversationCount(ownedBy: gone), 2)
+        XCTAssertEqual(dataStore.deleteConversations(ownedBy: gone), 2)
+        XCTAssertEqual(dataStore.conversations.map(\.id), [other.id])
+        XCTAssertNil(dataStore.undoDelete(), "nothing of the deleted profile comes back")
+
+        let reloaded = DataStore(baseDirectoryOverride: testDir)
+        XCTAssertEqual(reloaded.conversations.map(\.id), [other.id], "the files went too")
+    }
+
     func testUndoIsLetGoByForgettingAndByDeletingEverything() {
         let first = Conversation(title: "First")
         dataStore.saveConversation(first)
