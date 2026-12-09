@@ -234,6 +234,19 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertFalse(again.hasUnseenReply(unread.id))
     }
 
+    func testMarkAllSeenClearsOnlyTheGivenChats() async {
+        let mine = makeConversation()
+        let theirs = makeConversation()
+        generationService.start(conversationID: mine.id)
+        generationService.start(conversationID: theirs.id)
+        await waitForFinish(mine.id)
+        await waitForFinish(theirs.id)
+
+        generationService.markAllSeen([mine.id, UUID()])
+        XCTAssertFalse(generationService.hasUnseenReply(mine.id))
+        XCTAssertTrue(generationService.hasUnseenReply(theirs.id))
+    }
+
     func testParallelGenerationsAcrossConversations() async {
         mock.chunks = ["answer"]
         mock.chunkDelayNanos = 100_000_000 // 100ms — long enough to overlap

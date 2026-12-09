@@ -66,6 +66,7 @@ extension FocusedValues {
 /// the chat the front window shows, so it's there without the sidebar.
 struct ChatCommands: Commands {
     let dataStore: DataStore
+    let generationService: ChatGenerationService
     @FocusedValue(\.selectedConversationID) private var selectedID
 
     private func exportButton(_ title: String, format: String) -> some View {
@@ -172,6 +173,15 @@ struct ChatCommands: Commands {
                 NotificationCenter.default.post(name: .deleteConversation, object: conversation.id)
             }
             .disabled(conversation == nil)
+
+            Divider()
+
+            // Several automations can land at once; one click clears them.
+            // Only the signed-in profile's chats.
+            Button("Mark All as Read") {
+                let mine = Set(dataStore.conversationsForActiveProfile(includeArchived: true).map(\.id))
+                generationService.markAllSeen(mine)
+            }
         }
     }
 }
@@ -658,7 +668,7 @@ struct LocalMindApp: App {
             // could end up running with no window and no way to open one —
             // state restoration then reopens it that way on the next launch too.
             NewWindowCommand()
-            ChatCommands(dataStore: sharedDataStore)
+            ChatCommands(dataStore: sharedDataStore, generationService: sharedGenerationService)
 
             // AppKit's own Print… sent print: to whatever had focus, which
             // printed the message field. This prints the conversation, on the
