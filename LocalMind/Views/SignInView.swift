@@ -13,6 +13,9 @@ import AuthenticationServices
 
 struct SignInView: View {
     let profileStore: ProfileStore
+    let dataStore: DataStore
+
+    @State private var profilePendingDeletion: UserProfile?
 
     @State private var mode: Mode = .options
     @State private var email: String = ""
@@ -184,8 +187,37 @@ struct SignInView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .contextMenu {
+                    Button("Delete Profile\u{2026}", role: .destructive) {
+                        profilePendingDeletion = profile
+                    }
+                }
             }
         }
+        .confirmationDialog(
+            "Delete the profile \u{201C}\(profilePendingDeletion?.displayName ?? "")\u{201D}?",
+            isPresented: Binding(
+                get: { profilePendingDeletion != nil },
+                set: { if !$0 { profilePendingDeletion = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: profilePendingDeletion
+        ) { profile in
+            Button("Delete Profile and Chats", role: .destructive) {
+                dataStore.deleteConversations(ownedBy: profile.id)
+                profileStore.deleteProfile(profile.id)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { profile in
+            Text(Self.deletionMessage(chatCount: dataStore.conversationCount(ownedBy: profile.id)))
+        }
+    }
+
+    /// What deleting a profile takes with it, for the confirmation.
+    nonisolated static func deletionMessage(chatCount: Int) -> String {
+        let chats = chatCount == 0 ? "It has no chats."
+            : "Its \(chatCount) chat\(chatCount == 1 ? "" : "s") will be deleted too."
+        return "\(chats) This can\u{2019}t be undone."
     }
 
     // MARK: - Email form

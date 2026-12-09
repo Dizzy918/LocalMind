@@ -231,6 +231,12 @@ final class DataStoreTests: XCTestCase {
         XCTAssertEqual(reloaded.conversations.map(\.id), [other.id], "the files went too")
     }
 
+    func testProfileDeletionSaysWhatGoes() {
+        XCTAssertEqual(SignInView.deletionMessage(chatCount: 0), "It has no chats. This can\u{2019}t be undone.")
+        XCTAssertEqual(SignInView.deletionMessage(chatCount: 1), "Its 1 chat will be deleted too. This can\u{2019}t be undone.")
+        XCTAssertEqual(SignInView.deletionMessage(chatCount: 12), "Its 12 chats will be deleted too. This can\u{2019}t be undone.")
+    }
+
     func testUndoIsLetGoByForgettingAndByDeletingEverything() {
         let first = Conversation(title: "First")
         dataStore.saveConversation(first)
