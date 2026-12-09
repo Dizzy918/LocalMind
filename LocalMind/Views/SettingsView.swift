@@ -677,7 +677,9 @@ struct SettingsView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Every conversation across all profiles will be permanently deleted. Consider exporting first.")
+            Text(profileStore.profiles.count > 1
+                 ? "Every conversation across all profiles will be permanently deleted. Export only saves the signed-in profile's chats, so each profile should export its own first."
+                 : "Every conversation will be permanently deleted. Consider exporting first.")
         }
     }
     
