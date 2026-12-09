@@ -215,6 +215,25 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertFalse(generationService.hasUnseenReply(conversation.id))
     }
 
+    func testUnreadRepliesSurviveARelaunch() async {
+        let read = makeConversation()
+        let unread = makeConversation()
+        generationService.start(conversationID: read.id)
+        generationService.start(conversationID: unread.id)
+        await waitForFinish(read.id)
+        await waitForFinish(unread.id)
+        generationService.markSeen(read.id)
+
+        let relaunched = ChatGenerationService(dataStore: dataStore, aiManager: aiManager)
+        XCTAssertTrue(relaunched.hasUnseenReply(unread.id))
+        XCTAssertFalse(relaunched.hasUnseenReply(read.id))
+
+        // A chat deleted meanwhile isn't brought back as unread.
+        dataStore.deleteConversation(storedConversation(unread.id)!)
+        let again = ChatGenerationService(dataStore: dataStore, aiManager: aiManager)
+        XCTAssertFalse(again.hasUnseenReply(unread.id))
+    }
+
     func testParallelGenerationsAcrossConversations() async {
         mock.chunks = ["answer"]
         mock.chunkDelayNanos = 100_000_000 // 100ms — long enough to overlap
