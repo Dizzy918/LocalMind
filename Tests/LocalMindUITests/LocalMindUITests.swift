@@ -118,4 +118,47 @@ final class LocalMindUITests: XCTestCase {
             "the Agents tab should show the New Agent button"
         )
     }
+
+    /// Every Settings tab draws: a tab whose view traps on first show would
+    /// only be found by someone clicking it.
+    @MainActor
+    func testEverySettingsTabOpens() throws {
+        let app = launchApp()
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+
+        app.typeKey(",", modifierFlags: .command)
+        guard app.buttons["General"].firstMatch.waitForExistence(timeout: 10) else {
+            return XCTFail("Settings window did not appear")
+        }
+
+        let tabs = ["General", "Profile", "Providers", "Chat", "Data", "Agents",
+                    "Automations", "Tools", "MCP Servers", "Usage", "About"]
+        for name in tabs {
+            let inToolbar = app.toolbars.buttons[name].firstMatch
+            let tab = inToolbar.exists ? inToolbar : app.buttons[name].firstMatch
+            guard tab.waitForExistence(timeout: 5) else {
+                return XCTFail("Settings has no \(name) tab")
+            }
+            tab.click()
+            XCTAssertEqual(app.state, .runningForeground, "the app quit on opening the \(name) tab")
+        }
+    }
+
+    /// The Focus Timer is its own window, opened from the Window menu.
+    @MainActor
+    func testFocusTimerWindowOpens() throws {
+        let app = launchApp()
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+
+        app.menuBars.menuBarItems["Window"].click()
+        app.menuBars.menuBarItems["Window"].menuItems["Focus Timer"].firstMatch.click()
+        XCTAssertTrue(
+            app.windows["Focus Timer"].waitForExistence(timeout: 10),
+            "the Focus Timer window should open"
+        )
+    }
 }

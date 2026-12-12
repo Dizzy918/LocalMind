@@ -28,12 +28,25 @@ xcodebuild test \
 | `EmbeddingTests.swift` | Retrieval math — cosine similarity edge cases and the document chunker (paragraph packing, hard-splitting) |
 | `StressTests.swift` | Races and load without a live model — health-poll ticks driven directly, 60 concurrent generations, cancelled MCP approvals, failed-write durability, vision and model-selection detection |
 
+## UI Smoke Tests
+
+`LocalMindUITests/LocalMindUITests.swift` launches the real app, signed in as a guest and past the first-run wizard, and clicks through the main screens: the welcome screen, typing in the message field, the Agent Team sheet, every Settings tab and the Focus Timer window. They send no messages, so they need no AI backend. CI runs them in the `ui-tests` job, which also launches the built app the ordinary way and checks that it opens a window.
+
+```bash
+xcodebuild test \
+  -project LocalMind.xcodeproj \
+  -scheme LocalMind \
+  -destination 'platform=macOS' \
+  -only-testing:LocalMindUITests
+```
+
+The first run asks for permission to control the app (Accessibility).
+
 ## Adding New Tests
 
-1. Add a new `.swift` file under `Tests/LocalMindTests/`.
-2. Add it to the `LocalMindTests` target in Xcode (right-click → Add Files).
-3. `import XCTest` and `@testable import LocalMind`.
-4. Naming: `[Subject]Tests.swift`.
+1. Add a new `.swift` file under `Tests/LocalMindTests/`. The folder is synchronized with the target, so Xcode picks it up without being told.
+2. `import XCTest` and `@testable import LocalMind`.
+3. Naming: `[Subject]Tests.swift`.
 
 ## What's NOT Tested
 
@@ -42,4 +55,4 @@ Manual testing required for:
 - Live AI streaming responses
 - File system migrations between LocalAIHelper → LocalMind
 - Voice recognition / speech synthesis
-- macOS UI behavior (sidebar, window state, hotkeys)
+- macOS UI behavior beyond the smoke tests (sidebar, window state, hotkeys)
