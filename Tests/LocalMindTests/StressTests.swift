@@ -41,7 +41,10 @@ final class ProbeService: AIServiceProtocol, @unchecked Sendable {
     }
 
     func checkAvailability() async -> Bool {
-        lock.lock(); _probeCount += 1; let delay = _probeDelay; let result = _available; lock.unlock()
+        let (delay, result) = lock.withLock {
+            _probeCount += 1
+            return (_probeDelay, _available)
+        }
         if delay > .zero { try? await Task.sleep(for: delay) }
         return result
     }
