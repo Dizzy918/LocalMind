@@ -64,7 +64,9 @@ nonisolated struct LexicalIndex: Sendable {
     /// Chinese and Japanese aren't written with spaces, so a whole sentence
     /// used to be one "word" and nothing in it could match. Runs of those
     /// characters become overlapping pairs instead (the usual bigram
-    /// approach), so "東京" finds "東京タワー".
+    /// approach), so "東京" finds "東京タワー". Thai, Lao, Khmer and Burmese
+    /// have no spaces between words either, and Korean attaches particles
+    /// to its words, so "서울" has to find "서울에서" ("in Seoul") the same way.
     static func tokenize(_ text: String) -> [String] {
         var tokens: [String] = []
         for word in text.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }) {
@@ -104,11 +106,17 @@ nonisolated struct LexicalIndex: Sendable {
         return tokens
     }
 
-    /// Han ideographs and kana: scripts written without spaces between words.
+    /// Scripts whose words can't be found by splitting at spaces.
     private static func isUnspacedScript(_ character: Character) -> Bool {
         guard let scalar = character.unicodeScalars.first?.value else { return false }
         switch scalar {
-        case 0x3040...0x30FF,   // Hiragana, Katakana
+        case 0x0E00...0x0EFF,   // Thai, Lao
+             0x1000...0x109F,   // Myanmar
+             0x1100...0x11FF,   // Hangul Jamo
+             0x1780...0x17FF,   // Khmer
+             0x3130...0x318F,   // Hangul Compatibility Jamo
+             0xAC00...0xD7AF,   // Hangul syllables
+             0x3040...0x30FF,   // Hiragana, Katakana
              0x3400...0x4DBF,   // CJK Extension A
              0x4E00...0x9FFF,   // CJK Unified Ideographs
              0xF900...0xFAFF,   // CJK Compatibility Ideographs

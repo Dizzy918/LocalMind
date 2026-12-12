@@ -237,6 +237,20 @@ final class EmbeddingTests: XCTestCase {
         XCTAssertEqual(LexicalIndex.tokenize("iPhone用ケース"), ["iphone", "用ケ", "ケー", "ース"])
     }
 
+    func testKoreanAndThaiWordsMatchInsideLongerRuns() {
+        let meeting = UUID(), weather = UUID()
+        let korean = LexicalIndex(documents: [
+            (meeting, "서울에서 회의가 있습니다"),
+            (weather, "오늘 날씨가 좋네요")
+        ])
+        XCTAssertNotNil(korean.scores(for: "서울")[meeting], "a Korean word with a particle attached must still match")
+        XCTAssertNil(korean.scores(for: "서울")[weather])
+
+        let bangkok = UUID()
+        let thai = LexicalIndex(documents: [(bangkok, "ประชุมที่กรุงเทพพรุ่งนี้")])
+        XCTAssertNotNil(thai.scores(for: "กรุงเทพ")[bangkok], "Thai has no spaces between words")
+    }
+
     func testAccentsAndCaseDoNotMatter() {
         let cafe = UUID()
         let index = LexicalIndex(documents: [(cafe, "Meet at the Café Müller at noon.")])
