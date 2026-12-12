@@ -217,6 +217,11 @@ final class ChatGenerationService {
     /// be saved in the data store.
     func start(conversationID: UUID, oneShotModel: String? = nil, carryVariants: [String]? = nil) {
         guard !isStreaming(conversationID) else { return }
+        // Before the answer can land in the background, so its notice isn't
+        // dropped while the permission prompt waits for a reply.
+        if UserDefaults.standard.object(forKey: AnswerNotifier.enabledKey) as? Bool ?? true {
+            NotificationPermission.ask()
+        }
         if let carryVariants {
             pendingVariants[conversationID] = carryVariants
         }

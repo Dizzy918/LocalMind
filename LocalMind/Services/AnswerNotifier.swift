@@ -52,10 +52,8 @@ final class AnswerNotifier {
         let request = UNNotificationRequest(
             identifier: "answer-\(conversation.id.uuidString)", content: content, trigger: nil
         )
-        // Asked for at launch too; asking again changes nothing once answered.
-        let center = UNUserNotificationCenter.current()
-        center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
-        center.add(request)
+        // Permission was asked for when the answer started (ChatGenerationService.start).
+        UNUserNotificationCenter.current().add(request)
     }
 
     /// Takes a chat's notice out of Notification Center once the chat has

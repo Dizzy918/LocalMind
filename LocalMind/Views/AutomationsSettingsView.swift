@@ -77,6 +77,9 @@ struct AutomationsSettingsView: View {
                 dataStore: dataStore,
                 onSave: { run in
                     scheduleService.save(run)
+                    // Its answers arrive while the person is elsewhere: ask
+                    // now, while they're here, not when it first fires.
+                    NotificationPermission.ask()
                     isCreating = false
                 },
                 onCancel: { isCreating = false }

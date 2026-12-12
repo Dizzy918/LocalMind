@@ -30,3 +30,15 @@ nonisolated final class NotificationPresenter: NSObject, UNUserNotificationCente
         }
     }
 }
+
+/// Asks for permission to notify when something is about to want it: an
+/// answer on its way, a focus session started, an automation saved. It used
+/// to be asked at launch, which put the system prompt on top of the
+/// first-run wizard before anything had happened to notify about. macOS only
+/// ever shows the prompt once; after that, asking returns at once.
+enum NotificationPermission {
+    static func ask() {
+        guard NSClassFromString("XCTestCase") == nil else { return }
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+    }
+}

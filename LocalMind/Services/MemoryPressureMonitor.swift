@@ -22,13 +22,10 @@ final class MemoryPressureMonitor {
     var isUnderPressure: Bool { level != .normal }
     private var source: DispatchSourceMemoryPressure?
 
+    /// Doesn't ask for notification permission: a warning shows if it has
+    /// been given (see NotificationPermission), and is skipped otherwise.
     private init() {
-        requestNotificationPermission()
         startMonitoring()
-    }
-
-    private func requestNotificationPermission() {
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
 
     /// The level after a pressure event, and whether it's worth telling the

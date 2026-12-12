@@ -254,6 +254,7 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       sidebar and ⇧⌃Tab the one above, scrolling the list to keep it in view.
       With a search or a tag filter on, they step through what's listed.
 - [ ] Switch profiles: the sidebar and tab strip show only that profile's chats.
+- [ ] First launch on a new macOS user: no notification permission prompt over the welcome wizard. Send the first message: the prompt appears then.
 - [ ] Make a project in one profile and select it, switch profiles: the sidebar doesn't list it, Chat is selected, and the new chat isn't in that project. Delete the first profile: the project goes with it.
 - [ ] Start a focus session, sign out: it stops. Sign in as another profile: the Focus Timer's history doesn't list the first profile's sessions.
 - [ ] Make the data folder read-only (`chmod a-w`), send a message: one "couldn't save" alert appears, not one per save. Restore with `chmod u+w`.

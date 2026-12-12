@@ -124,6 +124,7 @@ final class FocusTimerModel {
     }
 
     private static func scheduleNotification(for session: FocusSession, at endDate: Date) {
+        NotificationPermission.ask()
         let content = UNMutableNotificationContent()
         content.title = "Focus session complete 🎉"
         content.body = session.aiGeneratedGoal.isEmpty
