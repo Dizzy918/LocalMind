@@ -118,6 +118,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- With no AI server installed, LocalMind no longer probes five local ports every 3 seconds for as long as it runs: after a minute of looking it checks every 10 seconds, and quickly again when you come back to the app.
 - LocalMind no longer asks for notification permission the moment it first opens, on top of the welcome wizard. It asks when something will notify: the first answer you start, a focus session, or a new automation.
 - Homebrew cask: declares that the app updates itself, so `brew upgrade` doesn’t reinstall over a Sparkle update, and its zap removes the update cache too. Each release run’s summary prints the cask’s new `version` and `sha256` lines.
 - The privacy promise now says what’s true: your conversations, documents and memory never leave your Mac. The welcome screen, About, README and site said “not a single byte”, but update checks and web pages you add do use the network ([PRIVACY.md](PRIVACY.md) lists every connection).

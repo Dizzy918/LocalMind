@@ -5,6 +5,7 @@
 //  Created by Radoslav Slavov on 20.06.26.
 //
 
+import AppKit
 import Foundation
 import SwiftUI
 
@@ -179,6 +180,10 @@ final class AIServiceManager {
     // turns tracked ones into computed accessors, on which nonisolated(unsafe)
     // has no effect. Nothing draws from it.
     @ObservationIgnored private nonisolated(unsafe) var pollingTask: Task<Void, Never>?
+    /// Polls in a row that ended still looking, for any backend or for the
+    /// preferred one. Past `quickSearchPolls`, the poll slows down.
+    @ObservationIgnored private var searchPolls = 0
+    @ObservationIgnored private nonisolated(unsafe) var activationObserver: NSObjectProtocol?
     
     /// Reference to MCP service for tool integration
     weak var mcpService: MCPService?
@@ -204,10 +209,21 @@ final class AIServiceManager {
         }
         
         startPolling()
+
+        // Coming back to the app, perhaps after starting a server: look at
+        // the quick pace again.
+        activationObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.searchPolls = 0 }
+        }
     }
     
     deinit {
         pollingTask?.cancel()
+        if let activationObserver {
+            NotificationCenter.default.removeObserver(activationObserver)
+        }
     }
 
     /// Sets the MCP service reference for tool integration
@@ -824,22 +840,34 @@ final class AIServiceManager {
 
                 guard let self = self else { break }
                 await self.performSilentCheck()
+                self.searchPolls = Self.isLooking(current: self.currentBackend, preferred: self.preferredBackend)
+                    ? self.searchPolls + 1 : 0
             }
         }
     }
     
-    /// Every 3 seconds while looking for a backend, or for the preferred one
-    /// to come up; every 10 once settled on it. Probing a healthy local
-    /// server every 3 seconds for as long as the app ran woke the Mac for
-    /// nothing.
+    /// Every 3 seconds for the first minute of looking for a backend, or for
+    /// the preferred one to come up; every 10 after that, and once settled.
+    /// Probing a healthy local server every 3 seconds for as long as the app
+    /// ran woke the Mac for nothing, and so did probing five ports every 3
+    /// seconds, all day, on a Mac with no server installed.
     private var nextPollInterval: Duration {
-        Self.pollInterval(current: currentBackend, preferred: preferredBackend)
+        Self.pollInterval(current: currentBackend, preferred: preferredBackend, searchPolls: searchPolls)
     }
 
-    nonisolated static func pollInterval(current: AIBackend, preferred: AIBackend?) -> Duration {
-        guard current != .none else { return .seconds(3) }
-        if let preferred, preferred != .none, preferred != current { return .seconds(3) }
-        return .seconds(10)
+    /// Polls at the quick pace before slowing down: about a minute.
+    nonisolated static let quickSearchPolls = 20
+
+    /// Nothing is connected, or something other than the preferred backend is.
+    nonisolated static func isLooking(current: AIBackend, preferred: AIBackend?) -> Bool {
+        if current == .none { return true }
+        if let preferred, preferred != .none, preferred != current { return true }
+        return false
+    }
+
+    nonisolated static func pollInterval(current: AIBackend, preferred: AIBackend?, searchPolls: Int = 0) -> Duration {
+        guard isLooking(current: current, preferred: preferred) else { return .seconds(10) }
+        return searchPolls < quickSearchPolls ? .seconds(3) : .seconds(10)
     }
 
     /// Silently checks if a better AI backend has come online, or if our current one dropped.

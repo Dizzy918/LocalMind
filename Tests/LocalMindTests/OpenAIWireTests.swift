@@ -601,6 +601,17 @@ final class BackendPollIntervalTests: XCTestCase {
         XCTAssertEqual(AIServiceManager.pollInterval(current: .ollama, preferred: nil), .seconds(10))
         XCTAssertEqual(AIServiceManager.pollInterval(current: .ollama, preferred: AIBackend.none), .seconds(10))
     }
+
+    func testSlowsDownAfterAMinuteOfLooking() {
+        let quick = AIServiceManager.quickSearchPolls
+        XCTAssertEqual(AIServiceManager.pollInterval(current: .none, preferred: nil, searchPolls: quick - 1), .seconds(3))
+        XCTAssertEqual(AIServiceManager.pollInterval(current: .none, preferred: nil, searchPolls: quick), .seconds(10),
+                       "with no server installed, no probing every 3 seconds all day")
+        XCTAssertEqual(AIServiceManager.pollInterval(current: .ollama, preferred: .openAICompatible, searchPolls: quick), .seconds(10))
+        XCTAssertTrue(AIServiceManager.isLooking(current: .none, preferred: nil))
+        XCTAssertTrue(AIServiceManager.isLooking(current: .ollama, preferred: .openAICompatible))
+        XCTAssertFalse(AIServiceManager.isLooking(current: .ollama, preferred: nil))
+    }
 }
 
 /// Thread-safe request counter for scripted servers.

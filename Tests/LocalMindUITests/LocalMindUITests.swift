@@ -22,8 +22,10 @@ final class LocalMindUITests: XCTestCase {
     /// only and doesn't touch the machine's saved preferences.
     private func launchApp() -> XCUIApplication {
         let app = XCUIApplication()
-        // The setting first: arguments read as settings come in "-key value"
-        // pairs, and the flag in front would have been taken for a key.
+        // The setting first. Arguments are read as "-key value" pairs, so with
+        // the flag in front it took "-hasCompletedOnboarding" as its value and
+        // left "YES" on its own, which AppKit opens as a file. A launch that
+        // opens a file opens no other window, so the app came up without one.
         app.launchArguments = ["-hasCompletedOnboarding", "YES", "--uitest-autosignin"]
         app.launch()
         return app
@@ -34,17 +36,7 @@ final class LocalMindUITests: XCTestCase {
     /// result bundle — since nobody can look at a CI machine's screen.
     @MainActor
     private func reachWelcome(_ app: XCUIApplication, timeout: TimeInterval = 15) -> Bool {
-        let welcome = app.staticTexts["What can I help you with?"]
-
-        // Launched by the test runner on a hosted CI Mac, the app comes up
-        // with its menus but no window, where an ordinary launch on the same
-        // machine opens one (the workflow's launch check covers that). So
-        // when no window comes, one is opened the way a user would.
-        if !app.windows.firstMatch.waitForExistence(timeout: 5) {
-            app.menuBars.menuBarItems["File"].click()
-            app.menuBars.menuBarItems["File"].menuItems["New Window"].click()
-        }
-        if welcome.waitForExistence(timeout: timeout) { return true }
+        if app.staticTexts["What can I help you with?"].waitForExistence(timeout: timeout) { return true }
 
         print("UI tree when the welcome screen didn't appear:\n\(app.debugDescription)")
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
