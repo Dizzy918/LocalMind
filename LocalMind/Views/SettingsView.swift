@@ -827,7 +827,7 @@ struct SettingsView: View {
                     .font(.callout)
                     .textSelection(.enabled)
                     .foregroundStyle(.secondary)
-                Text("Your private, local AI productivity assistant.\nAll processing happens on your Mac — nothing leaves your device.")
+                Text("Your private, local AI productivity assistant.\nYour conversations, documents and memory never leave your Mac.")
                     .font(.body)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)

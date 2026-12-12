@@ -88,7 +88,7 @@ Flair: "Resources" or "Other". Check the subreddit's current self-promotion rule
 >
 > I wanted a Mac-native way to use local AI models that felt like a real Mac app: menu bar, global hotkey,
 > Services menu, Shortcuts, Spotlight, light/dark mode. LocalMind connects to Ollama, LM Studio or Apple
-> Intelligence. Nothing leaves your Mac.
+> Intelligence. Your chats and documents never leave your Mac.
 >
 > - Ask from anywhere: hotkey bubble over any app, or select text → right-click → Ask LocalMind
 > - Chat with a folder of documents, with citations

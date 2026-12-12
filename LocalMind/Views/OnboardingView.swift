@@ -61,7 +61,7 @@ struct OnboardingView: View {
                 .foregroundStyle(AppTheme.Colors.accentPrimary)
             Text("Welcome to LocalMind")
                 .font(.system(size: 26, weight: .bold))
-            Text("A private AI assistant that reads your documents, remembers your conversations, and works on a schedule — without a single byte leaving your Mac.")
+            Text("A private AI assistant that reads your documents, remembers your conversations, and works on a schedule — without your data ever leaving your Mac.")
                 .font(.system(size: 14))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -195,6 +195,13 @@ struct OnboardingView: View {
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             }
+
+            // Detection already finds these on their usual ports; people who
+            // run one just need to know to start its server.
+            Text("Using LM Studio, Jan, llama.cpp or GPT4All? Start its local server, then Check again. Another address can be set in Settings → Providers.")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

@@ -1,6 +1,6 @@
 # LocalMind
 
-**The private AI assistant that reads your documents, remembers your conversations, and works while you sleep — without a single byte leaving your Mac.**
+**The private AI assistant that reads your documents, remembers your conversations, and works while you sleep — without your data ever leaving your Mac.**
 
 ![macOS](https://img.shields.io/badge/macOS-15%2B-black?logo=apple)
 ![Swift](https://img.shields.io/badge/Swift-6-orange?logo=swift)
@@ -409,7 +409,7 @@ All data is stored locally at:
 
 Settings live in the app's preferences; the OpenAI-compatible server's token, MCP servers' keys and their sign-ins live in the macOS Keychain. If one of the single files above can't be read, it's moved aside as `<name>.unreadable-<time>` rather than overwritten, so it can still be recovered.
 
-No data ever leaves your machine.
+None of it ever leaves your machine. [PRIVACY.md](PRIVACY.md) lists every network connection the app can make.
 
 ## License
 

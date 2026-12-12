@@ -118,6 +118,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- The privacy promise now says what’s true: your conversations, documents and memory never leave your Mac. The welcome screen, About, README and site said “not a single byte”, but update checks and web pages you add do use the network ([PRIVACY.md](PRIVACY.md) lists every connection).
+- Onboarding tells LM Studio, Jan, llama.cpp and GPT4All users to start their server and check again; it only mentioned Ollama and Apple Intelligence, though all are detected.
 - With LM Studio, attaching an image to a text-only model now shows the “This model may not read images” hint, from the model types LM Studio reports; before, only Ollama models were checked.
 - Releases take their version from the tag: before, every release would have reported version 1.0, build 1, so Sparkle would never have offered an update after 1.0.0. A manual release run now builds and publishes the tag it’s given; before, it would have failed at the last step, after notarizing.
 - The site deploy no longer fails now and then with “No artifacts named github-pages were found”: the upload and the deploy run as separate jobs, and a newer push no longer cancels a deploy that’s already publishing.
