@@ -661,6 +661,8 @@ struct AgentTeamView: View {
         """
 
         judgeTask = Task {
+            aiManager.beginRequest()
+            defer { aiManager.endRequest() }
             do {
                 for try await chunk in service.streamChat(
                     messages: [ChatMessage(role: .user, content: judgePrompt)],
@@ -721,6 +723,8 @@ struct AgentTeamView: View {
         """
 
         synthesisTask = Task {
+            aiManager.beginRequest()
+            defer { aiManager.endRequest() }
             do {
                 for try await chunk in service.streamChat(
                     messages: [ChatMessage(role: .user, content: synthesisPrompt)],

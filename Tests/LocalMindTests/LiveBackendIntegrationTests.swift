@@ -64,6 +64,80 @@ enum LiveEnvironment {
         return models
     }
 
+    // MARK: Any live chat backend
+
+    /// A running backend with a chat model ready to answer.
+    struct ChatBackend {
+        let service: any AIServiceProtocol
+        let model: String
+        let label: String
+    }
+
+    /// Ollama when it has `chatModel`, otherwise an OpenAI-compatible server
+    /// (LM Studio, …) with a model already loaded. Lets the end-to-end layer
+    /// run on whichever local stack a machine actually has, instead of
+    /// skipping wholesale on one without Ollama models.
+    static func requireChatBackend() async throws -> ChatBackend {
+        if await ollamaModels().contains(chatModel) {
+            return ChatBackend(service: OllamaService(baseURL: ollamaURL, model: chatModel),
+                               model: chatModel, label: "Ollama · \(chatModel)")
+        }
+        if let server = await openAICompatibleServer() {
+            return ChatBackend(service: OpenAICompatibleService(baseURL: server.url, model: server.model, displayName: "Live"),
+                               model: server.model, label: "OpenAI-compatible · \(server.model)")
+        }
+        throw XCTSkip("No live chat backend: neither Ollama with \(chatModel) nor an OpenAI-compatible server with a loaded model")
+    }
+
+    /// Ports to look for an OpenAI-compatible server on. LM Studio defaults
+    /// to 1234 but the port is user-configurable; override with
+    /// TEST_RUNNER_LOCALMIND_OPENAI_URL.
+    static var openAICandidateURLs: [URL] {
+        let environment = ProcessInfo.processInfo.environment
+        if let raw = environment["LOCALMIND_OPENAI_URL"] ?? environment["TEST_RUNNER_LOCALMIND_OPENAI_URL"],
+           let url = URL(string: raw) {
+            return [url]
+        }
+        return [1234, 1235, 8080, 1337].compactMap { URL(string: "http://localhost:\($0)") }
+    }
+
+    /// The first reachable OpenAI-compatible server and the chat model to use
+    /// on it: TEST_RUNNER_LOCALMIND_LIVE_MODEL if set, else a *loaded* chat
+    /// model (tool-capable preferred). Never picks an unloaded one — on LM
+    /// Studio that would silently start loading a model of arbitrary size.
+    static func openAICompatibleServer(requireVision: Bool = false) async -> (url: URL, model: String)? {
+        let environment = ProcessInfo.processInfo.environment
+        let pinned = environment["LOCALMIND_LIVE_MODEL"] ?? environment["TEST_RUNNER_LOCALMIND_LIVE_MODEL"]
+        for url in openAICandidateURLs {
+            var probe = URLRequest(url: url.appendingPathComponent("v1/models"))
+            probe.timeoutInterval = 3
+            guard let (_, response) = try? await URLSession.shared.data(for: probe),
+                  (response as? HTTPURLResponse)?.statusCode == 200 else { continue }
+            if let pinned, !requireVision { return (url, pinned) }
+            if let model = await loadedLMStudioChatModel(at: url, requireVision: requireVision) {
+                return (url, model)
+            }
+        }
+        return nil
+    }
+
+    /// LM Studio's native API reports type, load state and capabilities,
+    /// which the OpenAI-style list doesn't.
+    private static func loadedLMStudioChatModel(at url: URL, requireVision: Bool) async -> String? {
+        var request = URLRequest(url: url.appendingPathComponent("api/v0/models"))
+        request.timeoutInterval = 3
+        guard let (data, _) = try? await URLSession.shared.data(for: request),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let models = json["data"] as? [[String: Any]] else { return nil }
+        let loaded = models.filter { model in
+            let type = model["type"] as? String
+            let typeOK = requireVision ? type == "vlm" : (type == "llm" || type == "vlm")
+            return typeOK && model["state"] as? String == "loaded"
+        }
+        let toolCapable = loaded.first { ($0["capabilities"] as? [String])?.contains("tool_use") == true }
+        return (toolCapable ?? loaded.first)?["id"] as? String
+    }
+
     /// Whether npx exists, which the filesystem MCP server needs.
     static func requireNPX() throws {
         let found = (try? MCPClient.resolveExecutable("npx")) != nil
@@ -324,6 +398,243 @@ final class LiveOllamaTests: XCTestCase {
     }
 }
 
+// MARK: - OpenAI-compatible server (LM Studio, llama.cpp, …), end to end
+
+/// The same wire-level checks as `LiveOllamaTests`, for the other backend
+/// family. Its request and response shapes are entirely separate code — SSE
+/// framing, tool calls streamed as fragments, string-encoded arguments, image
+/// parts — so passing against Ollama says nothing about this path.
+final class LiveOpenAICompatibleTests: XCTestCase {
+
+    private func live() async throws -> (service: OpenAICompatibleService, model: String) {
+        guard let server = await LiveEnvironment.openAICompatibleServer() else {
+            throw XCTSkip("No OpenAI-compatible server with a loaded model")
+        }
+        return (OpenAICompatibleService(baseURL: server.url, model: server.model, displayName: "Live"), server.model)
+    }
+
+    func testAvailabilityAndModelListing() async throws {
+        let (service, model) = try await live()
+        let available = await service.checkAvailability()
+        XCTAssertTrue(available)
+        let models = try await service.listModels()
+        XCTAssertTrue(models.contains { $0.id == model }, "the loaded model must be listed")
+    }
+
+    func testStreamingProducesText() async throws {
+        let (service, model) = try await live()
+        var text = ""
+        var sawDone = false
+        for try await chunk in service.streamChat(
+            messages: [ChatMessage(role: .user, content: "Reply with exactly: ready")],
+            systemPrompt: "Answer in one word.",
+            modelOverride: model,
+            parameters: AIParameters(temperature: 0),
+            tools: nil
+        ) {
+            switch chunk {
+            case .text(let piece): text += piece
+            case .done: sawDone = true
+            default: break
+            }
+        }
+        XCTAssertFalse(text.strippingThinkBlocks.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                       "the model must actually answer")
+        XCTAssertTrue(sawDone)
+    }
+
+    func testRequestWithToolsEncodesAndTheModelCallsThem() async throws {
+        let (service, model) = try await live()
+        let schema = try JSONDecoder().decode(AnyCodable.self, from: Data("""
+        {"type":"object",
+         "properties":{"city":{"type":"string","description":"City name"}},
+         "required":["city"]}
+        """.utf8))
+        let tool = AITool(id: "get_weather", name: "get_weather",
+                          description: "Get the current weather for a city", inputSchema: schema)
+
+        var calls: [AIToolCall] = []
+        for try await chunk in service.streamChat(
+            messages: [ChatMessage(role: .user, content: "What's the weather in Paris? Use the tool.")],
+            systemPrompt: "You must use the provided tool.",
+            modelOverride: model,
+            parameters: AIParameters(temperature: 0),
+            tools: [tool]
+        ) {
+            switch chunk {
+            case .toolCall(let call): calls.append(call)
+            case .toolCalls(let many): calls.append(contentsOf: many)
+            default: break
+            }
+        }
+
+        let call = try XCTUnwrap(calls.first, "the model should have called the tool")
+        XCTAssertEqual(call.name, "get_weather")
+        XCTAssertFalse(call.id.isEmpty, "the call id is what ties the result back to the call")
+        // Streamed as fragments; reassembled they must form one JSON object.
+        let parsed = try XCTUnwrap(
+            call.arguments.data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any],
+            "arguments must reassemble into a JSON object — got: \(call.arguments)"
+        )
+        XCTAssertNotNil(parsed["city"])
+    }
+
+    func testToolResultsAreFedBackAndAnswered() async throws {
+        let (service, model) = try await live()
+        var assistantTurn = ChatMessage(role: .assistant, content: "")
+        assistantTurn.toolCalls = [AIToolCall(id: "call_1", name: "get_inventory", arguments: "{\"item\":\"apples\"}")]
+        var toolTurn = ChatMessage(role: .tool, content: "apples: 42 in stock")
+        toolTurn.toolCallID = "call_1"
+
+        var answer = ""
+        for try await chunk in service.streamChat(
+            messages: [ChatMessage(role: .user, content: "How many apples are in stock?"), assistantTurn, toolTurn],
+            systemPrompt: "Answer using the tool result. Be brief.",
+            modelOverride: model,
+            parameters: AIParameters(temperature: 0),
+            tools: nil
+        ) {
+            if case .text(let piece) = chunk { answer += piece }
+        }
+        XCTAssertTrue(answer.strippingThinkBlocks.contains("42"),
+                      "the model must use the tool result — got: \(answer.prefix(200))")
+    }
+
+    @MainActor
+    func testFullToolLoopThroughTheManager() async throws {
+        // The whole loop as the app runs it: the model calls a tool, the
+        // manager executes it (here with no MCP service, so the result is a
+        // well-formed error), feeds it back, and the model answers.
+        let (service, model) = try await live()
+        let manager = AIServiceManager()
+        manager.setServiceForTesting(service)
+        let schema = try JSONDecoder().decode(AnyCodable.self, from: Data(#"{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}"#.utf8))
+        let tool = AITool(id: "get_weather", name: "get_weather", description: "Get the current weather for a city", inputSchema: schema)
+
+        let outcome = try await manager.streamChatWithTools(
+            service: service,
+            messages: [ChatMessage(role: .user, content: "What's the weather in Paris? Use the tool.")],
+            systemPrompt: "You must use the provided tool. If it fails, say so briefly.",
+            modelOverride: model,
+            parameters: AIParameters(temperature: 0),
+            tools: [tool],
+            maxToolRounds: 2,
+            onDelta: { _ in }
+        )
+        XCTAssertFalse(outcome.toolRuns.isEmpty, "the tool round must be recorded")
+        XCTAssertTrue(outcome.toolRuns.allSatisfy(\.isError), "no MCP service is connected, so the run is an error result")
+        XCTAssertFalse(outcome.text.strippingThinkBlocks.isEmpty,
+                       "after the failed tool the model must still produce an answer, not hang or go silent")
+        XCTAssertFalse(manager.hasActiveRequests)
+    }
+
+    @MainActor
+    func testDetectionPicksTheLoadedChatModelNotTheFirstListed() async throws {
+        // The real connection flow, with isolated settings: preferred backend
+        // OpenAI-compatible at the live server's URL, nothing chosen yet.
+        guard let server = await LiveEnvironment.openAICompatibleServer() else {
+            throw XCTSkip("No OpenAI-compatible server with a loaded model")
+        }
+        let suite = "LocalMindLiveDetect-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(AIBackend.openAICompatible.rawValue, forKey: "preferredBackend")
+        defaults.set(server.url.absoluteString, forKey: "openAIServerURL")
+
+        let manager = AIServiceManager(defaults: defaults)
+        await manager.detectAndConnect()
+        XCTAssertEqual(manager.currentBackend, .openAICompatible)
+
+        let service = try XCTUnwrap(manager.currentService as? OpenAICompatibleService)
+        let loaded = await service.preferredLoadedChatModel()
+        try XCTSkipIf(loaded == nil, "server has no LM Studio-style native listing")
+        XCTAssertEqual(manager.selectedOpenAIModel, loaded,
+                       "the default must be a model that's actually loaded, not the first one listed")
+    }
+
+    func testGenerateOnceReturnsCompleteText() async throws {
+        let (service, model) = try await live()
+        let reply = try await service.generateOnce(
+            prompt: "Reply with exactly the word: pong",
+            systemPrompt: "Reply with one word only.",
+            modelOverride: model,
+            parameters: AIParameters(temperature: 0),
+            tools: nil
+        )
+        XCTAssertFalse(reply.strippingThinkBlocks.isEmpty)
+    }
+
+    func testUnknownModelErrorsReadablyOrIsServed() async throws {
+        // Servers differ here: llama.cpp and Jan refuse an unknown model, while
+        // LM Studio answers with whatever model is loaded. Either is fine; what
+        // isn't is a silent empty stream or a bare status code.
+        let (service, _) = try await live()
+        var text = ""
+        do {
+            for try await chunk in service.streamChat(
+                messages: [ChatMessage(role: .user, content: "Reply with: hi")],
+                systemPrompt: nil,
+                modelOverride: "definitely-not-a-real-model-0b",
+                parameters: AIParameters(temperature: 0, maxTokens: 64),
+                tools: nil
+            ) {
+                if case .text(let piece) = chunk { text += piece }
+            }
+            XCTAssertFalse(text.strippingThinkBlocks.isEmpty,
+                           "if the server accepts the request it must answer, not stream nothing")
+        } catch {
+            XCTAssertFalse(error.localizedDescription.contains("non-200"),
+                           "the server's reason must come through — got: \(error.localizedDescription)")
+        }
+    }
+
+    func testCancellationStopsGeneration() async throws {
+        let (service, model) = try await live()
+        let started = Date()
+        let task = Task {
+            var pieces = 0
+            for try await chunk in service.streamChat(
+                messages: [ChatMessage(role: .user, content: "Count slowly from 1 to 500, one number per line.")],
+                systemPrompt: nil, modelOverride: model, parameters: nil, tools: nil
+            ) {
+                if case .text = chunk { pieces += 1 }
+            }
+            return pieces
+        }
+        try await Task.sleep(nanoseconds: 1_500_000_000)
+        task.cancel()
+        _ = try? await task.value
+        XCTAssertLessThan(Date().timeIntervalSince(started), 10,
+                          "a cancelled stream must stop promptly rather than run to completion")
+    }
+
+    func testVisionModelAcceptsAnImage() async throws {
+        guard let server = await LiveEnvironment.openAICompatibleServer(requireVision: true) else {
+            throw XCTSkip("No vision model loaded on the OpenAI-compatible server")
+        }
+        let service = OpenAICompatibleService(baseURL: server.url, model: server.model, displayName: "Live")
+        let size = 64
+        let image = NSImage(size: NSSize(width: size, height: size))
+        image.lockFocus()
+        NSColor.red.setFill()
+        NSRect(x: 0, y: 0, width: size, height: size).fill()
+        image.unlockFocus()
+        let tiff = try XCTUnwrap(image.tiffRepresentation)
+        let png = try XCTUnwrap(NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]))
+
+        var answer = ""
+        for try await chunk in service.streamChat(
+            messages: [ChatMessage(role: .user, content: "What colour is this image? One word.", imageData: png)],
+            systemPrompt: nil, modelOverride: server.model,
+            parameters: AIParameters(temperature: 0), tools: nil
+        ) {
+            if case .text(let piece) = chunk { answer += piece }
+        }
+        XCTAssertTrue(answer.strippingThinkBlocks.lowercased().contains("red"),
+                      "the image must reach the model intact — got: \(answer.prefix(200))")
+    }
+}
+
 // MARK: - Full generation pipeline against a live backend
 
 @MainActor
@@ -357,16 +668,14 @@ final class LiveGenerationPipelineTests: XCTestCase {
     }
 
     func testWholePipelineProducesAStoredAnswerWithRealStats() async throws {
-        _ = try await LiveEnvironment.requireOllama(LiveEnvironment.chatModel)
-
-        let ollama = OllamaService(baseURL: LiveEnvironment.ollamaURL, model: LiveEnvironment.chatModel)
-        aiManager.setServiceForTesting(ollama)
+        let backend = try await LiveEnvironment.requireChatBackend()
+        aiManager.setServiceForTesting(backend.service)
 
         var conversation = Conversation(
             title: "Live",
             messages: [ChatMessage(role: .user, content: "Say hello in one short sentence.")]
         )
-        conversation.modelOverride = LiveEnvironment.chatModel
+        conversation.modelOverride = backend.model
         dataStore.saveConversation(conversation)
 
         generationService.start(conversationID: conversation.id)

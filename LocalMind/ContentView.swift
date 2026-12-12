@@ -164,6 +164,7 @@ struct ContentView: View {
 
     private func registerWindow(_ window: NSWindow) {
         FrontWindow.register(window, for: windowToken)
+        MainWindowFrame.adopt(window)
     }
 
     private var isCommandTarget: Bool {
@@ -212,7 +213,10 @@ struct ContentView: View {
         }
     }
 
-    var body: some View {
+    /// The window: layout, lifecycle and sheets. The menu commands are
+    /// attached in `body`; as one modifier chain the two were too long for
+    /// the type checker (Xcode 27 gave up on it).
+    private var shell: some View {
         currentLayout
         // NOTE: do not put .animation(_:value:) on this Group. Animating the
         // whole shell on selectedConversationID puts the tab strip inside an
@@ -226,7 +230,6 @@ struct ContentView: View {
             // Clamp any previously-persisted width to the current cap, so a
             // value saved before the cap existed can't reopen the sidebar wide.
             liveSidebarWidth = min(persistedSidebarWidth, maxSidebarWidth)
-            setAppIcon()
             // Bring back last session's tabs before seeding, so a restored
             // strip isn't clobbered by a fresh draft.
             restoreOpenTabs()
@@ -328,6 +331,10 @@ struct ContentView: View {
             if FrontWindow.token == windowToken { FrontWindow.token = nil }
             if FrontWindow.keyToken == windowToken { FrontWindow.keyToken = nil }
         }
+    }
+
+    var body: some View {
+        shell
         .onReceive(NotificationCenter.default.publisher(for: .newConversation)) { _ in
             guard isCommandTarget else { return }
             DispatchQueue.main.async {
@@ -584,9 +591,16 @@ struct ContentView: View {
             // doesn't trip the "Modifying state during view update" trap
             // if onAppear happens to fire during the same frame as the
             // parent's render.
+            //
+            // Only if nothing was selected meanwhile: at launch this pane
+            // appears before the window restores its tabs, so an unconditional
+            // draft landed on top of them and every launch opened on a blank
+            // "New Chat" instead of the tab that was active.
             Color.clear
                 .onAppear {
-                    DispatchQueue.main.async { startNewConversation() }
+                    DispatchQueue.main.async {
+                        if selectedConversationID == nil { startNewConversation() }
+                    }
                 }
         }
     }
@@ -798,14 +812,5 @@ struct ContentView: View {
         // the new id once `draftConversations` holds it.
         draftConversations[newConversation.id] = newConversation
         select(newConversation.id)
-    }
-
-    private func setAppIcon() {
-        #if os(macOS)
-        let config = NSImage.SymbolConfiguration(pointSize: 128, weight: .regular)
-        if let image = NSImage(systemSymbolName: "brain.head.profile", accessibilityDescription: nil)?.withSymbolConfiguration(config) {
-            NSApplication.shared.applicationIconImage = image
-        }
-        #endif
     }
 }

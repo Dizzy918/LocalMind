@@ -1652,11 +1652,9 @@ struct ChatView: View {
     /// contained "llava", which shut out gemma3, qwen2.5vl, llama3.2-vision
     /// and every other vision model. The server has the final word.
     private var isVisionCompatible: Bool {
-        guard aiManager.currentBackend == .ollama else { return true }
-        let model = conversation.modelOverride
-            ?? currentAgent?.modelID
-            ?? aiManager.selectedOllamaModel
-        return AIServiceManager.modelLikelySupportsImages(model)
+        // The model this conversation will actually use: its own pin, then
+        // its agent's, then the global selection.
+        aiManager.supportsVision(model: conversation.modelOverride ?? currentAgent?.modelID)
     }
     
     private var canSend: Bool {
@@ -1785,6 +1783,8 @@ struct ChatView: View {
             - Reply with ONLY the title
             """
 
+            aiManager.beginRequest()
+            defer { aiManager.endRequest() }
             do {
                 let response = try await service.generateOnce(
                     prompt: prompt,
@@ -1824,6 +1824,8 @@ struct ChatView: View {
             Reply with EXACTLY one emoji character. Nothing else.
             """
             
+            aiManager.beginRequest()
+            defer { aiManager.endRequest() }
             do {
                 let response = try await service.generateOnce(
                     prompt: prompt,
@@ -2974,6 +2976,8 @@ struct ModelCompareView: View {
                 isGenerating = false
                 return
             }
+            aiManager.beginRequest()
+            defer { aiManager.endRequest() }
             do {
                 for try await chunk in service.streamChat(
                     messages: request.contextMessages,

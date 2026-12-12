@@ -33,6 +33,15 @@ actor OpenAICompatibleService: AIServiceProtocol {
         case unavailable
     }
 
+    /// Whether to ask for token counts on the final stream chunk
+    /// (`stream_options.include_usage`). LM Studio only reports usage when
+    /// asked; a server that rejects the field gets one retry without it, and
+    /// is never asked again.
+    private var requestsStreamUsage = true
+
+    private func streamUsageEnabled() -> Bool { requestsStreamUsage }
+    private func disableStreamUsage() { requestsStreamUsage = false }
+
     init(
         baseURL: URL = URL(string: "http://localhost:1234")!,
         model: String = "default",
@@ -120,6 +129,28 @@ actor OpenAICompatibleService: AIServiceProtocol {
 
     func setModel(_ model: String) {
         selectedModel = model
+    }
+
+    /// The chat model to default to, from LM Studio's native listing — the
+    /// OpenAI-style `/v1/models` lists every *downloaded* model in no useful
+    /// order, embedding and helper models included, with no load state. nil
+    /// on servers that don't offer the native endpoint.
+    func preferredLoadedChatModel() async -> String? {
+        var request = URLRequest(url: baseURL.appendingPathComponent("api/v0/models"))
+        request.timeoutInterval = 3
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let listing = try? JSONDecoder().decode(LMStudioModelsResponse.self, from: data) else { return nil }
+        return Self.preferredChatModel(from: listing.data)
+    }
+
+    /// Loaded chat models first, tool-capable ones before those (the app's
+    /// tools only work with them). Never an embedding model.
+    nonisolated static func preferredChatModel(from models: [LMStudioModel]) -> String? {
+        let chat = models.filter { $0.type == "llm" || $0.type == "vlm" }
+        let loaded = chat.filter { $0.state == "loaded" }
+        if let tools = loaded.first(where: { $0.capabilities?.contains("tool_use") == true }) { return tools.id }
+        return loaded.first?.id
     }
 
     func getModel() -> String {
@@ -231,14 +262,27 @@ actor OpenAICompatibleService: AIServiceProtocol {
                         }
                     }
 
+                    var askedForUsage = await self.streamUsageEnabled()
+                    if askedForUsage {
+                        body["stream_options"] = ["include_usage": true]
+                    }
                     request.httpBody = try encodeChatRequestBody(body)
 
-                    let (bytes, response) = try await URLSession.shared.bytes(for: request)
+                    var (bytes, response) = try await URLSession.shared.bytes(for: request)
+                    var status = (response as? HTTPURLResponse)?.statusCode ?? 0
 
-                    guard let httpResponse = response as? HTTPURLResponse,
-                          httpResponse.statusCode == 200
-                    else {
-                        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                    // A strict server may reject the usage request outright.
+                    // Retry once without it rather than failing the message.
+                    if askedForUsage, status == 400 || status == 422 {
+                        await self.disableStreamUsage()
+                        askedForUsage = false
+                        body.removeValue(forKey: "stream_options")
+                        request.httpBody = try encodeChatRequestBody(body)
+                        (bytes, response) = try await URLSession.shared.bytes(for: request)
+                        status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                    }
+
+                    guard status == 200 else {
                         if status == 401 || status == 403 {
                             throw AIServiceError.serverError(Self.authFailureMessage(backendName: backendName, sentToken: apiKey != nil))
                         }
@@ -321,7 +365,6 @@ actor OpenAICompatibleService: AIServiceProtocol {
                             continuation.yield(.text(answer))
                         }
                     }
-
                     let closing = reasoning.close()
                     if !closing.isEmpty {
                         continuation.yield(.text(closing))
@@ -492,6 +535,18 @@ nonisolated struct OpenAIModel: Identifiable, Decodable, Sendable {
 
 nonisolated struct OpenAIModelsResponse: Decodable, Sendable {
     let data: [OpenAIModel]
+}
+
+/// One entry of LM Studio's native `/api/v0/models` listing.
+nonisolated struct LMStudioModel: Decodable, Sendable {
+    let id: String
+    let type: String?
+    let state: String?
+    let capabilities: [String]?
+}
+
+nonisolated struct LMStudioModelsResponse: Decodable, Sendable {
+    let data: [LMStudioModel]
 }
 
 // MARK: - Local AI Server Presets

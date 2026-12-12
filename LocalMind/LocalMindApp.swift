@@ -283,6 +283,7 @@ struct LocalMindApp: App {
 
     init() {
         Self.handOffToRunningInstanceIfNeeded()
+        TerminationSignal.install()
 
         // Register the AppStorage default so a fresh install reads `true` here
         // instead of UserDefaults's bool fallback of `false`.

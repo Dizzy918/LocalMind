@@ -324,11 +324,20 @@ final class MCPService {
 
         do {
             try await client.connect()
+            // Another connect for this server (a retry, the user's Reconnect,
+            // a toggle) may have replaced this client while it was handshaking.
+            // The newer attempt owns the server's state now.
+            guard clients[config.name] === client else { return }
             connectionStates[config.name] = await client.connectionState
             // Success — drop any backoff state so the next failure starts fresh.
             retryAttempts.removeValue(forKey: config.name)
             retryTasks.removeValue(forKey: config.name)?.cancel()
         } catch {
+            // A superseded attempt fails *because* the newer one tore it down.
+            // Recording that as a failure overwrote the live attempt's state,
+            // and scheduling a retry restarted a healthy server five seconds
+            // later — which then superseded the next one.
+            guard clients[config.name] === client else { return }
             connectionStates[config.name] = .failed(error.localizedDescription)
             scheduleRetry(for: config)
         }
@@ -427,8 +436,13 @@ final class MCPService {
     }
 
     /// Number of tools currently exposed by a given server.
+    ///
+    /// Counted through the route map rather than by name prefix: exposed
+    /// names are `slug(server)__tool`, so matching on the raw server name
+    /// reported 0 for any server with a capital letter or a space in its name
+    /// ("GitHub", "Brave Search") — most of the catalog.
     func toolCount(for serverName: String) -> Int {
-        availableTools.filter { $0.name.hasPrefix("\(serverName)_") }.count
+        availableTools.filter { toolRoute[$0.name]?.serverName == serverName }.count
     }
 
     func removeServer(_ config: MCPServerConfig) async {

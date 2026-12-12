@@ -500,8 +500,27 @@ nonisolated struct OllamaModel: Identifiable, Decodable, Sendable {
     let name: String
     let size: Int64?
     let digest: String?
+    /// Architecture info from `/api/tags`. Optional: older servers and
+    /// OpenAI-style proxies omit it.
+    var details: Details? = nil
+
+    struct Details: Decodable, Sendable {
+        let family: String?
+        let families: [String]?
+    }
 
     var id: String { name }
+
+    /// Whether this model accepts images. Ollama lists a vision encoder as an
+    /// extra architecture family (`clip` for LLaVA-style models, `mllama` for
+    /// Llama 3.2 Vision); names cover servers that don't report families.
+    var supportsVision: Bool {
+        let families = Set(((details?.families ?? []) + [details?.family].compactMap { $0 }).map { $0.lowercased() })
+        if !families.isDisjoint(with: Self.visionFamilies) { return true }
+        return AIServiceManager.modelLikelySupportsImages(name)
+    }
+
+    private static let visionFamilies: Set<String> = ["clip", "mllama", "qwen25vl", "qwen2vl", "gemma3", "llama4", "mistral3"]
 
     var formattedSize: String {
         guard let size else { return "Unknown" }

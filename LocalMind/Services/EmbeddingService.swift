@@ -16,10 +16,17 @@ import NaturalLanguage
 nonisolated enum EmbeddingService {
     // Sentence embedding captures more semantics but returns nil for long or
     // out-of-vocabulary text; we fall back to averaging word vectors so a
-    // chunk always produces *some* vector. The models are read-only once
-    // loaded, which is what makes sharing them across threads sound.
+    // chunk always produces *some* vector.
+    //
+    // NLEmbedding is NOT safe to call from two threads at once, even though
+    // the models never change after loading: concurrent `vector(for:)` calls
+    // corrupt the heap inside BNNS (seen as "memory corruption of free block"
+    // and SIGSEGVs in CoreNLP's fillWordVectors once chat memory and the
+    // knowledge base started embedding off the main actor in parallel).
+    // `modelLock` serializes every use of either model.
     nonisolated(unsafe) private static let sentence = NLEmbedding.sentenceEmbedding(for: .english)
     nonisolated(unsafe) private static let word = NLEmbedding.wordEmbedding(for: .english)
+    private static let modelLock = NSLock()
 
     /// Whether on-device embeddings are usable on this machine.
     static var isAvailable: Bool { sentence != nil || word != nil }
@@ -39,6 +46,8 @@ nonisolated enum EmbeddingService {
     static func embed(_ text: String) -> [Double]? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
+        modelLock.lock()
+        defer { modelLock.unlock() }
 
         if let sentence {
             if let vector = sentence.vector(for: trimmed) {

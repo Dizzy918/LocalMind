@@ -133,6 +133,16 @@ actor MCPClient: Sendable {
     private var stdinPipe: Pipe?
     private var stdoutPipe: Pipe?
     private var readerTask: Task<Void, Never>?
+    /// The stderr reader. Tracked so it is cancelled with the stdout reader:
+    /// an npx server's node child can outlive its parent and hold the pipe
+    /// open, and an orphaned reader would never end.
+    private var stderrTask: Task<Void, Never>?
+    /// Seconds before a request, and the initialize handshake, give up.
+    /// Settable so tests against a scripted server run in seconds.
+    private var requestTimeout: Double = 60
+    private var initializeTimeout: Double = 90
+    func setRequestTimeout(_ seconds: Double) { requestTimeout = seconds }
+    func setInitializeTimeout(_ seconds: Double) { initializeTimeout = seconds }
     private let decoder = JSONDecoder()
     private let encoder = JSONEncoder()
 
@@ -191,6 +201,7 @@ actor MCPClient: Sendable {
     /// rest of the session.
     deinit {
         readerTask?.cancel()
+        stderrTask?.cancel()
         if let process {
             MCPProcessRegistry.shared.unregister(process)
             process.terminate()
@@ -231,6 +242,8 @@ actor MCPClient: Sendable {
     private func teardownProcess() async {
         readerTask?.cancel()
         readerTask = nil
+        stderrTask?.cancel()
+        stderrTask = nil
         if let process {
             MCPProcessRegistry.shared.unregister(process)
             process.terminate()
@@ -262,6 +275,8 @@ actor MCPClient: Sendable {
     func disconnect() async {
         readerTask?.cancel()
         readerTask = nil
+        stderrTask?.cancel()
+        stderrTask = nil
 
         if let process = process {
             MCPProcessRegistry.shared.unregister(process)
@@ -519,10 +534,10 @@ actor MCPClient: Sendable {
         // can show it on demand. Also mirrored to the system log at debug
         // level for developers.
         let lines = PipeLines.stream(from: pipe.fileHandleForReading)
-        Task.detached(priority: .utility) { [weak self] in
+        stderrTask = Task.detached(priority: .utility) { [weak self] in
             // Ends when the process exits and closes its end of the pipe.
             for await line in lines {
-                guard let self else { break }
+                guard let self, !Task.isCancelled else { break }
                 await self.appendLog(.init(timestamp: Date(), source: .stderr, text: line))
                 Self.logger.debug("[\(self.config.name, privacy: .public) stderr] \(line)")
             }
@@ -563,6 +578,11 @@ actor MCPClient: Sendable {
                 await self.handleIncomingLine(line)
             }
         }
+    }
+
+    /// Feeds one line through the same path as a line read from stdout.
+    func handleIncomingLineForTesting(_ line: String) async {
+        await handleIncomingLine(line)
     }
 
     private func handleIncomingLine(_ line: String) async {
@@ -628,6 +648,8 @@ actor MCPClient: Sendable {
         }
         readerTask?.cancel()
         readerTask = nil
+        // Not stderrTask: the pipe closes with the process, ending it, and its
+        // last lines are usually the error that explains the exit.
         if case .connected = state {
             let failureMsg = "Server process exited unexpectedly (status \(exitCode))."
             state = .failed(failureMsg)
@@ -666,7 +688,7 @@ actor MCPClient: Sendable {
         //
         // Enforced per-request inside `sendRequest`, which cleans up the
         // pending continuation on expiry (the old TaskGroup race leaked it).
-        let response = try await sendRequest(method: "initialize", params: params, timeout: 90)
+        let response = try await sendRequest(method: "initialize", params: params, timeout: initializeTimeout)
         if let error = response.error {
             throw MCPError.serverError(error.message)
         }
@@ -682,7 +704,8 @@ actor MCPClient: Sendable {
     /// because a connected-but-silent server (process alive, so the
     /// termination handler never fires) would otherwise wedge `tools/call`
     /// and `tools/list` indefinitely.
-    private func sendRequest(method: String, params: [String: AnyCodable]?, timeout: Double = 60) async throws -> JSONRPCResponse {
+    private func sendRequest(method: String, params: [String: AnyCodable]?, timeout: Double? = nil) async throws -> JSONRPCResponse {
+        let timeout = timeout ?? requestTimeout
         let id = nextRequestID()
         let request = JSONRPCRequest(id: id, method: method, params: params)
         let data = try encoder.encode(request)
