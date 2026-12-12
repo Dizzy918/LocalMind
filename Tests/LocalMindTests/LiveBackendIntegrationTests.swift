@@ -78,13 +78,16 @@ enum LiveEnvironment {
     /// run on whichever local stack a machine actually has, instead of
     /// skipping wholesale on one without Ollama models.
     static func requireChatBackend() async throws -> ChatBackend {
+        // The services' initializers are main-actor isolated.
         if await ollamaModels().contains(chatModel) {
-            return ChatBackend(service: OllamaService(baseURL: ollamaURL, model: chatModel),
-                               model: chatModel, label: "Ollama · \(chatModel)")
+            let ollama = await MainActor.run { OllamaService(baseURL: LiveEnvironment.ollamaURL, model: LiveEnvironment.chatModel) }
+            return ChatBackend(service: ollama, model: chatModel, label: "Ollama · \(chatModel)")
         }
         if let server = await openAICompatibleServer() {
-            return ChatBackend(service: OpenAICompatibleService(baseURL: server.url, model: server.model, displayName: "Live"),
-                               model: server.model, label: "OpenAI-compatible · \(server.model)")
+            let service = await MainActor.run {
+                OpenAICompatibleService(baseURL: server.url, model: server.model, displayName: "Live")
+            }
+            return ChatBackend(service: service, model: server.model, label: "OpenAI-compatible · \(server.model)")
         }
         throw XCTSkip("No live chat backend: neither Ollama with \(chatModel) nor an OpenAI-compatible server with a loaded model")
     }
@@ -410,7 +413,10 @@ final class LiveOpenAICompatibleTests: XCTestCase {
         guard let server = await LiveEnvironment.openAICompatibleServer() else {
             throw XCTSkip("No OpenAI-compatible server with a loaded model")
         }
-        return (OpenAICompatibleService(baseURL: server.url, model: server.model, displayName: "Live"), server.model)
+        let service = await MainActor.run {
+            OpenAICompatibleService(baseURL: server.url, model: server.model, displayName: "Live")
+        }
+        return (service, server.model)
     }
 
     func testAvailabilityAndModelListing() async throws {
@@ -612,7 +618,9 @@ final class LiveOpenAICompatibleTests: XCTestCase {
         guard let server = await LiveEnvironment.openAICompatibleServer(requireVision: true) else {
             throw XCTSkip("No vision model loaded on the OpenAI-compatible server")
         }
-        let service = OpenAICompatibleService(baseURL: server.url, model: server.model, displayName: "Live")
+        let service = await MainActor.run {
+            OpenAICompatibleService(baseURL: server.url, model: server.model, displayName: "Live")
+        }
         let size = 64
         let image = NSImage(size: NSSize(width: size, height: size))
         image.lockFocus()
