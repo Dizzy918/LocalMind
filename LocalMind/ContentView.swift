@@ -286,6 +286,9 @@ struct ContentView: View {
             // (or a half-typed draft) on screen. Clear the selection so the
             // detail pane falls back to a fresh draft for the new profile —
             // and drop the tab strip, which is full of the old profile's chats.
+            // Back to Chat too: a selected project may be the old profile's,
+            // and the fresh draft would be born into it, with its instructions.
+            selectedSelection = .chat
             draftConversations.removeAll()
             selectedConversationID = nil
             openTabIDs = []
