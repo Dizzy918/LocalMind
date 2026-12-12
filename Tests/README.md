@@ -30,7 +30,7 @@ xcodebuild test \
 
 ## UI Smoke Tests
 
-`LocalMindUITests/LocalMindUITests.swift` launches the real app, signed in as a guest and past the first-run wizard, and clicks through the main screens: the welcome screen, typing in the message field, the Agent Team sheet, every Settings tab and the Focus Timer window. They send no messages, so they need no AI backend. CI runs them in the `ui-tests` job, which also launches the built app the ordinary way and checks that it opens a window.
+`LocalMindUITests/LocalMindUITests.swift` launches the real app, signed in as a guest and past the first-run wizard, and clicks through the main screens: the first-run wizard, the welcome screen, typing in the message field, the Agent Team sheet, every Settings tab and the Focus Timer window. They send no messages, so they need no AI backend. CI runs them in the `ui-tests` job, which also launches the built app the ordinary way and checks that it opens a window.
 
 ```bash
 xcodebuild test \

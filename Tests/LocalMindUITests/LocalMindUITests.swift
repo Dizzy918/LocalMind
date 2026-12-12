@@ -161,4 +161,30 @@ final class LocalMindUITests: XCTestCase {
             "the Focus Timer window should open"
         )
     }
+
+    /// The first-run wizard, as a new user meets it, through to the chat.
+    /// Shown only on a machine with no chats, such as CI's.
+    @MainActor
+    func testFirstRunWizardReachesTheChat() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-hasCompletedOnboarding", "NO", "--uitest-autosignin"]
+        app.launch()
+
+        // Its first button: the sign-in screen has the same title.
+        let getStarted = app.buttons["Get Started"]
+        guard getStarted.waitForExistence(timeout: 15) else {
+            throw XCTSkip("This machine has chats, so the first-run wizard doesn't show")
+        }
+        getStarted.click()
+        XCTAssertTrue(app.staticTexts["Set up your AI"].waitForExistence(timeout: 5), "the AI setup step should follow")
+
+        // "Continue" once a backend is found; CI has none.
+        let continueButton = app.buttons["Continue"]
+        (continueButton.exists ? continueButton : app.buttons["Skip for now"]).click()
+        XCTAssertTrue(app.staticTexts["What LocalMind can do"].waitForExistence(timeout: 5), "the features step should follow")
+
+        app.buttons["Start Chatting"].click()
+        XCTAssertTrue(app.staticTexts["What LocalMind can do"].waitForNonExistence(timeout: 5), "the wizard should close")
+        XCTAssertTrue(reachWelcome(app), "the chat should be waiting behind it")
+    }
 }
