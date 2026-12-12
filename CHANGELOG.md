@@ -118,6 +118,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- The site deploy no longer fails now and then with “No artifacts named github-pages were found”: the upload and the deploy run as separate jobs, and a newer push no longer cancels a deploy that’s already publishing.
 - Deleting a profile now says its projects, automations and focus sessions go with it, not only its chats.
 - Projects keep to the profile that made them: their names and standing instructions no longer show in other profiles’ sidebars, and they’re deleted with the profile (any chats left in them become loose chats). Projects from before stay visible to everyone.
 - Focus sessions keep to the profile that ran them: their goals no longer show to other profiles, they're deleted with the profile, and signing out stops a running session (saved as stopped early). Sessions from before stay visible to everyone.
