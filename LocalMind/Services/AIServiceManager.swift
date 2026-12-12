@@ -39,6 +39,10 @@ final class AIServiceManager {
     /// Models available on the connected OpenAI-compatible server.
     private(set) var availableOpenAIModels: [OpenAIModel] = []
 
+    /// Each model's type as LM Studio's native listing gives it ("llm",
+    /// "vlm", "embeddings"), by id. nil for servers that don't say.
+    private(set) var openAIModelTypes: [String: String]?
+
     /// The user's preferred backend, persisted in `UserDefaults`.
     ///
     /// Setting this triggers an immediate re-detection so the UI stays in sync.
@@ -112,15 +116,30 @@ final class AIServiceManager {
         return .default
     }
     
-    /// Whether `model` (or the selected Ollama model) can take an image.
-    /// Non-Ollama backends are assumed capable and report their own errors.
+    /// Whether `model` (or the selected one) can take an image: from Ollama's
+    /// model details, or LM Studio's listing. Other backends are assumed
+    /// capable and report their own errors.
     func supportsVision(model: String? = nil) -> Bool {
-        guard currentBackend == .ollama else { return true }
-        let name = model ?? selectedOllamaModel
-        if let listed = availableModels.first(where: { $0.name == name }) {
-            return listed.supportsVision
+        switch currentBackend {
+        case .ollama:
+            let name = model ?? selectedOllamaModel
+            if let listed = availableModels.first(where: { $0.name == name }) {
+                return listed.supportsVision
+            }
+            return Self.modelLikelySupportsImages(name)
+        case .openAICompatible:
+            return Self.openAIModelSupportsVision(model ?? selectedOpenAIModel, types: openAIModelTypes)
+        case .appleFoundationModels, .none:
+            return true
         }
-        return Self.modelLikelySupportsImages(name)
+    }
+
+    /// LM Studio says which of its models read images (type "vlm"). A model
+    /// it doesn't list, or a server that doesn't say, gets no warning: the
+    /// server reports its own error if the image can't be read.
+    nonisolated static func openAIModelSupportsVision(_ model: String, types: [String: String]?) -> Bool {
+        guard let type = types?[model] else { return true }
+        return type == "vlm"
     }
 
     /// Unified list of available model IDs for the current backend
@@ -677,6 +696,7 @@ final class AIServiceManager {
             } ?? "No AI backend available"
             availableModels = []
             availableOpenAIModels = []
+            openAIModelTypes = nil
         }
 
         isCheckingAvailability = false
@@ -955,6 +975,11 @@ final class AIServiceManager {
     private func loadOpenAIModels(_ service: OpenAICompatibleService) async {
         do {
             availableOpenAIModels = try await service.listModels()
+            let native = await service.nativeModelListing()
+            openAIModelTypes = native.map { listing in
+                Dictionary(listing.compactMap { model in model.type.map { (model.id, $0) } },
+                           uniquingKeysWith: { first, _ in first })
+            }
             // The selection carries over from the last session, maybe from
             // another server. Keep it when this server offers it. Otherwise
             // prefer what the server says is loaded: LM Studio lists every
@@ -964,7 +989,7 @@ final class AIServiceManager {
             // never told the selection at all, and asked for "default".
             let offered = availableOpenAIModels.map(\.id)
             if !offered.isEmpty, !offered.contains(selectedOpenAIModel) {
-                var choice = await service.preferredLoadedChatModel()
+                var choice = native.flatMap(OpenAICompatibleService.preferredChatModel(from:))
                 if let picked = choice, !offered.contains(picked) { choice = nil }
                 selectedOpenAIModel = choice
                     ?? offered.first { !$0.lowercased().contains("embed") }
@@ -973,6 +998,7 @@ final class AIServiceManager {
             await service.setModel(selectedOpenAIModel)
         } catch {
             availableOpenAIModels = []
+            openAIModelTypes = nil
         }
     }
 }

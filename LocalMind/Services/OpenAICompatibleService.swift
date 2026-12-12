@@ -136,12 +136,20 @@ actor OpenAICompatibleService: AIServiceProtocol {
     /// order, embedding and helper models included, with no load state. nil
     /// on servers that don't offer the native endpoint.
     func preferredLoadedChatModel() async -> String? {
+        guard let listing = await nativeModelListing() else { return nil }
+        return Self.preferredChatModel(from: listing)
+    }
+
+    /// LM Studio's native `/api/v0/models` listing: each downloaded model
+    /// with its type (llm, vlm, embeddings) and load state. nil on servers
+    /// that don't offer it.
+    func nativeModelListing() async -> [LMStudioModel]? {
         var request = URLRequest(url: baseURL.appendingPathComponent("api/v0/models"))
         request.timeoutInterval = 3
         guard let (data, response) = try? await URLSession.shared.data(for: request),
               (response as? HTTPURLResponse)?.statusCode == 200,
               let listing = try? JSONDecoder().decode(LMStudioModelsResponse.self, from: data) else { return nil }
-        return Self.preferredChatModel(from: listing.data)
+        return listing.data
     }
 
     /// Loaded chat models first, tool-capable ones before those (the app's

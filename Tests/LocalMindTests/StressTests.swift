@@ -471,6 +471,17 @@ final class LMStudioModelChoiceTests: XCTestCase {
         XCTAssertNil(OpenAICompatibleService.preferredChatModel(from: listing))
     }
 
+    func testLMStudioSaysWhichModelsReadImages() {
+        let types = ["qwen-vl": "vlm", "qwen-text": "llm"]
+        XCTAssertTrue(AIServiceManager.openAIModelSupportsVision("qwen-vl", types: types))
+        XCTAssertFalse(AIServiceManager.openAIModelSupportsVision("qwen-text", types: types),
+                       "a text-only model gets the warning")
+        XCTAssertTrue(AIServiceManager.openAIModelSupportsVision("unlisted", types: types),
+                      "a model the listing doesn't name isn't warned about")
+        XCTAssertTrue(AIServiceManager.openAIModelSupportsVision("anything", types: nil),
+                      "nor is any model on a server that doesn't say")
+    }
+
     func testNativeListingDecodes() throws {
         let json = #"{"data":[{"id":"a","object":"model","type":"llm","publisher":"x","state":"loaded","capabilities":["tool_use"]},{"id":"b","type":"embeddings","state":"not-loaded"}],"object":"list"}"#
         let decoded = try JSONDecoder().decode(LMStudioModelsResponse.self, from: Data(json.utf8))
