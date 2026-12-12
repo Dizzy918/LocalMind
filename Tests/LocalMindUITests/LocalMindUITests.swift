@@ -38,6 +38,16 @@ final class LocalMindUITests: XCTestCase {
         shot.name = "Screen when the welcome screen didn't appear"
         shot.lifetime = .keepAlways
         add(shot)
+
+        // Tells "launch opened no window" apart from "no window can open".
+        print("Windows after launch: \(app.windows.count)")
+        let newWindow = app.menuBars.menuBarItems["File"].menuItems["New Window"]
+        if newWindow.exists {
+            app.menuBars.menuBarItems["File"].click()
+            newWindow.click()
+            let appeared = app.staticTexts["What can I help you with?"].waitForExistence(timeout: 10)
+            print("After File > New Window: \(app.windows.count) window(s), welcome screen \(appeared ? "shown" : "still missing")")
+        }
         return false
     }
 
