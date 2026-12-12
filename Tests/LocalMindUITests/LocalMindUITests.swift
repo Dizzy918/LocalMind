@@ -27,15 +27,26 @@ final class LocalMindUITests: XCTestCase {
         return app
     }
 
+    /// Waits for the welcome screen. If it doesn't come, records what was on
+    /// screen instead — the element tree in the log and a screenshot in the
+    /// result bundle — since nobody can look at a CI machine's screen.
+    @MainActor
+    private func reachWelcome(_ app: XCUIApplication, timeout: TimeInterval = 15) -> Bool {
+        if app.staticTexts["What can I help you with?"].waitForExistence(timeout: timeout) { return true }
+        print("UI tree when the welcome screen didn't appear:\n\(app.debugDescription)")
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "Screen when the welcome screen didn't appear"
+        shot.lifetime = .keepAlways
+        add(shot)
+        return false
+    }
+
     @MainActor
     func testLaunchShowsWelcomeScreen() throws {
         let app = launchApp()
 
         // The centered welcome prompt is the app's resting state.
-        XCTAssertTrue(
-            app.staticTexts["What can I help you with?"].waitForExistence(timeout: 15),
-            "welcome screen should appear after launch"
-        )
+        XCTAssertTrue(reachWelcome(app), "welcome screen should appear after launch")
         // Sidebar chrome.
         XCTAssertTrue(app.staticTexts["LocalMind"].exists)
     }
@@ -43,7 +54,7 @@ final class LocalMindUITests: XCTestCase {
     @MainActor
     func testAgentTeamPanelOpensAndCloses() throws {
         let app = launchApp()
-        guard app.staticTexts["What can I help you with?"].waitForExistence(timeout: 15) else {
+        guard reachWelcome(app) else {
             return XCTFail("app did not reach the welcome screen")
         }
 
@@ -70,7 +81,7 @@ final class LocalMindUITests: XCTestCase {
     @MainActor
     func testTypingEnablesInput() throws {
         let app = launchApp()
-        guard app.staticTexts["What can I help you with?"].waitForExistence(timeout: 15) else {
+        guard reachWelcome(app) else {
             return XCTFail("app did not reach the welcome screen")
         }
 
@@ -85,7 +96,7 @@ final class LocalMindUITests: XCTestCase {
     @MainActor
     func testSettingsOpensAgentsTab() throws {
         let app = launchApp()
-        guard app.staticTexts["What can I help you with?"].waitForExistence(timeout: 15) else {
+        guard reachWelcome(app) else {
             return XCTFail("app did not reach the welcome screen")
         }
 
