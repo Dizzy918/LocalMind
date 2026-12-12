@@ -55,9 +55,7 @@ jobs:
         run: sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
 
       - name: Test
-        # UI tests need a full window-server session and are slow/flaky on
-        # headless runners; they're meant for local pre-release verification.
-        # CI runs the unit suite, which covers the models and services.
+        # The UI tests run in their own job (ui-tests, below).
         run: |
           set -o pipefail
           xcodebuild \
@@ -79,4 +77,48 @@ jobs:
         if: failure()
         run: |
           xcrun xcresulttool get test-results summary --path TestResults.xcresult --compact \
+            | python3 -m json.tool || true
+
+  ui-tests:
+    name: UI smoke tests
+    runs-on: macos-26
+    timeout-minutes: 30
+    # Not a gate yet: these drive the real app through the window server,
+    # which hosted runners have, but which can be flaky there. A failure
+    # shows on the run without failing it, until they've proven steady.
+    continue-on-error: true
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Select latest Xcode
+        run: sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+
+      - name: UI tests
+        # The app and the UI test runner must launch, so they're ad-hoc
+        # signed (not unsigned), without the entitlements file: Sign in with
+        # Apple is a restricted entitlement, and an ad-hoc signed app that
+        # claims it is killed at launch. The hardened runtime is off for the
+        # same build, as in scripts/screenshots.sh.
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project LocalMind.xcodeproj \
+            -scheme LocalMind \
+            -destination 'platform=macOS' \
+            -only-testing:LocalMindUITests \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 180 \
+            -resultBundlePath UITestResults.xcresult \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGN_STYLE=Manual \
+            DEVELOPMENT_TEAM="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            ENABLE_HARDENED_RUNTIME=NO \
+            test
+
+      - name: Show test failures
+        if: failure()
+        run: |
+          xcrun xcresulttool get test-results summary --path UITestResults.xcresult --compact \
             | python3 -m json.tool || true

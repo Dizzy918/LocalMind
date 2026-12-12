@@ -16,10 +16,13 @@ final class LocalMindUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    /// Launches signed in (creating a guest profile on fresh machines).
+    /// Launches signed in (creating a guest profile on fresh machines), past
+    /// the first-run wizard: on a fresh machine (CI) its sheet covers the
+    /// window. Passed as launch arguments, the setting lasts for this launch
+    /// only and doesn't touch the machine's saved preferences.
     private func launchApp() -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["--uitest-autosignin"]
+        app.launchArguments = ["--uitest-autosignin", "-hasCompletedOnboarding", "YES"]
         app.launch()
         return app
     }
