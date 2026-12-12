@@ -37,7 +37,9 @@ git push origin v1.0.0
 
 The workflow archives the app, packages a DMG, creates a GitHub Release, and attaches the DMG plus its checksum. The release notes are the `## <version>` section of [`CHANGELOG.md`](../CHANGELOG.md) (e.g. `## 1.0.0 — 2026-12-15` for `v1.0.0`), so date that section before tagging.
 
-The workflow stops before building if the Sparkle keys don't line up: a `SUPublicEDKey` in `Config/Info.plist` without the `SPARKLE_ED_PRIVATE_KEY` secret, or a signed release with no `SUPublicEDKey`. You can also run it manually from the Actions tab (**workflow_dispatch**).
+The tag sets the app's version: `v1.2.3` ships as version 1.2.3, and the build number is the workflow's run number, so each release counts as newer to Sparkle without editing the project. Version 1.0 build 1 in the project is only what local builds show.
+
+The workflow stops before building if the Sparkle keys don't line up: a `SUPublicEDKey` in `Config/Info.plist` without the `SPARKLE_ED_PRIVATE_KEY` secret, or a signed release with no `SUPublicEDKey`. You can also run it manually from the Actions tab (**workflow_dispatch**) with a tag that's already pushed: it builds that tag and publishes the release on it.
 
 ### Signing & notarization (optional but recommended)
 
