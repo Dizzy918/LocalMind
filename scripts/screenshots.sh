@@ -79,10 +79,12 @@ prepare_defaults() {
   defaults write "$BUNDLE" SUEnableAutomaticChecks -bool false
   defaults write "$BUNDLE" SUHasLaunchedBefore -bool true
   defaults write "$BUNDLE" NSQuitAlwaysKeepsWindows -bool false
-  # The window's size and place, in the format AppKit saves it in. The last
-  # four numbers are the screen's visible frame; AppKit adapts it if they
-  # don't match this Mac's.
-  defaults write "$BUNDLE" "NSWindow Frame main-AppWindow-1" -string "120 120 $WIDTH $HEIGHT 0 0 2056 1290 "
+  # The window's size and place, under the key the app restores it from
+  # (MainWindowFrame in AppLifecycle.swift; AppKit's own "NSWindow Frame"
+  # key is overridden by SwiftUI's placement). The format is AppKit's frame
+  # descriptor: the last four numbers are the screen's visible frame, and
+  # AppKit adapts the window if they don't match this Mac's.
+  defaults write "$BUNDLE" mainWindowFrame -string "120 120 $WIDTH $HEIGHT 0 0 2056 1290 "
 }
 
 # A tiny helper that prints the id of a process's largest on-screen window.
