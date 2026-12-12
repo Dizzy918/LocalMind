@@ -124,31 +124,34 @@ jobs:
             | python3 -m json.tool || true
 
       # Launches the built app the ordinary way, outside the test runner, and
-      # lists the windows it has on screen, with its errors from the system
-      # log: whether a fresh install opens a window at all.
+      # fails unless it puts a window on screen: a fresh install has to open
+      # to something. On failure, the app's errors from the system log.
       - name: Launch check
         if: always()
         run: |
-          APP=$(find ~/Library/Developer/Xcode/DerivedData -path "*/Build/Products/Debug/LocalMind.app" -maxdepth 5 | head -1)
-          echo "App: $APP"
-          [ -n "$APP" ] || exit 0
+          APP=$(find ~/Library/Developer/Xcode/DerivedData -maxdepth 5 -path "*/Build/Products/Debug/LocalMind.app" | head -1)
+          [ -n "$APP" ] || { echo "No built app to launch"; exit 1; }
           pkill -x LocalMind || true
           open "$APP" --args -hasCompletedOnboarding YES
           sleep 15
           cat > windows.swift <<'EOF'
           import CoreGraphics
-          let all = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
-          for w in all where (w[kCGWindowOwnerName as String] as? String) == "LocalMind" {
-              let layer = w[kCGWindowLayer as String] ?? "?"
-              let onscreen = w[kCGWindowIsOnscreen as String] ?? false
-              let bounds = w[kCGWindowBounds as String] ?? "none"
-              print("layer \(layer), onscreen \(onscreen), bounds \(bounds)")
+          import Foundation
+          let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+          let windows = all.filter {
+              ($0[kCGWindowOwnerName as String] as? String) == "LocalMind"
+                  && ($0[kCGWindowLayer as String] as? Int) == 0
+                  && (($0[kCGWindowBounds as String] as? [String: Any])?["Height"] as? Double ?? 0) > 100
           }
+          print("LocalMind windows on screen: \(windows.count)")
+          exit(windows.isEmpty ? 1 : 0)
           EOF
-          echo "Windows owned by LocalMind:"
-          swift windows.swift || true
-          echo "Errors LocalMind logged:"
-          log show --last 5m --style compact \
-            --predicate 'process == "LocalMind" AND (messageType == error OR messageType == fault)' \
-            | tail -80 || true
+          status=0
+          swift windows.swift || status=$?
+          if [ $status -ne 0 ]; then
+            echo "::error::The app launched without a window on screen."
+            log show --last 2m --style compact \
+              --predicate 'process == "LocalMind" AND messageType == fault' | tail -40 || true
+          fi
           pkill -x LocalMind || true
+          exit $status
