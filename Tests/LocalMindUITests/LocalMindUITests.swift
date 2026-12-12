@@ -187,4 +187,43 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["What LocalMind can do"].waitForNonExistence(timeout: 5), "the wizard should close")
         XCTAssertTrue(reachWelcome(app), "the chat should be waiting behind it")
     }
+
+    /// A message sent gets its answer: the app's main path, from the message
+    /// field to the streamed reply. Runs against scripts/fake-model-server.py,
+    /// which CI starts on LM Studio's port and says so with
+    /// TEST_RUNNER_LOCALMIND_FAKE_MODEL=1.
+    @MainActor
+    func testSendingAMessageShowsTheReply() throws {
+        guard ProcessInfo.processInfo.environment["LOCALMIND_FAKE_MODEL"] == "1" else {
+            throw XCTSkip("Needs scripts/fake-model-server.py running; CI starts it")
+        }
+        let app = launchApp()
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+
+        let field = app.textFields["Message LocalMind..."].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "message input should exist")
+        // Sending needs a connected backend; finding the server can take a
+        // probe or two after launch.
+        let send = app.buttons["Send"].firstMatch
+        field.click()
+        field.typeText("Say hello")
+        let connected = NSPredicate(format: "isEnabled == true")
+        expectation(for: connected, evaluatedWith: send)
+        waitForExpectations(timeout: 20)
+        send.click()
+
+        let reply = "Hello from the test model."
+        let asText = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", reply)).firstMatch
+        let asTextView = app.textViews.matching(NSPredicate(format: "value CONTAINS %@", reply)).firstMatch
+        let deadline = Date().addingTimeInterval(30)
+        while Date() < deadline, !asText.exists, !asTextView.exists {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        }
+        guard asText.exists || asTextView.exists else {
+            print("UI tree when the reply didn't appear:\n\(app.debugDescription)")
+            return XCTFail("the model's reply should appear in the chat")
+        }
+    }
 }

@@ -30,7 +30,7 @@ xcodebuild test \
 
 ## UI Smoke Tests
 
-`LocalMindUITests/LocalMindUITests.swift` launches the real app, signed in as a guest and past the first-run wizard, and clicks through the main screens: the first-run wizard, the welcome screen, typing in the message field, the Agent Team sheet, every Settings tab and the Focus Timer window. They send no messages, so they need no AI backend. CI runs them in the `ui-tests` job, which also launches the built app the ordinary way and checks that it opens a window.
+`LocalMindUITests/LocalMindUITests.swift` launches the real app, signed in as a guest and past the first-run wizard, and clicks through the main screens: the first-run wizard, the welcome screen, typing in the message field, the Agent Team sheet, every Settings tab and the Focus Timer window. One more sends a message and waits for the answer, against `scripts/fake-model-server.py`, a stand-in for LM Studio that replies with a fixed sentence; it's skipped unless the server is running and `TEST_RUNNER_LOCALMIND_FAKE_MODEL=1` is set. CI runs them all in the `ui-tests` job, which also launches the built app the ordinary way and checks that it opens a window.
 
 ```bash
 xcodebuild test \
@@ -38,6 +38,13 @@ xcodebuild test \
   -scheme LocalMind \
   -destination 'platform=macOS' \
   -only-testing:LocalMindUITests
+```
+
+With the message test, quit LM Studio first (the server takes its port):
+
+```bash
+scripts/fake-model-server.py &
+TEST_RUNNER_LOCALMIND_FAKE_MODEL=1 xcodebuild test -project LocalMind.xcodeproj -scheme LocalMind -destination 'platform=macOS' -only-testing:LocalMindUITests
 ```
 
 The first run asks for permission to control the app (Accessibility).

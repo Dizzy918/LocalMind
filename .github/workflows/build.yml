@@ -99,9 +99,13 @@ jobs:
         # Apple is a restricted entitlement, and an ad-hoc signed app that
         # claims it is killed at launch. The hardened runtime is off for the
         # same build, as in scripts/screenshots.sh.
+        # A stand-in model server on LM Studio's port, so a test can send a
+        # message and see the answer stream in.
         run: |
           set -o pipefail
-          xcodebuild \
+          python3 scripts/fake-model-server.py 1234 2>fake-model-server.log &
+          for i in $(seq 1 20); do curl -sf http://127.0.0.1:1234/v1/models >/dev/null && break; sleep 0.5; done
+          TEST_RUNNER_LOCALMIND_FAKE_MODEL=1 xcodebuild \
             -project LocalMind.xcodeproj \
             -scheme LocalMind \
             -destination 'platform=macOS' \
@@ -123,6 +127,8 @@ jobs:
         run: |
           xcrun xcresulttool get test-results summary --path UITestResults.xcresult --compact \
             | python3 -m json.tool || true
+          echo "Requests the stand-in model server got:"
+          cat fake-model-server.log || true
 
       # Launches the built app the ordinary way, outside the test runner, and
       # fails unless it puts a window on screen: a fresh install has to open
