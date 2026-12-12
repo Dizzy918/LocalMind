@@ -174,6 +174,21 @@ final class StoreRobustnessTests: XCTestCase {
         XCTAssertNotNil(store.searchSnippet(for: convo, query: "ankara"))
     }
 
+    func testSnippetHighlightLandsOnTheMatch() throws {
+        // The sidebar highlighted the snippet the same broken way: positions
+        // from a lowercased copy. The snippet above, drawn, would have trapped.
+        let convo = saved("Turkish", String(repeating: "İ", count: 120) + " Ankara")
+        let snippet = try XCTUnwrap(store.searchSnippet(for: convo, query: "ankara"))
+        let range = try XCTUnwrap(SearchSnippetView.highlight(in: snippet, term: "ankara"))
+        XCTAssertEqual(String(Array(snippet)[range]), "Ankara")
+
+        XCTAssertEqual(SearchSnippetView.highlight(in: "İİİİ x", term: "x"), 5..<6)
+        XCTAssertEqual(SearchSnippetView.highlight(in: "İstanbul trip", term: "TRIP plans"), 9..<13,
+                       "the first term of the query, ignoring case")
+        XCTAssertNil(SearchSnippetView.highlight(in: "nothing here", term: "kyoto"))
+        XCTAssertNil(SearchSnippetView.highlight(in: "anything", term: "   "))
+    }
+
     // MARK: - Import
 
     func testImportRejectsGarbageWithoutThrowing() {

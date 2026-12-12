@@ -1504,19 +1504,29 @@ struct SearchSnippetView: View {
     private var attributed: AttributedString {
         var attributed = AttributedString(snippet)
         attributed.foregroundColor = .secondary
-        let lowerTerm = term.lowercased().split(separator: " ").first.map(String.init) ?? term.lowercased()
-        let snippetLower = snippet.lowercased()
-        guard let range = snippetLower.range(of: lowerTerm) else { return attributed }
-        let lower = snippet.distance(from: snippet.startIndex, to: range.lowerBound)
-        let length = snippet.distance(from: range.lowerBound, to: range.upperBound)
-        let attrStart = attributed.index(attributed.startIndex, offsetByCharacters: lower)
-        let attrEnd = attributed.index(attrStart, offsetByCharacters: length)
-        if attrEnd <= attributed.endIndex {
-            attributed[attrStart..<attrEnd].foregroundColor = AppTheme.Colors.textPrimary
-            attributed[attrStart..<attrEnd].font = AppTheme.Typography.captionSecondary.weight(.semibold)
-            attributed[attrStart..<attrEnd].backgroundColor = AppTheme.Colors.accentPrimary.opacity(0.25)
-        }
+        guard let match = Self.highlight(in: snippet, term: term) else { return attributed }
+        let characters = attributed.characters
+        let attrStart = characters.index(characters.startIndex, offsetBy: match.lowerBound)
+        let attrEnd = characters.index(attrStart, offsetBy: match.count)
+        attributed[attrStart..<attrEnd].foregroundColor = AppTheme.Colors.textPrimary
+        attributed[attrStart..<attrEnd].font = AppTheme.Typography.captionSecondary.weight(.semibold)
+        attributed[attrStart..<attrEnd].backgroundColor = AppTheme.Colors.accentPrimary.opacity(0.25)
         return attributed
+    }
+
+    /// Where the query's first term is in the snippet, in characters, found
+    /// the way DataStore.searchSnippet found it. Measured in the snippet
+    /// itself: positions from a lowercased copy were applied to it before,
+    /// and lowercasing can make a string longer ("İ" in Turkish), which put
+    /// the highlight on the wrong letters or past the end of the snippet.
+    nonisolated static func highlight(in snippet: String, term: String) -> Range<Int>? {
+        guard let first = term.split(whereSeparator: \.isWhitespace).first,
+              let range = snippet.range(of: String(first), options: .caseInsensitive,
+                                        range: nil, locale: .current) else { return nil }
+        let start = snippet.distance(from: snippet.startIndex, to: range.lowerBound)
+        let length = snippet.distance(from: range.lowerBound, to: range.upperBound)
+        guard length > 0 else { return nil }
+        return start..<(start + length)
     }
 
     var body: some View {

@@ -118,6 +118,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Searching chats no longer crashes, or highlights the wrong letters, when the matching message has Turkish "İ" or other letters that grow when lowercased before the match.
 - Knowledge-base keyword search finds Korean words with a particle attached ("서울" in "서울에서") and words inside Thai, Lao, Khmer and Burmese text, which has no spaces between words, as it already did for Chinese and Japanese.
 - With no AI server installed, LocalMind no longer probes five local ports every 3 seconds for as long as it runs: after a minute of looking it checks every 10 seconds, and quickly again when you come back to the app.
 - LocalMind no longer asks for notification permission the moment it first opens, on top of the welcome wizard. It asks when something will notify: the first answer you start, a focus session, or a new automation.
