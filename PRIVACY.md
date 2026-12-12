@@ -30,6 +30,8 @@ LocalMind makes **no connections to the internet on its own** — only when you 
 
 5. **Software updates.** Update checks fetch a static file from this repository's GitHub releases to compare version numbers. No identifier, no telemetry — a plain HTTPS GET that can be turned off in Settings → About → Check for updates automatically.
 
+6. **Sign in with Apple, where a build offers it.** Choosing it hands the sign-in to macOS, which talks to Apple. LocalMind keeps what Apple returns (an ID for your account, and your name and email the first time) in the local profile, and sends it nowhere. Email and guest profiles make no connection at all.
+
 That's the whole list.
 
 ## What LocalMind does not do
