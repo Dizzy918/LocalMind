@@ -155,6 +155,9 @@ jobs:
 
       # --- Unsigned fallback path -------------------------------------------
 
+      # Without the hardened runtime: its library validation won't load an
+      # ad-hoc-signed framework (Sparkle) into the app, which then dies at
+      # launch. Only notarization needs it, and this path isn't notarized.
       - name: Build (ad-hoc signed)
         if: steps.signing.outputs.available == 'false'
         run: |
@@ -166,8 +169,11 @@ jobs:
             -destination 'generic/platform=macOS' \
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             CODE_SIGN_IDENTITY="-" \
+            CODE_SIGN_STYLE=Manual \
+            DEVELOPMENT_TEAM="" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=YES \
+            ENABLE_HARDENED_RUNTIME=NO \
             MARKETING_VERSION="$RELEASE_VERSION" \
             CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
             build

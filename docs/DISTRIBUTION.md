@@ -55,6 +55,17 @@ If these repository secrets are set, the release is signed with your Developer I
 | `NOTARY_APP_PASSWORD` | An [app-specific password](https://support.apple.com/en-us/102654) for that Apple ID |
 | `SPARKLE_ED_PRIVATE_KEY` | (Optional) Sparkle EdDSA private key for signing appcast entries — see below |
 
+### Sign in with Apple
+
+Sign in with Apple is a restricted entitlement: a build has it only when it's signed with a provisioning profile that grants it, and an app that claims it without one is killed at launch. So `LocalMind/LocalMind.entitlements`, which asks for it, isn't wired into the build, and the sign-in screen shows the Apple button only in a build that carries the entitlement. Everyone else signs in with email or as a guest, which is just as local. To ship it:
+
+1. In the Apple Developer portal, turn on Sign in with Apple for the App ID `RS.LocalAIHelper`.
+2. Create a Developer ID provisioning profile for that App ID.
+3. Set the app target's `CODE_SIGN_ENTITLEMENTS` to `LocalMind/LocalMind.entitlements`.
+4. In `release.yml`, install the profile and pass `PROVISIONING_PROFILE_SPECIFIER` to the archive step.
+
+Personal (free) teams can't have the capability, so step 3 on its own stops the project building for anyone without a paid account.
+
 ### Auto-updates (Sparkle)
 
 The app checks `https://github.com/Dizzy918/LocalMind/releases/latest/download/appcast.xml` for updates (`SUFeedURL` in `Config/Info.plist`); the release workflow generates and attaches that appcast automatically, so in-app updates work as soon as two consecutive releases exist. Sparkle asks the user before enabling automatic checks, and a manual check lives under **LocalMind → Check for Updates…**

@@ -91,15 +91,18 @@ struct SignInView: View {
 
     private var signInOptions: some View {
         VStack(spacing: AppTheme.Spacing.md) {
-            // Real Sign in with Apple
-            SignInWithAppleButton(.signIn,
-                onRequest: { request in
-                    request.requestedScopes = [.fullName, .email]
-                },
-                onCompletion: handleAppleResult
-            )
-            .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
-            .frame(height: 44)
+            // Real Sign in with Apple, in builds signed to use it. Elsewhere
+            // it could only fail, with "error 1000".
+            if AppEntitlements.signInWithApple {
+                SignInWithAppleButton(.signIn,
+                    onRequest: { request in
+                        request.requestedScopes = [.fullName, .email]
+                    },
+                    onCompletion: handleAppleResult
+                )
+                .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
+                .frame(height: 44)
+            }
 
             providerButton(
                 title: "Continue with Google",
