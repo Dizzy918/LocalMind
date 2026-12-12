@@ -76,7 +76,7 @@ To set it up from scratch (a fork, or after rotating the key):
 
 ## Continuous integration
 
-[`.github/workflows/build.yml`](../.github/workflows/build.yml) builds the app and runs the unit test suite on every push and PR to `main`. The UI smoke tests (`LocalMindUITests`) run in a job of their own that reports but doesn't fail the build, since driving a real window on hosted runners can be flaky. That job also launches the built app the ordinary way and checks that it opens a window. Run them locally before a release too:
+[`.github/workflows/build.yml`](../.github/workflows/build.yml) builds the app and runs the unit test suite on every push and PR to `main`. The UI smoke tests (`LocalMindUITests`) run in a job of their own, where a failing test gets one retry before it fails the build, since driving a real window on hosted runners can be flaky. That job also launches the built app the ordinary way and checks that it opens a window. Run them locally before a release too:
 
 ```bash
 xcodebuild test -project LocalMind.xcodeproj -scheme LocalMind -destination 'platform=macOS'
