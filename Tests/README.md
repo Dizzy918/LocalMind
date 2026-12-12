@@ -40,7 +40,7 @@ xcodebuild test \
   -only-testing:LocalMindUITests
 ```
 
-With the message test, quit LM Studio first (the server takes its port):
+With the message test, quit LM Studio first: the server takes its port. The test points the app at the server for its own launch only, so the backend you've chosen stays as it was.
 
 ```bash
 scripts/fake-model-server.py &

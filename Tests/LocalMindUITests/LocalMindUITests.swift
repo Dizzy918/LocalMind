@@ -20,13 +20,13 @@ final class LocalMindUITests: XCTestCase {
     /// the first-run wizard: on a fresh machine (CI) its sheet covers the
     /// window. Passed as launch arguments, the setting lasts for this launch
     /// only and doesn't touch the machine's saved preferences.
-    private func launchApp() -> XCUIApplication {
+    private func launchApp(settings: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         // The setting first. Arguments are read as "-key value" pairs, so with
         // the flag in front it took "-hasCompletedOnboarding" as its value and
         // left "YES" on its own, which AppKit opens as a file. A launch that
         // opens a file opens no other window, so the app came up without one.
-        app.launchArguments = ["-hasCompletedOnboarding", "YES", "--uitest-autosignin"]
+        app.launchArguments = ["-hasCompletedOnboarding", "YES"] + settings + ["--uitest-autosignin"]
         app.launch()
         return app
     }
@@ -197,7 +197,12 @@ final class LocalMindUITests: XCTestCase {
         guard ProcessInfo.processInfo.environment["LOCALMIND_FAKE_MODEL"] == "1" else {
             throw XCTSkip("Needs scripts/fake-model-server.py running; CI starts it")
         }
-        let app = launchApp()
+        // That server, for this launch only, over Apple Intelligence or an
+        // Ollama on the machine.
+        let app = launchApp(settings: [
+            "-preferredBackend", "OpenAI Compatible",
+            "-openAIServerURL", "http://localhost:1234",
+        ])
         guard reachWelcome(app) else {
             return XCTFail("app did not reach the welcome screen")
         }
@@ -214,14 +219,12 @@ final class LocalMindUITests: XCTestCase {
         waitForExpectations(timeout: 20)
         send.click()
 
+        // Selectable text keeps its words in the value, not the label.
         let reply = "Hello from the test model."
-        let asText = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", reply)).firstMatch
-        let asTextView = app.textViews.matching(NSPredicate(format: "value CONTAINS %@", reply)).firstMatch
-        let deadline = Date().addingTimeInterval(30)
-        while Date() < deadline, !asText.exists, !asTextView.exists {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
-        }
-        guard asText.exists || asTextView.exists else {
+        let answer = app.staticTexts
+            .matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", reply, reply))
+            .firstMatch
+        guard answer.waitForExistence(timeout: 30) else {
             print("UI tree when the reply didn't appear:\n\(app.debugDescription)")
             return XCTFail("the model's reply should appear in the chat")
         }
