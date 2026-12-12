@@ -118,6 +118,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Releases take their version from the tag: before, every release would have reported version 1.0, build 1, so Sparkle would never have offered an update after 1.0.0. A manual release run now builds and publishes the tag it’s given; before, it would have failed at the last step, after notarizing.
 - The site deploy no longer fails now and then with “No artifacts named github-pages were found”: the upload and the deploy run as separate jobs, and a newer push no longer cancels a deploy that’s already publishing.
 - Deleting a profile now says its projects, automations and focus sessions go with it, not only its chats.
 - Projects keep to the profile that made them: their names and standing instructions no longer show in other profiles’ sidebars, and they’re deleted with the profile (any chats left in them become loose chats). Switching profiles goes back to Chat, so the next profile’s first chat isn’t started in the last one’s project. Projects from before stay visible to everyone.
