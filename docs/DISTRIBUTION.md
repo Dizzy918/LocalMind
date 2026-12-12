@@ -71,7 +71,7 @@ To set it up from scratch (a fork, or after rotating the key):
 
 1. Create a public repo named **`homebrew-localmind`** (the `homebrew-` prefix is what makes it a tap).
 2. Copy [`Casks/localmind.rb`](../Casks/localmind.rb) into it at `Casks/localmind.rb`.
-3. After each release, update `version` and `sha256` from the release's `.dmg.sha256` file.
+3. After each release, update `version` and `sha256`: the release run's summary on the Actions tab prints both lines, ready to paste.
 4. Users install with `brew install --cask <you>/localmind/localmind`.
 
 ## Continuous integration

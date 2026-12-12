@@ -212,6 +212,14 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           shasum -a 256 "$APP_NAME.dmg" | tee "$APP_NAME.dmg.sha256"
+          # The two lines Casks/localmind.rb needs, for the tap.
+          {
+            echo "### Homebrew cask"
+            echo '```ruby'
+            echo "  version \"$RELEASE_VERSION\""
+            echo "  sha256 \"$(cut -d' ' -f1 "$APP_NAME.dmg.sha256")\""
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       # --- Sparkle appcast ---------------------------------------------------
       # The app's SUFeedURL points at releases/latest/download/appcast.xml, so
