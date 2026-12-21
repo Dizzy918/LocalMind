@@ -40,6 +40,9 @@ struct KnowledgeBaseView: View {
     /// A document waiting on "Remove?": its text and embeddings go, and
     /// bringing it back means adding and indexing it again.
     @State private var documentPendingDeletion: KnowledgeDocument?
+    /// A watched folder waiting on "Stop watching?": all it added goes. One
+    /// click on its ✕ used to take out every document in it.
+    @State private var folderPendingRemoval: String?
     /// "Clear all" waiting on an answer. One click used to empty the library.
     @State private var isConfirmingClear = false
 
@@ -237,7 +240,7 @@ struct KnowledgeBaseView: View {
                     }
                     Spacer()
                     Button {
-                        store.removeWatchedFolder(folder)
+                        folderPendingRemoval = folder
                     } label: {
                         Image(systemName: "xmark.circle").font(.system(size: 10))
                     }
@@ -248,6 +251,20 @@ struct KnowledgeBaseView: View {
                 }
                 .padding(.leading, AppTheme.Spacing.lg)
             }
+        }
+        .confirmationDialog(
+            "Stop watching “\(folderPendingRemoval.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "")”?",
+            isPresented: Binding(
+                get: { folderPendingRemoval != nil },
+                set: { if !$0 { folderPendingRemoval = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: folderPendingRemoval
+        ) { folder in
+            Button("Stop Watching", role: .destructive) { store.removeWatchedFolder(folder) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Its documents are removed from the knowledge base; watching it again means indexing them again. The files on disk aren't touched.")
         }
     }
 
