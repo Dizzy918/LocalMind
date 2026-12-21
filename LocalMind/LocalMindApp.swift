@@ -580,6 +580,12 @@ struct LocalMindApp: App {
                         Task { await ChatMemoryStore.shared.syncAll(conversations) }
                     }
 
+                    // The knowledge base catches up with its watched folders
+                    // too. Not under test: that would be the real library.
+                    if NSClassFromString("XCTestCase") == nil {
+                        Task { await KnowledgeBaseStore.catchUpAtLaunch() }
+                    }
+
                     HotkeyManager.shared.onHotkeyPressed = {
                         BubbleWindowController.shared.toggle()
                     }

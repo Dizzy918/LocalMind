@@ -969,14 +969,51 @@ final class KnowledgeBaseStore {
 
     /// Tests pass a folder of their own, away from the real documents.
     init(directoryOverride: URL? = nil) {
-        let dir = directoryOverride ?? FileManager.default
-            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("LocalMind", isDirectory: true)
+        let dir = directoryOverride ?? Self.defaultDirectory
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        fileURL = dir.appendingPathComponent("knowledge-base.json")
+        fileURL = dir.appendingPathComponent(Self.fileName)
         legacyFileURL = dir.appendingPathComponent("knowledge.json")
+        if directoryOverride == nil {
+            Self.sharedIsLoaded = true
+            readAhead = Self.readAheadArchive
+            Self.readAheadArchive = nil
+        }
         load()
         startWatchingIfNeeded()
+    }
+
+    private nonisolated static let fileName = "knowledge-base.json"
+
+    private nonisolated static var defaultDirectory: URL {
+        FileManager.default
+            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("LocalMind", isDirectory: true)
+    }
+
+    /// Whether `shared` exists yet; it's made when something first uses it.
+    private static var sharedIsLoaded = false
+    /// The shared store's archive, decoded in the background before the
+    /// store was made.
+    private static var readAheadArchive: KnowledgeArchive?
+    @ObservationIgnored private var readAhead: KnowledgeArchive?
+
+    /// Brings the watched folders up to date at launch. Watching only began
+    /// once something used the knowledge base, and files added, changed or
+    /// deleted while LocalMind was closed went unnoticed until the folder
+    /// next changed, or "Sync now" was pressed.
+    static func catchUpAtLaunch() async {
+        if !sharedIsLoaded {
+            // A big library takes a while to read: not on the main thread,
+            // while the window is opening.
+            let url = defaultDirectory.appendingPathComponent(fileName)
+            let archive = await Task.detached(priority: .utility) {
+                (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(KnowledgeArchive.self, from: $0) }
+            }.value
+            // Used meanwhile, it has read the file itself, and may have
+            // changed since.
+            if !sharedIsLoaded { readAheadArchive = archive }
+        }
+        await shared.syncWatchedFolders()
     }
 
     var isEmpty: Bool { documents.isEmpty }
@@ -1647,11 +1684,37 @@ final class KnowledgeBaseStore {
             }
         }
         watcher?.watch(paths: watchedFolders)
+        watchForDrives()
+    }
+
+    @ObservationIgnored private var driveObserver: (any NSObjectProtocol)?
+
+    /// A watched folder on a drive that wasn't connected is caught up when
+    /// the drive is.
+    private func watchForDrives() {
+        guard driveObserver == nil, !watchedFolders.isEmpty else { return }
+        driveObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didMountNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            guard let volume = note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL else { return }
+            MainActor.assumeIsolated {
+                guard let self, self.watchedFolders.contains(where: {
+                    $0 == volume.path || Self.isFile($0, inFolder: volume.path)
+                }) else { return }
+                self.startWatchingIfNeeded()
+                Task { await self.syncWatchedFolders() }
+            }
+        }
     }
 
     // MARK: - Persistence
 
     private func load() {
+        if let archive = readAhead {
+            readAhead = nil
+            adopt(archive)
+            return
+        }
         let source = FileManager.default.fileExists(atPath: fileURL.path) ? fileURL : legacyFileURL
         guard let data = try? Data(contentsOf: source) else { return }
         let archive: KnowledgeArchive
@@ -1661,6 +1724,12 @@ final class KnowledgeBaseStore {
             UnreadableFile.setAside(source, error: error)
             return
         }
+        adopt(archive)
+        // Rewritten once in the compact form, so later launches are quick.
+        if source == legacyFileURL { writeArchive() }
+    }
+
+    private func adopt(_ archive: KnowledgeArchive) {
         documents = archive.documents
         chunks = archive.chunks
         embedderID = archive.embedderID ?? "apple"
@@ -1669,8 +1738,6 @@ final class KnowledgeBaseStore {
             if !folders.contains(folder) { folders.append(folder) }
         }
         excludedSourcePaths = Set(archive.excludedSourcePaths ?? [])
-        // Rewritten once in the compact form, so later launches are quick.
-        if source == legacyFileURL { writeArchive() }
     }
 
     private func save() {

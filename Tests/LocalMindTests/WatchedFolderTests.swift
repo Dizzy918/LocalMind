@@ -6,6 +6,7 @@
 //  real files and on-device embeddings, in a store of the tests' own.
 //
 
+import AppKit
 import XCTest
 @testable import LocalMind
 
@@ -117,6 +118,36 @@ final class WatchedFolderTests: XCTestCase {
         await store.syncWatchedFolders()
         try await settle()
         XCTAssertEqual(names, ["bread.txt"])
+    }
+
+    func testChangesMadeWhileItsDriveWasAwayAreCaughtUp() async throws {
+        try write("bread.txt", "Knead the dough for ten minutes.")
+        await store.addWatchedFolder(folder)
+        try await settle()
+
+        // Quit; the folder changes; LocalMind is opened again.
+        KnowledgeBaseStore.waitForPendingSaves()
+        store = makeStore()
+        try write("soup.txt", "Simmer the lentils with cumin.")
+        XCTAssertEqual(names, ["bread.txt"])
+
+        // Another drive says nothing about this folder…
+        let center = NSWorkspace.shared.notificationCenter
+        func mount(_ path: String) {
+            center.post(name: NSWorkspace.didMountNotification, object: NSWorkspace.shared,
+                        userInfo: [NSWorkspace.volumeURLUserInfoKey: URL(fileURLWithPath: path)])
+        }
+        mount("/Volumes/Somewhere else")
+        XCTAssertFalse(store.isSyncing)
+
+        // …and its own brings it up to date.
+        mount((watchedPath as NSString).deletingLastPathComponent)
+        let start = Date()
+        while names.count < 2, Date().timeIntervalSince(start) < 20 {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        try await settle()
+        XCTAssertEqual(names, ["bread.txt", "soup.txt"])
     }
 
     func testAFolderStoppedPartWayAddsNothingMore() async throws {
