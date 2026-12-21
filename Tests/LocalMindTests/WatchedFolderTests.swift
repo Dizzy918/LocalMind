@@ -73,6 +73,8 @@ final class WatchedFolderTests: XCTestCase {
         let hits = await store.retrieve("sourdough")
         XCTAssertTrue(hits.first?.text.contains("overnight") == true)
 
+        // Written in the background: read too soon, it's the save before.
+        KnowledgeBaseStore.waitForPendingSaves()
         let relaunched = makeStore()
         XCTAssertEqual(relaunched.documents.map(\.name), ["bread.txt"])
         XCTAssertEqual(relaunched.watchedFolders, store.watchedFolders)
