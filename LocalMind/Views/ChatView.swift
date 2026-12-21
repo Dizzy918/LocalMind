@@ -2050,6 +2050,7 @@ struct ChatView: View {
             messageID: message.id,
             contextMessages: context,
             systemPrompt: generationService.resolvedSystemPrompt(for: conversation, agent: currentAgent),
+            temperature: conversation.temperatureOverride ?? currentAgent?.temperature,
             originalContent: message.content
         )
     }
@@ -2846,6 +2847,9 @@ struct ModelComparisonRequest: Identifiable {
     let messageID: UUID
     let contextMessages: [ChatMessage]
     let systemPrompt: String
+    /// The chat's or its agent's own creativity; nil is the one in Settings.
+    /// It was left out, so the two answers weren't made alike.
+    let temperature: Double?
     let originalContent: String
 }
 
@@ -2973,6 +2977,8 @@ struct ModelCompareView: View {
                 isGenerating = false
                 return
             }
+            var parameters = aiManager.aiParameters
+            if let temperature = request.temperature { parameters.temperature = temperature }
             aiManager.beginRequest()
             defer { aiManager.endRequest() }
             do {
@@ -2980,7 +2986,7 @@ struct ModelCompareView: View {
                     messages: request.contextMessages,
                     systemPrompt: request.systemPrompt,
                     modelOverride: model,
-                    parameters: aiManager.aiParameters,
+                    parameters: parameters,
                     tools: nil
                 ) {
                     if Task.isCancelled { break }
@@ -2998,9 +3004,6 @@ struct ModelCompareView: View {
     }
 }
 
-/// The answer coming in, or the typing dots before its first word. A view
-/// of its own so that each new word redraws this alone: when the chat read
-/// the text itself, every word re-evaluated the whole conversation above it.
 /// A chat for the share menu, written out as Markdown only when it's
 /// shared, not each time the chat's header is drawn.
 nonisolated struct SharedConversation: Transferable, Sendable {
@@ -3014,6 +3017,9 @@ nonisolated struct SharedConversation: Transferable, Sendable {
     }
 }
 
+/// The answer coming in, or the typing dots before its first word. A view
+/// of its own so that each new word redraws this alone: when the chat read
+/// the text itself, every word re-evaluated the whole conversation above it.
 private struct StreamingAnswerView: View {
     let generationService: ChatGenerationService
     let conversationID: UUID

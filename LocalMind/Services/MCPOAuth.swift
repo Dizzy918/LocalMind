@@ -370,6 +370,22 @@ enum MCPOAuthError: Error, LocalizedError {
     }
 }
 
+/// Runs one piece of work per key at a time: callers that arrive while it's
+/// under way wait for that result instead of starting it again.
+@MainActor
+final class SharedWork<Value: Sendable> {
+    private var running: [String: Task<Value, Never>] = [:]
+
+    func run(_ key: String, _ work: @escaping @MainActor () async -> Value) async -> Value {
+        if let task = running[key] { return await task.value }
+        let task = Task { await work() }
+        running[key] = task
+        let value = await task.value
+        running[key] = nil
+        return value
+    }
+}
+
 /// Drives the browser-based authorization flow and keeps tokens fresh.
 @MainActor
 final class MCPOAuthService {
@@ -406,11 +422,32 @@ final class MCPOAuthService {
     /// until the user signs in again.
     func validToken(for serverName: String, serverURL: URL? = nil) async -> MCPOAuthToken? {
         guard let stored = MCPTokenStore.load(for: serverName) else { return nil }
-        guard stored.isExpired() else { return stored }
-        guard let refresh = stored.refreshToken else { return stored }
+        guard stored.isExpired(), let refresh = stored.refreshToken else { return stored }
+
+        let refreshed = await refreshes.run(serverName) {
+            await self.refresh(with: refresh, for: serverName, serverURL: serverURL)
+        }
+        // What's saved now: nothing if the user signed out meanwhile.
+        return refreshed ?? MCPTokenStore.load(for: serverName)
+    }
+
+    /// Refreshes under way, by server. Calls sent together all found the token
+    /// expired and each refreshed it. Many servers accept a refresh token
+    /// once, and take a second use for theft and sign the user out.
+    private let refreshes = SharedWork<MCPOAuthToken?>()
+
+    /// Trades the refresh token in for a new access token; nil if that failed
+    /// or the sign-in it belongs to is gone.
+    private func refresh(with refresh: String, for serverName: String, serverURL: URL?) async -> MCPOAuthToken? {
+        // Signed out, removed or pointed at another address while this waited:
+        // saving would sign it back in, with a token meant for the old server.
+        func isStillCurrent() -> Bool {
+            MCPTokenStore.load(for: serverName)?.refreshToken == refresh
+        }
 
         if cachedMetadata[serverName] == nil, let serverURL,
            let discovered = await discoverMetadata(for: serverURL) {
+            guard isStillCurrent() else { return nil }
             cachedMetadata[serverName] = discovered
         }
         if cachedClientID[serverName] == nil, let saved = Self.savedClient(for: serverName) {
@@ -418,7 +455,7 @@ final class MCPOAuthService {
             cachedClientSecret[serverName] = saved.secret
         }
         guard let metadata = cachedMetadata[serverName],
-              let clientID = cachedClientID[serverName] else { return stored }
+              let clientID = cachedClientID[serverName] else { return nil }
 
         guard let refreshed = try? await exchange(
             body: MCPOAuthRequests.refreshBody(
@@ -428,8 +465,8 @@ final class MCPOAuthService {
                 resource: serverURL.map(MCPProtectedResource.canonicalResource(for:))
             ),
             at: metadata.tokenEndpoint
-        ) else {
-            return stored
+        ), isStillCurrent() else {
+            return nil
         }
         // Servers often omit the refresh token on refresh; keep the old one so
         // the next expiry can still be handled without a browser round trip.
@@ -573,6 +610,9 @@ final class MCPOAuthService {
     /// issued for the old address; a server added later under the same name
     /// must not be sent them.
     func forget(serverName: String) {
+        // A sign-in still open in the browser would save its token here when
+        // it came back.
+        if pending?.serverName == serverName { cancelSignIn() }
         signOut(serverName: serverName)
         UserDefaults.standard.removeObject(forKey: Self.clientDefaultsKey(for: serverName))
     }

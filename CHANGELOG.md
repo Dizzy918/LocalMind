@@ -118,6 +118,12 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Settings → AI Backend → Preferred Backend has an **Automatic** choice. It showed Apple Intelligence when nothing had been picked, whatever was connected, and there was no way back to automatic
+- Several tool calls sent at once to a server you signed in to refresh an expired sign-in once, not once each, which some servers answer by signing you out
+- Signing out of a tool server, or changing its address, while its sign-in is being refreshed no longer signs it back in
+- Compare Models uses the chat's or agent's own creativity setting, like the answer it's compared with
+- Agents that use your documents search them with your question in a debate round too, rather than with the other agents' answers
+- Automations show their time the way your Mac does (9:00 AM or 09:00)
 - Stopping an answer keeps the record of the tools it had run, with its sources and model. They used to disappear from the chat, though the tools had really run
 - When the connection drops part-way through an answer, what was already written is kept, one click back (‹) from the error message
 - The Apple Reminders server in the MCP catalog installs again: its package had been taken off npm under the old name. One already installed is updated by itself

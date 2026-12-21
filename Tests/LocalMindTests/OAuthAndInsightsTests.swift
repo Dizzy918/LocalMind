@@ -464,3 +464,25 @@ final class MCPProtectedResourceTests: XCTestCase {
         XCTAssertTrue(refresh.contains("resource=https%3A%2F%2Fmcp.example.com%2Fmcp"))
     }
 }
+
+@MainActor
+final class SharedWorkTests: XCTestCase {
+    func testCallsMadeTogetherShareOneRun() async {
+        let shared = SharedWork<Int>()
+        final class Counter { var runs = 0 }
+        let counter = Counter()
+        let work: @MainActor () async -> Int = {
+            counter.runs += 1
+            try? await Task.sleep(for: .milliseconds(50))
+            return counter.runs
+        }
+        async let first = shared.run("server", work)
+        async let second = shared.run("server", work)
+        async let other = shared.run("another", work)
+        _ = await (first, second, other)
+        XCTAssertEqual(counter.runs, 2, "one for each server, not one for each call")
+
+        _ = await shared.run("server", work)
+        XCTAssertEqual(counter.runs, 3, "a finished run isn't reused")
+    }
+}

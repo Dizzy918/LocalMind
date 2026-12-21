@@ -1333,7 +1333,9 @@ final class KnowledgeBaseStore {
         // Keyword leg.
         let lexicalScores = await lexicalScores(of: query, in: searchable)
         let lexicalRanking = lexicalScores
-            .sorted { $0.value > $1.value }
+            // Equal scores by id: a dictionary's order changes from run to run,
+            // and with it which passages the same question brought up.
+            .sorted { $0.value == $1.value ? $0.key.uuidString < $1.key.uuidString : $0.value > $1.value }
             .map(\.key)
 
         let fused = RankFusion.reciprocalRank([vectorRanking, lexicalRanking])

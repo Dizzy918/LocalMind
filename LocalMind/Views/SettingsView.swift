@@ -308,16 +308,22 @@ struct SettingsView: View {
                 GroupBox("Preferred Backend") {
                     VStack(alignment: .leading, spacing: AppTheme.Spacing.md) {
                         Picker("Backend:", selection: Binding(
-                            get: { aiManager.preferredBackend ?? .appleFoundationModels },
+                            // nil is a choice of its own. It used to show as
+                            // Apple Intelligence, whatever was connected, and
+                            // couldn't be gone back to.
+                            get: { aiManager.preferredBackend },
                             set: { aiManager.preferredBackend = $0 }
                         )) {
-                            Text("Apple Intelligence").tag(AIBackend.appleFoundationModels)
-                            Text("Ollama").tag(AIBackend.ollama)
-                            Text("OpenAI Compatible").tag(AIBackend.openAICompatible)
+                            Text("Automatic").tag(AIBackend?.none)
+                            Text("Apple Intelligence").tag(Optional(AIBackend.appleFoundationModels))
+                            Text("Ollama").tag(Optional(AIBackend.ollama))
+                            Text("OpenAI Compatible").tag(Optional(AIBackend.openAICompatible))
                         }
                         .pickerStyle(.segmented)
                         
-                        Text("The app will try your preferred backend first, then auto-detect others if unavailable.")
+                        Text(aiManager.preferredBackend == nil
+                             ? "Connects to the first one it finds: Apple Intelligence, then Ollama, then an OpenAI-compatible server."
+                             : "The app will try your preferred backend first, then auto-detect others if unavailable.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

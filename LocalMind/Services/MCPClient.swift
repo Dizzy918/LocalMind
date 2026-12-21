@@ -159,7 +159,8 @@ actor MCPClient: Sendable {
         cfg.timeoutIntervalForResource = 300
         return URLSession(configuration: cfg)
     }()
-    private var httpInFlight: [Task<Void, Never>] = []
+    /// POSTs being sent, each dropped once it's done.
+    private var httpInFlight: [UUID: Task<Void, Never>] = [:]
 
     /// Bounded ring buffer of recent stderr lines from the spawned MCP
     /// server, plus any transport-level diagnostics we want surfaced in
@@ -206,7 +207,7 @@ actor MCPClient: Sendable {
             MCPProcessRegistry.shared.unregister(process)
             process.terminate()
         }
-        for task in httpInFlight { task.cancel() }
+        for task in httpInFlight.values { task.cancel() }
         for task in pendingTimeouts.values { task.cancel() }
     }
 
@@ -288,7 +289,7 @@ actor MCPClient: Sendable {
 
         // Cancel any in-flight HTTP POSTs and drop session state so a later
         // reconnect starts fresh.
-        for task in httpInFlight { task.cancel() }
+        for task in httpInFlight.values { task.cancel() }
         httpInFlight.removeAll()
         endHTTPSession()
         httpSessionID = nil
@@ -757,8 +758,11 @@ actor MCPClient: Sendable {
             // Fire the POST as a child task so the caller (sendRequest)
             // returns immediately and waits on its pendingRequests
             // continuation, matching the stdio model.
-            let task = Task { await self.performHTTPPost(body: data, requestID: requestID) }
-            httpInFlight.append(task)
+            let id = UUID()
+            httpInFlight[id] = Task {
+                await self.performHTTPPost(body: data, requestID: requestID)
+                self.httpInFlight[id] = nil
+            }
         }
     }
 

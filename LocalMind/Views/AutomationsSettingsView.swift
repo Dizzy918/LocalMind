@@ -98,6 +98,15 @@ struct AutomationsSettingsView: View {
         }
     }
 
+    /// The time of day as the Mac shows it, 9:00 AM or 09:00, like the "next"
+    /// time beside it.
+    private static func timeLabel(hour: Int, minute: Int) -> String {
+        guard let time = Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: Date()) else {
+            return String(format: "%02d:%02d", hour, minute)
+        }
+        return time.formatted(date: .omitted, time: .shortened)
+    }
+
     /// "today 09:00", "tomorrow 09:00" or "Mon 09:00".
     private static func nextRunLabel(_ date: Date) -> String {
         let time = date.formatted(date: .omitted, time: .shortened)
@@ -126,7 +135,7 @@ struct AutomationsSettingsView: View {
                 Text(run.name)
                     .font(.system(size: 13, weight: .semibold))
                 HStack(spacing: AppTheme.Spacing.sm) {
-                    Text(String(format: "%02d:%02d · %@", run.hour, run.minute, run.frequencyDescription))
+                    Text("\(Self.timeLabel(hour: run.hour, minute: run.minute)) · \(run.frequencyDescription)")
                         .font(AppTheme.Typography.captionSecondary)
                         .foregroundStyle(.secondary)
                     if let agent = dataStore.agent(withID: run.agentID) {

@@ -482,7 +482,7 @@ struct AgentTeamView: View {
         isJudging = false
 
         for agent in agents {
-            launchAgentTask(agent: agent, userContent: question)
+            launchAgentTask(agent: agent, userContent: question, searchedWith: question)
         }
     }
 
@@ -527,13 +527,15 @@ struct AgentTeamView: View {
             arguments are stronger — then give your single revised final answer. \
             Be direct, and change your position if a better argument exists.
             """
-            launchAgentTask(agent: agent, userContent: debatePrompt)
+            launchAgentTask(agent: agent, userContent: debatePrompt, searchedWith: question)
         }
     }
 
     /// Streams one agent's answer to `userContent` into its column. Shared by
-    /// the first run and every debate round.
-    private func launchAgentTask(agent: Agent, userContent: String) {
+    /// the first run and every debate round. Documents are searched with
+    /// `searchedWith`, the question: a debate round used to search with its
+    /// instructions and everyone's answers, and found other passages.
+    private func launchAgentTask(agent: Agent, userContent: String, searchedWith question: String) {
         runTasks[agent.id]?.cancel()
         let run = TeamRun()
         runs[agent.id] = run
@@ -593,7 +595,7 @@ struct AgentTeamView: View {
             // their collection subscriptions), same as normal chats.
             if agent.useKnowledgeBase {
                 let hits = await KnowledgeBaseStore.shared.retrieve(
-                    ChatGenerationService.retrievalQuery(from: userContent),
+                    ChatGenerationService.retrievalQuery(from: question),
                     collections: agent.knowledgeCollections
                 )
                 if !hits.isEmpty {
