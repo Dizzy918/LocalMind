@@ -120,6 +120,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- **Search LocalMind Documents** in Shortcuts needs someone signed in, like every other action, and a shortcut that uses one of your chats finds it when it has to start LocalMind first
 - Models that can't use tools (Gemma, Phi and many others in Ollama) answer when an MCP server is on; every message to them used to fail with "does not support tools"
 - OpenAI-compatible servers that can't stream work: the answer is shown when it's all there, where it used to be blank or an error about "stream"
 - Deleting a custom tool moves its chats to Chats, as deleting a project does; they stayed under the deleted tool, where only a search could find them. Chats already lost that way are back

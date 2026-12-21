@@ -124,6 +124,10 @@ struct SearchKnowledgeBaseIntent: AppIntent {
     func perform() async throws -> some IntentResult & ReturnsValue<[String]> {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw AutomationIntentError.emptyPrompt }
+        // As every other action does. Without it, passages of your documents
+        // were handed over with nobody signed in.
+        await AppServices.waitUntilReady(needsBackend: false)
+        guard AppServices.isReadyForAutomation else { throw AutomationIntentError.notReady }
 
         let hits = await KnowledgeBaseStore.shared.retrieve(trimmed, topK: limit)
         // Each passage names its document so the result is usable on its own
@@ -227,9 +231,13 @@ nonisolated struct ConversationEntityQuery: EntityStringQuery {
         Array(await Self.chats().prefix(30))
     }
 
+    /// Shortcuts looks a saved chat up before the action runs, which can be
+    /// while the app is still starting.
     private static func chats() async -> [ConversationEntity] {
-        await MainActor.run {
-            (AppServices.dataStore?.conversationsForActiveProfile(includeArchived: true) ?? [])
+        await AppServices.waitUntilReady(needsBackend: false, timeout: .seconds(5))
+        return await MainActor.run {
+            guard AppServices.isReadyForAutomation else { return [] }
+            return (AppServices.dataStore?.conversationsForActiveProfile(includeArchived: true) ?? [])
                 .map { ConversationEntity(id: $0.id, title: $0.title, lastActive: $0.updatedAt) }
         }
     }

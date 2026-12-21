@@ -36,6 +36,7 @@ final class AppIntentExecutionTests: XCTestCase {
     private var aiManager: AIServiceManager!
     private var generationService: ChatGenerationService!
     private var profileStore: ProfileStore!
+    private var suiteName: String!
 
     override func setUp() {
         super.setUp()
@@ -43,10 +44,15 @@ final class AppIntentExecutionTests: XCTestCase {
             .appendingPathComponent("LocalMindIntents-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: testDir, withIntermediateDirectories: true)
 
-        dataStore = DataStore(baseDirectoryOverride: testDir)
+        // A profile of the tests' own, signed in: whether these ran used to
+        // depend on who was signed in on the machine.
+        suiteName = "LocalMindIntents-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        dataStore = DataStore(baseDirectoryOverride: testDir, defaults: defaults)
         aiManager = AIServiceManager()
         generationService = ChatGenerationService(dataStore: dataStore, aiManager: aiManager)
-        profileStore = ProfileStore()
+        profileStore = ProfileStore(directoryOverride: testDir.appendingPathComponent("profiles"), defaults: defaults)
+        profileStore.createProfile(displayName: "Tester", email: "", method: .guest)
         AppServices.register(
             dataStore: dataStore,
             aiManager: aiManager,
@@ -57,6 +63,7 @@ final class AppIntentExecutionTests: XCTestCase {
 
     override func tearDown() {
         try? FileManager.default.removeItem(at: testDir)
+        UserDefaults().removePersistentDomain(forName: suiteName)
         super.tearDown()
     }
 
@@ -181,6 +188,79 @@ final class AppIntentExecutionTests: XCTestCase {
         } catch {
             guard case .notAWebAddress? = error as? AutomationIntentError else {
                 return XCTFail("unexpected error: \(error)")
+            }
+        }
+    }
+
+    func testNothingRunsWithNobodySignedIn() async throws {
+        let chat = savedChat("Kyoto Trip")
+        profileStore.signOut()
+
+        let search = SearchKnowledgeBaseIntent()
+        search.query = "meals"
+        search.limit = 3
+        await assertNotReady { _ = try await search.perform() }
+        await assertNotReady { _ = try await NewConversationIntent().perform() }
+        let open = OpenConversationIntent()
+        open.conversation = ConversationEntity(id: chat.id, title: chat.title, lastActive: chat.updatedAt)
+        await assertNotReady { _ = try await open.perform() }
+
+        let listed = try await ConversationEntityQuery().suggestedEntities()
+        XCTAssertTrue(listed.isEmpty, "chats aren't listed for nobody")
+    }
+
+    func testChatsAreFoundByWordsOfTheirTitle() async throws {
+        let kyoto = savedChat("Kyoto Trip Plan")
+        let bread = savedChat("Sourdough Bread")
+        let query = ConversationEntityQuery()
+
+        let found = try await query.entities(matching: "plan kyoto")
+        XCTAssertEqual(found.map(\.id), [kyoto.id])
+        let byID = try await query.entities(for: [bread.id, UUID()])
+        XCTAssertEqual(byID.map(\.title), ["Sourdough Bread"])
+        let suggested = try await query.suggestedEntities()
+        XCTAssertEqual(Set(suggested.map(\.id)), [kyoto.id, bread.id])
+    }
+
+    func testOpenIntentOpensAChatAndRefusesOneThatIsGone() async throws {
+        let chat = savedChat("Kyoto Trip")
+        let intent = OpenConversationIntent()
+        intent.conversation = ConversationEntity(id: chat.id, title: chat.title, lastActive: chat.updatedAt)
+        let opened = expectation(forNotification: .openConversation, object: nil) {
+            $0.object as? UUID == chat.id
+        }
+        _ = try await intent.perform()
+        await fulfillment(of: [opened], timeout: 2)
+        FrontWindow.pendingConversationID = nil
+
+        intent.conversation = ConversationEntity(id: UUID(), title: "Gone", lastActive: Date())
+        do {
+            _ = try await intent.perform()
+            XCTFail("a chat that's gone can't be opened")
+        } catch {
+            guard case .noSuchChat? = error as? AutomationIntentError else {
+                return XCTFail("unexpected error: \(error)")
+            }
+        }
+    }
+
+    private func savedChat(_ title: String) -> Conversation {
+        var chat = Conversation(title: title)
+        chat.profileID = profileStore.currentProfileID
+        chat.messages = [ChatMessage(role: .user, content: "Hello")]
+        dataStore.saveConversation(chat)
+        return chat
+    }
+
+    private func assertNotReady(
+        _ action: () async throws -> Void, file: StaticString = #filePath, line: UInt = #line
+    ) async {
+        do {
+            try await action()
+            XCTFail("ran with nobody signed in", file: file, line: line)
+        } catch {
+            guard case .notReady? = error as? AutomationIntentError else {
+                return XCTFail("unexpected error: \(error)", file: file, line: line)
             }
         }
     }
