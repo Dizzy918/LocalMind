@@ -708,8 +708,15 @@ struct SettingsView: View {
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         panel.begin { response in
-            guard response == .OK, let url = panel.url,
-                  let data = try? Data(contentsOf: url) else { return }
+            guard response == .OK, let url = panel.url else { return }
+            let data: Data
+            do {
+                data = try Data(contentsOf: url)
+            } catch {
+                // Said nothing before, as if the import hadn't been asked for.
+                importStatus = "Couldn't open the file: \(error.localizedDescription)"
+                return
+            }
             guard DataStore.decodeConversationExport(data) != nil else {
                 importStatus = "Could not parse the file — is it a LocalMind export?"
                 return

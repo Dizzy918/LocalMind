@@ -120,6 +120,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Settings → Data: importing a file that can't be opened says so
 - Automations: one that already ran today and is moved to a later time runs at that time today, instead of waiting for tomorrow
 - Your Documents: ✕ beside a watched folder asks before removing everything the folder added
 - An answer you watch arrive in the floating bubble no longer also sends a notification, and the number on the Dock icon goes down as answers are read there. Esc closes the bubble

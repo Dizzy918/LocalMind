@@ -378,6 +378,7 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
         recognitionRequest = nil
         recognitionTask = nil
         isRecording = false
+        audioLevel = 0
     }
 
     /// macOS stops the engine when the input device changes (headphones
