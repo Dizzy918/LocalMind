@@ -77,12 +77,36 @@ nonisolated struct KnowledgeDocument: Codable, Identifiable, Sendable {
 }
 
 /// A retrieval result paired with its source document name (for citations).
-struct KnowledgeHit: Sendable {
+nonisolated struct KnowledgeHit: Sendable {
     let documentName: String
     let text: String
     let score: Double
     /// Where a web page document came from; nil for files.
     var webAddress: String? = nil
+
+    /// `systemPrompt` with the passages found in the user's documents put in
+    /// front, numbered for citing. Chats, agent teams, pipeline steps and the
+    /// quick panel all ground their answers with this.
+    static func grounding(_ systemPrompt: String, in hits: [KnowledgeHit]) -> String {
+        guard !hits.isEmpty else { return systemPrompt }
+        let excerpts = hits.enumerated()
+            .map { "[\($0.offset + 1)] (\($0.element.documentName)) \($0.element.text)" }
+            .joined(separator: "\n\n")
+        return """
+        The user has shared personal documents. Use the excerpts below to answer when they're relevant, and say so plainly if they don't contain the answer. Don't invent details they don't support.
+
+        <documents>
+        \(excerpts)
+        </documents>
+
+        \(systemPrompt)
+        """
+    }
+
+    /// This passage as the source shown under an answer.
+    var source: MessageSource {
+        MessageSource(documentName: documentName, snippet: String(text.prefix(180)), webAddress: webAddress)
+    }
 }
 
 private nonisolated struct KnowledgeArchive: Codable, Sendable {

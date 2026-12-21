@@ -65,6 +65,14 @@ extension AgentPipeline {
         """
     }
 
+    /// What a step's agent searches its documents with: the step's own
+    /// instruction ("Check it against our style guide"), then the request.
+    nonisolated static func stepSearch(request: String, instruction: String) -> String {
+        let query = ChatGenerationService.retrievalQuery(from: request)
+        let task = instruction.trimmingCharacters(in: .whitespacesAndNewlines)
+        return task.isEmpty ? query : String("\(task)\n\n\(query)".prefix(2_000))
+    }
+
     /// "0.8 s", "12 s", "2 m 05 s": how long a step took.
     nonisolated static func durationLabel(_ seconds: TimeInterval) -> String {
         if seconds < 10 { return String(format: "%.1f s", max(0, seconds)) }

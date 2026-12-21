@@ -222,6 +222,32 @@ final class PipelinePersistenceTests: XCTestCase {
         """)
     }
 
+    func testAPipelineStepSearchesWithItsInstructionAndTheRequest() {
+        XCTAssertEqual(AgentPipeline.stepSearch(request: "Write the post", instruction: "  "), "Write the post")
+        XCTAssertEqual(
+            AgentPipeline.stepSearch(request: "Write the post", instruction: "Check it against the style guide\n"),
+            "Check it against the style guide\n\nWrite the post"
+        )
+        // A long request can't push the instruction out of the search.
+        let long = AgentPipeline.stepSearch(request: String(repeating: "word ", count: 2_000), instruction: "Check it")
+        XCTAssertTrue(long.hasPrefix("Check it"))
+        XCTAssertLessThanOrEqual(long.count, 2_000)
+    }
+
+    func testFoundPassagesGoInFrontOfTheSystemPrompt() {
+        XCTAssertEqual(KnowledgeHit.grounding("Be brief.", in: []), "Be brief.")
+        let hits = [
+            KnowledgeHit(documentName: "Guide.md", text: "Use short words.", score: 1),
+            KnowledgeHit(documentName: "Page", text: String(repeating: "a", count: 500), score: 0.5, webAddress: "https://example.com"),
+        ]
+        let prompt = KnowledgeHit.grounding("Be brief.", in: hits)
+        XCTAssertTrue(prompt.contains("[1] (Guide.md) Use short words."))
+        XCTAssertTrue(prompt.contains("[2] (Page) "))
+        XCTAssertTrue(prompt.hasSuffix("Be brief."))
+        XCTAssertEqual(hits[1].source.webAddress, "https://example.com")
+        XCTAssertEqual(hits[1].source.snippet.count, 180)
+    }
+
     func testPipelineStepDurationsReadNaturally() {
         XCTAssertEqual(AgentPipeline.durationLabel(0.84), "0.8 s")
         XCTAssertEqual(AgentPipeline.durationLabel(9.94), "9.9 s")

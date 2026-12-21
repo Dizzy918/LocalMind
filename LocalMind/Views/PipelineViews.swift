@@ -223,6 +223,8 @@ struct PipelineRunnerView: View {
     /// Tools each step ran, so a pipeline isn't a black box when a step
     /// depends on a tool that failed or returned something unexpected.
     @State private var stepToolRuns: [[ToolRun]] = []
+    /// The documents each step's agent answered from.
+    @State private var stepSources: [[MessageSource]] = []
     /// What each step was sent, how long it took and what it thought, so a
     /// step that went wrong can be traced to what it was given.
     @State private var stepInputs: [String] = []
@@ -438,6 +440,7 @@ struct PipelineRunnerView: View {
         runError = nil
         stepOutputs = Array(repeating: "", count: pipeline.steps.count)
         stepToolRuns = Array(repeating: [], count: pipeline.steps.count)
+        stepSources = Array(repeating: [], count: pipeline.steps.count)
         stepInputs = Array(repeating: "", count: pipeline.steps.count)
         stepStats = Array(repeating: nil, count: pipeline.steps.count)
         stepReasoning = Array(repeating: nil, count: pipeline.steps.count)
@@ -447,6 +450,7 @@ struct PipelineRunnerView: View {
         askedRequest = request
         let runID = UUID()
         activeRunID = runID
+        let personalContext = ProfileStore.currentPersonalContext()
 
         runTask = Task {
             var previousOutput = request
@@ -462,8 +466,24 @@ struct PipelineRunnerView: View {
                     break
                 }
 
-                let systemPrompt = agent.flatMap { $0.systemPrompt.isEmpty ? nil : $0.systemPrompt }
+                var systemPrompt = agent.flatMap { $0.systemPrompt.isEmpty ? nil : $0.systemPrompt }
                     ?? AgentPipeline.defaultStepSystemPrompt
+                if !personalContext.isEmpty {
+                    systemPrompt = personalContext + "\n\n---\n\n" + systemPrompt
+                }
+                // An agent that answers from the user's documents does so
+                // here too. Steps used to run without them, so a pipeline
+                // built around one made up what the documents say.
+                var sources: [MessageSource] = []
+                if let agent, agent.useKnowledgeBase {
+                    let hits = await KnowledgeBaseStore.shared.retrieve(
+                        AgentPipeline.stepSearch(request: request, instruction: step.instruction),
+                        collections: agent.knowledgeCollections
+                    )
+                    if Task.isCancelled || activeRunID != runID { break }
+                    systemPrompt = KnowledgeHit.grounding(systemPrompt, in: hits)
+                    sources = hits.map(\.source)
+                }
                 let userContent = AgentPipeline.stepPrompt(
                     index: index,
                     request: request,
@@ -516,6 +536,7 @@ struct PipelineRunnerView: View {
                     stepOutputs[index] = parts.answer
                     stepReasoning[index] = parts.reasoning
                     stepToolRuns[index] = outcome.toolRuns
+                    stepSources[index] = sources
                     let seconds = Date().timeIntervalSince(started)
                     stepStats[index] = StepStats(
                         seconds: seconds,
@@ -578,6 +599,9 @@ struct PipelineRunnerView: View {
             // Keep what each step ran, so the saved chat shows the tools too.
             if index < stepToolRuns.count, !stepToolRuns[index].isEmpty {
                 message.toolRuns = stepToolRuns[index]
+            }
+            if index < stepSources.count, !stepSources[index].isEmpty {
+                message.sources = stepSources[index]
             }
             messages.append(message)
         }

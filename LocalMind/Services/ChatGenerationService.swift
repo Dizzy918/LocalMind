@@ -558,23 +558,8 @@ final class ChatGenerationService {
                 searchQuery,
                 collections: agent?.knowledgeCollections ?? project?.knowledgeCollections
             )
-            if !hits.isEmpty {
-                let excerpts = hits.enumerated()
-                    .map { "[\($0.offset + 1)] (\($0.element.documentName)) \($0.element.text)" }
-                    .joined(separator: "\n\n")
-                systemPrompt = """
-                The user has shared personal documents. Use the excerpts below to answer when they're relevant, and say so plainly if they don't contain the answer. Don't invent details they don't support.
-
-                <documents>
-                \(excerpts)
-                </documents>
-
-                \(systemPrompt)
-                """
-                retrievedSources = hits.map {
-                    MessageSource(documentName: $0.documentName, snippet: String($0.text.prefix(180)), webAddress: $0.webAddress)
-                }
-            }
+            systemPrompt = KnowledgeHit.grounding(systemPrompt, in: hits)
+            retrievedSources = hits.map(\.source)
         }
         if Task.isCancelled { return }
 

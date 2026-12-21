@@ -600,20 +600,7 @@ struct AgentTeamView: View {
                     ChatGenerationService.retrievalQuery(from: question),
                     collections: agent.knowledgeCollections
                 )
-                if !hits.isEmpty {
-                    let excerpts = hits.enumerated()
-                        .map { "[\($0.offset + 1)] (\($0.element.documentName)) \($0.element.text)" }
-                        .joined(separator: "\n\n")
-                    systemPrompt = """
-                    The user has shared personal documents. Use the excerpts below to answer when they're relevant, and say so plainly if they don't contain the answer. Don't invent details they don't support.
-
-                    <documents>
-                    \(excerpts)
-                    </documents>
-
-                    \(systemPrompt)
-                    """
-                }
+                systemPrompt = KnowledgeHit.grounding(systemPrompt, in: hits)
             }
 
             do {

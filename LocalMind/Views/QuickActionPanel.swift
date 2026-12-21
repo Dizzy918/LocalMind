@@ -423,13 +423,29 @@ struct QuickActionPanel: View {
                 // As the main window sends it: the recent messages that fit
                 // the context window, without failure notices or stop notes.
                 // A long chat continued here used to be sent whole.
+                //
+                // Likewise the profile's Personal Context and, when they're
+                // on for chats, the user's documents: this is saved as a chat
+                // like any other, but used to be answered without either.
+                var systemPrompt = "You are a quick menu bar assistant. Provide very concise, direct answers. Do not use filler words."
+                let personalContext = ProfileStore.currentPersonalContext()
+                if !personalContext.isEmpty {
+                    systemPrompt = personalContext + "\n\n---\n\n" + systemPrompt
+                }
+                var sources: [MessageSource] = []
+                if UserDefaults.standard.bool(forKey: "useKnowledgeBase") {
+                    let hits = await KnowledgeBaseStore.shared.retrieve(ChatGenerationService.retrievalQuery(from: prompt))
+                    guard !Task.isCancelled else { return }
+                    systemPrompt = KnowledgeHit.grounding(systemPrompt, in: hits)
+                    sources = hits.map(\.source)
+                }
                 let contextLimit = UserDefaults.standard.integer(forKey: "contextMessageLimit")
                 var window = aiManager.aiParameters.contextLength ?? 4096
                 if service.backend == .appleFoundationModels { window = min(window, 4096) }
                 let history = ChatGenerationService.selectContext(
                     messages: currentConversation?.messages ?? [userMessage],
                     maxMessages: contextLimit > 0 ? contextLimit : 10,
-                    tokenBudget: max(512, window - 1024)
+                    tokenBudget: max(512, window - TokenEstimator.estimate(systemPrompt) - 1024)
                 ).included
                     .filter { !$0.isFailureNotice }
                     .map(\.forModel)
@@ -442,7 +458,7 @@ struct QuickActionPanel: View {
                 let outcome = try await aiManager.streamChatWithTools(
                     service: service,
                     messages: history,
-                    systemPrompt: "You are a quick menu bar assistant. Provide very concise, direct answers. Do not use filler words.",
+                    systemPrompt: systemPrompt,
                     modelOverride: nil,
                     parameters: aiManager.aiParameters,
                     tools: aiManager.tools(for: nil),
@@ -466,6 +482,7 @@ struct QuickActionPanel: View {
                 aiMessage.reasoning = reasoning
                 aiMessage.modelUsed = aiManager.defaultModelLabel(for: service.backend)
                 if !outcome.toolRuns.isEmpty { aiMessage.toolRuns = outcome.toolRuns }
+                if !sources.isEmpty { aiMessage.sources = sources }
                 aiMessage.promptTokens = outcome.usage?.promptTokens
                 aiMessage.completionTokens = outcome.usage?.completionTokens
                 // Timed like a chat answer, so the panel's answers show their
