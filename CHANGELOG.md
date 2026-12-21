@@ -120,6 +120,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- The floating bubble sends a screenshot on its own, says when no backend is connected instead of ignoring Return, shows that the model is thinking, and doesn't leave an unread dot for an answer read there
 - Compare Models asks the other model with the same documents, memories and agent as the original answer, and only the messages that fit; the alternative keeps its own sources
 - A chat set to one backend's model answers with the default model while another backend is connected, instead of failing every time
 - An agent asking for an Ollama model by its short name ("llava" for "llava:latest") gets that model instead of the default one

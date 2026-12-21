@@ -19,6 +19,8 @@ struct BubbleView: View {
     @State private var attachedImageData: Data?
     /// Why the last screenshot didn't come through, shown under the header.
     @State private var screenshotNotice: String?
+    /// Why the message wasn't sent, shown above the field until it can be.
+    @State private var sendNotice: String?
     @State private var pickedConversationID: UUID?
 
     /// The chat picked, while it's the signed-in profile's. After switching
@@ -44,6 +46,18 @@ struct BubbleView: View {
     private var streamingContent: String {
         guard let id = selectedConversationID else { return "" }
         return generationService.streamingText(id)
+    }
+
+    /// What there is to send: words, a screenshot, or both.
+    private var canSend: Bool {
+        !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || attachedImageData != nil
+    }
+
+    /// The answer as shown. Until its first word, and while a reasoning
+    /// model thinks, the bubble was simply blank.
+    static func shownText(streaming text: String) -> String {
+        let answer = text.strippingThinkBlocks
+        return answer.isEmpty ? "Thinking…" : answer
     }
 
     /// The most recent assistant answer for the selected conversation, shown
@@ -149,7 +163,7 @@ struct BubbleView: View {
             if isStreaming || latestAnswer != nil {
                 ScrollView {
                     // Formatted like the chat; plain Text showed the markdown.
-                    MessageMarkdownView(text: (isStreaming ? streamingContent : (latestAnswer ?? "")).strippingThinkBlocks)
+                    MessageMarkdownView(text: isStreaming ? Self.shownText(streaming: streamingContent) : (latestAnswer ?? "").strippingThinkBlocks)
                         .environment(\.isTextArriving, isStreaming)
                         .padding(AppTheme.Spacing.md)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -160,6 +174,15 @@ struct BubbleView: View {
                 Divider().overlay(AppTheme.Colors.divider)
             }
 
+            if let sendNotice {
+                Text(sendNotice)
+                    .font(AppTheme.Typography.caption)
+                    .foregroundStyle(AppTheme.Colors.accentOrange)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, AppTheme.Spacing.md)
+                    .padding(.top, AppTheme.Spacing.sm)
+            }
+
             // Input Area
             HStack {
                 TextField("Ask LocalMind...", text: $inputText, axis: .vertical)
@@ -168,20 +191,18 @@ struct BubbleView: View {
                     .lineLimit(1...5)
                     .focused($inputIsFocused)
                     .onSubmit {
-                        if !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            sendMessage()
-                        }
+                        if canSend { sendMessage() }
                     }
 
                 HoverIconButton(
                     systemName: isStreaming ? "stop.circle.fill" : "arrow.up.circle.fill",
                     size: 24,
-                    baseColor: inputText.isEmpty && !isStreaming ? AppTheme.Colors.textTertiary : AppTheme.Colors.accentPrimary,
+                    baseColor: !canSend && !isStreaming ? AppTheme.Colors.textTertiary : AppTheme.Colors.accentPrimary,
                     hoverColor: AppTheme.Colors.accentPrimary,
                     helpText: isStreaming ? "Stop" : "Send message",
                     action: { isStreaming ? stopStreaming() : sendMessage() }
                 )
-                .disabled(inputText.isEmpty && !isStreaming)
+                .disabled(!canSend && !isStreaming)
             }
             .padding(AppTheme.Spacing.md)
             .background(AppTheme.Colors.backgroundSecondary.opacity(0.8))
@@ -191,6 +212,20 @@ struct BubbleView: View {
         // ready for it, not wait for a click.
         .onReceive(NotificationCenter.default.publisher(for: .bubbleDidShow)) { _ in
             inputIsFocused = true
+        }
+        // An answer read here isn't new: no unread dot left in the sidebar.
+        .onChange(of: isStreaming) { _, streaming in
+            guard !streaming, let id = selectedConversationID,
+                  BubbleWindowController.shared.window?.isVisible == true else { return }
+            generationService.markSeen(id)
+        }
+        // What one person was asking isn't left there for the next.
+        .onReceive(NotificationCenter.default.publisher(for: .profileSignedOut)) { _ in
+            inputText = ""
+            attachedImageData = nil
+            screenshotNotice = nil
+            sendNotice = nil
+            pickedConversationID = nil
         }
         .cornerRadius(AppTheme.Dimensions.cornerRadiusLarge)
         .overlay(
@@ -286,7 +321,13 @@ struct BubbleView: View {
         let text = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
         // Return while an answer streams would save a question the busy
         // conversation never answers.
-        guard !text.isEmpty, !isStreaming, aiManager.currentService != nil else { return }
+        guard canSend, !isStreaming else { return }
+        guard aiManager.currentService != nil else {
+            // Return did nothing at all, with no sign of why.
+            sendNotice = "No AI backend is connected. Start Ollama or another local server, then try again."
+            return
+        }
+        sendNotice = nil
 
         // Find or create the target conversation.
         var targetConversation: Conversation
@@ -296,7 +337,7 @@ struct BubbleView: View {
             targetConversation = Conversation(toolType: .chat)
         }
 
-        targetConversation.messages.append(ChatMessage(role: .user, content: text, imageData: attachedImageData))
+        targetConversation.messages.append(ChatMessage(role: .user, content: text.isEmpty ? "Please describe this image." : text, imageData: attachedImageData))
         targetConversation.updateTitleIfNeeded()
         targetConversation.updatedAt = Date()
         dataStore.saveConversation(targetConversation)
