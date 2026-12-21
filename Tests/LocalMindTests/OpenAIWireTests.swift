@@ -275,6 +275,49 @@ final class OpenAIWireTests: XCTestCase {
         XCTAssertTrue(result.calls.allSatisfy { $0.arguments == "{}" })
     }
 
+    // MARK: - Servers that don't stream
+
+    private static let wholeAnswer = #"""
+    {"object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"All at once",
+    "tool_calls":[{"id":"a","type":"function","function":{"name":"first","arguments":"{}"}},
+    {"type":"function","function":{"name":"second","arguments":"{}"}}]},"finish_reason":"length"}],
+    "usage":{"prompt_tokens":3,"completion_tokens":4}}
+    """#
+
+    func testAnAnswerSentInOnePieceIsRead() async throws {
+        let service = try startServer { _ in ScriptedHTTPServer.json(Self.wholeAnswer) }
+        let result = try await collect(service.streamChat(
+            messages: [ChatMessage(role: .user, content: "hi")],
+            systemPrompt: nil, modelOverride: nil, parameters: nil, tools: nil
+        ))
+        XCTAssertEqual(result.text, "All at once")
+        XCTAssertEqual(result.calls.map(\.name), ["first", "second"])
+        XCTAssertEqual(result.usage?.reachedLengthLimit, true)
+    }
+
+    func testAServerThatRefusesToStreamIsAskedForTheWholeAnswer() async throws {
+        server = try ScriptedHTTPServer(handler: { _, _, body in
+            let asked = (try? JSONSerialization.jsonObject(with: Data(body.utf8))) as? [String: Any]
+            return asked?["stream"] as? Bool == true
+                ? ScriptedHTTPServer.json(#"{"error":{"message":"'stream' is not supported"}}"#, status: 400)
+                : ScriptedHTTPServer.json(Self.wholeAnswer)
+        })
+        try server.start()
+        let service = OpenAICompatibleService(baseURL: server.baseURL, model: "test-model", displayName: "Scripted")
+        let result = try await collect(service.streamChat(
+            messages: [ChatMessage(role: .user, content: "hi")],
+            systemPrompt: nil, modelOverride: nil, parameters: nil, tools: nil
+        ))
+        XCTAssertEqual(result.text, "All at once")
+    }
+
+    func testOnlyARefusalOfStreamingItselfCounts() {
+        XCTAssertTrue(OpenAICompatibleService.refusesStreaming(#"{"error":"Streaming isn't supported"}"#))
+        XCTAssertFalse(OpenAICompatibleService.refusesStreaming(#"{"error":"Unknown field stream_options"}"#))
+        XCTAssertFalse(OpenAICompatibleService.refusesStreaming(#"{"error":"Context length exceeded"}"#))
+        XCTAssertFalse(OpenAICompatibleService.refusesStreaming(""))
+    }
+
     // MARK: - Hostile and malformed responses
 
     func testMalformedFramesAreSkippedWithoutLosingGoodOnes() async throws {

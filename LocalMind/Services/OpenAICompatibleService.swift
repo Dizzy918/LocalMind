@@ -292,6 +292,20 @@ actor OpenAICompatibleService: AIServiceProtocol {
                         if status == 200 { await self.disableStreamUsage() }
                     }
 
+                    var errorBody = ""
+                    // A server that can't stream says so (GPT4All's has);
+                    // it can still answer all at once.
+                    if status == 400 || status == 422 {
+                        errorBody = try await Self.errorBody(of: bytes)
+                        if Self.refusesStreaming(errorBody) {
+                            body["stream"] = false
+                            request.httpBody = try encodeChatRequestBody(body)
+                            (bytes, response) = try await URLSession.shared.bytes(for: request)
+                            status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                            errorBody = ""
+                        }
+                    }
+
                     guard status == 200 else {
                         if status == 401 || status == 403 {
                             throw AIServiceError.serverError(Self.authFailureMessage(backendName: backendName, sentToken: apiKey != nil))
@@ -299,11 +313,7 @@ actor OpenAICompatibleService: AIServiceProtocol {
                         // The body says what went wrong (no model loaded, an
                         // unknown model, a prompt past the context length);
                         // a bare status code left the user guessing.
-                        var errorBody = ""
-                        for try await line in bytes.serverLines {
-                            errorBody += line + "\n"
-                            if errorBody.utf8.count > 4096 { break }
-                        }
+                        if errorBody.isEmpty { errorBody = try await Self.errorBody(of: bytes) }
                         let detail = ServerErrorText.message(in: errorBody)
                         if status == 404 {
                             throw AIServiceError.modelNotFound(detail ?? "\(backendName) doesn't know the model '\(actualModel)'.")
@@ -319,13 +329,22 @@ actor OpenAICompatibleService: AIServiceProtocol {
                     // empty names and truncated JSON.
                     var assembler = OpenAIToolCallAssembler()
                     var reasoning = ReasoningTagger()
+                    // What came outside any frame: the whole answer as one
+                    // JSON document, from a server that doesn't stream. It
+                    // used to be skipped, and the answer was blank.
+                    var unframed = ""
+                    var sawFrame = false
 
                     for try await line in bytes.serverLines {
                         if Task.isCancelled { break }
 
                         // SSE lines are prefixed with "data:"; the space
                         // after the colon is optional and some servers omit it.
-                        guard line.hasPrefix("data:") else { continue }
+                        guard line.hasPrefix("data:") else {
+                            if !sawFrame, unframed.utf8.count < 4_000_000 { unframed += line + "\n" }
+                            continue
+                        }
+                        sawFrame = true
 
                         var field = line.dropFirst(5)
                         if field.first == " " { field = field.dropFirst() }
@@ -375,6 +394,28 @@ actor OpenAICompatibleService: AIServiceProtocol {
                             continuation.yield(.text(answer))
                         }
                     }
+                    if !sawFrame, !Task.isCancelled {
+                        if let failure = ServerErrorText.streamedError(in: unframed) {
+                            throw AIServiceError.serverError(failure)
+                        }
+                        if let whole = try? JSONDecoder().decode(OpenAIWholeAnswer.self, from: Data(unframed.utf8)) {
+                            if let usage = whole.usage?.asUsage { continuation.yield(.usage(usage)) }
+                            if let choice = whole.choices.first {
+                                if choice.finishReason == "length" {
+                                    continuation.yield(.usage(AIUsage(reachedLengthLimit: true)))
+                                }
+                                let message = choice.message
+                                let thought = reasoning.reasoning(message.reasoningContent ?? message.reasoning ?? "")
+                                if !thought.isEmpty { continuation.yield(.text(thought)) }
+                                let answer = reasoning.answer(message.content ?? "")
+                                if !answer.isEmpty { continuation.yield(.text(answer)) }
+                                // Not numbered here, as streamed ones are.
+                                assembler.ingest((message.toolCalls ?? []).enumerated().map { index, call in
+                                    OpenAIStreamChunk.OpenAIToolCall(index: index, id: call.id, type: call.type, function: call.function)
+                                })
+                            }
+                        }
+                    }
                     let closing = reasoning.close()
                     if !closing.isEmpty {
                         continuation.yield(.text(closing))
@@ -396,6 +437,23 @@ actor OpenAICompatibleService: AIServiceProtocol {
                 task.cancel()
             }
         }
+    }
+
+    /// The start of what a refusal says.
+    private nonisolated static func errorBody(of bytes: URLSession.AsyncBytes) async throws -> String {
+        var body = ""
+        for try await line in bytes.serverLines {
+            body += line + "\n"
+            if body.utf8.count > 4096 { break }
+        }
+        return body
+    }
+
+    /// Whether a refusal is about streaming itself, rather than about asking
+    /// for token counts with it.
+    nonisolated static func refusesStreaming(_ errorBody: String) -> Bool {
+        guard let message = ServerErrorText.message(in: errorBody)?.lowercased() else { return false }
+        return message.contains("stream") && !message.contains("stream_options")
     }
 
     nonisolated func generateOnce(prompt: String, systemPrompt: String?, modelOverride: String?, parameters: AIParameters?, tools: [AITool]?) async throws -> String {
@@ -542,6 +600,22 @@ nonisolated struct OpenAIStreamChunk: Decodable, Sendable {
     nonisolated struct OpenAIFunctionCall: Decodable, Sendable {
         let name: String?
         let arguments: String?
+    }
+}
+
+/// An answer sent in one piece rather than streamed.
+nonisolated struct OpenAIWholeAnswer: Decodable, Sendable {
+    let choices: [Choice]
+    let usage: OpenAIStreamChunk.OpenAIUsage?
+
+    nonisolated struct Choice: Decodable, Sendable {
+        let message: OpenAIStreamChunk.OpenAIStreamDelta
+        let finishReason: String?
+
+        enum CodingKeys: String, CodingKey {
+            case message
+            case finishReason = "finish_reason"
+        }
     }
 }
 
