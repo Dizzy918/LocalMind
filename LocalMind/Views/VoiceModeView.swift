@@ -160,8 +160,16 @@ struct VoiceModeView: View {
         .contentShape(Circle())
     }
 
+    /// What the orb shows. A microphone that couldn't start, or stopped on
+    /// its own with nothing heard, still said "Listening…" over the error.
+    private var shownPhase: Phase {
+        let micIsOff = phase == .listening && !voiceManager.isRecording && !voiceManager.isStarting
+            && voiceManager.transcribedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return micIsOff ? .idle : phase
+    }
+
     private var orbColor: Color {
-        switch phase {
+        switch shownPhase {
         case .idle: return AppTheme.Colors.textTertiary
         case .listening: return .blue
         case .thinking: return .purple
@@ -170,7 +178,7 @@ struct VoiceModeView: View {
     }
 
     private var orbIcon: String {
-        switch phase {
+        switch shownPhase {
         case .idle: return "mic.slash"
         case .listening: return "mic.fill"
         case .thinking: return "brain"
@@ -184,7 +192,7 @@ struct VoiceModeView: View {
     }
 
     private var phaseLabel: String {
-        switch phase {
+        switch shownPhase {
         case .idle: return "Paused"
         case .listening: return "Listening…"
         case .thinking: return "Thinking…"
@@ -193,7 +201,7 @@ struct VoiceModeView: View {
     }
 
     private var orbHelp: String {
-        switch phase {
+        switch shownPhase {
         case .idle: return "Start listening"
         case .listening: return "Send now"
         case .thinking: return "Stop the answer"

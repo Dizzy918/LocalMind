@@ -120,6 +120,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Voice Mode: when the microphone is off (no permission, or it stopped hearing anything) the orb shows it as paused instead of listening
 - Shell code: `$#`, `${#name}` and `${path##*/}` no longer grey out the rest of the line as a comment
 - Long chats in Cyrillic, Greek, Arabic, Hebrew, Hindi or Thai are trimmed to what the model can read; their size was underestimated, by up to half, so the oldest part, instructions included, could be cut off by the server
 - Your Documents: passages the embedding model can't read (other languages, tables of numbers) are kept and found by their words, instead of being dropped or keeping the document from being added
