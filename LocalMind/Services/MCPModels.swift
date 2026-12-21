@@ -206,16 +206,86 @@ nonisolated struct MCPListToolsResponse: Codable, Sendable {
     let nextCursor: String?
 }
 
-nonisolated struct MCPCallToolResponse: Codable, Sendable {
+nonisolated struct MCPCallToolResponse: Decodable, Sendable {
     let content: [MCPToolContent]
     let isError: Bool?
+
+    private enum CodingKeys: String, CodingKey { case content, isError, structuredContent }
+
+    /// Servers may send their result as data (`structuredContent`), and are
+    /// only advised to repeat it as text. When they don't, the data stands in.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        isError = try container.decodeIfPresent(Bool.self, forKey: .isError)
+        let structured = try container.decodeIfPresent(AnyCodable.self, forKey: .structuredContent)
+        let blocks = try container.decodeIfPresent([MCPToolContent].self, forKey: .content)
+        if let blocks, !blocks.isEmpty || structured == nil {
+            content = blocks
+        } else if let structured, let json = try? JSONEncoder().encode(structured) {
+            content = [MCPToolContent(type: "text", text: String(decoding: json, as: UTF8.self), data: nil, mimeType: nil)]
+        } else {
+            throw DecodingError.keyNotFound(CodingKeys.content, .init(
+                codingPath: container.codingPath, debugDescription: "The tool's answer has no content."
+            ))
+        }
+    }
 }
 
-nonisolated struct MCPToolContent: Codable, Sendable {
+nonisolated struct MCPToolContent: Decodable, Sendable {
     let type: String
+    /// What the model reads: the block's text, or for other kinds of block
+    /// the text of the file in it or a line saying what came back.
     let text: String?
     let data: String?
     let mimeType: String?
+
+    init(type: String, text: String?, data: String?, mimeType: String?) {
+        self.type = type
+        self.text = text
+        self.data = data
+        self.mimeType = mimeType
+    }
+
+    private enum CodingKeys: String, CodingKey { case type, text, data, mimeType, resource, uri, name, description }
+
+    private nonisolated struct Resource: Decodable {
+        let uri: String?
+        let mimeType: String?
+        let text: String?
+    }
+
+    /// Only text blocks used to be read. A tool that answered with a file's
+    /// contents, a link or a picture was reported to the model as having
+    /// returned nothing.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        type = try container.decode(String.self, forKey: .type)
+        data = try container.decodeIfPresent(String.self, forKey: .data)
+        let ownType = try container.decodeIfPresent(String.self, forKey: .mimeType)
+        let ownText = try container.decodeIfPresent(String.self, forKey: .text)
+        switch type {
+        case "resource":
+            let resource = try container.decodeIfPresent(Resource.self, forKey: .resource)
+            mimeType = ownType ?? resource?.mimeType
+            text = ownText ?? resource?.text ?? resource?.uri.map {
+                "[A file that isn't text was returned: \($0)]"
+            }
+        case "resource_link":
+            mimeType = ownType
+            let uri = try container.decodeIfPresent(String.self, forKey: .uri) ?? ""
+            let parts = [
+                try container.decodeIfPresent(String.self, forKey: .name),
+                try container.decodeIfPresent(String.self, forKey: .description),
+            ].compactMap { $0 }.filter { !$0.isEmpty }
+            text = ownText ?? (parts.isEmpty ? uri : "\(parts.joined(separator: " - ")): \(uri)")
+        case "image", "audio":
+            mimeType = ownType
+            text = ownText ?? "[\(type == "image" ? "An image" : "Audio") was returned, which can't be read here]"
+        default:
+            mimeType = ownType
+            text = ownText
+        }
+    }
 }
 
 // MARK: - Server Configuration

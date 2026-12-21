@@ -118,6 +118,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- MCP tools that answer with a file, a link, a picture or only data are read; the model used to be told they returned nothing
+- Remote MCP servers are asked for a protocol version that covers their transport and are told the agreed one, and a sign-in the server turns down early is renewed instead of asking you to sign in again
 - Signing in to a remote MCP server opens only web addresses: a server could name a file or another app's link as its sign-in page, and macOS would have opened it
 - Remote MCP servers that sign in through Microsoft Entra, Keycloak and other services with a path in their address are found, ask only for the permissions the server lists, and work when the service calls its token "bearer" in lower case
 - **Ask LocalMind** in Shortcuts returns an answer that opens with ⚠️ instead of reporting it as a failure

@@ -262,6 +262,14 @@ final class MCPOAuthTokenTests: XCTestCase {
         XCTAssertFalse(token.isExpired(now: now, leeway: 10))
     }
 
+    func testATokenTheServerRefusedIsRenewedBeforeItExpires() {
+        let token = MCPOAuthToken(accessToken: "abc")
+        XCTAssertFalse(token.needsRefresh(refused: nil))
+        XCTAssertFalse(token.needsRefresh(refused: "older"))
+        XCTAssertTrue(token.needsRefresh(refused: "abc"))
+        XCTAssertTrue(MCPOAuthToken(accessToken: "abc", expiresAt: .distantPast).needsRefresh(refused: nil))
+    }
+
     func testAuthorizationHeaderDefaultsToBearer() {
         XCTAssertEqual(MCPOAuthToken(accessToken: "abc", tokenType: "").authorizationHeader, "Bearer abc")
         XCTAssertEqual(MCPOAuthToken(accessToken: "abc", tokenType: "bearer").authorizationHeader, "Bearer abc")

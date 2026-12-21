@@ -170,6 +170,57 @@ final class MCPHTTPSessionTests: XCTestCase {
         await client.disconnect()
     }
 
+    func testRequestsAfterTheHandshakeNameTheAgreedVersion() async throws {
+        let client = try await connect()
+        _ = try await client.callTool(name: "count", arguments: [:])
+        await client.disconnect()
+
+        let posts = (server?.receivedHeaders ?? []).filter { $0.hasPrefix("POST ") }.map { $0.lowercased() }
+        XCTAssertFalse(posts.first?.contains("mcp-protocol-version") ?? true, "nothing is agreed on yet")
+        XCTAssertTrue(posts.last?.contains("mcp-protocol-version: 2024-11-05") ?? false, "the server's choice")
+    }
+
+    func testMessagesSentTogetherAreReadOneByOne() async throws {
+        let client = try await connect { _, id in
+            ScriptedHTTPServer.json("""
+            [{"jsonrpc":"2.0","method":"notifications/message","params":{"level":"info","data":"x"}},\(Self.result("both", id: id))]
+            """)
+        }
+        let content = try await client.callTool(name: "batch", arguments: [:])
+        XCTAssertEqual(content.compactMap(\.text), ["both"])
+        await client.disconnect()
+    }
+
+    func testFilesLinksAndPicturesFromAToolSayWhatTheyAre() throws {
+        let answer = try JSONDecoder().decode(MCPCallToolResponse.self, from: Data("""
+        {"content": [
+            {"type": "resource", "resource": {"uri": "file:///a.txt", "mimeType": "text/plain", "text": "Hello"}},
+            {"type": "resource", "resource": {"uri": "file:///a.bin", "blob": "AAAA"}},
+            {"type": "resource_link", "uri": "https://example.com/b", "name": "b.md", "description": "Notes"},
+            {"type": "image", "data": "AAAA", "mimeType": "image/png"},
+            {"type": "text", "text": "Done"}
+        ]}
+        """.utf8))
+        XCTAssertEqual(answer.content.map(\.text), [
+            "Hello",
+            "[A file that isn't text was returned: file:///a.bin]",
+            "b.md - Notes: https://example.com/b",
+            "[An image was returned, which can't be read here]",
+            "Done",
+        ])
+    }
+
+    func testAnAnswerThatIsOnlyDataIsReadAsText() throws {
+        func text(_ json: String) throws -> [String?] {
+            try JSONDecoder().decode(MCPCallToolResponse.self, from: Data(json.utf8)).content.map(\.text)
+        }
+        XCTAssertEqual(try text(#"{"structuredContent": {"count": 3}}"#), [#"{"count":3}"#])
+        XCTAssertEqual(try text(#"{"content": [], "structuredContent": {"count": 3}}"#), [#"{"count":3}"#])
+        XCTAssertEqual(try text(#"{"content": [{"type": "text", "text": "3"}], "structuredContent": {"count": 3}}"#), ["3"])
+        XCTAssertEqual(try text(#"{"content": []}"#), [])
+        XCTAssertThrowsError(try text("{}"))
+    }
+
     func testAFailedCallLeavesTheOthersRunning() async throws {
         let client = try await connect { tool, id in
             if tool == "bad" { return ScriptedHTTPServer.json(#"{"error":"boom"}"#, status: 500) }

@@ -178,6 +178,12 @@ nonisolated struct MCPOAuthToken: Codable, Sendable, Equatable {
         return now.addingTimeInterval(leeway) >= expiresAt
     }
 
+    /// Whether to get a new one before sending it: it's about to expire, or
+    /// it's the one the server has just `refused`.
+    func needsRefresh(refused: String?) -> Bool {
+        isExpired() || accessToken == refused
+    }
+
     /// Many authorization servers call the type "bearer", and many MCP
     /// servers accept only "Bearer" in the header.
     var authorizationHeader: String {
@@ -444,9 +450,12 @@ final class MCPOAuthService {
     /// metadata and reading the registered client back from defaults —
     /// otherwise the stale token is sent and the server rejects every call
     /// until the user signs in again.
-    func validToken(for serverName: String, serverURL: URL? = nil) async -> MCPOAuthToken? {
+    ///
+    /// `refused` is an access token the server turned down, though it didn't
+    /// look expired: it was revoked, or came without a lifetime.
+    func validToken(for serverName: String, serverURL: URL? = nil, refused: String? = nil) async -> MCPOAuthToken? {
         guard let stored = MCPTokenStore.load(for: serverName) else { return nil }
-        guard stored.isExpired(), let refresh = stored.refreshToken else { return stored }
+        guard stored.needsRefresh(refused: refused), let refresh = stored.refreshToken else { return stored }
 
         let refreshed = await refreshes.run(serverName) {
             await self.refresh(with: refresh, for: serverName, serverURL: serverURL)

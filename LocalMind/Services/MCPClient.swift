@@ -149,6 +149,16 @@ actor MCPClient: Sendable {
     // HTTP transport state (Streamable HTTP per MCP spec).
     private var httpURL: URL?
     private var httpExtraHeaders: [String: String] = [:]
+    /// The protocol version agreed on with a remote server, which it expects
+    /// to be told with every request after the handshake.
+    private var httpProtocolVersion: String?
+
+    /// Whether the user typed an Authorization header of their own. Header
+    /// names ignore case: "authorization" used to go unnoticed, and a token
+    /// from an earlier sign-in was sent in its place.
+    private var hasOwnAuthorization: Bool {
+        httpExtraHeaders.keys.contains { $0.caseInsensitiveCompare("Authorization") == .orderedSame }
+    }
     private var httpSessionID: String?
     /// A fresh initialize in progress after the server forgot our session;
     /// requests that hit the same 404 meanwhile wait for it.
@@ -312,7 +322,8 @@ actor MCPClient: Sendable {
         request.timeoutInterval = 5
         for (name, value) in httpExtraHeaders { request.setValue(value, forHTTPHeaderField: name) }
         request.setValue(sessionID, forHTTPHeaderField: "Mcp-Session-Id")
-        if httpExtraHeaders["Authorization"] == nil,
+        if let httpProtocolVersion { request.setValue(httpProtocolVersion, forHTTPHeaderField: "MCP-Protocol-Version") }
+        if !hasOwnAuthorization,
            let token = MCPTokenStore.load(for: config.name), !token.isExpired() {
             request.setValue(token.authorizationHeader, forHTTPHeaderField: "Authorization")
         }
@@ -567,6 +578,7 @@ actor MCPClient: Sendable {
         httpURL = parsed
         httpExtraHeaders = headers ?? [:]
         httpSessionID = nil
+        httpProtocolVersion = nil
         // No socket to open — the initialize handshake driven by connect()
         // will perform the first POST and surface any reachability errors.
     }
@@ -588,8 +600,18 @@ actor MCPClient: Sendable {
 
     private func handleIncomingLine(_ line: String) async {
         // Anything that isn't JSON-RPC (log noise on stdout, say) is ignored.
-        guard let data = line.data(using: .utf8),
-              let envelope = try? decoder.decode(JSONRPCEnvelope.self, from: data) else { return }
+        guard let data = line.data(using: .utf8) else { return }
+        // Protocol version 2025-03-26 lets a server send several messages
+        // together, as an array.
+        if line.first(where: { !$0.isWhitespace }) == "[" {
+            guard let messages = try? decoder.decode([AnyCodable].self, from: data) else { return }
+            for message in messages {
+                guard message.value is [String: Any], let json = try? encoder.encode(message) else { continue }
+                await handleIncomingLine(String(decoding: json, as: UTF8.self))
+            }
+            return
+        }
+        guard let envelope = try? decoder.decode(JSONRPCEnvelope.self, from: data) else { return }
 
         // A message with a method comes from the server's side of the
         // conversation: a request of its own (with an id) or a notification.
@@ -665,8 +687,14 @@ actor MCPClient: Sendable {
     }
 
     private func sendInitialize() async throws -> MCPInitializeResponse {
+        // Remote servers are asked for a version that has the transport they
+        // speak: the oldest one, asked for before, predates it, and a server
+        // may turn it down. Either way the server answers with its choice.
+        var isRemote = false
+        if case .http = config.transport { isRemote = true }
+        httpProtocolVersion = nil
         let request = MCPInitializeRequest(
-            protocolVersion: "2024-11-05",
+            protocolVersion: isRemote ? "2025-06-18" : "2024-11-05",
             // No roots: LocalMind has none to offer. Claiming the capability
             // invited servers to ask for them, and the request went unanswered.
             capabilities: MCPClientCapabilities(roots: nil, sampling: nil),
@@ -697,7 +725,9 @@ actor MCPClient: Sendable {
             throw MCPError.serverError("Empty initialize response")
         }
         let data = try encoder.encode(result)
-        return try decoder.decode(MCPInitializeResponse.self, from: data)
+        let answer = try decoder.decode(MCPInitializeResponse.self, from: data)
+        if isRemote { httpProtocolVersion = answer.protocolVersion }
+        return answer
     }
 
     /// Sends a JSON-RPC request and waits for its response, failing after
@@ -771,7 +801,9 @@ actor MCPClient: Sendable {
     /// which transport it's running on. Supports both plain JSON responses
     /// and SSE streams (which a Streamable-HTTP server can return when it
     /// wants to push multiple events for a single request).
-    private func performHTTPPost(body: Data, requestID: JSONRPCID? = nil, isRetry: Bool = false) async {
+    private func performHTTPPost(
+        body: Data, requestID: JSONRPCID? = nil, isRetry: Bool = false, refusedToken: String? = nil
+    ) async {
         guard let url = httpURL else { return }
         let sentSessionID = httpSessionID
         var req = URLRequest(url: url)
@@ -783,9 +815,12 @@ actor MCPClient: Sendable {
         // A bearer token from an OAuth sign-in, refreshed if it's near expiry.
         // A user-supplied Authorization header still wins, so an API key typed
         // in by hand keeps working.
-        if httpExtraHeaders["Authorization"] == nil {
+        if let httpProtocolVersion { req.setValue(httpProtocolVersion, forHTTPHeaderField: "MCP-Protocol-Version") }
+        var sentToken: String?
+        if !hasOwnAuthorization {
             let serverName = config.name
-            if let token = await MCPOAuthService.shared.validToken(for: serverName, serverURL: url) {
+            if let token = await MCPOAuthService.shared.validToken(for: serverName, serverURL: url, refused: refusedToken) {
+                sentToken = token.accessToken
                 req.setValue(token.authorizationHeader, forHTTPHeaderField: "Authorization")
             }
         }
@@ -814,6 +849,16 @@ actor MCPClient: Sendable {
                         "The server ended the session and a new one couldn't be started. Use Reconnect on this server in Settings → MCP."
                     ))
                 }
+                return
+            }
+
+            // The sign-in's token was turned down before it looked expired:
+            // get a new one and ask again, once. This used to ask the user to
+            // sign in again each time.
+            if http.statusCode == 401, let sentToken, refusedToken == nil,
+               let renewed = await MCPOAuthService.shared.validToken(for: config.name, serverURL: url, refused: sentToken),
+               renewed.accessToken != sentToken {
+                await performHTTPPost(body: body, requestID: requestID, isRetry: isRetry, refusedToken: sentToken)
                 return
             }
 
