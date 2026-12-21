@@ -216,9 +216,14 @@ struct BubbleView: View {
         // An answer read here isn't new: no unread dot left in the sidebar.
         .onChange(of: isStreaming) { _, streaming in
             guard !streaming, let id = selectedConversationID,
-                  BubbleWindowController.shared.window?.isVisible == true else { return }
+                  BubbleWindowController.shared.isShowing(id) else { return }
             generationService.markSeen(id)
         }
+        .onChange(of: selectedConversationID, initial: true) { _, id in
+            BubbleWindowController.shared.conversationID = id
+        }
+        // Esc puts it away, as it does Spotlight.
+        .onExitCommand(perform: onClose)
         // What one person was asking isn't left there for the next.
         .onReceive(NotificationCenter.default.publisher(for: .profileSignedOut)) { _ in
             inputText = ""

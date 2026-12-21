@@ -87,6 +87,16 @@ class BubbleWindowController: NSWindowController {
         NotificationCenter.default.post(name: .bubbleDidShow, object: nil)
     }
 
+    /// The chat the bubble has open, kept by its view.
+    var conversationID: UUID?
+
+    /// Whether that chat is in front of the user: open here, and not behind
+    /// another app's window.
+    func isShowing(_ id: UUID) -> Bool {
+        guard id == conversationID, let window else { return false }
+        return window.isVisible && window.occlusionState.contains(.visible)
+    }
+
     func hide() {
         window?.orderOut(nil)
     }

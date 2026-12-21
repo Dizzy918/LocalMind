@@ -41,8 +41,11 @@ final class AnswerNotifier {
         // chat's title and the answer's first line.
         if let owner = conversation.profileID,
            owner.uuidString != UserDefaults.standard.string(forKey: "activeProfileID") { return }
+        // On screen in the floating bubble, which shows over other apps:
+        // it's being read already.
+        guard !BubbleWindowController.shared.isShowing(conversation.id) else { return }
         finishedWhileAway.insert(conversation.id)
-        NSApplication.shared.dockTile.badgeLabel = String(finishedWhileAway.count)
+        updateBadge()
 
         guard UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true else { return }
         let content = UNMutableNotificationContent()
@@ -61,13 +64,19 @@ final class AnswerNotifier {
     /// or a chat that's gone.
     func withdraw(conversationID: UUID) {
         guard NSClassFromString("XCTestCase") == nil else { return }
+        // Read from the bubble, or deleted: the Dock icon kept counting it.
+        if finishedWhileAway.remove(conversationID) != nil { updateBadge() }
         UNUserNotificationCenter.current()
             .removeDeliveredNotifications(withIdentifiers: ["answer-\(conversationID.uuidString)"])
     }
 
     private func appBecameActive() {
         finishedWhileAway.removeAll()
-        NSApplication.shared.dockTile.badgeLabel = nil
+        updateBadge()
+    }
+
+    private func updateBadge() {
+        NSApplication.shared.dockTile.badgeLabel = finishedWhileAway.isEmpty ? nil : String(finishedWhileAway.count)
     }
 
     /// The start of an answer on one line, without its thinking or Markdown.
