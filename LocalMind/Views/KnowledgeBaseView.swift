@@ -362,7 +362,7 @@ struct KnowledgeBaseView: View {
                 Text("Embedding")
                     .font(AppTheme.Typography.captionSecondary)
                     .foregroundStyle(.secondary)
-                Picker("", selection: $embeddingProvider) {
+                Picker("Embedding", selection: $embeddingProvider) {
                     Text("On-device (Apple)").tag("apple")
                     Text("Ollama (nomic-embed-text)").tag("ollama")
                 }

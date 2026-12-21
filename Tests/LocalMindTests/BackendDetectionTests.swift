@@ -53,6 +53,23 @@ final class BackendDetectionTests: XCTestCase {
         XCTAssertFalse(manager.isCheckingAvailability)
     }
 
+    func testAnAgentsModelIsAskedForOnlyWhereItCanBe() async throws {
+        defaults.set(try address(model: "m1"), forKey: "openAIServerURL")
+        let manager = AIServiceManager(defaults: defaults)
+        await manager.detectAndConnect()
+        let current = try XCTUnwrap(manager.currentService)
+
+        var agent = Agent(name: "A", systemPrompt: "x", modelID: "m1")
+        XCTAssertEqual(manager.model(for: agent, on: current), "m1")
+        // Ollama's model, with Ollama off and this server standing in.
+        agent.modelID = "qwen3:8b"
+        agent.backend = .ollama
+        XCTAssertNil(manager.model(for: agent, on: current))
+        // With Ollama answering, it's Ollama's to judge.
+        XCTAssertEqual(manager.model(for: agent, on: MockAIService()), "qwen3:8b")
+        XCTAssertNil(manager.model(for: nil, on: current))
+    }
+
     func testTheLastAddressEnteredWinsOverASlowerEarlierOne() async throws {
         let slow = try address(model: "slow", delay: 0.6)
         let quick = try address(model: "quick")

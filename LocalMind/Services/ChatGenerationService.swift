@@ -534,7 +534,12 @@ final class ChatGenerationService {
         live[conversationID]?.agentEmoji = agent?.emoji
 
         // Resolve the service, honouring a cross-backend pin.
-        guard let service = await aiManager.service(matching: agent?.backend) else {
+        // A model picked for this chat, or for this one answer, comes from
+        // the current backend's list and is asked for there: an agent's own
+        // backend used to be sent the name, and didn't know it.
+        let chosenModel = oneShotModel ?? conversation.modelOverride
+        let isOffered = chosenModel.map { aiManager.allAvailableModelIDs.contains($0) } ?? false
+        guard let service = await aiManager.service(matching: isOffered ? nil : agent?.backend) else {
             let error = AIServiceError.noBackendAvailable
             appendFailure("⚠️ \(error.localizedDescription)\n\n💡 \(error.recoverySuggestion ?? "")")
             return
@@ -629,21 +634,8 @@ final class ChatGenerationService {
         }
 
         // Model resolution, most specific first: one-shot > conversation pin >
-        // agent pin > global. An agent pinned to another backend passes its
-        // model straight through (that backend's server validates it); an
-        // agent on the current backend only applies its model when the
-        // backend actually offers it.
-        let agentModel: String?
-        if let pinned = agent?.modelID {
-            if agent?.backend != nil, agent?.backend != aiManager.currentBackend {
-                agentModel = pinned
-            } else {
-                agentModel = aiManager.allAvailableModelIDs.contains(pinned) ? pinned : nil
-            }
-        } else {
-            agentModel = nil
-        }
-        let effectiveModel = oneShotModel ?? conversation.modelOverride ?? agentModel
+        // agent pin > global.
+        let effectiveModel = chosenModel ?? aiManager.model(for: agent, on: service)
 
         // Tools: agents can disable them outright or limit them to a named
         // subset. MCP execution is backend-independent, so cross-backend

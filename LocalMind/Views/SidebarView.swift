@@ -95,13 +95,19 @@ struct SidebarView: View {
     /// The chats the list shows, in its order: the selected section's, or
     /// the search's results.
     private var listedConversations: [Conversation] {
-        searchQuery.isEmpty
-            ? dataStore.conversationsForSelection(selectedSelection, tag: activeTag)
-            : dataStore.searchConversations(query: searchQuery)
+        isSearching
+            ? dataStore.searchConversations(query: searchQuery)
+            : dataStore.conversationsForSelection(selectedSelection, tag: activeTag)
+    }
+
+    /// Whether there's something to search for. A space on its own used to
+    /// empty the list, with "No results found".
+    private var isSearching: Bool {
+        !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var emptyListMessage: String {
-        if !searchQuery.isEmpty { return "No results found" }
+        if isSearching { return "No results found" }
         if let activeTag { return "No conversations tagged “\(activeTag)” here" }
         return "No conversations yet"
     }
@@ -691,7 +697,7 @@ struct SidebarView: View {
                 .padding(.top, AppTheme.Spacing.md)
             }
 
-            if !isCompact, searchQuery.isEmpty, !dataStore.allTags.isEmpty {
+            if !isCompact, !isSearching, !dataStore.allTags.isEmpty {
                 tagFilterBar
             }
 
@@ -709,7 +715,7 @@ struct SidebarView: View {
                                         .multilineTextAlignment(.center)
                                     // A tag filter that hides everything used to
                                     // read "No conversations yet".
-                                    if searchQuery.isEmpty, activeTag != nil {
+                                    if !isSearching, activeTag != nil {
                                         Button("Show all") { activeTag = nil }
                                             .buttonStyle(.link)
                                             .font(AppTheme.Typography.captionSecondary)
@@ -722,7 +728,7 @@ struct SidebarView: View {
                             // aren't pinned first, so they're grouped by date alone.
                             let grouper = Conversation.ListGrouper()
                             let groups = conversations.map {
-                                grouper.group(lastActive: $0.updatedAt, isPinned: searchQuery.isEmpty && $0.isPinned)
+                                grouper.group(lastActive: $0.updatedAt, isPinned: !isSearching && $0.isPinned)
                             }
                             ForEach(Array(conversations.enumerated()), id: \.element.id) { index, conversation in
                                 if !isCompact, index == 0 || groups[index] != groups[index - 1] {
@@ -746,7 +752,7 @@ struct SidebarView: View {
                                     ) {
                                         // Opened from a search: the chat finds
                                         // the words in it.
-                                        if !searchQuery.isEmpty {
+                                        if isSearching {
                                             PendingChatFind.queries[conversation.id] = searchQuery
                                             NotificationCenter.default.post(name: .findInConversation, object: conversation.id)
                                         }
@@ -754,7 +760,7 @@ struct SidebarView: View {
                                             selectedConversationID = conversation.id
                                         }
                                     }
-                                    if !isCompact, !searchQuery.isEmpty,
+                                    if !isCompact, isSearching,
                                        let snippet = dataStore.searchSnippet(for: conversation, query: searchQuery) {
                                         SearchSnippetView(snippet: snippet, term: searchQuery)
                                             .padding(.leading, AppTheme.Spacing.lg)
@@ -879,7 +885,7 @@ struct SidebarView: View {
 
                         // Archived chats stay out of the list but within reach;
                         // archiving used to leave search as the only way back.
-                        let archived = searchQuery.isEmpty && !isCompact && activeTag == nil
+                        let archived = !isSearching && !isCompact && activeTag == nil
                             ? dataStore.archivedConversations(for: selectedSelection) : []
                         if !archived.isEmpty {
                             archivedHeader(archived)
@@ -1108,7 +1114,7 @@ struct SidebarView: View {
     @ViewBuilder
     private var modelSelector: some View {
         if aiManager.currentBackend == .ollama && !aiManager.availableModels.isEmpty {
-            Picker("", selection: Binding(
+            Picker("Model", selection: Binding(
                 get: { aiManager.selectedOllamaModel },
                 set: { newValue in
                     Task { await aiManager.selectModel(newValue, for: .ollama) }
@@ -1123,7 +1129,7 @@ struct SidebarView: View {
             .controlSize(.small)
             .frame(maxWidth: 120)
         } else if aiManager.currentBackend == .openAICompatible && !aiManager.availableOpenAIModels.isEmpty {
-            Picker("", selection: Binding(
+            Picker("Model", selection: Binding(
                 get: { aiManager.selectedOpenAIModel },
                 set: { newValue in
                     Task { await aiManager.selectModel(newValue, for: .openAICompatible) }

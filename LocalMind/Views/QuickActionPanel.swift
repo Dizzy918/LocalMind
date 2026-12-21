@@ -82,10 +82,9 @@ struct QuickActionPanel: View {
                 
                 if !inputText.isEmpty || !resultText.isEmpty {
                     Button {
-                        currentTask?.cancel()
-                        currentTask = nil
-                        activeRunID = nil
-                        isGenerating = false
+                        // Keeps what has arrived in the saved chat, as Stop
+                        // does; it was left with a question and no answer.
+                        if isGenerating { stopGenerating() }
                         inputText = ""
                         resultText = ""
                         currentConversation = nil // Reset for next time
@@ -206,6 +205,8 @@ struct QuickActionPanel: View {
                             if let clipboard = getClipboard() {
                                 inputText = "Summarize this: " + clipboard
                                 processInput()
+                            } else {
+                                resultText = Self.nothingCopied
                             }
                         }
                         
@@ -213,6 +214,8 @@ struct QuickActionPanel: View {
                             if let clipboard = getClipboard() {
                                 inputText = "Fix the grammar and spelling of this text: " + clipboard
                                 processInput()
+                            } else {
+                                resultText = Self.nothingCopied
                             }
                         }
                         
@@ -276,7 +279,7 @@ struct QuickActionPanel: View {
                     // Bound to the manager, not to UserDefaults: the manager
                     // reads the default only at launch, so writing it here
                     // changed the picker and nothing else.
-                    Picker("", selection: Binding(
+                    Picker("Model", selection: Binding(
                         get: { aiManager.selectedOllamaModel },
                         set: { newValue in
                             Task { await aiManager.selectModel(newValue, for: .ollama) }
@@ -365,9 +368,14 @@ struct QuickActionPanel: View {
         }
     }
     
+    private static let nothingCopied = "⚠️ There's no text on the clipboard. Copy some, then try again."
+
+    /// The copied text; nil when there is none, or only spaces.
     private func getClipboard() -> String? {
         #if os(macOS)
-        return NSPasteboard.general.string(forType: .string)
+        guard let text = NSPasteboard.general.string(forType: .string),
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return text
         #else
         return UIPasteboard.general.string
         #endif

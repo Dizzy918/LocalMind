@@ -773,11 +773,17 @@ struct ChatView: View {
                         .font(AppTheme.Typography.captionSecondary)
                         .foregroundStyle(AppTheme.Colors.textTertiary)
                         .tracking(1.2)
-                    Picker("", selection: Binding(
+                    Picker("Model", selection: Binding(
                         get: { conversation.modelOverride ?? "" },
                         set: { conversation.modelOverride = $0.isEmpty ? nil : $0 }
                     )) {
                         Text("Default (\(globalModelLabel))").tag("")
+                        // Deleted since, or on another backend: the picker
+                        // was blank, with no sign of what the chat is set to.
+                        if let chosen = conversation.modelOverride, !chosen.isEmpty,
+                           !aiManager.allAvailableModelIDs.contains(chosen) {
+                            Text("\(chosen) (unavailable)").tag(chosen)
+                        }
                         ForEach(aiManager.allAvailableModelIDs, id: \.self) { model in
                             Text(model).tag(model)
                         }
@@ -2899,7 +2905,7 @@ struct ModelCompareView: View {
                         .font(AppTheme.Typography.caption)
                         .foregroundStyle(.secondary)
                 } else {
-                    Picker("", selection: $selectedModel) {
+                    Picker("Model to compare", selection: $selectedModel) {
                         ForEach(candidateModels, id: \.self) { Text($0).tag($0) }
                     }
                     .labelsHidden()
@@ -2959,6 +2965,7 @@ struct ModelCompareView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
                     MessageMarkdownView(text: text)
+                        .environment(\.isTextArriving, accent && isGenerating)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }

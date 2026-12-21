@@ -118,7 +118,11 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
-- VoiceOver names every slider and text box in Settings, the editors and Voice Mode, and says which project, agent or duration is selected
+- Clearing the menu-bar quick panel mid-answer keeps what had arrived in the saved chat, and its clipboard actions say when nothing is copied instead of doing nothing
+- A space typed in the sidebar's search no longer empties the list
+- An agent whose own backend is off is answered by the current one with its default model, instead of failing on a model name it doesn't have; and a model picked for a chat works with an agent that has its own backend
+- A chat set to a model that's no longer there shows which one, instead of an empty menu
+- VoiceOver names every slider, menu and text box in Settings, the editors and Voice Mode, and says which project, agent or duration is selected
 - A chat's or an agent's temperature goes up to 2, as the one in Settings does; it stopped at 1
 - Esc and Return work in the custom tool editor
 - MCP tools that answer with a file, a link, a picture or only data are read; the model used to be told they returned nothing

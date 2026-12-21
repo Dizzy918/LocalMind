@@ -546,19 +546,6 @@ struct AgentTeamView: View {
 
         let personalContext = ProfileStore.currentPersonalContext()
 
-        // Cross-backend pins pass their model straight through (their own
-        // server validates it); same-backend pins only apply when the
-        // backend actually offers the model.
-        let model: String?
-        if let pinned = agent.modelID {
-            if let backend = agent.backend, backend != aiManager.currentBackend {
-                model = pinned
-            } else {
-                model = aiManager.allAvailableModelIDs.contains(pinned) ? pinned : nil
-            }
-        } else {
-            model = nil
-        }
         let parameters: AIParameters = {
             var params = aiManager.aiParameters
             if let temperature = agent.temperature {
@@ -612,7 +599,7 @@ struct AgentTeamView: View {
                     service: service,
                     messages: [ChatMessage(role: .user, content: userContent)],
                     systemPrompt: systemPrompt,
-                    modelOverride: model,
+                    modelOverride: aiManager.model(for: agent, on: service),
                     parameters: parameters,
                     tools: tools,
                     shouldContinue: { !Task.isCancelled },

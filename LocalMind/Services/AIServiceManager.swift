@@ -564,6 +564,17 @@ final class AIServiceManager {
         return currentService
     }
 
+    /// The model `agent` asks for, as `service` should be given it; nil for
+    /// the service's own default. A backend other than the current one checks
+    /// the name itself. The current one is only asked for a model it has:
+    /// when an agent's own backend was off, the service standing in for it
+    /// used to be asked for that backend's model, and failed.
+    func model(for agent: Agent?, on service: any AIServiceProtocol) -> String? {
+        guard let pinned = agent?.modelID else { return nil }
+        if service.backend != currentBackend { return pinned }
+        return allAvailableModelIDs.contains(pinned) ? pinned : nil
+    }
+
     /// Whether a specific backend is reachable right now. Used by the agent
     /// editor to hint at dead pins.
     func isBackendAvailable(_ backend: AIBackend) async -> Bool {

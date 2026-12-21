@@ -101,7 +101,7 @@ struct PipelineEditorView: View {
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(AppTheme.Colors.accentPrimary)
 
-                Picker("", selection: binding(for: step.id, \.agentID, default: nil)) {
+                Picker("Agent for step \(index + 1)", selection: binding(for: step.id, \.agentID, default: nil)) {
                     Text("Default assistant").tag(UUID?.none)
                     ForEach(dataStore.agents) { agent in
                         Text("\(agent.emoji) \(agent.name)").tag(Optional(agent.id))
@@ -493,16 +493,7 @@ struct PipelineRunnerView: View {
                 stepInputs[index] = userContent
                 let started = Date()
 
-                let model: String?
-                if let pinned = agent?.modelID {
-                    if let backend = agent?.backend, backend != aiManager.currentBackend {
-                        model = pinned
-                    } else {
-                        model = aiManager.allAvailableModelIDs.contains(pinned) ? pinned : nil
-                    }
-                } else {
-                    model = nil
-                }
+                let model = aiManager.model(for: agent, on: service)
                 let parameters: AIParameters = {
                     var params = aiManager.aiParameters
                     if let temperature = agent?.temperature {
