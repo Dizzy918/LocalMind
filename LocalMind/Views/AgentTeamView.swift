@@ -29,6 +29,9 @@ struct AgentTeamView: View {
         var text = ""
         var error: String?
         var isStreaming = true
+        /// What the answer came with — its sources, model, tools and
+        /// thinking — for the chat it can be opened as.
+        var details = AnswerDetails()
     }
 
     private static let maxAgents = 4
@@ -329,11 +332,13 @@ struct AgentTeamView: View {
                 if run.isStreaming {
                     ProgressView().controlSize(.mini)
                 } else {
-                    Text(aiManager.resolvedModelDescription(for: agent))
+                    // What did answer: with the agent's backend off, another
+                    // one stood in, and this still named the agent's own.
+                    Text(run.details.modelUsed ?? aiManager.resolvedModelDescription(for: agent))
                         .font(AppTheme.Typography.captionSecondary)
                         .foregroundStyle(AppTheme.Colors.textTertiary)
                         .lineLimit(1)
-                        .help("The backend and model this agent answered with")
+                        .help("The model this agent answered with")
                 }
             }
 
@@ -577,6 +582,9 @@ struct AgentTeamView: View {
                 }
                 return
             }
+            var details = AnswerDetails()
+            details.agentName = agent.name
+            details.agentEmoji = agent.emoji
             var systemPrompt = agent.systemPrompt
             if !personalContext.isEmpty {
                 systemPrompt = personalContext + "\n\n---\n\n" + systemPrompt
@@ -589,17 +597,21 @@ struct AgentTeamView: View {
                     collections: agent.knowledgeCollections
                 )
                 systemPrompt = KnowledgeHit.grounding(systemPrompt, in: hits)
+                if !hits.isEmpty { details.sources = hits.map(\.source) }
             }
+            let model = aiManager.model(for: agent, on: service)
+            details.modelUsed = model ?? aiManager.defaultModelLabel(for: service.backend)
+            let started = Date()
 
             do {
                 // Streams the answer and runs any tools the agent calls,
                 // feeding results back so the agent can actually use them (the
                 // arena runs tools without a per-agent approval prompt).
-                _ = try await aiManager.streamChatWithTools(
+                let outcome = try await aiManager.streamChatWithTools(
                     service: service,
                     messages: [ChatMessage(role: .user, content: userContent)],
                     systemPrompt: systemPrompt,
-                    modelOverride: aiManager.model(for: agent, on: service),
+                    modelOverride: model,
                     parameters: parameters,
                     tools: tools,
                     shouldContinue: { !Task.isCancelled },
@@ -607,6 +619,28 @@ struct AgentTeamView: View {
                         if runs[agent.id]?.id == runID { runs[agent.id]?.text += delta }
                     }
                 )
+                if !Task.isCancelled, runs[agent.id]?.id == runID {
+                    let parts = outcome.text.separatingThinkBlocks
+                    let seconds = Date().timeIntervalSince(started)
+                    details.reasoning = parts.reasoning
+                    if !outcome.toolRuns.isEmpty { details.toolRuns = outcome.toolRuns }
+                    details.generationSeconds = seconds
+                    details.promptTokens = outcome.usage?.promptTokens
+                    details.completionTokens = outcome.usage?.completionTokens
+                    details.tokensPerSecond = ChatGenerationService.tokensPerSecond(
+                        usage: outcome.usage, wallSeconds: seconds, displayText: outcome.displayText
+                    )
+                    if outcome.usage?.reachedLengthLimit == true { details.stoppedAtLengthLimit = true }
+                    // Without the "🔧 name" lines: they were copied, saved
+                    // and read by the other agents as part of the answer.
+                    runs[agent.id]?.text = parts.answer
+                    if parts.answer.isEmpty {
+                        // A blank column said nothing about why.
+                        runs[agent.id]?.error = parts.reasoning == nil
+                            ? "The model returned an empty answer. Run it again, or give this agent another model."
+                            : "The model finished thinking but didn't write an answer. Run it again, or raise the response length limit in Settings."
+                    }
+                }
             } catch {
                 if !Task.isCancelled, runs[agent.id]?.id == runID {
                     runs[agent.id]?.error = error.localizedDescription
@@ -616,8 +650,9 @@ struct AgentTeamView: View {
             // Drop hidden <think> reasoning so copies, saved chats, and
             // the synthesis prompt only carry the visible answer.
             if let raw = runs[agent.id]?.text {
-                runs[agent.id]?.text = raw.strippingThinkBlocks
+                runs[agent.id]?.text = ChatGenerationService.withoutToolMarkers(raw.strippingThinkBlocks)
             }
+            runs[agent.id]?.details = details
             runs[agent.id]?.isStreaming = false
         }
     }
@@ -738,6 +773,8 @@ struct AgentTeamView: View {
         // Labelled with the agent, like the answers that follow; it used to
         // read "LocalMind" above the agent's own words.
         var reply = ChatMessage(role: .assistant, content: answer)
+        // With the answer's sources, tools and model, as a chat answer has.
+        reply.details = runs[agent.id]?.details ?? AnswerDetails()
         reply.agentName = agent.name
         reply.agentEmoji = agent.emoji
         var conversation = Conversation(

@@ -552,6 +552,9 @@ struct PipelineRunnerView: View {
                 previousOutput = stepOutputs[index]
             }
             guard activeRunID == runID else { return }
+            // A step that failed part-way still has its thinking and the
+            // "🔧 name" lines in it, which were copied and saved as output.
+            stepOutputs = stepOutputs.map { ChatGenerationService.withoutToolMarkers($0.strippingThinkBlocks) }
             currentStep = -1
             isRunning = false
         }
