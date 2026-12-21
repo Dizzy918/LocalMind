@@ -118,6 +118,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Apple Intelligence passes tools their arguments reliably, knows about nested values and fixed choices, and no longer runs a tool with nothing when its arguments can't be read
 - Settings → AI Backend → Preferred Backend has an **Automatic** choice. It showed Apple Intelligence when nothing had been picked, whatever was connected, and there was no way back to automatic
 - Several tool calls sent at once to a server you signed in to refresh an expired sign-in once, not once each, which some servers answer by signing you out
 - Signing out of a tool server, or changing its address, while its sign-in is being refreshed no longer signs it back in

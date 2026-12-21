@@ -506,6 +506,8 @@ struct ChatView: View {
                 .foregroundStyle(AppTheme.Colors.textPrimary)
                 .lineLimit(1)
                 .onTapGesture(count: 2) { beginRenaming() }
+                // A double-click isn't something VoiceOver can do.
+                .accessibilityAction(named: "Rename") { beginRenaming() }
                 .contextMenu {
                     Button("Rename…") { beginRenaming() }
                     Button("Duplicate") {

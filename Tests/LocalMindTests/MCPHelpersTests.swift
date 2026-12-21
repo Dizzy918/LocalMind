@@ -504,3 +504,12 @@ final class MCPAddressTests: XCTestCase {
         XCTAssertNil(MCPService.address(of: local))
     }
 }
+
+final class JSONSchemaTypeTests: XCTestCase {
+    func testReadsASingleTypeOrTheOneBesideNull() {
+        XCTAssertEqual(JSONSchemaType.name(in: ["type": "integer"]), "integer")
+        XCTAssertEqual(JSONSchemaType.name(in: ["type": ["null", "number"]]), "number")
+        XCTAssertNil(JSONSchemaType.name(in: ["type": ["null"]]))
+        XCTAssertNil(JSONSchemaType.name(in: [:]))
+    }
+}

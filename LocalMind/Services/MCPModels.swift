@@ -539,3 +539,14 @@ nonisolated enum MCPSecretStore {
         return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
     }
 }
+
+/// The type a JSON Schema gives a value.
+nonisolated enum JSONSchemaType {
+    /// `"type"` is a name, or a list such as `["string", "null"]` for a value
+    /// that may be left empty; the first that isn't null counts.
+    static func name(in definition: [String: Any]) -> String? {
+        if let name = definition["type"] as? String { return name }
+        let names = (definition["type"] as? [Any])?.compactMap { $0 as? String }
+        return names?.first { $0 != "null" }
+    }
+}

@@ -44,8 +44,11 @@ final class MCPBridgeTool: FoundationModels.Tool, @unchecked Sendable {
         let argumentText = Self.jsonString(from: arguments)
         let started = Date()
         do {
-            let parsed = (argumentText.data(using: .utf8)
-                .flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]) ?? [:]
+            // Unreadable arguments are the model's mistake to hear about. The
+            // tool used to be run anyway, with none.
+            guard let parsed = try? JSONSerialization.jsonObject(with: Data(argumentText.utf8)) as? [String: Any] else {
+                throw AIServiceError.generationFailed("The arguments weren't a JSON object, so the tool wasn't run.")
+            }
             let content = try await Self.execute(name: name, arguments: parsed)
             let text = content.compactMap(\.text).joined(separator: "\n")
             let result = text.isEmpty ? "(empty result)" : text
@@ -96,25 +99,46 @@ final class MCPBridgeTool: FoundationModels.Tool, @unchecked Sendable {
     /// itself will validate anyway.
     private static func schema(named name: String, from input: AnyCodable) -> GenerationSchema? {
         let object = (input.value as? [String: Any]) ?? [:]
+        // With nested objects and choices spelled out, or without if the
+        // framework won't take them: a tool with a rougher description still
+        // beats one that's missing.
+        for detailed in [true, false] {
+            let root = DynamicGenerationSchema(
+                name: name, description: nil,
+                properties: fields(of: object, named: name, detailed: detailed)
+            )
+            if let schema = try? GenerationSchema(root: root, dependencies: []) { return schema }
+        }
+        return nil
+    }
+
+    private static func fields(of object: [String: Any], named name: String, detailed: Bool) -> [DynamicGenerationSchema.Property] {
         let properties = (object["properties"] as? [String: Any]) ?? [:]
         let required = Set((object["required"] as? [String]) ?? [])
-
-        let fields = properties.compactMap { key, raw -> DynamicGenerationSchema.Property? in
+        return properties.sorted { $0.key < $1.key }.map { key, raw in
             let definition = (raw as? [String: Any]) ?? [:]
             return DynamicGenerationSchema.Property(
                 name: key,
                 description: definition["description"] as? String,
-                schema: dynamicSchema(for: definition),
+                schema: dynamicSchema(for: definition, named: "\(name)_\(key)", detailed: detailed),
                 isOptional: !required.contains(key)
             )
         }
-
-        let root = DynamicGenerationSchema(name: name, description: nil, properties: fields)
-        return try? GenerationSchema(root: root, dependencies: [])
     }
 
-    private static func dynamicSchema(for definition: [String: Any]) -> DynamicGenerationSchema {
-        switch definition["type"] as? String {
+    /// `name` is the path to the value, since each named type in a schema
+    /// needs a name of its own.
+    private static func dynamicSchema(for definition: [String: Any], named name: String, detailed: Bool) -> DynamicGenerationSchema {
+        if detailed, let choices = definition["enum"] as? [String], !choices.isEmpty {
+            return DynamicGenerationSchema(name: name, description: nil, anyOf: choices)
+        }
+        switch JSONSchemaType.name(in: definition) {
+        case "object" where detailed && definition["properties"] is [String: Any]:
+            // These were asked for as text, which the server then refused.
+            return DynamicGenerationSchema(
+                name: name, description: nil,
+                properties: fields(of: definition, named: name, detailed: detailed)
+            )
         case "number":
             return DynamicGenerationSchema(type: Double.self)
         case "integer":
@@ -123,7 +147,7 @@ final class MCPBridgeTool: FoundationModels.Tool, @unchecked Sendable {
             return DynamicGenerationSchema(type: Bool.self)
         case "array":
             let items = (definition["items"] as? [String: Any]) ?? [:]
-            return DynamicGenerationSchema(arrayOf: dynamicSchema(for: items))
+            return DynamicGenerationSchema(arrayOf: dynamicSchema(for: items, named: "\(name)_item", detailed: detailed))
         default:
             return DynamicGenerationSchema(type: String.self)
         }
@@ -131,10 +155,10 @@ final class MCPBridgeTool: FoundationModels.Tool, @unchecked Sendable {
 
     /// The generated arguments as a JSON string, matching how every other
     /// backend reports them so the transcript reads the same everywhere.
-    private static func jsonString(from content: GeneratedContent) -> String {
-        let debug = content.debugDescription
-        if debug.hasPrefix("{") || debug.hasPrefix("[") { return debug }
-        return "{}"
+    static func jsonString(from content: GeneratedContent) -> String {
+        // Its description, used before, is written for debugging: whenever it
+        // wasn't JSON the tool was run without its arguments.
+        content.jsonString
     }
 }
 
