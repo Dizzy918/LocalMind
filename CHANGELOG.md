@@ -120,6 +120,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Scanned documents and images are read in their own language; text recognition assumed English
+- PDFs that mix typed and scanned pages have their scanned pages read too, including scans carrying a scanning app's stamp
 - Settings → Data: importing a file that can't be opened says so
 - Automations: one that already ran today and is moved to a later time runs at that time today, instead of waiting for tomorrow
 - Your Documents: ✕ beside a watched folder asks before removing everything the folder added

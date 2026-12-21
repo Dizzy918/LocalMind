@@ -285,15 +285,7 @@ nonisolated enum DocumentImporter {
         switch ext {
         case "pdf":
             guard let document = PDFDocument(url: url) else { return nil }
-            let native = (0..<document.pageCount)
-                .compactMap { document.page(at: $0)?.string }
-                .joined(separator: "\n")
-            // Almost no embedded text in a multi-page PDF = a scan. Fall back
-            // to on-device OCR so scanned documents index like real ones.
-            if native.trimmingCharacters(in: .whitespacesAndNewlines).count >= 32 {
-                return native
-            }
-            return ocrPDF(document) ?? (native.isEmpty ? nil : native)
+            return pdfText(document)
 
         case "png", "jpg", "jpeg", "heic", "tiff", "webp", "bmp":
             guard let image = NSImage(contentsOf: url),
@@ -389,27 +381,67 @@ nonisolated enum DocumentImporter {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
+        // Left alone, Vision reads everything as American English: a scan in
+        // German lost its umlauts and one in Japanese came out as noise.
+        request.automaticallyDetectsLanguage = true
+        let supported = (try? request.supportedRecognitionLanguages()) ?? []
+        let languages = ocrLanguages(preferred: Locale.preferredLanguages, supported: supported)
+        if !languages.isEmpty { request.recognitionLanguages = languages }
         let handler = VNImageRequestHandler(cgImage: image)
         try? handler.perform([request])
         let lines = request.results?.compactMap { $0.topCandidates(1).first?.string } ?? []
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
 
-    /// OCRs a (scanned) PDF page by page, capped so a 1000-page scan can't
-    /// stall an import for an hour.
-    private static func ocrPDF(_ document: PDFDocument, maxPages: Int = 50) -> String? {
-        var pages: [String] = []
-        for index in 0..<min(document.pageCount, maxPages) {
-            guard let page = document.page(at: index) else { continue }
-            let bounds = page.bounds(for: .mediaBox)
-            let size = CGSize(width: bounds.width * 2, height: bounds.height * 2)
-            let thumbnail = page.thumbnail(of: size, for: .mediaBox)
-            guard let cgImage = thumbnail.cgImage(forProposedRect: nil, context: nil, hints: nil) else { continue }
-            if let text = ocrText(from: cgImage) {
-                pages.append(text)
-            }
+    /// The user's languages that Vision can read, in their order, with
+    /// English last: what a scan is most likely to be in.
+    static func ocrLanguages(preferred: [String], supported: [String]) -> [String] {
+        var result: [String] = []
+        for language in preferred + ["en-US"] {
+            // "zh-Hant-TW" is Vision's "zh-Hant"; "de-AT" reads as "de-DE".
+            let code = language.prefix { $0 != "-" }
+            let match = supported.first { language == $0 || language.hasPrefix($0 + "-") }
+                ?? supported.first { $0.prefix { $0 != "-" } == code }
+            if let match, !result.contains(match) { result.append(match) }
         }
-        return pages.isEmpty ? nil : pages.joined(separator: "\n\n")
+        return result
+    }
+
+    /// Whether a PDF page has so little text of its own that it's probably a
+    /// picture of one: a scan, perhaps with a scanning app's stamp on it.
+    static func looksScanned(pageText: String) -> Bool {
+        pageText.filter { !$0.isWhitespace }.count < 32
+    }
+
+    /// A PDF's text, page by page, with on-device OCR for the pages that are
+    /// scans. It was decided for the whole file at once, so one typed cover
+    /// page, or a scanning app's stamp on every page, and none of the scanned
+    /// pages were read. OCR is capped so a 1000-page scan can't stall an
+    /// import for an hour.
+    static func pdfText(_ document: PDFDocument, maxOCRPages: Int = 50) -> String? {
+        var pages: [String] = []
+        var ocrPages = 0
+        for index in 0..<document.pageCount {
+            guard let page = document.page(at: index) else { continue }
+            var text = page.string ?? ""
+            if ocrPages < maxOCRPages, looksScanned(pageText: text) {
+                ocrPages += 1
+                // Its pictures are let go of before the next page's.
+                if let read = autoreleasepool(invoking: { ocrText(of: page) }), read.count > text.count {
+                    text = read
+                }
+            }
+            if !text.isEmpty { pages.append(text) }
+        }
+        return pages.isEmpty ? nil : pages.joined(separator: "\n")
+    }
+
+    private static func ocrText(of page: PDFPage) -> String? {
+        let bounds = page.bounds(for: .mediaBox)
+        let size = CGSize(width: bounds.width * 2, height: bounds.height * 2)
+        let thumbnail = page.thumbnail(of: size, for: .mediaBox)
+        guard let cgImage = thumbnail.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        return ocrText(from: cgImage)
     }
 
     // MARK: Archive formats (.docx, .xlsx, .epub, …)
