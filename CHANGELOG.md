@@ -118,6 +118,9 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Lists, code and tables inside a quote are shown as such, in chats and in HTML and PDF exports, instead of as raw dashes and backticks
+- A `<br>` in a table cell starts a new line instead of being shown
+- Find in Conversation marks its words in tables and code blocks too
 - Stopping an answer stops the MCP tool it was waiting for: the call ends at once and the server is told, instead of working on
 - Reconnecting an MCP server twice in quick succession no longer leaves a second copy of it running
 - A chat deleted while LocalMind is still indexing past chats at launch isn't remembered after all, and deleting one no longer leaves out another that was being indexed

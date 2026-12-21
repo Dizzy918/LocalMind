@@ -45,7 +45,8 @@ nonisolated enum MarkdownHTML {
             }
             return "<div class=\"list\">\(rows.joined())</div>"
         case .quote(let text):
-            return "<blockquote>\(inline(text))</blockquote>"
+            let content = MessageMarkdownView.quotedBlocks(text).map { $0.map(html(for:)).joined(separator: "\n") }
+            return "<blockquote>\(content ?? inline(text))</blockquote>"
         case .attachment(let name, let text):
             // Folded, as in the chat: a printout or PDF shows the name, not
             // the whole file.

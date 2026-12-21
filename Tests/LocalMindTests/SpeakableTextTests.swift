@@ -297,6 +297,23 @@ final class MarkdownBlockParsingTests: XCTestCase {
         XCTAssertEqual(MessageMarkdownView.tableCells("| `x` | y |"), ["`x`", "y"])
     }
 
+    func testBreakTagsInATableCellBecomeLines() {
+        let blocks = MessageMarkdownView.parse("| a | b |\n|---|---|\n| one<br>two <BR /> three | write `<br>` |")
+        guard case .table(let table)? = blocks.first else { return XCTFail("expected a table") }
+        XCTAssertEqual(table.rows, [["one\ntwo\nthree", "write `<br>`"]])
+    }
+
+    func testAListOrCodeInAQuoteIsShownAsOne() {
+        XCTAssertNil(MessageMarkdownView.quotedBlocks("Just **words**\nover two lines"))
+        XCTAssertEqual(MessageMarkdownView.quotedBlocks("To do:\n- one\n\n```sh\nls\n```"), [
+            .text("To do:"),
+            .list([MarkdownListItem(level: 0, marker: "•", text: "one")]),
+            .code(language: "sh", code: "ls")
+        ])
+        XCTAssertNil(MessageMarkdownView.quotedBlocks(String(repeating: "> ", count: 500) + "deep"))
+        XCTAssertTrue(MarkdownHTML.html(from: "> - one\n> - two").hasPrefix("<blockquote><div class=\"list\">"))
+    }
+
     func testAPipeWithoutADelimiterRowIsJustText() {
         let blocks = MessageMarkdownView.parse("Use a | b for either.\nThat's all.")
         XCTAssertEqual(blocks, [.text("Use a | b for either.\nThat's all.")])

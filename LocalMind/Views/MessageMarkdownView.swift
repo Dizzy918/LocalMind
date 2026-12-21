@@ -235,18 +235,49 @@ struct MessageMarkdownView: View {
     nonisolated static func table(in lines: [String], at index: Int) -> (MarkdownTable, Int)? {
         guard index + 1 < lines.count, lines[index].contains("|"),
               let alignments = delimiterAlignments(lines[index + 1]) else { return nil }
-        let header = tableCells(lines[index])
+        let header = tableCells(lines[index]).map(breakingLines)
         guard header.count == alignments.count else { return nil }
         var rows: [[String]] = []
         var next = index + 2
         while next < lines.count {
             let line = lines[next]
             guard line.contains("|"), !line.trimmingCharacters(in: .whitespaces).isEmpty else { break }
-            let cells = tableCells(line)
+            let cells = tableCells(line).map(breakingLines)
             rows.append((0..<header.count).map { $0 < cells.count ? cells[$0] : "" })
             next += 1
         }
         return (MarkdownTable(header: header, alignments: alignments, rows: rows), next)
+    }
+
+    /// A table cell with each `<br>` as a line break: a row is one line of
+    /// Markdown, so that's how a model puts two lines in a cell, and the
+    /// tag itself used to be shown. One inside `code` stays as written.
+    nonisolated static func breakingLines(_ cell: String) -> String {
+        guard cell.contains("<"),
+              let regex = try? NSRegularExpression(pattern: #"`[^`]+`|[ \t]*(<br[ \t]*/?>)[ \t]*"#, options: .caseInsensitive) else { return cell }
+        let ns = cell as NSString
+        var result = ""
+        var cursor = 0
+        for match in regex.matches(in: cell, range: NSRange(location: 0, length: ns.length))
+        where match.range(at: 1).location != NSNotFound {
+            result += ns.substring(with: NSRange(location: cursor, length: match.range.location - cursor)) + "\n"
+            cursor = match.range.location + match.range.length
+        }
+        result += ns.substring(from: cursor)
+        return result.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// The blocks of a quote that holds more than a run of text, such as a
+    /// list or code; nil for a plain one. Quotes nested absurdly deep are
+    /// left as text rather than drawn one inside another.
+    nonisolated static func quotedBlocks(_ quoted: String) -> [MarkdownBlock]? {
+        let depth = quoted.components(separatedBy: "\n")
+            .map { $0.prefix(while: { $0 == ">" || $0 == " " }).filter { $0 == ">" }.count }
+            .max() ?? 0
+        guard depth <= 6 else { return nil }
+        let blocks = cachedParse(quoted)
+        if blocks.allSatisfy({ if case .text = $0 { return true } else { return false } }) { return nil }
+        return blocks
     }
 
     /// The column alignments a delimiter row sets, or nil if it isn't one.
@@ -439,10 +470,16 @@ struct MessageMarkdownView: View {
                         RoundedRectangle(cornerRadius: 1.5)
                             .fill(AppTheme.Colors.textTertiary)
                             .frame(width: 3)
-                        Self.inline(quoted, marking: revealedText)
-                            .font(Self.bodyFont(textSize))
-                            .foregroundStyle(AppTheme.Colors.textSecondary)
-                            .textSelection(.enabled)
+                        // A list or code in a quote used to show as raw
+                        // dashes and backticks.
+                        if Self.quotedBlocks(quoted) != nil {
+                            MessageMarkdownView(text: quoted)
+                        } else {
+                            Self.inline(quoted, marking: revealedText)
+                                .font(Self.bodyFont(textSize))
+                                .foregroundStyle(AppTheme.Colors.textSecondary)
+                                .textSelection(.enabled)
+                        }
                     }
                     .fixedSize(horizontal: false, vertical: true)
                 }
@@ -473,6 +510,12 @@ extension MessageMarkdownView {
                 markdown: markdown,
                 options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
               ) else { return nil }
+        return mark(&attributed, term: term) ? attributed : nil
+    }
+
+    /// Marks `term` wherever it appears; false when it doesn't.
+    @discardableResult
+    nonisolated static func mark(_ attributed: inout AttributedString, term: String) -> Bool {
         var found = false
         var start = attributed.startIndex
         while start < attributed.endIndex,
@@ -481,7 +524,7 @@ extension MessageMarkdownView {
             found = true
             start = range.upperBound
         }
-        return found ? attributed : nil
+        return found
     }
 
     static func bodyFont(_ textSize: Double) -> Font {
@@ -526,6 +569,7 @@ struct MarkdownListView: View {
 
 struct MarkdownTableView: View {
     let table: MarkdownTable
+    @Environment(\.revealedText) private var revealedText
     @Environment(\.messageTextSize) private var textSize
 
     var body: some View {
@@ -554,7 +598,7 @@ struct MarkdownTableView: View {
 
     private func cell(_ text: String, column: Int, isHeader: Bool) -> some View {
         let alignment = column < table.alignments.count ? table.alignments[column] : .leading
-        return Text(LocalizedStringKey(text))
+        return MessageMarkdownView.inline(text, marking: revealedText)
             .font(.system(size: MessageTextSize.scaled(13, to: textSize), weight: isHeader ? .semibold : .regular))
             .foregroundStyle(AppTheme.Colors.textPrimary)
             .multilineTextAlignment(Self.textAlignment(alignment))
@@ -758,6 +802,18 @@ struct CodeBlockView: View {
     @State private var isHoveringSave = false
     @Environment(\.messageTextSize) private var textSize
     @Environment(\.isTextArriving) private var isTextArriving
+    @Environment(\.revealedText) private var revealedText
+
+    /// The coloured code, with the words Find is on marked: a match in code
+    /// scrolled to the message but wasn't marked in it.
+    private var shownCode: AttributedString {
+        var shown = Self.cachedHighlight(code, language: language, isArriving: isTextArriving)
+        if let term = revealedText?.trimmingCharacters(in: .whitespacesAndNewlines), !term.isEmpty,
+           code.localizedStandardContains(term) {
+            MessageMarkdownView.mark(&shown, term: term)
+        }
+        return shown
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -797,7 +853,7 @@ struct CodeBlockView: View {
             .padding(.vertical, AppTheme.Spacing.sm)
             .background(AppTheme.Colors.codeHeader)
 
-            Text(Self.cachedHighlight(code, language: language, isArriving: isTextArriving))
+            Text(shownCode)
                 .font(.system(size: MessageTextSize.scaled(12, to: textSize), design: .monospaced))
                 .foregroundStyle(AppTheme.Colors.textPrimary)
                 .padding(AppTheme.Spacing.md)
