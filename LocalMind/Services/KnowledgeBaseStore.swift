@@ -895,8 +895,9 @@ final class KnowledgeBaseStore {
     private var savesDeferred = false
     private var hasUnsavedChanges = false
 
-    init() {
-        let dir = FileManager.default
+    /// Tests pass a folder of their own, away from the real documents.
+    init(directoryOverride: URL? = nil) {
+        let dir = directoryOverride ?? FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("LocalMind", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -968,6 +969,9 @@ final class KnowledgeBaseStore {
         }
         guard let provider, !produced.isEmpty,
               documents.isEmpty || provider.id == embedderID else { return 0 }
+        // Its folder may have stopped being watched, or the document been
+        // deleted, while it was embedded. Adding it now would bring it back.
+        if let sourcePath, !isSynced(sourcePath) { return 0 }
 
         // Re-importing the same file replaces the old copy instead of
         // duplicating its chunks — matched by source path when known,
@@ -1042,6 +1046,12 @@ final class KnowledgeBaseStore {
         guard excludedSourcePaths.count != before else { return }
         save()
         await syncWatchedFolders()
+    }
+
+    /// Whether a file belongs in the knowledge base on a watched folder's
+    /// account: only documents that come from one have a source path.
+    private func isSynced(_ path: String) -> Bool {
+        !excludedSourcePaths.contains(path) && watchedFolders.contains { Self.isFile(path, inFolder: $0) }
     }
 
     /// Whether `path` lies inside `folder` (at any depth).
@@ -1470,7 +1480,10 @@ final class KnowledgeBaseStore {
             }
 
             let collection = folderURL.lastPathComponent
-            for file in files where !excludedSourcePaths.contains(file.path) {
+            // Asked of each file as its turn comes: the folder can stop being
+            // watched part-way, and the rest of it used to be imported all
+            // the same, for good.
+            for file in files where isSynced(file.path) {
                 let modified = (try? FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate]) as? Date
                 let existing = documents.first(where: { $0.sourcePath == file.path })
                 if let existing {

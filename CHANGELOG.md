@@ -118,6 +118,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Stopping a watched folder, or deleting one of its documents, while it's still being indexed sticks: the rest of the folder used to be added anyway, and stay
 - Changing the AI backend or a server's address while LocalMind is still connecting ends on the one you chose last, not on whichever answers last
 - With a search open in a long history, the sidebar no longer searches everything again each time it's redrawn
 - Sidebar search shows where it found a chat when the first word you typed is only in its title

@@ -1,0 +1,108 @@
+//
+//  WatchedFolderTests.swift
+//  LocalMindTests
+//
+//  Keeping a watched folder's files and the knowledge base in step, with
+//  real files and on-device embeddings, in a store of the tests' own.
+//
+
+import XCTest
+@testable import LocalMind
+
+@MainActor
+final class WatchedFolderTests: XCTestCase {
+
+    private var root: URL!
+    private var folder: URL!
+    private var store: KnowledgeBaseStore!
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        try XCTSkipUnless(EmbeddingService.isAvailable, "no on-device embeddings here")
+        root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LocalMindWatched-\(UUID().uuidString)")
+            .resolvingSymlinksInPath()
+        folder = root.appendingPathComponent("Recipes")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        store = makeStore()
+    }
+
+    override func tearDown() {
+        store = nil
+        if let root { try? FileManager.default.removeItem(at: root) }
+        super.tearDown()
+    }
+
+    private func makeStore() -> KnowledgeBaseStore {
+        KnowledgeBaseStore(directoryOverride: root.appendingPathComponent("store"))
+    }
+
+    private func write(_ name: String, _ text: String, modified: Date? = nil) throws {
+        let url = folder.appendingPathComponent(name)
+        try text.write(to: url, atomically: true, encoding: .utf8)
+        if let modified {
+            try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: url.path)
+        }
+    }
+
+    private var names: [String] { store.documents.map(\.name).sorted() }
+
+    private func settle() async throws {
+        let start = Date()
+        while store.isSyncing, Date().timeIntervalSince(start) < 20 {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+    }
+
+    func testAFolderIsImportedAndKeptInStep() async throws {
+        try write("bread.txt", "Knead the dough for ten minutes.")
+        try write("soup.txt", "Simmer the lentils with cumin.")
+        await store.addWatchedFolder(folder)
+        try await settle()
+        XCTAssertEqual(names, ["bread.txt", "soup.txt"])
+        XCTAssertEqual(store.collections, ["Recipes"])
+
+        try write("bread.txt", "Let the sourdough prove overnight.", modified: Date().addingTimeInterval(60))
+        try FileManager.default.removeItem(at: folder.appendingPathComponent("soup.txt"))
+        await store.syncWatchedFolders()
+        try await settle()
+        XCTAssertEqual(names, ["bread.txt"])
+        let hits = await store.retrieve("sourdough")
+        XCTAssertTrue(hits.first?.text.contains("overnight") == true)
+
+        let relaunched = makeStore()
+        XCTAssertEqual(relaunched.documents.map(\.name), ["bread.txt"])
+        XCTAssertEqual(relaunched.watchedFolders, store.watchedFolders)
+    }
+
+    func testADeletedDocumentStaysOut() async throws {
+        try write("bread.txt", "Knead the dough for ten minutes.")
+        await store.addWatchedFolder(folder)
+        try await settle()
+        store.deleteDocument(try XCTUnwrap(store.documents.first))
+        await store.syncWatchedFolders()
+        try await settle()
+        XCTAssertEqual(names, [])
+        XCTAssertEqual(store.excludedFileCount(inFolder: folder.path), 1)
+
+        await store.includeExcludedFiles(inFolder: folder.path)
+        try await settle()
+        XCTAssertEqual(names, ["bread.txt"])
+    }
+
+    func testAFolderStoppedPartWayAddsNothingMore() async throws {
+        for number in 0..<30 {
+            try write("note\(number).txt", "Note number \(number) is about baking bread at home.")
+        }
+        let adding = Task { await store.addWatchedFolder(folder) }
+        let start = Date()
+        while store.documents.isEmpty, Date().timeIntervalSince(start) < 20 {
+            try await Task.sleep(nanoseconds: 1_000_000)
+        }
+        store.removeWatchedFolder(folder.path)
+        await adding.value
+        try await settle()
+        XCTAssertEqual(names, [], "the rest of the folder was imported after it stopped being watched")
+        XCTAssertEqual(store.watchedFolders, [])
+    }
+}
