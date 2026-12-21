@@ -654,7 +654,7 @@ final class ChatGenerationService {
         // otherwise the conversation's assigned agent (or none).
         var agent = assignedAgent(for: conversation)
         if conversation.autoRouteAgent, dataStore.agents.count >= 1, !lastUserMessage.isEmpty {
-            if let routed = await routeAgent(for: lastUserMessage) {
+            if let routed = await routeAgent(for: lastUserMessage, model: aiManager.housekeepingModel(for: conversation)) {
                 agent = routed
             }
         }
@@ -990,7 +990,7 @@ final class ChatGenerationService {
         guard let reply = try? await service.generateOnce(
             prompt: prompt,
             systemPrompt: "You maintain a compact running summary of a conversation.",
-            modelOverride: nil,
+            modelOverride: aiManager.housekeepingModel(for: conversation),
             parameters: aiManager.parameters(temperature: 0.2),
             tools: nil
         ) else { return false }
@@ -1029,7 +1029,7 @@ final class ChatGenerationService {
 
     /// Asks the current model which agent fits the question best. Fast, cheap
     /// classification — temperature 0, no tools.
-    private func routeAgent(for question: String) async -> Agent? {
+    private func routeAgent(for question: String, model: String?) async -> Agent? {
         let agents = dataStore.agents
         guard !agents.isEmpty, let service = aiManager.currentService else { return nil }
         if agents.count == 1 { return agents[0] }
@@ -1040,7 +1040,7 @@ final class ChatGenerationService {
         guard let reply = try? await service.generateOnce(
             prompt: prompt,
             systemPrompt: "You are a router. Output only one name from the list, nothing else.",
-            modelOverride: nil,
+            modelOverride: model,
             parameters: aiManager.parameters(temperature: 0.0),
             tools: nil
         ) else { return nil }

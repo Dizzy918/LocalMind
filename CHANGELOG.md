@@ -120,6 +120,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- A chat with its own model is named, summarized and sorted by that model; Ollama used to load the default one just for that, often pushing out the model you were talking to
+- With Apple Intelligence, a chat's token count turns orange at the 4K tokens it can read, whatever the context window setting says
 - The room MCP tools take in the context window is counted when a chat is fitted to it, so its oldest messages go into the summary instead of being dropped unseen; Settings → MCP Servers says when your tools take more than a third of it
 - A long page or file fetched by a tool no longer pushes your question out of the model's context window on Ollama, or fails the answer on Apple Intelligence: the model gets as much of it as fits and is told it was cut, and the transcript still shows all of it
 - Voice Mode: when the microphone is off (no permission, or it stopped hearing anything) the orb shows it as paused instead of listening

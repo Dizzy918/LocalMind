@@ -109,6 +109,13 @@ final class AIServiceManager {
         }
     }
 
+    /// How many tokens the connected model reads at once. Apple's reads about
+    /// 4K whatever the setting says.
+    var contextWindow: Int {
+        let setting = aiParameters.contextLength ?? 4096
+        return currentBackend == .appleFoundationModels ? min(setting, 4096) : setting
+    }
+
     private static func storedParameters(from defaults: UserDefaults) -> AIParameters {
         if let data = defaults.data(forKey: "aiParameters"),
            let decoded = try? JSONDecoder().decode(AIParameters.self, from: data) {
@@ -584,6 +591,20 @@ final class AIServiceManager {
         guard let pinned = agent?.modelID else { return nil }
         if service.backend != currentBackend { return pinned }
         return Self.offeredModel(pinned, in: allAvailableModelIDs)
+    }
+
+    /// The model to name, summarize or sort `conversation` with: the one that
+    /// last answered it, which is still in memory. The default was used, and
+    /// for a chat with a model of its own Ollama loaded the other one just to
+    /// write a title, often pushing out the one being talked to. nil for the
+    /// service's own default.
+    func housekeepingModel(for conversation: Conversation) -> String? {
+        Self.housekeepingModel(for: conversation, offered: allAvailableModelIDs)
+    }
+
+    nonisolated static func housekeepingModel(for conversation: Conversation, offered: [String]) -> String? {
+        let answered = conversation.messages.last { $0.role == .assistant && $0.modelUsed != nil }?.modelUsed
+        return (answered ?? conversation.modelOverride).flatMap { offeredModel($0, in: offered) }
     }
 
     /// `name` as the backend lists it: Ollama calls "llava" "llava:latest",

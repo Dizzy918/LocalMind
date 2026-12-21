@@ -533,7 +533,8 @@ struct ChatView: View {
             if !conversation.messages.isEmpty {
                 let contextNote = TokenEstimator.contextNote(
                     tokens: tokenCounter.tokens(in: conversation.messages),
-                    window: aiManager.aiParameters.contextLength ?? 4096
+                    window: aiManager.contextWindow,
+                    isAdjustable: aiManager.currentBackend != .appleFoundationModels
                 )
                 Text(tokenCountLabel)
                     .font(AppTheme.Typography.captionSecondary)
@@ -1781,6 +1782,7 @@ struct ChatView: View {
         // answered) stays; only the stand-in title is replaced.
         let titleAtStart = conversation.title
         let conversationID = conversation.id
+        let model = aiManager.housekeepingModel(for: conversation)
         guard Conversation.isStandInTitle(titleAtStart, firstMessage: firstMessage.content) else { return }
 
         Task { @MainActor in
@@ -1806,8 +1808,8 @@ struct ChatView: View {
                 let response = try await service.generateOnce(
                     prompt: prompt,
                     systemPrompt: "You are a concise title generator. Output only the title, nothing else. No quotes, no explanation.",
-                    modelOverride: nil,
-                    parameters: aiManager.aiParameters,
+                    modelOverride: model,
+                    parameters: aiManager.parameters(temperature: 0.3),
                     tools: nil
                 )
 
@@ -1838,6 +1840,7 @@ struct ChatView: View {
               let service = aiManager.currentService else { return }
         let conversationID = conversation.id
         let fallback = conversation.toolType.emoji
+        let model = aiManager.housekeepingModel(for: conversation)
 
         Task { @MainActor in
             // The topic is in the opening lines; a pasted document needn't be
@@ -1853,8 +1856,8 @@ struct ChatView: View {
                 let response = try await service.generateOnce(
                     prompt: prompt,
                     systemPrompt: "You output exactly one emoji. No words, no punctuation, just one emoji.",
-                    modelOverride: nil,
-                    parameters: aiManager.aiParameters,
+                    modelOverride: model,
+                    parameters: aiManager.parameters(temperature: 0.3),
                     tools: nil
                 )
                 

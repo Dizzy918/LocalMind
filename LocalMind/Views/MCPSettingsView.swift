@@ -28,7 +28,7 @@ struct MCPSettingsView: View {
 
                 if let note = ToolResultFitting.toolsNote(
                     count: mcpService.availableTools.count, tokens: toolTokens,
-                    window: aiManager.aiParameters.contextLength ?? 4096, backend: aiManager.currentBackend
+                    window: aiManager.contextWindow, backend: aiManager.currentBackend
                 ) {
                     Label(note, systemImage: "exclamationmark.triangle")
                         .font(AppTheme.Typography.captionSecondary)

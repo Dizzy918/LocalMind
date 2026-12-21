@@ -435,6 +435,20 @@ final class ModelReconciliationTests: XCTestCase {
         XCTAssertNil(AIServiceManager.offeredModel("llava:7b", in: ["llava:latest"]))
     }
 
+    func testAChatIsNamedByTheModelThatAnsweredIt() {
+        var answer = ChatMessage(role: .assistant, content: "Hi")
+        answer.modelUsed = "gemma3:4b"
+        var conversation = Conversation(title: "New", messages: [ChatMessage(role: .user, content: "Hi"), answer])
+        let offered = ["qwen3:8b", "gemma3:4b"]
+        XCTAssertEqual(AIServiceManager.housekeepingModel(for: conversation, offered: offered), "gemma3:4b")
+        XCTAssertNil(AIServiceManager.housekeepingModel(for: conversation, offered: ["qwen3:8b"]), "deleted since: the default")
+
+        conversation.messages.removeLast()
+        XCTAssertNil(AIServiceManager.housekeepingModel(for: conversation, offered: offered))
+        conversation.modelOverride = "qwen3:8b"
+        XCTAssertEqual(AIServiceManager.housekeepingModel(for: conversation, offered: offered), "qwen3:8b")
+    }
+
     func testMissingSelectionFallsBackToAnInstalledModel() {
         // The default selection on a fresh install, or a model the user deleted.
         XCTAssertEqual(AIServiceManager.reconciledModel(selected: "qwen3:8b", installed: ["llama3.2:3b"]), "llama3.2:3b")
