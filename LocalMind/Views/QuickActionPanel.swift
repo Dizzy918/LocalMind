@@ -15,22 +15,22 @@ import UIKit
 /// Floating menu bar panel for quick AI actions
 struct QuickActionPanel: View {
     let aiManager: AIServiceManager
-    let dataStore: DataStore // Added to save conversations
+    let dataStore: DataStore
+    let generationService: ChatGenerationService
     
     // Environment action to reliably reopen the main app window
     @Environment(\.openWindow) private var openWindow
     
     @State private var inputText = ""
-    @State private var resultText = ""
-    @State private var isGenerating = false
-    @State private var currentTask: Task<Void, Never>?
-    /// Identifies the generation that owns `isGenerating`. A cancelled run
-    /// finishes after its replacement has started; without this check it
-    /// would clear the spinner while the new answer is still streaming.
-    @State private var activeRunID: UUID?
+    /// Shown in place of an answer: nothing on the clipboard, no backend.
+    @State private var notice: String?
     @State private var showCopied = false
     
-    @State private var currentConversation: Conversation?
+    /// The chat being shown. The chat itself is read from the store and its
+    /// answer from the generation service, as the main window does: the panel
+    /// used to keep a copy and answer on its own, without the chat's agent,
+    /// model or project, and a failure left the question with no reply.
+    @State private var chatID: UUID?
     
     @FocusState private var isInputFocused: Bool
     
@@ -47,15 +47,37 @@ struct QuickActionPanel: View {
             .first
     }
     
+    /// The panel's chat; nil if it was deleted, or belongs to a profile no
+    /// longer signed in.
+    private var currentConversation: Conversation? {
+        guard let chatID, dataStore.belongsToActiveProfile(chatID) else { return nil }
+        return dataStore.conversations.first { $0.id == chatID }
+    }
+
+    private var isGenerating: Bool {
+        guard let id = currentConversation?.id else { return false }
+        return generationService.isStreaming(id)
+    }
+
     /// The answer as shown and copied: reasoning models stream their thinking
     /// inside `<think>` tags, which belong in the main window's disclosure,
     /// not in a menu-bar answer.
     private var displayedResult: String {
-        let answer = resultText.strippingThinkBlocks
-        if answer.isEmpty && isGenerating && resultText.contains("<think>") {
-            return "Thinking…"
+        if let notice { return notice }
+        guard let conversation = currentConversation else { return "" }
+        if generationService.isStreaming(conversation.id) {
+            let text = generationService.streamingText(conversation.id)
+            let answer = text.strippingThinkBlocks
+            return answer.isEmpty && text.contains("<think>") ? "Thinking…" : answer
         }
-        return answer
+        return Self.lastReply(in: conversation)
+    }
+
+    /// What a chat is shown by: its last answer, or the question still
+    /// waiting for one.
+    static func lastReply(in conversation: Conversation) -> String {
+        guard let last = conversation.messages.last else { return "" }
+        return last.role == .user ? "You: \(last.content)\n\n(No answer yet)" : last.content
     }
 
     var body: some View {
@@ -74,20 +96,17 @@ struct QuickActionPanel: View {
                     .focused($isInputFocused)
                     .onSubmit {
                         guard !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-                        // Asking again mid-answer keeps what arrived so far
-                        // instead of dropping it.
-                        if isGenerating { stopGenerating() }
                         processInput()
                     }
                 
-                if !inputText.isEmpty || !resultText.isEmpty {
+                if !inputText.isEmpty || chatID != nil || notice != nil {
                     Button {
                         // Keeps what has arrived in the saved chat, as Stop
                         // does; it was left with a question and no answer.
                         if isGenerating { stopGenerating() }
                         inputText = ""
-                        resultText = ""
-                        currentConversation = nil // Reset for next time
+                        notice = nil
+                        chatID = nil // Reset for next time
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(AppTheme.Colors.textTertiary)
@@ -115,7 +134,7 @@ struct QuickActionPanel: View {
             Divider().overlay(AppTheme.Colors.divider)
             
             // Result area
-            if !resultText.isEmpty || isGenerating {
+            if !displayedResult.isEmpty || isGenerating {
                 VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
                     ScrollView {
                         // Formatted like the chat; plain Text showed the markdown.
@@ -125,7 +144,7 @@ struct QuickActionPanel: View {
                     }
                     .frame(maxHeight: 300)
                     
-                    if !resultText.isEmpty && !isGenerating {
+                    if !displayedResult.isEmpty && !isGenerating {
                         HStack(spacing: AppTheme.Spacing.lg) {
                             Spacer()
                             if currentConversation != nil {
@@ -206,7 +225,7 @@ struct QuickActionPanel: View {
                                 inputText = "Summarize this: " + clipboard
                                 processInput()
                             } else {
-                                resultText = Self.nothingCopied
+                                notice = Self.nothingCopied
                             }
                         }
                         
@@ -215,7 +234,7 @@ struct QuickActionPanel: View {
                                 inputText = "Fix the grammar and spelling of this text: " + clipboard
                                 processInput()
                             } else {
-                                resultText = Self.nothingCopied
+                                notice = Self.nothingCopied
                             }
                         }
                         
@@ -315,25 +334,17 @@ struct QuickActionPanel: View {
         .background(AppTheme.Colors.backgroundPrimary)
         .onAppear {
             isInputFocused = true
-            // Opened after a switch of profile: the last profile's answer
-            // isn't shown to the next one.
-            if !isGenerating, let id = currentConversation?.id, !dataStore.belongsToActiveProfile(id) {
-                currentConversation = nil
-                resultText = ""
-            }
             Task {
                 if aiManager.currentService == nil {
                     await aiManager.detectAndConnect()
                 }
             }
         }
-        // Quitting mid-answer keeps what has arrived, as Stop does.
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
-            if isGenerating { stopGenerating() }
-        }
-        // So does signing out: the answer doesn't carry on for the next person.
+        // What one person was asking isn't left there for the next.
         .onReceive(NotificationCenter.default.publisher(for: .profileSignedOut)) { _ in
-            if isGenerating { stopGenerating() }
+            inputText = ""
+            notice = nil
+            chatID = nil
         }
     }
     
@@ -359,13 +370,8 @@ struct QuickActionPanel: View {
     }
     
     private func loadConversation(_ convo: Conversation) {
-        currentConversation = convo
-        // Display the last AI response to give the user context
-        if let lastAssistantMessage = convo.messages.last(where: { $0.role == .assistant }) {
-            resultText = lastAssistantMessage.content
-        } else if let lastUserMessage = convo.messages.last(where: { $0.role == .user }) {
-            resultText = "You: \(lastUserMessage.content)\n\n(Waiting for reply...)"
-        }
+        notice = nil
+        chatID = convo.id
     }
     
     private static let nothingCopied = "⚠️ There's no text on the clipboard. Copy some, then try again."
@@ -382,178 +388,36 @@ struct QuickActionPanel: View {
     }
     
     private func processInput() {
-        guard let service = aiManager.currentService else {
-            resultText = "⚠️ AI backend is not available. Please check settings."
+        guard aiManager.currentService != nil else {
+            notice = "⚠️ AI backend is not available. Please check settings."
             return
         }
         
         let prompt = inputText
         inputText = "" // Clear the input text immediately
-        
-        currentTask?.cancel()
-        let runID = UUID()
-        activeRunID = runID
-        isGenerating = true
+        notice = nil
 
-        // The chat may have moved on in the main window since this panel
-        // last touched it, or been deleted. Build on the stored copy: saving
-        // the panel's old one would drop whatever was added there.
-        refreshCurrentConversation()
+        // Asking again mid-answer keeps what arrived so far instead of
+        // dropping it.
+        if isGenerating { stopGenerating() }
 
-        // If this is the start of a new interaction, clear out the result and initialize a conversation
-        if currentConversation == nil {
-            resultText = ""
-            currentConversation = Conversation(toolType: .chat)
-        } else {
-            // Clear the last answer so the new one doesn't run on from it. An
-            // error used to be left there, with the next answer added to it.
-            resultText = ""
-        }
-        
-        // Save the user's message to the conversation
-        let userMessage = ChatMessage(role: .user, content: prompt)
-        currentConversation?.messages.append(userMessage)
-        currentConversation?.updateTitleIfNeeded()
-        currentConversation?.updatedAt = Date()
-        
-        if let convo = currentConversation {
-            dataStore.saveConversation(convo)
-        }
-        
-        currentTask = Task {
-            defer {
-                if activeRunID == runID {
-                    isGenerating = false
-                    activeRunID = nil
-                }
-            }
-            do {
-                // Pass the full conversation history to the model so it remembers the context
-                // As the main window sends it: the recent messages that fit
-                // the context window, without failure notices or stop notes.
-                // A long chat continued here used to be sent whole.
-                //
-                // Likewise the profile's Personal Context and, when they're
-                // on for chats, the user's documents: this is saved as a chat
-                // like any other, but used to be answered without either.
-                var systemPrompt = "You are a quick menu bar assistant. Provide very concise, direct answers. Do not use filler words."
-                let personalContext = ProfileStore.currentPersonalContext()
-                if !personalContext.isEmpty {
-                    systemPrompt = personalContext + "\n\n---\n\n" + systemPrompt
-                }
-                var sources: [MessageSource] = []
-                if UserDefaults.standard.bool(forKey: "useKnowledgeBase") {
-                    let hits = await KnowledgeBaseStore.shared.retrieve(ChatGenerationService.retrievalQuery(from: prompt))
-                    guard !Task.isCancelled else { return }
-                    systemPrompt = KnowledgeHit.grounding(systemPrompt, in: hits)
-                    sources = hits.map(\.source)
-                }
-                let contextLimit = UserDefaults.standard.integer(forKey: "contextMessageLimit")
-                var window = aiManager.aiParameters.contextLength ?? 4096
-                if service.backend == .appleFoundationModels { window = min(window, 4096) }
-                let history = ChatGenerationService.selectContext(
-                    messages: currentConversation?.messages ?? [userMessage],
-                    maxMessages: contextLimit > 0 ? contextLimit : 10,
-                    tokenBudget: max(512, window - TokenEstimator.estimate(systemPrompt) - 1024)
-                ).included
-                    .filter { !$0.isFailureNotice }
-                    .map(\.forModel)
-                let started = Date()
-                
-                // The quick panel is the fastest way into the app, so it gets
-                // tools too — a menu-bar ask that can't check the calendar or
-                // read a file is a lesser assistant than the same question
-                // typed in the main window.
-                let outcome = try await aiManager.streamChatWithTools(
-                    service: service,
-                    messages: history,
-                    systemPrompt: systemPrompt,
-                    modelOverride: nil,
-                    parameters: aiManager.aiParameters,
-                    tools: aiManager.tools(for: nil),
-                    shouldContinue: { !Task.isCancelled },
-                    onDelta: { delta in
-                        if activeRunID == runID { resultText += delta }
-                    }
-                )
-
-                // When finished generating, save the AI's response to the
-                // conversation — the answer as content and the thinking as
-                // reasoning, the way the main window saves it.
-                guard !Task.isCancelled else { return }
-                refreshCurrentConversation()
-                let (reasoning, answer) = outcome.text.separatingThinkBlocks
-                if answer.isEmpty {
-                    resultText = ChatGenerationService.emptyAnswerNotice(hadReasoning: reasoning != nil)
-                    return
-                }
-                var aiMessage = ChatMessage(role: .assistant, content: answer)
-                aiMessage.reasoning = reasoning
-                aiMessage.modelUsed = aiManager.defaultModelLabel(for: service.backend)
-                if !outcome.toolRuns.isEmpty { aiMessage.toolRuns = outcome.toolRuns }
-                if !sources.isEmpty { aiMessage.sources = sources }
-                aiMessage.promptTokens = outcome.usage?.promptTokens
-                aiMessage.completionTokens = outcome.usage?.completionTokens
-                // Timed like a chat answer, so the panel's answers show their
-                // speed and count in usage statistics.
-                let seconds = Date().timeIntervalSince(started)
-                aiMessage.generationSeconds = seconds
-                aiMessage.tokensPerSecond = ChatGenerationService.tokensPerSecond(
-                    usage: outcome.usage, wallSeconds: seconds, displayText: outcome.displayText
-                )
-                if outcome.usage?.reachedLengthLimit == true { aiMessage.stoppedAtLengthLimit = true }
-                // Deleted while it answered: show the answer, don't bring
-                // the chat back.
-                guard currentConversation != nil else { return }
-                currentConversation?.messages.append(aiMessage)
-                currentConversation?.updatedAt = Date()
-
-                if let convo = currentConversation {
-                    dataStore.saveConversation(convo)
-                }
-            } catch {
-                if !Task.isCancelled {
-                    resultText += "\n\n⚠️ Error: \(error.localizedDescription)"
-                }
-            }
-        }
+        var conversation = currentConversation ?? Conversation(toolType: .chat)
+        conversation.messages.append(ChatMessage(role: .user, content: prompt))
+        conversation.updateTitleIfNeeded()
+        conversation.updatedAt = Date()
+        dataStore.saveConversation(conversation)
+        chatID = conversation.id
+        generationService.start(conversationID: conversation.id, assistant: Self.assistant, quietly: true)
     }
+
+    /// Answers here are read at a glance, so they're asked to be short.
+    static let assistant = "You are a quick menu bar assistant. Provide very concise, direct answers. Do not use filler words."
 
     /// Stops the answer in progress and keeps what has arrived so far, both
     /// on screen and in the saved conversation.
     private func stopGenerating() {
-        currentTask?.cancel()
-        currentTask = nil
-        activeRunID = nil
-        isGenerating = false
-
-        // The stored copy, even when its profile has just signed out: what
-        // the answer had is kept in that profile's own chat.
-        if let id = currentConversation?.id {
-            currentConversation = dataStore.conversations.first { $0.id == id }
-        }
-        defer { refreshCurrentConversation() }
-        let (reasoning, answer) = resultText.separatingThinkBlocks
-        guard !answer.isEmpty, currentConversation?.messages.last?.role == .user else { return }
-        var partial = ChatMessage(role: .assistant, content: answer)
-        partial.reasoning = reasoning
-        if let backend = aiManager.currentService?.backend {
-            partial.modelUsed = aiManager.defaultModelLabel(for: backend)
-        }
-        currentConversation?.messages.append(partial)
-        currentConversation?.updatedAt = Date()
-        if let convo = currentConversation {
-            dataStore.saveConversation(convo)
-        }
-    }
-
-    /// Swaps the panel's copy of its chat for the stored one, or drops it if
-    /// the chat was deleted or belongs to a profile no longer signed in.
-    private func refreshCurrentConversation() {
         guard let id = currentConversation?.id else { return }
-        currentConversation = dataStore.belongsToActiveProfile(id)
-            ? dataStore.conversations.first { $0.id == id }
-            : nil
+        generationService.stop(conversationID: id)
     }
 
     

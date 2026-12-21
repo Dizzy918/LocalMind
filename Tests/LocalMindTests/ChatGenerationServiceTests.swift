@@ -520,6 +520,45 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertEqual(last?.agentEmoji, "🧪")
     }
 
+    func testAStandInAssistantYieldsToAnAgentAndIsQuiet() async {
+        var announced = 0
+        generationService.onAnswerFinished = { _, _ in announced += 1 }
+
+        let plain = makeConversation()
+        generationService.start(conversationID: plain.id, assistant: QuickActionPanel.assistant, quietly: true)
+        await waitForFinish(plain.id)
+        XCTAssertTrue(mock.streamCalls.last?.systemPrompt?.contains("quick menu bar assistant") ?? false)
+        XCTAssertEqual(announced, 0)
+        XCTAssertFalse(generationService.hasUnseenReply(plain.id))
+
+        // A chat continued in the quick panel is answered by its own agent.
+        let agent = Agent(name: "TestCoder", emoji: "🧪", systemPrompt: "You are TestCoder.")
+        dataStore.saveAgent(agent)
+        let withAgent = makeConversation(agentID: agent.id)
+        generationService.start(conversationID: withAgent.id, assistant: QuickActionPanel.assistant, quietly: true)
+        await waitForFinish(withAgent.id)
+        let prompt = mock.streamCalls.last?.systemPrompt ?? ""
+        XCTAssertTrue(prompt.contains("You are TestCoder."))
+        XCTAssertFalse(prompt.contains("quick menu bar assistant"))
+
+        // Asked again from the main window, the next answer is announced.
+        var stored = storedConversation(plain.id)!
+        stored.messages.append(ChatMessage(role: .user, content: "And now?"))
+        dataStore.saveConversation(stored)
+        generationService.start(conversationID: plain.id)
+        await waitForFinish(plain.id)
+        XCTAssertEqual(announced, 1)
+        XCTAssertTrue(generationService.hasUnseenReply(plain.id))
+    }
+
+    func testTheQuickPanelShowsTheLastReplyOrTheOpenQuestion() {
+        var chat = Conversation(messages: [ChatMessage(role: .user, content: "Hi")])
+        XCTAssertEqual(QuickActionPanel.lastReply(in: chat), "You: Hi\n\n(No answer yet)")
+        chat.messages.append(ChatMessage(role: .assistant, content: "Hello"))
+        XCTAssertEqual(QuickActionPanel.lastReply(in: chat), "Hello")
+        XCTAssertEqual(QuickActionPanel.lastReply(in: Conversation()), "")
+    }
+
     func testAutoRouteSelectsAgentFromModelReply() async {
         let researcher = Agent(name: "Researcher", emoji: "🔎", tagline: "Digs deep", systemPrompt: "Research.")
         let coder = Agent(name: "Coder", emoji: "💻", tagline: "Writes code", systemPrompt: "Code.")

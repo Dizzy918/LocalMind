@@ -749,7 +749,7 @@ struct LocalMindApp: App {
         
         // Use the label initializer so we can attach a tooltip (.help) to the icon
         MenuBarExtra {
-            QuickActionPanel(aiManager: sharedAIManager, dataStore: sharedDataStore)
+            QuickActionPanel(aiManager: sharedAIManager, dataStore: sharedDataStore, generationService: sharedGenerationService)
                 .preferredColorScheme(appearance.colorScheme)
                 .environment(\.messageTextSize, MessageTextSize.clamped(messageTextSize))
         } label: {

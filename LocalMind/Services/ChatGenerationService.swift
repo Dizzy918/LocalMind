@@ -111,7 +111,8 @@ final class ChatGenerationService {
     /// Told when an answer lands, for the Dock badge and notification while
     /// LocalMind is in the background.
     @ObservationIgnored var onAnswerFinished: ((_ conversation: Conversation, _ answer: String) -> Void)?
-    /// Automated asks, whose caller takes the answer itself: nothing to announce.
+    /// Chats whose answer goes to whoever asked (a shortcut, the quick
+    /// panel): nothing to announce.
     @ObservationIgnored private var quietConversations: Set<UUID> = []
 
     private let dataStore: DataStore
@@ -219,11 +220,28 @@ final class ChatGenerationService {
     /// Starts generating the next assistant turn for a conversation. The
     /// conversation (including the just-appended user message) must already
     /// be saved in the data store.
-    func start(conversationID: UUID, oneShotModel: String? = nil, carryVariants: [AnswerVersion]? = nil) {
+    ///
+    /// - Parameter assistant: stands in for the default assistant's
+    ///   instructions, for this answer only. A chat with an agent, a tool or
+    ///   instructions of its own keeps those.
+    /// - Parameter quietly: whoever asked shows or takes the answer itself,
+    ///   so there's no notification and no unread dot.
+    func start(
+        conversationID: UUID,
+        oneShotModel: String? = nil,
+        carryVariants: [AnswerVersion]? = nil,
+        assistant: String? = nil,
+        quietly: Bool = false
+    ) {
         guard !isStreaming(conversationID) else { return }
+        if quietly {
+            quietConversations.insert(conversationID)
+        } else {
+            quietConversations.remove(conversationID)
+        }
         // Before the answer can land in the background, so its notice isn't
         // dropped while the permission prompt waits for a reply.
-        if UserDefaults.standard.object(forKey: AnswerNotifier.enabledKey) as? Bool ?? true {
+        if !quietly, UserDefaults.standard.object(forKey: AnswerNotifier.enabledKey) as? Bool ?? true {
             NotificationPermission.ask()
         }
         if let carryVariants {
@@ -234,7 +252,7 @@ final class ChatGenerationService {
         let runID = UUID()
         runIDs[conversationID] = runID
         tasks[conversationID] = Task {
-            await run(conversationID: conversationID, oneShotModel: oneShotModel)
+            await run(conversationID: conversationID, oneShotModel: oneShotModel, assistant: assistant)
             if runIDs[conversationID] == runID {
                 tasks[conversationID] = nil
                 runIDs[conversationID] = nil
@@ -386,10 +404,7 @@ final class ChatGenerationService {
         in id: UUID, to questionID: UUID, removeAfter: Bool, timeout: TimeInterval
     ) async throws -> String {
         let keepInHistory = !removeAfter
-        quietConversations.insert(id)
-        defer { quietConversations.remove(id) }
-
-        start(conversationID: id)
+        start(conversationID: id, quietly: true)
 
         let deadline = Date().addingTimeInterval(timeout)
         while isStreaming(id) {
@@ -445,10 +460,11 @@ final class ChatGenerationService {
     /// Context prepended and the owning project's context appended. Shared
     /// with the compare view so alternatives are produced under identical
     /// conditions.
-    func resolvedSystemPrompt(for conversation: Conversation, agent: Agent?) -> String {
+    func resolvedSystemPrompt(for conversation: Conversation, agent: Agent?, assistant: String? = nil) -> String {
         let fallback = "You are LocalMind, a helpful, concise AI assistant. Provide clear, actionable responses. Use markdown formatting when appropriate."
         var systemPrompt = UserDefaults.standard.string(forKey: "defaultSystemPrompt") ?? fallback
         if systemPrompt.isEmpty { systemPrompt = fallback }
+        if let assistant { systemPrompt = assistant }
 
         if let customToolID = conversation.customToolID,
            let customTool = dataStore.customTools.first(where: { $0.id == customToolID }) {
@@ -489,7 +505,7 @@ final class ChatGenerationService {
 
     // MARK: - Generation Pipeline
 
-    private func run(conversationID: UUID, oneShotModel: String?) async {
+    private func run(conversationID: UUID, oneShotModel: String?, assistant: String?) async {
         guard var conversation = dataStore.conversations.first(where: { $0.id == conversationID }) else {
             endLive(conversationID)
             return
@@ -546,7 +562,7 @@ final class ChatGenerationService {
         }
         if Task.isCancelled { return }
 
-        var systemPrompt = resolvedSystemPrompt(for: conversation, agent: agent)
+        var systemPrompt = resolvedSystemPrompt(for: conversation, agent: agent, assistant: assistant)
 
         // Retrieval-augmented generation, enabled globally or by the agent.
         // Agents can narrow retrieval to their subscribed collections.
@@ -723,8 +739,8 @@ final class ChatGenerationService {
                         conversation.messages.append(assistantMessage)
                         conversation.updatedAt = Date()
                         dataStore.saveConversation(conversation)
-                        unseenFinished.insert(conversationID)
                         if !quietConversations.contains(conversationID) {
+                            unseenFinished.insert(conversationID)
                             onAnswerFinished?(conversation, finalText)
                         }
 
