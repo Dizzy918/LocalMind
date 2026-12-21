@@ -351,6 +351,16 @@ final class AppAppearanceTests: XCTestCase {
                       "a chat from one day needs no dividers")
     }
 
+    func testOnlyAnAnswerThatJustCameInWholeIsReadAloud() {
+        let now = Date()
+        XCTAssertTrue(ChatMessage(role: .assistant, content: "Done.", timestamp: now).isNewAnswer(at: now))
+        XCTAssertFalse(ChatMessage(role: .user, content: "Done?", timestamp: now).isNewAnswer(at: now))
+        XCTAssertFalse(ChatMessage(role: .assistant, content: "⚠️ No backend.", timestamp: now).isNewAnswer(at: now))
+        XCTAssertFalse(ChatMessage(role: .assistant, content: "Half" + ChatMessage.stoppedMarker, timestamp: now).isNewAnswer(at: now))
+        XCTAssertFalse(ChatMessage(role: .assistant, content: "Done.", timestamp: now.addingTimeInterval(-3600)).isNewAnswer(at: now),
+                       "an old answer put back")
+    }
+
     func testFindMarksEachPlaceItsWordsAppear() throws {
         let marked = try XCTUnwrap(MessageMarkdownView.marked("The **Café** and the cafe", term: "cafe"))
         let hits = marked.runs.filter { $0.backgroundColor != nil }.map { String(marked[$0.range].characters) }

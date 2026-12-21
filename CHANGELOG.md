@@ -118,6 +118,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Auto-read reads only answers that just came in: pressing Stop no longer reads out the half answer, nor a failure its error, nor Undo an old one
 - A change in a big watched folder no longer holds up the window while the folder is gone through, and stopping watching one with thousands of files is quick
 - Questions asked of a few document collections are answered faster in a large library: the keyword index is built once, not for every question
 - Signing in to an MCP server again after a failed attempt or a sign-out registers LocalMind afresh; a sign-in service that had forgotten the old registration showed an error page every time

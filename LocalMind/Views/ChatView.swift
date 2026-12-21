@@ -294,7 +294,7 @@ struct ChatView: View {
             // Voice Mode reads its own answers; speaking here too would
             // restart the same utterance and could reopen its mic mid-answer.
             if newCount > oldCount, !showingVoiceMode,
-               let last = conversation.messages.last, last.role == .assistant,
+               let last = conversation.messages.last, last.isNewAnswer(),
                UserDefaults.standard.bool(forKey: "autoReadResponses") {
                 voiceManager.speak(text: last.content)
             }
@@ -927,7 +927,9 @@ struct ChatView: View {
     }
 
     private var chatSearchBar: some View {
-        HStack(spacing: AppTheme.Spacing.sm) {
+        // Looked up once: each time goes through the whole chat.
+        let matchCount = searchMatches.count
+        return HStack(spacing: AppTheme.Spacing.sm) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 12))
                 .foregroundStyle(AppTheme.Colors.textTertiary)
@@ -946,8 +948,8 @@ struct ChatView: View {
                     jumpToCurrentMatch()
                 }
 
-            if !searchMatches.isEmpty {
-                Text("\(min(currentMatchIndex, searchMatches.count - 1) + 1) of \(searchMatches.count)")
+            if matchCount > 0 {
+                Text("\(min(currentMatchIndex, matchCount - 1) + 1) of \(matchCount)")
                     .font(AppTheme.Typography.captionSecondary)
                     .foregroundStyle(AppTheme.Colors.textTertiary)
                     .monospacedDigit()
@@ -962,7 +964,7 @@ struct ChatView: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(AppTheme.Colors.textTertiary)
-            .disabled(searchMatches.isEmpty)
+            .disabled(matchCount == 0)
             .help("Previous match (⇧⌘G)")
             .accessibilityLabel("Previous match")
 
@@ -971,7 +973,7 @@ struct ChatView: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(AppTheme.Colors.textTertiary)
-            .disabled(searchMatches.isEmpty)
+            .disabled(matchCount == 0)
             .help("Next match (↩ or ⌘G)")
             .accessibilityLabel("Next match")
 

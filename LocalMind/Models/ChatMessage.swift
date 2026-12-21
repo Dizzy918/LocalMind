@@ -169,6 +169,14 @@ nonisolated struct ChatMessage: Identifiable, Codable, Sendable {
     /// An answer the user stopped before it finished.
     var wasStopped: Bool { role == .assistant && content.hasSuffix(Self.stoppedMarker) }
 
+    /// Whether this is an answer that has just come in whole, and so one to
+    /// read aloud. Pressing Stop read out what there was, a failure read out
+    /// its error, and undoing a deletion or restoring a version read out an
+    /// old answer.
+    func isNewAnswer(at now: Date = Date()) -> Bool {
+        role == .assistant && !isFailureNotice && !wasStopped && abs(now.timeIntervalSince(timestamp)) < 10
+    }
+
     /// This answer with `answer` added as its newest version and shown; the
     /// earlier ones stay a click away in the ‹ › navigator. The stats and
     /// model were the replaced answer's.
