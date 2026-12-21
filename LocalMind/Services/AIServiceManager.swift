@@ -572,7 +572,17 @@ final class AIServiceManager {
     func model(for agent: Agent?, on service: any AIServiceProtocol) -> String? {
         guard let pinned = agent?.modelID else { return nil }
         if service.backend != currentBackend { return pinned }
-        return allAvailableModelIDs.contains(pinned) ? pinned : nil
+        return Self.offeredModel(pinned, in: allAvailableModelIDs)
+    }
+
+    /// `name` as the backend lists it: Ollama calls "llava" "llava:latest",
+    /// and an agent asking for the short name (one that was imported, or
+    /// written by hand) quietly got the default model instead. nil if it
+    /// isn't offered.
+    nonisolated static func offeredModel(_ name: String, in offered: [String]) -> String? {
+        if offered.contains(name) { return name }
+        let latest = name + ":latest"
+        return !name.contains(":") && offered.contains(latest) ? latest : nil
     }
 
     /// Whether a specific backend is reachable right now. Used by the agent

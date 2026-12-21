@@ -120,6 +120,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- An agent asking for an Ollama model by its short name ("llava" for "llava:latest") gets that model instead of the default one
 - Agent teams: an answer opened as a chat keeps its sources, tools, model and thinking, the lines that mark a tool running are no longer copied or read by the other agents as part of the answer, and an empty answer says why
 - A chat continued in the menu bar's quick panel is answered as it would be in the main window: by its agent, with its model, project and memory. A failure there is kept in the chat, with Try Again, and a stopped answer can be continued
 - **Search LocalMind Documents** in Shortcuts needs someone signed in, like every other action, and a shortcut that uses one of your chats finds it when it has to start LocalMind first

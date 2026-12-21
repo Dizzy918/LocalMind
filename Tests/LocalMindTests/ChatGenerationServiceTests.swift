@@ -520,6 +520,16 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertEqual(last?.agentEmoji, "🧪")
     }
 
+    func testToolCallsWithNoToolBackendAreAnsweredAsErrors() async {
+        let calls = [
+            AIToolCall(id: "1", name: "search", arguments: "{}"),
+            AIToolCall(id: "2", name: "read", arguments: "{}")
+        ]
+        let results = await aiManager.runToolCalls(calls)
+        XCTAssertEqual(results.map(\.toolCallId), ["1", "2"], "every call gets its answer, or the server refuses the next turn")
+        XCTAssertTrue(results.allSatisfy(\.isError))
+    }
+
     func testAStandInAssistantYieldsToAnAgentAndIsQuiet() async {
         var announced = 0
         generationService.onAnswerFinished = { _, _ in announced += 1 }

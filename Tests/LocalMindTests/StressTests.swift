@@ -429,6 +429,10 @@ final class ModelReconciliationTests: XCTestCase {
 
     func testBareNameMatchesTheLatestTag() {
         XCTAssertEqual(AIServiceManager.reconciledModel(selected: "llava", installed: ["llava:latest"]), "llava:latest")
+        // An agent's model is the same one, or none: never a stand-in.
+        XCTAssertEqual(AIServiceManager.offeredModel("llava", in: ["llava:latest"]), "llava:latest")
+        XCTAssertEqual(AIServiceManager.offeredModel("llava:7b", in: ["llava:7b"]), "llava:7b")
+        XCTAssertNil(AIServiceManager.offeredModel("llava:7b", in: ["llava:latest"]))
     }
 
     func testMissingSelectionFallsBackToAnInstalledModel() {
