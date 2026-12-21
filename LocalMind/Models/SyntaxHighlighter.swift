@@ -84,8 +84,10 @@ nonisolated enum SyntaxHighlighter {
             }
 
             for marker in grammar.lineComments where starts(marker, at: index) {
-                // `#` inside a word (C#, a URL's fragment) isn't a comment.
-                if marker == "#", index > 0, isWordCharacter(chars[index - 1]) { break }
+                // `#` inside a word (C#, a URL's fragment) isn't a comment,
+                // nor is a shell's `$#`, `${#name}` or `${name##*/}`.
+                if marker == "#", index > 0,
+                   isWordCharacter(chars[index - 1]) || "$#{".contains(chars[index - 1]) { break }
                 let end = find("\n", from: index) ?? count
                 tokens.append(Token(kind: .comment, range: index..<end))
                 index = end

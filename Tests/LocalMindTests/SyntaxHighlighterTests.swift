@@ -44,6 +44,12 @@ final class SyntaxHighlighterTests: XCTestCase {
                        ["keyword:const", "string:\"a\\\"b\"", "string:`x\ny`"])
     }
 
+    func testAShellsHashExpansionsAreNotComments() {
+        XCTAssertEqual(spans("while [ $# -gt 0 ]; do shift; done # args", "bash"),
+                       ["keyword:while", "number:0", "keyword:do", "keyword:done", "comment:# args"])
+        XCTAssertEqual(spans("local n=${#list} f=${path##*/}", "zsh"), ["keyword:local"])
+    }
+
     func testAnApostropheInsideAWordIsNotAString() {
         XCTAssertEqual(spans("if [ \"$x\" ]; then echo don't; fi", "bash"),
                        ["keyword:if", "string:\"$x\"", "keyword:then", "keyword:fi"])
