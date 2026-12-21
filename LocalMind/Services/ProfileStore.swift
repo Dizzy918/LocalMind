@@ -30,16 +30,21 @@ final class ProfileStore {
     private let baseDirectory: URL
     private let activeProfileKey = "activeProfileID"
 
-    init() {
+    private let defaults: UserDefaults
+
+    /// Tests pass a folder and defaults of their own, away from the real
+    /// profiles.
+    init(directoryOverride: URL? = nil, defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        baseDirectory = appSupport
+        baseDirectory = directoryOverride ?? appSupport
             .appendingPathComponent("LocalMind", isDirectory: true)
             .appendingPathComponent("profiles", isDirectory: true)
         try? fileManager.createDirectory(at: baseDirectory, withIntermediateDirectories: true)
 
         loadAll()
 
-        if let raw = UserDefaults.standard.string(forKey: activeProfileKey),
+        if let raw = defaults.string(forKey: activeProfileKey),
            let id = UUID(uuidString: raw),
            profiles.contains(where: { $0.id == id }) {
             currentProfileID = id
@@ -130,7 +135,7 @@ final class ProfileStore {
     func selectProfile(_ id: UUID) {
         let previous = currentProfileID
         currentProfileID = id
-        UserDefaults.standard.set(id.uuidString, forKey: activeProfileKey)
+        defaults.set(id.uuidString, forKey: activeProfileKey)
         announceLeaving(previous)
     }
 
@@ -162,7 +167,7 @@ final class ProfileStore {
     func signOut() {
         let previous = currentProfileID
         currentProfileID = nil
-        UserDefaults.standard.removeObject(forKey: activeProfileKey)
+        defaults.removeObject(forKey: activeProfileKey)
         announceLeaving(previous)
     }
 

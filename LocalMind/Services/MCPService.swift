@@ -22,6 +22,8 @@ final class MCPService {
     private var clients: [String: MCPClient] = [:]
     private var serverConfigs: [MCPServerConfig] = []
     private let dataStore: DataStore
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let usesKeychain: Bool
 
     var availableTools: [MCPTool] = []
     var connectionStates: [String: MCPConnectionState] = [:]
@@ -79,14 +81,14 @@ final class MCPService {
     /// Kept per profile: one person choosing "always allow" for a tool that
     /// writes files shouldn't let it run unasked in someone else's chats.
     private var autoApprovedTools: Set<String> {
-        get { autoApprovedByProfile[Self.approvalProfileKey()] ?? [] }
-        set { autoApprovedByProfile[Self.approvalProfileKey()] = newValue }
+        get { autoApprovedByProfile[approvalProfileKey] ?? [] }
+        set { autoApprovedByProfile[approvalProfileKey] = newValue }
     }
     /// Standing approvals by profile ID ("" before anyone has signed in).
     private var autoApprovedByProfile: [String: Set<String>] = [:]
 
-    nonisolated private static func approvalProfileKey() -> String {
-        UserDefaults.standard.string(forKey: "activeProfileID") ?? ""
+    private var approvalProfileKey: String {
+        defaults.string(forKey: "activeProfileID") ?? ""
     }
 
     /// Scheduled reconnect tasks, keyed by server name. Canceled when the
@@ -99,8 +101,12 @@ final class MCPService {
     /// last entry, so a long-down server polls forever at the slow rate.
     private static let backoffSchedule: [UInt64] = [5, 15, 60, 300]
 
-    init(dataStore: DataStore) {
+    /// Tests pass their own `defaults`, and then the Keychain isn't touched:
+    /// they add and remove servers, and mustn't do it to the real ones.
+    init(dataStore: DataStore, defaults: UserDefaults = .standard) {
         self.dataStore = dataStore
+        self.defaults = defaults
+        usesKeychain = defaults === UserDefaults.standard
         loadConfigs()
         loadDisabledTools()
         loadAutoApprovedTools()
@@ -121,7 +127,7 @@ final class MCPService {
     }
 
     private func loadDisabledTools() {
-        guard let data = UserDefaults.standard.data(forKey: "mcpDisabledTools"),
+        guard let data = defaults.data(forKey: "mcpDisabledTools"),
               let decoded = try? JSONDecoder().decode([String: [String]].self, from: data) else {
             return
         }
@@ -131,19 +137,19 @@ final class MCPService {
     private func saveDisabledTools() {
         let serializable = disabledTools.mapValues { Array($0).sorted() }
         if let data = try? JSONEncoder().encode(serializable) {
-            UserDefaults.standard.set(data, forKey: "mcpDisabledTools")
+            defaults.set(data, forKey: "mcpDisabledTools")
         }
     }
 
     private func loadAutoApprovedTools() {
-        if let stored = UserDefaults.standard.dictionary(forKey: "mcpAutoApprovedToolsByProfile") as? [String: [String]] {
+        if let stored = defaults.dictionary(forKey: "mcpAutoApprovedToolsByProfile") as? [String: [String]] {
             autoApprovedByProfile = stored.mapValues(Set.init)
         }
         // Approvals from before they were kept per profile go to the profile
         // signed in now, most likely whoever granted them.
-        if let legacy = UserDefaults.standard.array(forKey: "mcpAutoApprovedTools") as? [String] {
+        if let legacy = defaults.array(forKey: "mcpAutoApprovedTools") as? [String] {
             autoApprovedTools.formUnion(legacy)
-            UserDefaults.standard.removeObject(forKey: "mcpAutoApprovedTools")
+            defaults.removeObject(forKey: "mcpAutoApprovedTools")
             saveAutoApprovedTools()
         }
     }
@@ -152,7 +158,7 @@ final class MCPService {
         let stored = autoApprovedByProfile
             .filter { !$0.value.isEmpty }
             .mapValues { Array($0).sorted() }
-        UserDefaults.standard.set(stored, forKey: "mcpAutoApprovedToolsByProfile")
+        defaults.set(stored, forKey: "mcpAutoApprovedToolsByProfile")
     }
 
     /// How many tools the signed-in profile has granted standing "always
@@ -164,7 +170,7 @@ final class MCPService {
     /// tool standing approval. Team runs only expose these, so four agents
     /// can't race each other through one approval dialog.
     var toolNamesNotRequiringApproval: [String] {
-        let requireApproval = UserDefaults.standard.object(forKey: "mcpRequireApproval") as? Bool ?? true
+        let requireApproval = defaults.object(forKey: "mcpRequireApproval") as? Bool ?? true
         let names = availableTools.map(\.name)
         if !requireApproval { return names }
         return names.filter { autoApprovedTools.contains($0) }
@@ -189,6 +195,11 @@ final class MCPService {
         names.filter { !$0.hasPrefix("\(prefix)__") }
     }
 
+    private func forgetSignIn(to serverName: String) {
+        guard usesKeychain else { return }
+        MCPOAuthService.shared.forget(serverName: serverName)
+    }
+
     /// What a server runs or where it is: changing it makes it another
     /// server, whatever it's called. Keys and headers don't count.
     nonisolated static func origin(of config: MCPServerConfig) -> [String] {
@@ -206,9 +217,9 @@ final class MCPService {
     }
 
     private func loadConfigs() {
-        if let data = UserDefaults.standard.data(forKey: "mcpServerConfigs"),
+        if let data = defaults.data(forKey: "mcpServerConfigs"),
            let configs = try? JSONDecoder().decode([MCPServerConfig].self, from: data) {
-            let loaded = MCPSecretStore.load()
+            let loaded: MCPSecretStore.Loaded = usesKeychain ? MCPSecretStore.load() : MCPSecretStore.Loaded.none
             if case .unreadable = loaded { secretsUnreadable = true }
             let secrets: [String: MCPSecrets]
             if case .found(let stored) = loaded { secrets = stored } else { secrets = [:] }
@@ -219,8 +230,8 @@ final class MCPService {
         } else {
             // Kept under another key, so adding a server doesn't erase a
             // list this version couldn't read.
-            if let data = UserDefaults.standard.data(forKey: "mcpServerConfigs") {
-                UserDefaults.standard.set(data, forKey: "mcpServerConfigs.unreadable")
+            if let data = defaults.data(forKey: "mcpServerConfigs") {
+                defaults.set(data, forKey: "mcpServerConfigs.unreadable")
                 Self.logger.error("Saved MCP servers couldn't be read; kept a copy under mcpServerConfigs.unreadable")
             }
             serverConfigs = []
@@ -289,7 +300,7 @@ final class MCPService {
     /// lost.
     private func saveConfigs() {
         var toSave = serverConfigs
-        if !secretsUnreadable {
+        if usesKeychain, !secretsUnreadable {
             let split = serverConfigs.map { $0.splittingSecrets() }
             var secrets: [String: MCPSecrets] = [:]
             for (config, values) in split where !values.isEmpty {
@@ -300,7 +311,7 @@ final class MCPService {
             }
         }
         if let data = try? JSONEncoder().encode(toSave) {
-            UserDefaults.standard.set(data, forKey: "mcpServerConfigs")
+            defaults.set(data, forKey: "mcpServerConfigs")
         }
     }
 
@@ -441,7 +452,7 @@ final class MCPService {
         if let existingIndex = serverConfigs.firstIndex(where: { $0.name == config.name }) {
             await disconnect(config: serverConfigs[existingIndex])
             if Self.address(of: serverConfigs[existingIndex]) != Self.address(of: config) {
-                MCPOAuthService.shared.forget(serverName: config.name)
+                forgetSignIn(to: config.name)
             }
             if Self.origin(of: serverConfigs[existingIndex]) != Self.origin(of: config) {
                 forgetApprovals(ofServer: config.name)
@@ -483,7 +494,7 @@ final class MCPService {
         serverConfigs.removeAll { $0.name == config.name }
         // Its sign-in goes with it, or a server added later under the same
         // name, wherever it points, would be sent this one's token.
-        MCPOAuthService.shared.forget(serverName: config.name)
+        forgetSignIn(to: config.name)
         saveConfigs()
         await refreshTools()
     }
@@ -590,7 +601,7 @@ final class MCPService {
     /// otherwise publishes a `pendingApproval` and waits for the UI to answer.
     // Internal (not private) so unit tests can drive the prompt directly.
     func requestApproval(toolName: String, serverName: String, arguments: [String: Any]) async -> Bool {
-        let requireApproval = UserDefaults.standard.object(forKey: "mcpRequireApproval") as? Bool ?? true
+        let requireApproval = defaults.object(forKey: "mcpRequireApproval") as? Bool ?? true
         if !requireApproval { return true }
         if autoApprovedTools.contains(toolName) { return true }
 

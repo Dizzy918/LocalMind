@@ -1,0 +1,121 @@
+//
+//  ModelPullTests.swift
+//  LocalMindTests
+//
+//  A model download's progress, and Ollama's embeddings.
+//
+
+import XCTest
+@testable import LocalMind
+
+@MainActor
+final class ModelPullTests: XCTestCase {
+
+    private typealias Progress = AsyncThrowingStream<OllamaPullProgress, Error>
+
+    private func waitUntil(_ condition: () -> Bool, timeout: TimeInterval = 5) async {
+        let start = Date()
+        while !condition(), Date().timeIntervalSince(start) < timeout {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+    }
+
+    func testAFinishedPullRefreshesTheListAndSaysSo() async {
+        let model = ModelPullModel()
+        let (stream, feed) = Progress.makeStream()
+        var refreshed = false, finished = false
+        XCTAssertTrue(model.start("  tiny ", pull: { _ in stream }, refresh: { refreshed = true }, onFinished: { finished = true }))
+        XCTAssertEqual(model.modelName, "tiny")
+        XCTAssertFalse(model.start("other", pull: { _ in stream }, refresh: {}, onFinished: {}), "one at a time")
+
+        feed.yield(OllamaPullProgress(status: "pulling", completed: 1_073_741_824, total: 2_147_483_648))
+        await waitUntil { model.fraction != nil }
+        XCTAssertEqual(model.fraction ?? 0, 0.5, accuracy: 0.001)
+        XCTAssertEqual(model.status, "pulling — 1.0 GB of 2.0 GB")
+
+        feed.finish()
+        await waitUntil { !model.isPulling }
+        XCTAssertTrue(refreshed)
+        XCTAssertTrue(finished)
+        XCTAssertNil(model.errorMessage)
+    }
+
+    func testAFailedPullSaysWhy() async {
+        let model = ModelPullModel()
+        let (stream, feed) = Progress.makeStream()
+        var finished = false
+        model.start("tiny", pull: { _ in stream }, refresh: {}, onFinished: { finished = true })
+        feed.finish(throwing: AIServiceError.generationFailed("no space left"))
+        await waitUntil { !model.isPulling }
+        XCTAssertTrue(model.errorMessage?.contains("no space left") == true)
+        XCTAssertFalse(finished)
+    }
+
+    func testACancelledPullLeavesTheNextOneAlone() async {
+        let model = ModelPullModel()
+        let (first, firstFeed) = Progress.makeStream()
+        let (second, secondFeed) = Progress.makeStream()
+        model.start("one", pull: { _ in first }, refresh: {}, onFinished: { XCTFail("cancelled") })
+        model.cancel()
+        XCTAssertFalse(model.isPulling)
+
+        XCTAssertTrue(model.start("two", pull: { _ in second }, refresh: {}, onFinished: {}))
+        firstFeed.finish()
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertTrue(model.isPulling, "the first one's end isn't the second one's")
+        XCTAssertEqual(model.modelName, "two")
+        secondFeed.finish()
+        await waitUntil { !model.isPulling }
+        XCTAssertNil(model.errorMessage)
+    }
+
+    func testABlankNameStartsNothing() {
+        let model = ModelPullModel()
+        XCTAssertFalse(model.start("  ", pull: { _ in Progress.makeStream().stream }, refresh: {}, onFinished: {}))
+        XCTAssertFalse(model.isPulling)
+    }
+}
+
+final class OllamaEmbeddingTests: XCTestCase {
+
+    private var server: ScriptedHTTPServer!
+
+    override func tearDown() {
+        server?.stop()
+        server = nil
+        super.tearDown()
+    }
+
+    private func provider(_ respond: @escaping @Sendable (String) -> String) throws -> OllamaEmbeddingProvider {
+        server = try ScriptedHTTPServer(respond: respond)
+        try server.start()
+        return OllamaEmbeddingProvider(baseURL: server.baseURL)
+    }
+
+    func testABatchIsOneRequest() async throws {
+        let provider = try provider { _ in ScriptedHTTPServer.json(#"{"embeddings":[[1,0],[],[0,1]]}"#) }
+        let vectors = await provider.embed(batch: ["a", "b", "c"])
+        XCTAssertEqual(vectors, [[1, 0], nil, [0, 1]])
+        XCTAssertEqual(server.receivedBodies.count, 1)
+    }
+
+    func testAnOlderOllamaIsAskedOneTextAtATime() async throws {
+        let provider = try provider { path in
+            path.contains("api/embeddings")
+                ? ScriptedHTTPServer.json(#"{"embedding":[0.5,1]}"#)
+                : ScriptedHTTPServer.json("404 page not found", status: 404)
+        }
+        let vectors = await provider.embed(batch: ["a", "b"])
+        XCTAssertEqual(vectors, [[0.5, 1], [0.5, 1]])
+        let usable = await provider.probe()
+        XCTAssertTrue(usable)
+    }
+
+    func testAMissingModelIsNotUsable() async throws {
+        let provider = try provider { _ in ScriptedHTTPServer.json(#"{"error":"model not found"}"#, status: 404) }
+        let usable = await provider.probe()
+        XCTAssertFalse(usable)
+        let vectors = await provider.embed(batch: ["a", "b"])
+        XCTAssertEqual(vectors, [nil, nil])
+    }
+}

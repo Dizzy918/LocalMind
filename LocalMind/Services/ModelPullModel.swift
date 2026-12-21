@@ -29,6 +29,17 @@ final class ModelPullModel {
     /// Starts pulling `name`. Returns false if a pull is already running.
     @discardableResult
     func start(_ name: String, aiManager: AIServiceManager, onFinished: @escaping @MainActor () -> Void = {}) -> Bool {
+        start(name, pull: { aiManager.pullOllamaModel($0) }, refresh: { await aiManager.refreshModelList() }, onFinished: onFinished)
+    }
+
+    /// The same, for any source of progress.
+    @discardableResult
+    func start(
+        _ name: String,
+        pull: @escaping @MainActor (String) -> AsyncThrowingStream<OllamaPullProgress, Error>,
+        refresh: @escaping @MainActor () async -> Void,
+        onFinished: @escaping @MainActor () -> Void
+    ) -> Bool {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, !isPulling else { return false }
         modelName = name
@@ -47,7 +58,7 @@ final class ModelPullModel {
                 }
             }
             do {
-                for try await progress in aiManager.pullOllamaModel(name) {
+                for try await progress in pull(name) {
                     if Task.isCancelled { break }
                     status = progress.status
                     if let value = progress.fraction {
@@ -58,7 +69,7 @@ final class ModelPullModel {
                     }
                 }
                 if !Task.isCancelled {
-                    await aiManager.refreshModelList()
+                    await refresh()
                     if pullID == id { onFinished() }
                 }
             } catch {
