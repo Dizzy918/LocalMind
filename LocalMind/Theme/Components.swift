@@ -260,6 +260,8 @@ struct MessageBubble: View {
 
     /// The typed text into the editor; the files wait beside it.
     private func beginEditing() {
+        // Typing goes straight into it, once it's there.
+        Task { isEditorFocused = true }
         // A stopped answer's "[Generation stopped]" isn't the answer's text.
         let parts = ComposerAttachment.split(message.forModel.content)
         editingText = parts.text
@@ -269,6 +271,7 @@ struct MessageBubble: View {
     @State private var showCopied = false
     @State private var isEditing = false
     @State private var editingText = ""
+    @FocusState private var isEditorFocused: Bool
     /// The message's files while it's edited: kept out of the text field,
     /// where they were pages of fenced text to scroll past.
     @State private var editingAttachments: [ComposerAttachment] = []
@@ -397,6 +400,17 @@ struct MessageBubble: View {
                                 .font(MessageMarkdownView.bodyFont(textSize))
                                 .foregroundStyle(AppTheme.Colors.textPrimary)
                                 .lineLimit(1...10)
+                                .focused($isEditorFocused)
+                                .onKeyPress(.escape) {
+                                    cancelEditing()
+                                    return .handled
+                                }
+                                // ⌘Return saves; Return alone is the field's.
+                                .onKeyPress(keys: [.return]) { press in
+                                    guard press.modifiers.contains(.command) else { return .ignored }
+                                    saveEdit()
+                                    return .handled
+                                }
                                 .padding(AppTheme.Spacing.sm)
                                 .background {
                                     RoundedRectangle(cornerRadius: 8)
@@ -424,22 +438,13 @@ struct MessageBubble: View {
                             }
 
                             HStack(spacing: AppTheme.Spacing.xs) {
-                                MessageActionButton(icon: "xmark", label: "Cancel") {
-                                    withAnimation(AppTheme.Animations.quick) {
-                                        isEditing = false
-                                    }
-                                }
+                                MessageActionButton(icon: "xmark", label: "Cancel", action: cancelEditing)
+                                    .help("Cancel (Esc)")
 
                                 // An edited answer is kept as it's written;
                                 // an edited question is asked again.
-                                MessageActionButton(icon: "checkmark", label: isUser ? "Save & Regenerate" : "Save") {
-                                    let edited = ComposerAttachment.message(text: editingText, attachments: editingAttachments)
-                                    guard !edited.isEmpty else { return }
-                                    withAnimation(AppTheme.Animations.quick) {
-                                        isEditing = false
-                                    }
-                                    onEdit?(edited)
-                                }
+                                MessageActionButton(icon: "checkmark", label: isUser ? "Save & Regenerate" : "Save", action: saveEdit)
+                                    .help("Save (⌘↩)")
                             }
                         }
                     } else {
@@ -633,8 +638,19 @@ struct MessageBubble: View {
                 onDelete?()
             }
         } message: {
-            Text("This will permanently remove this message from the conversation.")
+            Text("Edit → Undo brings it back.")
         }
+    }
+
+    private func cancelEditing() {
+        withAnimation(AppTheme.Animations.quick) { isEditing = false }
+    }
+
+    private func saveEdit() {
+        let edited = ComposerAttachment.message(text: editingText, attachments: editingAttachments)
+        guard !edited.isEmpty else { return }
+        withAnimation(AppTheme.Animations.quick) { isEditing = false }
+        onEdit?(edited)
     }
 
     /// Spells out where the throughput number came from. When the backend

@@ -31,7 +31,8 @@ nonisolated enum MarkdownPlainText {
                     if let found = MessageMarkdownView.table(in: lines, at: index) {
                         let indent = String(lines[index].prefix(while: { $0 == " " || $0 == "\t" }))
                         output += ([found.0.header] + found.0.rows).map { cells in
-                            indent + cells.map(inline).joined(separator: "\t")
+                            // A cell's own line break would end the row.
+                            indent + cells.map { inline($0.replacingOccurrences(of: "\n", with: " ")) }.joined(separator: "\t")
                         }
                         index = found.1
                     } else {

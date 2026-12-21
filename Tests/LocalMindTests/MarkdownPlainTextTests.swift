@@ -104,4 +104,8 @@ final class MarkdownPlainTextTests: XCTestCase {
         XCTAssertEqual(MarkdownPlainText.oneLine("# Title\n\n**Bold**   words\nhere", limit: 100), "Title Bold words here")
         XCTAssertEqual(MarkdownPlainText.oneLine("one two three four", limit: 8), "one two…")
     }
+
+    func testABreakInATableCellKeepsTheRowOnOneLine() {
+        XCTAssertEqual(MarkdownPlainText.convert("| a | b |\n|---|---|\n| one<br>two | 3 |"), "a\tb\none two\t3")
+    }
 }
