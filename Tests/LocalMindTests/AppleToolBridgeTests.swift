@@ -28,6 +28,20 @@ final class AppleToolBridgeTests: XCTestCase {
         XCTAssertEqual(object["tags"] as? [String], ["a", "b"])
     }
 
+    func testEachUpdateAddsOnlyWhatIsNew() throws {
+        guard #available(macOS 26.0, *) else { throw XCTSkip("Needs macOS 26") }
+        let updates = ["Hi", "Hi \u{1F469}", "Hi \u{1F469}\u{200D}\u{1F4BB}", "Hi \u{1F469}\u{200D}\u{1F4BB}", "Hi \u{1F469}\u{200D}\u{1F4BB} e", "Hi \u{1F469}\u{200D}\u{1F4BB} e\u{301}!"]
+        var shown = ""
+        var sent = 0
+        for update in updates {
+            guard let addition = AppleFoundationModelService.addition(in: update, after: sent) else { continue }
+            shown += addition
+            sent = update.unicodeScalars.count
+        }
+        XCTAssertEqual(shown, updates.last)
+        XCTAssertNil(AppleFoundationModelService.addition(in: "Hi", after: 2))
+    }
+
     func testNestedObjectsAndChoicesCanBeDescribed() throws {
         guard #available(macOS 26.0, *) else { throw XCTSkip("Needs macOS 26") }
         let place: [String: Any] = ["type": "object", "properties": ["name": ["type": "string"]], "required": ["name"]]

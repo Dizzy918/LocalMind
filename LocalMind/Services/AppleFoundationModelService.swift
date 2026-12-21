@@ -261,16 +261,14 @@ final class AppleFoundationModelService: AIServiceProtocol, @unchecked Sendable 
                     let prompt = self.buildPrompt(from: messages, systemPrompt: systemPrompt)
                     let stream = session.streamResponse(to: prompt, options: self.options(from: parameters))
 
-                    var lastLength = 0
+                    var sent = 0
                     for try await partialResponse in stream {
                         if Task.isCancelled { break }
                         reportRuns()
 
-                        let currentText = partialResponse.content
-                        if currentText.count > lastLength {
-                            let newContent = String(currentText.dropFirst(lastLength))
-                            continuation.yield(.text(newContent))
-                            lastLength = currentText.count
+                        if let addition = Self.addition(in: partialResponse.content, after: sent) {
+                            continuation.yield(.text(addition))
+                            sent += addition.unicodeScalars.count
                         }
                     }
 
@@ -287,6 +285,15 @@ final class AppleFoundationModelService: AIServiceProtocol, @unchecked Sendable 
                 task.cancel()
             }
         }
+    }
+
+    /// What `text` holds past its first `sent` Unicode scalars; nil when
+    /// nothing. Each update carries the whole answer so far. Counted in
+    /// characters, an emoji or accent finished by a later update ("👩", then
+    /// "👩‍💻") was still one character, so the rest of it was never shown.
+    nonisolated static func addition(in text: String, after sent: Int) -> String? {
+        let rest = text.unicodeScalars.dropFirst(sent)
+        return rest.isEmpty ? nil : String(String.UnicodeScalarView(rest))
     }
 
     // MARK: - Single Generation

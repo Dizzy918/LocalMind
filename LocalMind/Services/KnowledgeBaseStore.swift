@@ -1414,10 +1414,9 @@ final class KnowledgeBaseStore {
             }
     }
 
-    /// The BM25 index for `searchable`, rebuilt when the corpus it was built
-    /// from no longer matches (documents added, removed, or re-indexed).
-    /// The keyword scores of `searchable` for `query`. Building the index
-    /// and scoring both happen off the main actor: tokenising a large
+    /// The keyword (BM25) scores of `searchable` for `query`, from an index
+    /// that's rebuilt when the corpus it was built from no longer matches
+    /// (documents added, removed, or re-indexed). Building the index and scoring both happen off the main actor: tokenising a large
     /// knowledge base took long enough to stall the window.
     private func lexicalScores(of query: String, in searchable: [KnowledgeChunk]) async -> [UUID: Double] {
         // A collection-filtered query works over a subset, so only the

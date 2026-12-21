@@ -396,8 +396,9 @@ struct QuickActionPanel: View {
         if currentConversation == nil {
             resultText = ""
             currentConversation = Conversation(toolType: .chat)
-        } else if resultText != "" && !resultText.starts(with: "⚠️") {
-            // Clear result text if we are just continuing an old chat so it doesn't mesh old and new text
+        } else {
+            // Clear the last answer so the new one doesn't run on from it. An
+            // error used to be left there, with the next answer added to it.
             resultText = ""
         }
         

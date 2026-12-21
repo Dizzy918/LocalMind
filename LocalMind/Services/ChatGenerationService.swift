@@ -413,12 +413,14 @@ final class ChatGenerationService {
         // answer mustn't stand in for one that never came.
         let messages = dataStore.conversations.first { $0.id == id }?.messages ?? []
         let asked = messages.firstIndex { $0.id == questionID } ?? messages.endIndex
-        let answer = messages[asked...].last { $0.role == .assistant }?.content ?? ""
+        let reply = messages[asked...].last { $0.role == .assistant }
+        let answer = reply?.content ?? ""
 
         // The pipeline reports failures as an assistant message rather than by
         // throwing, so an automation caller has to be told it actually failed
-        // instead of receiving "⚠️ …" as if it were an answer.
-        if answer.hasPrefix("⚠️") {
+        // instead of receiving "⚠️ …" as if it were an answer. An answer of
+        // the model's own that opens with ⚠️ is still an answer.
+        if reply?.isFailureNotice == true {
             if !keepInHistory { removeAutomationConversation(id) }
             throw AutomationError.from(notice: answer)
         }

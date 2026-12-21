@@ -749,6 +749,12 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertTrue(dataStore.conversations.contains { $0.messages.last?.content == "The answer is 42." })
     }
 
+    func testAutomationReturnsAnAnswerThatOpensWithAWarningSign() async throws {
+        mock.chunks = ["⚠️ Back up first, ", "then update."]
+        let answer = try await generationService.generateForAutomation(prompt: "how do I update?")
+        XCTAssertEqual(answer, "⚠️ Back up first, then update.")
+    }
+
     func testAutomationCanRunWithoutTouchingHistory() async throws {
         mock.chunks = ["Quiet answer."]
         let before = dataStore.conversations.count

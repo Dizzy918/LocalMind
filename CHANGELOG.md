@@ -118,6 +118,9 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- **Ask LocalMind** in Shortcuts returns an answer that opens with ⚠️ instead of reporting it as a failure
+- After an error in the menu-bar quick panel, the next answer replaces it instead of being added to it
+- Emoji and accented letters that Apple Intelligence writes in two parts show in full
 - Pipeline steps use their agent's documents and your Personal Context, as chats and agent teams do; a step whose agent answers from your documents used to run without them. A run saved as a chat shows each step's sources
 - The menu-bar quick panel uses your Personal Context, and your documents when "Use my documents in chats" is on
 - A watched folder reached through a symbolic link is kept in step like any other: files deleted from it, or the folder no longer being watched, didn't take their documents out
