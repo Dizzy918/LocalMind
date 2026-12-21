@@ -221,6 +221,32 @@ final class MCPHTTPSessionTests: XCTestCase {
         XCTAssertThrowsError(try text("{}"))
     }
 
+    func testStoppingACallReturnsAtOnceAndTellsTheServer() async throws {
+        let client = try await connect { _, id in
+            Thread.sleep(forTimeInterval: 1.5)
+            return ScriptedHTTPServer.json(Self.result("late", id: id))
+        }
+        let call = Task { try await client.callTool(name: "slow", arguments: [:]) }
+        try await Task.sleep(for: .milliseconds(200))
+        let stopped = Date()
+        call.cancel()
+        do {
+            _ = try await call.value
+            XCTFail("a stopped call has no answer")
+        } catch {
+            XCTAssertTrue(error is CancellationError, "\(error)")
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(stopped), 1)
+
+        var told = false
+        for _ in 0..<100 where !told {
+            told = server?.receivedBodies.contains { $0.contains("notifications/cancelled") || $0.contains("notifications\\/cancelled") } ?? false
+            if !told { try await Task.sleep(for: .milliseconds(50)) }
+        }
+        XCTAssertTrue(told)
+        await client.disconnect()
+    }
+
     func testAFailedCallLeavesTheOthersRunning() async throws {
         let client = try await connect { tool, id in
             if tool == "bad" { return ScriptedHTTPServer.json(#"{"error":"boom"}"#, status: 500) }

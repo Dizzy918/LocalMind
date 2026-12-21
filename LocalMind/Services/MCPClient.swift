@@ -744,14 +744,43 @@ actor MCPClient: Sendable {
 
         try await writeToTransport(jsonString, requestID: id)
 
-        return try await withCheckedThrowingContinuation { continuation in
-            pendingRequests[id] = continuation
-            pendingTimeouts[id] = Task { [weak self] in
-                try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
-                if Task.isCancelled { return }
-                await self?.timeoutRequest(id, method: method, seconds: timeout)
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                pendingRequests[id] = continuation
+                pendingTimeouts[id] = Task { [weak self] in
+                    try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+                    if Task.isCancelled { return }
+                    await self?.timeoutRequest(id, method: method, seconds: timeout)
+                }
             }
+        } onCancel: {
+            // Only what the user can stop. The rest is quick, and connecting
+            // isn't tied to whichever task happened to ask for it.
+            guard method == "tools/call" else { return }
+            Task { [weak self] in await self?.cancelRequest(id) }
         }
+    }
+
+    /// Gives up on a request whose answer was stopped, and tells the server.
+    /// A long search or command used to carry on there regardless, holding up
+    /// the next one, and was waited for until it finished.
+    private func cancelRequest(_ id: JSONRPCID) async {
+        guard let continuation = pendingRequests.removeValue(forKey: id) else { return }
+        pendingTimeouts.removeValue(forKey: id)?.cancel()
+        continuation.resume(throwing: CancellationError())
+
+        let requestID: AnyCodable
+        switch id {
+        case .number(let number): requestID = AnyCodable(number)
+        case .string(let string): requestID = AnyCodable(string)
+        case .null: return
+        }
+        let notification = JSONRPCNotification(
+            jsonrpc: "2.0", method: "notifications/cancelled",
+            params: ["requestId": requestID, "reason": AnyCodable("Stopped by the user")]
+        )
+        guard let data = try? encoder.encode(notification) else { return }
+        try? await writeToTransport(String(decoding: data, as: UTF8.self) + "\n")
     }
 
     /// Fails a single in-flight request that outran its timeout, cleaning up

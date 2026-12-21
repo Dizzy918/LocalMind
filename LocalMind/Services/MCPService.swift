@@ -345,9 +345,10 @@ final class MCPService {
         // MCPService also needs to know so it can sync state and kick off
         // a reconnect.
         let serverName = config.name
-        await client.setOnUnexpectedFailure { [weak self] message in
+        await client.setOnUnexpectedFailure { [weak self, weak client] message in
             Task { @MainActor in
-                guard let self = self else { return }
+                // One that's been replaced has no say in the server's state.
+                guard let self = self, let client, self.clients[serverName] === client else { return }
                 self.connectionStates[serverName] = .failed(message)
                 await self.refreshTools()
                 if let cfg = self.serverConfigs.first(where: { $0.name == serverName && $0.enabled }) {
@@ -365,7 +366,12 @@ final class MCPService {
             // Another connect for this server (a retry, the user's Reconnect,
             // a toggle) may have replaced this client while it was handshaking.
             // The newer attempt owns the server's state now.
-            guard clients[config.name] === client else { return }
+            guard clients[config.name] === client else {
+                // Two attempts that began together both got this far, and the
+                // one passed over left its server process running.
+                await client.disconnect()
+                return
+            }
             connectionStates[config.name] = await client.connectionState
             // Success — drop any backoff state so the next failure starts fresh.
             retryAttempts.removeValue(forKey: config.name)
@@ -588,6 +594,10 @@ final class MCPService {
             recordAudit(toolName: name, serverName: route.serverName, arguments: arguments, status: .allowed,
                         detail: summary.isEmpty ? "Completed (no text output)" : String(summary.prefix(300)))
             return content
+        } catch is CancellationError {
+            recordAudit(toolName: name, serverName: route.serverName, arguments: arguments, status: .error,
+                        detail: "Stopped before the tool answered")
+            throw MCPError.serverError("Tool call cancelled")
         } catch {
             recordAudit(toolName: name, serverName: route.serverName, arguments: arguments, status: .error, detail: error.localizedDescription)
             throw error
