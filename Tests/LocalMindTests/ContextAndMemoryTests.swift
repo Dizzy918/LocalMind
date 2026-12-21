@@ -305,6 +305,36 @@ final class ChatMemoryStoreTests: XCTestCase {
         XCTAssertEqual(store.entryCount, 0)
     }
 
+    func testChatsDeletedOrAnsweredDuringABackfillAreNotOverwrittenByIt() async throws {
+        guard EmbeddingService.isAvailable else {
+            throw XCTSkip("On-device embeddings unavailable on this machine")
+        }
+        func chat(_ topic: String) -> Conversation {
+            Conversation(title: topic, messages: [
+                ChatMessage(role: .user, content: "Tell me about \(topic)"),
+                ChatMessage(role: .assistant, content: "Here is something about \(topic).")
+            ])
+        }
+        let first = chat("rivers"), deleted = chat("bridges"), answered = chat("lighthouses")
+        let store: ChatMemoryStore = self.store
+        let backfill = Task { await store.syncAll([first, deleted, answered]) }
+        // Let it start on the first chat, then change the other two.
+        let deadline = Date().addingTimeInterval(20)
+        while store.entryCount == 0, Date() < deadline { await Task.yield() }
+        store.forget(conversationID: deleted.id)
+        var longer = answered
+        longer.messages += [
+            ChatMessage(role: .user, content: "How tall are they?"),
+            ChatMessage(role: .assistant, content: "Up to 133 metres.")
+        ]
+        await store.indexConversation(longer)
+        await backfill.value
+
+        XCTAssertEqual(store.entryCount(within: [first.id]), 1)
+        XCTAssertEqual(store.entryCount(within: [deleted.id]), 0)
+        XCTAssertEqual(store.entryCount(within: [answered.id]), 2)
+    }
+
     func testForgettingOneProfilesChatsKeepsTheRest() async throws {
         guard EmbeddingService.isAvailable else {
             throw XCTSkip("On-device embeddings unavailable on this machine")

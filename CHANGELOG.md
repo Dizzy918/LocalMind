@@ -118,6 +118,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- A chat deleted while LocalMind is still indexing past chats at launch isn't remembered after all, and deleting one no longer leaves out another that was being indexed
 - Closing Voice Mode, or stopping dictation, while macOS is still asking for the microphone keeps it closed; allowing it afterwards used to start listening
 - Recording a global shortcut takes combinations the menus use, such as ⌘N, instead of running their command, and names punctuation and F13 to F20
 - Clearing the menu-bar quick panel mid-answer keeps what had arrived in the saved chat, and its clipboard actions say when nothing is copied instead of doing nothing

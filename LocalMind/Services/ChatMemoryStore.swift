@@ -88,9 +88,18 @@ final class ChatMemoryStore {
     /// `queuedWhileIndexing` instead of embedding the same exchanges twice.
     private var indexing: Set<UUID> = []
     private var queuedWhileIndexing: [UUID: Conversation] = [:]
-    /// Bumped by every forget, so an indexing pass that was mid-embed when
-    /// its chat was deleted throws its results away instead of resurrecting it.
-    private var forgetEpoch = 0
+    /// Counts forgets and requests to index, and notes when each chat last
+    /// had one. An indexing pass that was mid-embed when its chat was deleted
+    /// throws its results away instead of resurrecting it, and a backfill
+    /// leaves out the chats deleted, or indexed afresh, since it began.
+    private var moment = 0
+    private var forgottenAt: [UUID: Int] = [:]
+    private var indexedAt: [UUID: Int] = [:]
+    private var allForgottenAt = 0
+
+    private func wasForgotten(_ id: UUID, since start: Int) -> Bool {
+        allForgottenAt > start || forgottenAt[id, default: 0] > start
+    }
 
     /// Uses Apple embeddings unconditionally: always available, on-device,
     /// and immune to the knowledge base's provider lock.
@@ -127,6 +136,8 @@ final class ChatMemoryStore {
     /// Cheap when nothing changed; call after every completed generation.
     func indexConversation(_ conversation: Conversation) async {
         guard Self.isEnabled else { return }
+        moment += 1
+        indexedAt[conversation.id] = moment
         guard !indexing.contains(conversation.id) else {
             queuedWhileIndexing[conversation.id] = conversation
             return
@@ -140,7 +151,7 @@ final class ChatMemoryStore {
     }
 
     private func index(_ conversation: Conversation) async {
-        let epoch = forgetEpoch
+        let start = moment
         let exchanges = Self.exchanges(from: conversation.messages)
         var alreadyIndexed = indexedExchangeCounts[conversation.id] ?? 0
 
@@ -181,7 +192,7 @@ final class ChatMemoryStore {
         }
         // Forgotten while embedding (the chat was deleted, or memory wiped):
         // keep nothing. Anything still wanted is picked up next time.
-        guard epoch == forgetEpoch else { return }
+        guard !wasForgotten(conversation.id, since: start) else { return }
         entries.append(contentsOf: embedded)
         indexedExchangeCounts[conversation.id] = exchanges.count
         contentSignatures[conversation.id] = Self.signature(of: exchanges[...])
@@ -207,14 +218,21 @@ final class ChatMemoryStore {
     /// indexed — run once on launch when the feature is on.
     func syncAll(_ conversations: [Conversation]) async {
         guard Self.isEnabled else { return }
+        let start = moment
         for conversation in conversations where !conversation.messages.isEmpty {
+            // These are copies from when this began, and a long history takes
+            // a while. A chat deleted meanwhile used to be remembered anyway,
+            // for good, and one answered meanwhile lost its newest exchange.
+            guard !wasForgotten(conversation.id, since: start),
+                  indexedAt[conversation.id, default: 0] <= start else { continue }
             await indexConversation(conversation)
         }
     }
 
     /// Drops everything remembered from one conversation (called on delete).
     func forget(conversationID: UUID) {
-        forgetEpoch += 1
+        moment += 1
+        forgottenAt[conversationID] = moment
         queuedWhileIndexing[conversationID] = nil
         let before = entries.count
         entries.removeAll { $0.conversationID == conversationID }
@@ -226,8 +244,11 @@ final class ChatMemoryStore {
     /// Drops everything remembered from these conversations, leaving other
     /// profiles' memory alone.
     func forget(conversations ids: Set<UUID>) {
-        forgetEpoch += 1
-        for id in ids { queuedWhileIndexing[id] = nil }
+        moment += 1
+        for id in ids {
+            queuedWhileIndexing[id] = nil
+            forgottenAt[id] = moment
+        }
         let before = entries.count
         entries.removeAll { ids.contains($0.conversationID) }
         for id in ids {
@@ -239,7 +260,8 @@ final class ChatMemoryStore {
 
     /// Wipes the whole memory index.
     func forgetEverything() {
-        forgetEpoch += 1
+        moment += 1
+        allForgottenAt = moment
         queuedWhileIndexing.removeAll()
         entries.removeAll()
         indexedExchangeCounts.removeAll()
