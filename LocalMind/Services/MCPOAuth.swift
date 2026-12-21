@@ -484,6 +484,7 @@ final class MCPOAuthService {
     /// redirect, exchange the code. Returns the stored token.
     @discardableResult
     func signIn(serverName: String, serverURL: URL) async throws -> MCPOAuthToken {
+        let forgottenBefore = timesForgotten[serverName, default: 0]
         guard let metadata = await discoverMetadata(for: serverURL) else {
             throw MCPOAuthError.discoveryFailed
         }
@@ -532,9 +533,16 @@ final class MCPOAuthService {
             }
         }
 
+        // Removed, or pointed at another address, while the code was being
+        // traded in: there's no longer a server this token belongs to.
+        guard timesForgotten[serverName, default: 0] == forgottenBefore else { throw MCPOAuthError.cancelled }
         MCPTokenStore.save(token, for: serverName)
         return token
     }
+
+    /// How often each server has been forgotten, for a sign-in to notice
+    /// that it happened while it was under way.
+    private var timesForgotten: [String: Int] = [:]
 
     /// Called by the app's URL handler when the browser redirects back.
     /// Returns whether the URL was an OAuth callback we were waiting for.
@@ -610,6 +618,7 @@ final class MCPOAuthService {
     /// issued for the old address; a server added later under the same name
     /// must not be sent them.
     func forget(serverName: String) {
+        timesForgotten[serverName, default: 0] += 1
         // A sign-in still open in the browser would save its token here when
         // it came back.
         if pending?.serverName == serverName { cancelSignIn() }

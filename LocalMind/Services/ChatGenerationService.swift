@@ -898,48 +898,94 @@ final class ChatGenerationService {
         summaryTasks.insert(conversationID)
         Task {
             defer { summaryTasks.remove(conversationID) }
-            guard let service = aiManager.currentService else { return }
-
-            // Summarize incrementally: fold only the newly excluded messages
-            // into the previous summary instead of re-reading everything.
-            let newlyExcluded = conversation.messages[conversation.summarizedMessageCount..<excludedCount]
-            var source = ""
-            if let previous = conversation.contextSummary, !previous.isEmpty {
-                source += "Summary so far:\n\(previous)\n\nNewer messages to fold in:\n"
+            // What one request holds was all that ever got summarized: of a
+            // long chat's first fold only the earliest messages were read,
+            // and the rest marked as covered. Now they're folded in batches,
+            // and what a few of those don't reach waits for the next answer.
+            for _ in 0..<Self.summaryBatchesPerAnswer {
+                guard await foldNextBatch(conversationID: conversationID, excludedCount: excludedCount) else { return }
             }
-            // Any inline thinking is left out so it can't crowd out the answer;
-            // so are failure notices, stop notes and tool output, which the
-            // summary used to report as things the assistant had said.
-            source += Self.summarySource(Array(newlyExcluded))
-
-            let prompt = """
-            Condense this conversation into a running summary under 200 words. \
-            Keep concrete facts, names, decisions, and anything the user asked to remember. \
-            Output only the summary.
-
-            \(String(source.prefix(8000)))
-            """
-            aiManager.beginRequest()
-            defer { aiManager.endRequest() }
-            guard let reply = try? await service.generateOnce(
-                prompt: prompt,
-                systemPrompt: "You maintain a compact running summary of a conversation.",
-                modelOverride: nil,
-                parameters: aiManager.parameters(temperature: 0.2),
-                tools: nil
-            ) else { return }
-
-            let summary = reply.strippingThinkBlocks
-            // The user may have edited or deleted one of the summarized
-            // messages while this ran; then the summary is already stale.
-            guard !summary.isEmpty,
-                  var fresh = dataStore.conversations.first(where: { $0.id == conversationID }),
-                  Conversation.sharePrefix(conversation.messages, fresh.messages, count: excludedCount)
-            else { return }
-            fresh.contextSummary = summary
-            fresh.summarizedMessageCount = excludedCount
-            dataStore.saveConversation(fresh)
         }
+    }
+
+    /// Folds the next messages not yet in the summary into it. False when
+    /// there are none left, or it couldn't be done.
+    private func foldNextBatch(conversationID: UUID, excludedCount: Int) async -> Bool {
+        guard let service = aiManager.currentService,
+              let conversation = dataStore.conversations.first(where: { $0.id == conversationID }),
+              conversation.summarizedMessageCount < excludedCount,
+              excludedCount <= conversation.messages.count else { return false }
+
+        // Summarize incrementally: fold only the newly excluded messages
+        // into the previous summary instead of re-reading everything.
+        var source = ""
+        if let previous = conversation.contextSummary, !previous.isEmpty {
+            source += "Summary so far:\n\(previous.prefix(3000))\n\nNewer messages to fold in:\n"
+        }
+        // Any inline thinking is left out so it can't crowd out the answer;
+        // so are failure notices, stop notes and tool output, which the
+        // summary used to report as things the assistant had said.
+        let batch = Self.summaryBatch(
+            Array(conversation.messages[conversation.summarizedMessageCount..<excludedCount]),
+            limit: 8000 - source.count
+        )
+        let covered = conversation.summarizedMessageCount + batch.count
+        guard !batch.source.isEmpty else {
+            // Only notices or tool output: nothing to tell the model.
+            var skipped = conversation
+            skipped.summarizedMessageCount = covered
+            dataStore.saveConversation(skipped)
+            return true
+        }
+        source += batch.source
+
+        let prompt = """
+        Condense this conversation into a running summary under 200 words. \
+        Keep concrete facts, names, decisions, and anything the user asked to remember. \
+        Output only the summary.
+
+        \(source)
+        """
+        aiManager.beginRequest()
+        defer { aiManager.endRequest() }
+        guard let reply = try? await service.generateOnce(
+            prompt: prompt,
+            systemPrompt: "You maintain a compact running summary of a conversation.",
+            modelOverride: nil,
+            parameters: aiManager.parameters(temperature: 0.2),
+            tools: nil
+        ) else { return false }
+
+        let summary = reply.strippingThinkBlocks
+        // The user may have edited or deleted one of the summarized
+        // messages while this ran; then the summary is already stale.
+        guard !summary.isEmpty,
+              var fresh = dataStore.conversations.first(where: { $0.id == conversationID }),
+              Conversation.sharePrefix(conversation.messages, fresh.messages, count: covered)
+        else { return false }
+        fresh.contextSummary = summary
+        fresh.summarizedMessageCount = covered
+        dataStore.saveConversation(fresh)
+        return true
+    }
+
+    /// Requests spent on the summary after one answer, so a very long chat
+    /// doesn't keep a local model busy for minutes.
+    nonisolated static let summaryBatchesPerAnswer = 4
+
+    /// As many of `messages`, from the first, as fit in `limit` characters
+    /// (at least one), and their text.
+    nonisolated static func summaryBatch(_ messages: [ChatMessage], limit: Int) -> (source: String, count: Int) {
+        var source = ""
+        var count = 0
+        for message in messages {
+            let line = summarySource([message])
+            let joined = source.isEmpty ? line : line.isEmpty ? source : source + "\n" + line
+            if count > 0, joined.count > limit { break }
+            source = joined
+            count += 1
+        }
+        return (source, count)
     }
 
     /// Asks the current model which agent fits the question best. Fast, cheap

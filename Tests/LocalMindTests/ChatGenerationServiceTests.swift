@@ -447,6 +447,40 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertEqual(source, "User: Plan a trip\nAssistant: Lisbon in May")
     }
 
+    func testTheFirstSummaryOfALongChatReadsAllOfIt() async {
+        mock.generateOnceReply = "They planned a trip."
+        var conversation = makeConversation(question: "And now?")
+        let earlier = (0..<40).map { index in
+            ChatMessage(role: index.isMultiple(of: 2) ? .user : .assistant,
+                        content: "fact-\(index)- " + String(repeating: "x", count: 480))
+        }
+        conversation.messages.insert(contentsOf: earlier, at: 0)
+        conversation.title = "Trip"
+        dataStore.saveConversation(conversation)
+        generationService.start(conversationID: conversation.id)
+
+        func saved() -> Conversation? { dataStore.conversations.first { $0.id == conversation.id } }
+        let start = Date()
+        while (saved()?.summarizedMessageCount ?? 0) < 31, Date().timeIntervalSince(start) < 5 {
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        let covered = saved()?.summarizedMessageCount ?? 0
+        XCTAssertGreaterThanOrEqual(covered, 31)
+        XCTAssertEqual(saved()?.contextSummary, "They planned a trip.")
+        let read = mock.onceCalls.joined()
+        for index in 0..<min(covered, 40) {
+            XCTAssertTrue(read.contains("fact-\(index)-"), "message \(index) was counted but never read")
+        }
+    }
+
+    func testASummaryBatchTakesWhatFitsAndAtLeastOne() {
+        let messages = (0..<3).map { _ in ChatMessage(role: .user, content: String(repeating: "a", count: 100)) }
+        XCTAssertEqual(ChatGenerationService.summaryBatch(messages, limit: 220).count, 2)
+        XCTAssertEqual(ChatGenerationService.summaryBatch(messages, limit: 10).count, 1)
+        XCTAssertEqual(ChatGenerationService.summaryBatch(messages, limit: 10_000).count, 3)
+        XCTAssertEqual(ChatGenerationService.summaryBatch([], limit: 10).count, 0)
+    }
+
     func testAStoppedAnswerGoesBackWithoutTheStopNote() async {
         mock.chunks = ["Answer"]
         var conversation = makeConversation(question: "First question")
