@@ -415,15 +415,25 @@ final class EmbeddingBatchTests: XCTestCase {
         func embed(_ text: String) async -> [Double]? {
             text == "bad" ? nil : [Double(text.count), 1]
         }
+        var canBeUnreachable = true
         func probe() async -> Bool { true }
     }
 
-    func testPiecesKeepTheirOrderAndFailuresAreDropped() async {
+    func testPiecesKeepTheirOrderAndFailuresAreKeptWithoutAVector() async {
         let pieces = (0..<70).map { $0 == 40 ? "bad" : String(repeating: "x", count: $0 + 1) }
         let embedded = await CountingProvider().embedPieces(pieces, batchSize: 32)
-        XCTAssertEqual(embedded.count, 69)
-        XCTAssertEqual(embedded.map(\.text), pieces.filter { $0 != "bad" })
+        XCTAssertEqual(embedded.map(\.text), pieces)
         XCTAssertEqual(embedded.first?.vector, [1, 1])
+        XCTAssertEqual(embedded.filter { $0.vector.isEmpty }.map(\.text), ["bad"], "found by its words only")
+    }
+
+    /// Nothing embedded: a server that stopped answering, or text the
+    /// on-device model can't read, which is still worth searching by word.
+    func testTextThatCannotBeEmbeddedIsKeptUnlessTheProviderWentAway() async {
+        let gone = await CountingProvider().embedPieces(["bad", "bad"])
+        XCTAssertTrue(gone.isEmpty)
+        let unread = await CountingProvider(canBeUnreachable: false).embedPieces(["bad", "bad"])
+        XCTAssertEqual(unread.map(\.text), ["bad", "bad"])
     }
 
     func testOllamaBatchReplyIsRead() {

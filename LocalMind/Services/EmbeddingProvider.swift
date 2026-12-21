@@ -23,9 +23,14 @@ protocol EmbeddingProvider: Sendable {
     func probe() async -> Bool
     /// Embeds several texts, in order; nil for any that couldn't be embedded.
     func embed(batch texts: [String]) async -> [[Double]?]
+    /// Whether getting no vectors at all can mean the provider went away,
+    /// rather than that it can't read the text.
+    var canBeUnreachable: Bool { get }
 }
 
 extension EmbeddingProvider {
+    var canBeUnreachable: Bool { true }
+
     /// One at a time, for providers with no batch form.
     func embed(batch texts: [String]) async -> [[Double]?] {
         var vectors: [[Double]?] = []
@@ -33,17 +38,22 @@ extension EmbeddingProvider {
         return vectors
     }
 
-    /// Every piece paired with its vector, embedded in batches; pieces that
-    /// couldn't be embedded are left out.
+    /// Every piece paired with its vector, embedded in batches. One that
+    /// couldn't be embedded has an empty vector, which matches nothing by
+    /// meaning but is still found by its words. These used to be left out:
+    /// a table of numbers, or a page in a language the on-device model can't
+    /// read, went missing from the document, or kept it from being added.
+    /// Empty when the provider seems to have gone away meanwhile.
     func embedPieces(_ pieces: [String], batchSize: Int = 32) async -> [(text: String, vector: [Double])] {
         var embedded: [(text: String, vector: [Double])] = []
         for start in stride(from: 0, to: pieces.count, by: batchSize) {
             let batch = Array(pieces[start..<min(start + batchSize, pieces.count)])
             let vectors = await embed(batch: batch)
             for (text, vector) in zip(batch, vectors) {
-                if let vector { embedded.append((text, vector)) }
+                embedded.append((text, vector ?? []))
             }
         }
+        if canBeUnreachable, embedded.allSatisfy({ $0.vector.isEmpty }) { return [] }
         return embedded
     }
 
@@ -58,6 +68,7 @@ extension EmbeddingProvider {
 /// block the main actor.
 struct AppleEmbeddingProvider: EmbeddingProvider {
     let id = "apple"
+    var canBeUnreachable: Bool { false }
     func embed(_ text: String) async -> [Double]? {
         await Task.detached(priority: .userInitiated) { EmbeddingService.embed(text) }.value
     }

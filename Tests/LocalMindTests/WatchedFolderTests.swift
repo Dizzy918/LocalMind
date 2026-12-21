@@ -109,6 +109,19 @@ final class WatchedFolderTests: XCTestCase {
         XCTAssertEqual(recipes.map(\.documentName), ["bread.txt"])
     }
 
+    /// The on-device model reads English. A document it can't make sense of
+    /// is still added and found by its words.
+    func testADocumentInAnotherLanguageIsFoundByItsWords() async throws {
+        let added = await store.addDocument(name: "Рецепти", text: "Месете тестото десет минути и го оставете на топло.")
+        XCTAssertGreaterThan(added, 0)
+        await store.addDocument(name: "Numbers", text: "4821 7730 1956 0042")
+        XCTAssertEqual(names, ["Numbers", "Рецепти"])
+        let bread = await store.retrieve("тестото")
+        XCTAssertEqual(bread.first?.documentName, "Рецепти")
+        let number = await store.retrieve("7730")
+        XCTAssertEqual(number.first?.documentName, "Numbers")
+    }
+
     func testAFolderThatIsGoneKeepsItsDocuments() async throws {
         try write("bread.txt", "Knead the dough for ten minutes.")
         await store.addWatchedFolder(folder)

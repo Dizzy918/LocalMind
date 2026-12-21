@@ -120,6 +120,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Your Documents: passages the embedding model can't read (other languages, tables of numbers) are kept and found by their words, instead of being dropped or keeping the document from being added
 - Watched folders: files added, changed or deleted while LocalMind was closed, or while their drive was disconnected, are caught up at launch and when the drive is back
 - Scanned documents and images are read in their own language; text recognition assumed English
 - PDFs that mix typed and scanned pages have their scanned pages read too, including scans carrying a scanning app's stamp

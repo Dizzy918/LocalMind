@@ -1054,7 +1054,7 @@ final class KnowledgeBaseStore {
     }
 
     /// Chunks + embeds off the main actor, then commits the result. Returns the
-    /// number of chunks indexed (0 if the text yielded no usable vectors).
+    /// number of chunks indexed (0 if it couldn't be embedded just now).
     @discardableResult
     func addDocument(name: String, text: String, collection: String? = nil, sourcePath: String? = nil, fileModifiedAt: Date? = nil, webAddress: String? = nil, onlyWhileSynced: Bool = false) async -> Int {
         indexingJobs += 1
