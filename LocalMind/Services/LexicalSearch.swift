@@ -106,6 +106,31 @@ nonisolated struct LexicalIndex: Sendable {
         return tokens
     }
 
+    /// How much of `query` is found in `text`: the share of its telling words
+    /// (four letters and up, compared by how they start, so "проекта" finds
+    /// "проект") that are there too. 0 unless at least two are, since one
+    /// shared word says little.
+    static func overlap(of query: String, with text: String) -> Double {
+        let wanted = tellingWords(in: query)
+        guard wanted.count > 1 else { return 0 }
+        let present = tellingWords(in: text)
+        let starts = Set(present.map { $0.prefix(4) })
+        // "къщата" finds "къща": a four-letter word matches a longer one.
+        let found = wanted.filter {
+            present.contains($0) || ($0.count == 4 && starts.contains($0.prefix(4)))
+                || ($0.count > 4 && present.contains(String($0.prefix(4))))
+        }.count
+        return found > 1 ? Double(found) / Double(wanted.count) : 0
+    }
+
+    private static func tellingWords(in text: String) -> Set<String> {
+        Set(tokenize(text).compactMap { token in
+            // Pairs of characters stand in for words in these scripts.
+            if token.contains(where: isUnspacedScript) { return token.count > 1 ? token : nil }
+            return token.count < 4 ? nil : String(token.prefix(5))
+        })
+    }
+
     /// Scripts whose words can't be found by splitting at spaces.
     private static func isUnspacedScript(_ character: Character) -> Bool {
         guard let scalar = character.unicodeScalars.first?.value else { return false }

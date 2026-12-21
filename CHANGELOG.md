@@ -120,6 +120,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Memory of past chats works in languages other than English: those exchanges are remembered and recalled by the words they share with your question
 - An embedding model such as nomic-embed-text is no longer offered for chat, or picked by itself after you pulled it for the knowledge base, which made every message fail
 - What an Ollama model can do (read images, use tools) comes from Ollama itself, so newer models aren't misjudged by their names; Settings → MCP Servers says when the selected one can't use tools
 - A chat with its own model is named, summarized and sorted by that model; Ollama used to load the default one just for that, often pushing out the model you were talking to

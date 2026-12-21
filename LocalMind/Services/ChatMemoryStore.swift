@@ -9,6 +9,7 @@
 //
 
 import Foundation
+import NaturalLanguage
 import os
 
 nonisolated struct ChatMemoryEntry: Codable, Sendable, Identifiable {
@@ -180,7 +181,9 @@ final class ChatMemoryStore {
 
         var embedded: [ChatMemoryEntry] = []
         for exchange in exchanges[alreadyIndexed...] {
-            guard let embedding = await provider.embed(exchange) else { continue }
+            // Kept without a vector when it can't be read: in a language other
+            // than English it's recalled by its words instead.
+            let embedding = await provider.embed(exchange) ?? []
             embedded.append(ChatMemoryEntry(
                 id: UUID(),
                 conversationID: conversation.id,
@@ -283,12 +286,25 @@ final class ChatMemoryStore {
         topK: Int = 3,
         threshold: Double = 0.25
     ) async -> [ChatMemoryHit] {
-        guard Self.isEnabled, !entries.isEmpty,
-              await provider.probe(),
-              let queryVector = await provider.embed(query) else { return [] }
+        guard Self.isEnabled, !entries.isEmpty else { return [] }
         // Scored off the main actor, as the knowledge base is: years of
         // chats are a lot of vectors.
         let candidates = entries
+        // The on-device vectors only know English. Chats in any other
+        // language were never recalled, or the wrong ones were.
+        if Self.isInAnotherLanguage(query) {
+            return await Task.detached(priority: .userInitiated) {
+                candidates
+                    .filter { $0.conversationID != conversationID }
+                    .filter { allowed?.contains($0.conversationID) ?? true }
+                    .map { (entry: $0, score: LexicalIndex.overlap(of: query, with: $0.text)) }
+                    .filter { $0.score >= 0.5 }
+                    .sorted { $0.score == $1.score ? $0.entry.updatedAt > $1.entry.updatedAt : $0.score > $1.score }
+                    .prefix(topK)
+                    .map { ChatMemoryHit(title: $0.entry.title, text: $0.entry.text, date: $0.entry.updatedAt) }
+            }.value
+        }
+        guard await provider.probe(), let queryVector = await provider.embed(query) else { return [] }
         return await Task.detached(priority: .userInitiated) {
             candidates
                 .filter { $0.conversationID != conversationID }
@@ -299,6 +315,15 @@ final class ChatMemoryStore {
                 .prefix(topK)
                 .map { ChatMemoryHit(title: $0.entry.title, text: $0.entry.text, date: $0.entry.updatedAt) }
         }.value
+    }
+
+    /// Whether `text` is clearly not English. A short question can be taken
+    /// for another language, so it has to be fairly certain.
+    nonisolated static func isInAnotherLanguage(_ text: String) -> Bool {
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(String(text.prefix(1000)))
+        guard let (language, confidence) = recognizer.languageHypotheses(withMaximum: 1).first else { return false }
+        return language != .english && confidence > 0.8
     }
 
     // MARK: - Chunking
@@ -359,6 +384,16 @@ final class ChatMemoryStore {
         entries = archive.entries
         indexedExchangeCounts = archive.indexedExchangeCounts
         contentSignatures = archive.contentSignatures ?? [:]
+        // Exchanges that couldn't be embedded used to be left out. Chats
+        // missing some are read again, from the start.
+        let kept = Dictionary(grouping: entries, by: \.conversationID).mapValues(\.count)
+        let incomplete = Set(indexedExchangeCounts.filter { kept[$0.key, default: 0] < $0.value }.keys)
+        guard !incomplete.isEmpty else { return }
+        entries.removeAll { incomplete.contains($0.conversationID) }
+        for id in incomplete {
+            indexedExchangeCounts[id] = nil
+            contentSignatures[id] = nil
+        }
     }
 
     /// Saves after every answer, so the encoding and writing happen off the

@@ -228,6 +228,39 @@ final class ChatMemoryStoreTests: XCTestCase {
         XCTAssertFalse(selfHits.contains { $0.title == "Swift Sorting" })
     }
 
+    func testChatsInAnotherLanguageAreRecalledByTheirWords() async throws {
+        guard EmbeddingService.isAvailable else {
+            throw XCTSkip("On-device embeddings unavailable on this machine")
+        }
+        await store.indexConversation(Conversation(title: "Пътуване", messages: [
+            ChatMessage(role: .user, content: "Кои градове да посетя при пътуване до Португалия през пролетта?"),
+            ChatMessage(role: .assistant, content: "Лисабон, Порто и Синтра са чудесни през април.")
+        ]))
+        await store.indexConversation(Conversation(title: "Вечеря", messages: [
+            ChatMessage(role: .user, content: "Какво да сготвя за вечеря тази вечер?"),
+            ChatMessage(role: .assistant, content: "Паста с чесън и зехтин.")
+        ]))
+        XCTAssertEqual(store.entryCount, 2, "kept, whether or not it could be embedded")
+
+        let hits = await store.recall("Разкажи ми пак за пътуването до Португалия", excluding: UUID())
+        XCTAssertEqual(hits.map(\.title), ["Пътуване"])
+        let unrelated = await store.recall("Как да поправя счупения прозорец на колата?", excluding: UUID())
+        XCTAssertTrue(unrelated.isEmpty)
+    }
+
+    func testOneSharedWordIsNotAMatch() {
+        XCTAssertEqual(LexicalIndex.overlap(of: "проекта за къщата", with: "проект за къща"), 1)
+        XCTAssertEqual(LexicalIndex.overlap(of: "проекта за къщата", with: "проект за кола"), 0)
+        XCTAssertEqual(LexicalIndex.overlap(of: "да", with: "да"), 0)
+        XCTAssertGreaterThan(LexicalIndex.overlap(of: "東京タワー", with: "東京タワーへの行き方"), 0.9)
+    }
+
+    func testEnglishQuestionsAreNotTakenForAnotherLanguage() {
+        XCTAssertFalse(ChatMemoryStore.isInAnotherLanguage("sorting arrays in Swift code"))
+        XCTAssertFalse(ChatMemoryStore.isInAnotherLanguage("What did we decide about the budget?"))
+        XCTAssertTrue(ChatMemoryStore.isInAnotherLanguage("Разкажи ми пак за пътуването до Португалия"))
+    }
+
     func testAppendingANewExchangeAddsOneEntry() async throws {
         guard EmbeddingService.isAvailable else {
             throw XCTSkip("On-device embeddings unavailable on this machine")
