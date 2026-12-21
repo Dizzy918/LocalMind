@@ -570,7 +570,7 @@ struct ChatView: View {
 
             // Hands-free voice conversation.
             Button {
-                if voiceManager.isRecording { voiceManager.stopRecording() }
+                voiceManager.stopRecording()
                 isDictating = false
                 showingVoiceMode = true
             } label: {
@@ -1681,9 +1681,7 @@ struct ChatView: View {
         guard canSend else { return }
         
         // Stop dictation gracefully if user sends while still speaking
-        if voiceManager.isRecording {
-            voiceManager.stopRecording()
-        }
+        voiceManager.stopRecording()
         
         let content = ComposerAttachment.message(text: inputText, attachments: pendingAttachments)
         let finalContent = (content.isEmpty && attachedImageData != nil) ? "Please describe this image." : content

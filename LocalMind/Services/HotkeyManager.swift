@@ -101,7 +101,10 @@ final class HotkeyManager {
         return modifiers & commandLike != 0 || functionKeyCodes.contains(Int(keyCode))
     }
 
-    private nonisolated static let functionKeyCodes: Set<Int> = [122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111]
+    private nonisolated static let functionKeyCodes: Set<Int> = [
+        122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, // F1 to F12
+        105, 107, 113, 106, 64, 79, 80, 90 // F13 to F20
+    ]
 
     /// Human-readable description of the current shortcut, e.g. "⌥ Space".
     func currentShortcutDescription() -> String {
@@ -141,6 +144,20 @@ final class HotkeyManager {
         case 109: return "F10"
         case 103: return "F11"
         case 111: return "F12"
+        case 105: return "F13"
+        case 107: return "F14"
+        case 113: return "F15"
+        case 106: return "F16"
+        case 64:  return "F17"
+        case 79:  return "F18"
+        case 80:  return "F19"
+        case 90:  return "F20"
+        case 115: return "Home"
+        case 119: return "End"
+        case 116: return "Page Up"
+        case 121: return "Page Down"
+        case 117: return "Forward Delete"
+        case 76:  return "Enter"
         default:
             if let name = letterOrDigit(for: keyCode) { return name }
             return "Key \(keyCode)"
@@ -154,7 +171,9 @@ final class HotkeyManager {
             12: "Q", 15: "R", 1: "S", 17: "T", 32: "U", 9: "V", 13: "W", 7: "X",
             16: "Y", 6: "Z",
             29: "0", 18: "1", 19: "2", 20: "3", 21: "4", 23: "5", 22: "6",
-            26: "7", 28: "8", 25: "9"
+            26: "7", 28: "8", 25: "9",
+            50: "`", 27: "-", 24: "=", 33: "[", 30: "]", 42: "\\",
+            41: ";", 39: "'", 43: ",", 47: ".", 44: "/"
         ]
         return map[Int(keyCode)]
     }
@@ -168,6 +187,17 @@ final class ShortcutRecorderView: NSView {
     override var acceptsFirstResponder: Bool { true }
 
     override func becomeFirstResponder() -> Bool { true }
+
+    /// A combination with ⌘ goes to the menus before it's a key press. One a
+    /// menu uses ran its command (⌘N made a new chat) instead of being taken
+    /// as the shortcut.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard window?.firstResponder === self, event.type == .keyDown else {
+            return super.performKeyEquivalent(with: event)
+        }
+        keyDown(with: event)
+        return true
+    }
 
     override func keyDown(with event: NSEvent) {
         let modifiers = event.modifierFlags.carbonFlags

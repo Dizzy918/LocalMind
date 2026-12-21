@@ -35,5 +35,7 @@ final class HotkeyTests: XCTestCase {
         XCTAssertEqual(HotkeyManager.describe(keyCode: space, modifiers: UInt32(optionKey)), "⌥ Space")
         XCTAssertEqual(HotkeyManager.describe(keyCode: keyA, modifiers: UInt32(cmdKey) | UInt32(shiftKey)), "⇧ ⌘ A")
         XCTAssertEqual(HotkeyManager.describe(keyCode: f5, modifiers: 0), "F5")
+        XCTAssertEqual(HotkeyManager.describe(keyCode: 50, modifiers: UInt32(controlKey)), "⌃ `")
+        XCTAssertEqual(HotkeyManager.describe(keyCode: 105, modifiers: 0), "F13")
     }
 }

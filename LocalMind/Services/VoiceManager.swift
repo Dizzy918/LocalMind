@@ -216,22 +216,41 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
 
     // MARK: - Speech to Text
 
+    /// The recording waiting to begin, while macOS asks for permission.
+    private var pendingStart: Task<Void, Never>?
+    var isStarting: Bool { pendingStart != nil }
+
     func toggleRecording() {
-        if isRecording {
+        if isRecording || pendingStart != nil {
             stopRecording()
         } else {
-            Task { await startRecordingWithPermissions() }
+            pendingStart = Task { await startRecordingWithPermissions() }
         }
     }
 
     private func startRecordingWithPermissions() async {
         errorMessage = nil
         if !hasRequestedPermissions {
-            let granted = await ensurePermissions()
-            if !granted { return }
+            let granted: Bool
+            if let permissionCheck {
+                granted = await permissionCheck()
+            } else {
+                granted = await ensurePermissions()
+            }
+            // Stopped while macOS was asking. Allowing it afterwards used to
+            // open the microphone all the same, with Voice Mode long closed.
+            if Task.isCancelled { return }
+            if !granted {
+                pendingStart = nil
+                return
+            }
         }
+        pendingStart = nil
         startRecording()
     }
+
+    /// Stands in for macOS's permission prompts in tests.
+    @ObservationIgnored var permissionCheck: (() async -> Bool)?
 
     private func startRecording() {
         cleanupAudioEngine()
@@ -337,6 +356,8 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
     }
 
     func stopRecording() {
+        pendingStart?.cancel()
+        pendingStart = nil
         guard isRecording else { return }
         recognitionRequest?.endAudio()
         if audioEngine.isRunning {

@@ -118,6 +118,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Closing Voice Mode, or stopping dictation, while macOS is still asking for the microphone keeps it closed; allowing it afterwards used to start listening
+- Recording a global shortcut takes combinations the menus use, such as ⌘N, instead of running their command, and names punctuation and F13 to F20
 - Clearing the menu-bar quick panel mid-answer keeps what had arrived in the saved chat, and its clipboard actions say when nothing is copied instead of doing nothing
 - A space typed in the sidebar's search no longer empties the list
 - An agent whose own backend is off is answered by the current one with its default model, instead of failing on a model name it doesn't have; and a model picked for a chat works with an agent that has its own backend

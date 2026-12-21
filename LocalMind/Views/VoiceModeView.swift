@@ -211,7 +211,7 @@ struct VoiceModeView: View {
         }
         phase = .listening
         statusText = "Say something — a pause sends it."
-        if !voiceManager.isRecording {
+        if !voiceManager.isRecording, !voiceManager.isStarting {
             voiceManager.toggleRecording()
         }
     }
@@ -273,9 +273,7 @@ struct VoiceModeView: View {
 
     private func teardown() {
         silenceTask?.cancel()
-        if voiceManager.isRecording {
-            voiceManager.stopRecording()
-        }
+        voiceManager.stopRecording()
         voiceManager.stopSpeaking()
         phase = .idle
     }
