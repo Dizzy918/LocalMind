@@ -65,6 +65,7 @@ jobs:
             -skip-testing:LocalMindUITests \
             -test-timeouts-enabled YES \
             -default-test-execution-time-allowance 180 \
+            -enableCodeCoverage YES \
             -resultBundlePath TestResults.xcresult \
             CODE_SIGN_IDENTITY="-" \
             CODE_SIGNING_REQUIRED=NO \
@@ -78,6 +79,31 @@ jobs:
         run: |
           xcrun xcresulttool get test-results summary --path TestResults.xcresult --compact \
             | python3 -m json.tool || true
+
+      # Where the next tests would help most. Views are left out: the UI
+      # tests cover those, in their own job.
+      - name: Coverage of models and services
+        run: |
+          xcrun xccov view --report --json TestResults.xcresult > coverage.json || exit 0
+          python3 - <<'PY'
+          import json
+          rows = {}
+          for target in json.load(open("coverage.json"))["targets"]:
+              if not target["name"].startswith("LocalMind.app"):
+                  continue
+              for f in target["files"]:
+                  if "/Services/" in f["path"] or "/Models/" in f["path"]:
+                      rows[f["name"]] = f
+          covered = sum(f["coveredLines"] for f in rows.values())
+          total = sum(f["executableLines"] for f in rows.values()) or 1
+          print(f"Models and services: {covered / total:.0%} of {total} lines")
+          for f in sorted(rows.values(), key=lambda f: f["coveredLines"] - f["executableLines"]):
+              print(f'{f["executableLines"] - f["coveredLines"]:5} uncovered  {f["lineCoverage"]:4.0%}  {f["name"]}')
+              for fn in sorted(f.get("functions", []), key=lambda fn: fn["coveredLines"] - fn["executableLines"])[:4]:
+                  missed = fn["executableLines"] - fn["coveredLines"]
+                  if missed >= 15:
+                      print(f'        {missed:4}  {fn["name"]}')
+          PY
 
   ui-tests:
     name: UI smoke tests
