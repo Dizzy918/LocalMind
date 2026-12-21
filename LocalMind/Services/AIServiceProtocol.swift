@@ -115,6 +115,14 @@ protocol AIServiceProtocol: Sendable {
     ///   - tools: Optional tools available for the model to call.
     /// - Returns: The full generated response text.
     func generateOnce(prompt: String, systemPrompt: String?, modelOverride: String?, parameters: AIParameters?, tools: [AITool]?) async throws -> String
+
+    /// Whether tools offered to `model` (nil: the selected one) are passed
+    /// on. False once the server has refused them for it.
+    func offersTools(to model: String?) async -> Bool
+}
+
+extension AIServiceProtocol {
+    func offersTools(to model: String?) async -> Bool { true }
 }
 
 /// Token counts reported by the backend itself. Preferred over

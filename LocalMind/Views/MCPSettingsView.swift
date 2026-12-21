@@ -7,6 +7,7 @@ import SwiftUI
 
 struct MCPSettingsView: View {
     let mcpService: MCPService
+    let aiManager: AIServiceManager
 
     @State private var showingCatalog = false
     @State private var editingConfig: MCPServerConfig?
@@ -14,6 +15,8 @@ struct MCPSettingsView: View {
     @State private var logsServerName: String?
     @State private var toolsServerName: String?
     @State private var showingAuditLog = false
+    /// What describing every tool to the model costs, in tokens.
+    @State private var toolTokens = 0
     @AppStorage("mcpRequireApproval") private var requireApproval = true
 
     var body: some View {
@@ -22,6 +25,16 @@ struct MCPSettingsView: View {
                 header
 
                 approvalControls
+
+                if let note = ToolResultFitting.toolsNote(
+                    count: mcpService.availableTools.count, tokens: toolTokens,
+                    window: aiManager.aiParameters.contextLength ?? 4096, backend: aiManager.currentBackend
+                ) {
+                    Label(note, systemImage: "exclamationmark.triangle")
+                        .font(AppTheme.Typography.captionSecondary)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
 
                 if mcpService.allConfigs.isEmpty {
                     emptyState
@@ -39,6 +52,9 @@ struct MCPSettingsView: View {
                 catalog
             }
             .padding(AppTheme.Spacing.xl)
+        }
+        .task(id: mcpService.availableTools.map(\.name)) {
+            toolTokens = ToolResultFitting.cost(of: aiManager.getAvailableTools())
         }
         .sheet(item: $editingConfig) { config in
             EditMCPServerView(mcpService: mcpService, config: config) {

@@ -76,6 +76,20 @@ nonisolated enum ToolResultFitting {
         }
     }
 
+    /// A note for the servers' settings when describing the tools takes more
+    /// than a third of what the model reads at once. nil while it doesn't, or
+    /// for a server whose window LocalMind can't know.
+    static func toolsNote(count: Int, tokens: Int, window: Int, backend: AIBackend) -> String? {
+        let window = backend == .appleFoundationModels ? min(window, 4096) : window
+        guard backend == .ollama || backend == .appleFoundationModels, count > 0, tokens > window / 3 else { return nil }
+        let size = ComposerAttachment.roundedThousands(tokens)
+        let whole = ComposerAttachment.roundedThousands(window)
+        let advice = backend == .ollama
+            ? "Turn off the ones you don't use, or raise the context window in Settings → Chat."
+            : "Turn off the ones you don't use."
+        return "Describing \(count == 1 ? "this tool" : "these \(count) tools") to the model takes about \(size) of the \(whole) tokens it reads at once, which leaves less for your chat. \(advice)"
+    }
+
     private static func cost(of message: ChatMessage) -> Int {
         TokenEstimator.estimate(message.content)
             + (message.toolCalls ?? []).reduce(0) { $0 + TokenEstimator.estimate($1.arguments) + 10 }

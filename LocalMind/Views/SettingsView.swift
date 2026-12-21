@@ -111,7 +111,7 @@ struct SettingsView: View {
                 .tag(SettingsTab.customTools)
             
             if let mcpService {
-                MCPSettingsView(mcpService: mcpService)
+                MCPSettingsView(mcpService: mcpService, aiManager: aiManager)
                     .tabItem { Label("MCP Servers", systemImage: "server.rack") }
                     .tag(SettingsTab.mcp)
             }

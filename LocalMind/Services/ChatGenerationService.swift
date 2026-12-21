@@ -519,8 +519,9 @@ final class ChatGenerationService {
     /// instructions, documents, memories, and the messages that fit. Shared
     /// with Compare Models, whose alternative used to be asked without the
     /// documents the original had read. nil when cancelled meanwhile.
+    /// `toolTokens` is what the tools offered along with it take up.
     func prepare(
-        _ conversation: Conversation, agent: Agent?, backend: AIBackend, assistant: String? = nil
+        _ conversation: Conversation, agent: Agent?, backend: AIBackend, assistant: String? = nil, toolTokens: Int = 0
     ) async -> PreparedRequest? {
         let lastUserMessage = conversation.messages.last(where: { $0.role == .user })?.content ?? ""
         var systemPrompt = resolvedSystemPrompt(for: conversation, agent: agent, assistant: assistant)
@@ -587,7 +588,7 @@ final class ChatGenerationService {
         let maxMessages = contextLimit > 0 ? contextLimit : 10
         let tokenBudget = max(
             512,
-            (effectiveParameters.contextLength ?? 4096) - TokenEstimator.estimate(systemPrompt) - 1024
+            (effectiveParameters.contextLength ?? 4096) - TokenEstimator.estimate(systemPrompt) - toolTokens - 1024
         )
         let selection = Self.selectContext(
             messages: conversation.messages,
@@ -675,9 +676,6 @@ final class ChatGenerationService {
         }
         if Task.isCancelled { return }
 
-        guard let request = await prepare(conversation, agent: agent, backend: service.backend, assistant: assistant) else { return }
-        let retrievedSources = request.sources
-
         // Model resolution, most specific first: one-shot > conversation pin >
         // agent pin > global.
         // A chat's pin that the connected backend doesn't have gives way: it
@@ -690,6 +688,19 @@ final class ChatGenerationService {
         // subset. MCP execution is backend-independent, so cross-backend
         // agents keep their tools.
         let tools = aiManager.tools(for: agent)
+
+        // Their descriptions are read with the chat and take thousands of
+        // tokens with a few servers on. They weren't counted, so the oldest
+        // messages were dropped by Ollama without being summarized. Other
+        // servers' windows are unknown, and often far larger.
+        var toolTokens = 0
+        if let tools, service.backend != .openAICompatible, await service.offersTools(to: effectiveModel) {
+            toolTokens = ToolResultFitting.cost(of: tools)
+        }
+        guard let request = await prepare(
+            conversation, agent: agent, backend: service.backend, assistant: assistant, toolTokens: toolTokens
+        ) else { return }
+        let retrievedSources = request.sources
 
         live[conversationID]?.details.modelUsed = effectiveModel ?? aiManager.defaultModelLabel(for: service.backend)
         if !retrievedSources.isEmpty { live[conversationID]?.details.sources = retrievedSources }

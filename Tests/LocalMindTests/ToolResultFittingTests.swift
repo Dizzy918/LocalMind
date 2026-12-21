@@ -55,6 +55,18 @@ final class ToolResultFittingTests: XCTestCase {
         XCTAssertEqual(fitted.dropLast().map(\.content), messages.dropLast().map(\.content))
     }
 
+    func testManyToolsForASmallWindowAreNoted() {
+        XCTAssertNil(ToolResultFitting.toolsNote(count: 3, tokens: 400, window: 4096, backend: .ollama))
+        XCTAssertNil(ToolResultFitting.toolsNote(count: 40, tokens: 8000, window: 4096, backend: .openAICompatible))
+        let note = ToolResultFitting.toolsNote(count: 40, tokens: 8000, window: 4096, backend: .ollama)
+        XCTAssertTrue(note?.contains("40 tools") ?? false)
+        XCTAssertTrue(note?.contains("8K of the 4K") ?? false)
+        XCTAssertNotNil(
+            ToolResultFitting.toolsNote(count: 20, tokens: 3000, window: 32768, backend: .appleFoundationModels),
+            "Apple's model reads 4K whatever the setting"
+        )
+    }
+
     func testTextWithoutSpacesIsCutToo() {
         let clipped = ToolResultFitting.clipped(String(repeating: "漢字", count: 30_000), toTokens: 500)
         XCTAssertLessThan(clipped.count, 700)

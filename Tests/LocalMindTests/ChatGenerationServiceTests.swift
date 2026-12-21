@@ -552,6 +552,19 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertLessThanOrEqual(try XCTUnwrap(apple?.parameters.contextLength), 4096)
     }
 
+    func testToolsOfferedLeaveLessRoomForOldMessages() async throws {
+        let text = String(repeating: "Some earlier words. ", count: 60)
+        let conversation = Conversation(title: "Long", messages: (0..<6).map {
+            ChatMessage(role: $0 % 2 == 0 ? .user : .assistant, content: text)
+        } + [ChatMessage(role: .user, content: "And now?")])
+
+        let plain = await generationService.prepare(conversation, agent: nil, backend: .appleFoundationModels)
+        let withTools = await generationService.prepare(conversation, agent: nil, backend: .appleFoundationModels, toolTokens: 2000)
+        XCTAssertEqual(try XCTUnwrap(withTools).messages.last?.content, "And now?")
+        XCTAssertLessThan(try XCTUnwrap(withTools).messages.count, try XCTUnwrap(plain).messages.count)
+        XCTAssertGreaterThan(try XCTUnwrap(withTools).excludedCount, 0, "so they're summarized instead")
+    }
+
     func testToolCallsWithNoToolBackendAreAnsweredAsErrors() async {
         let calls = [
             AIToolCall(id: "1", name: "search", arguments: "{}"),
