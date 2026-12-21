@@ -520,6 +520,17 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertEqual(last?.agentEmoji, "🧪")
     }
 
+    func testTheBubbleSaysItIsThinkingUntilThereAreWords() {
+        XCTAssertEqual(BubbleView.shownText(streaming: ""), "Thinking…")
+        XCTAssertEqual(BubbleView.shownText(streaming: "<think>Hmm"), "Thinking…")
+        XCTAssertEqual(BubbleView.shownText(streaming: "<think>Hmm</think>Hello"), "Hello")
+        let controller = BubbleWindowController.shared
+        let before = controller.conversationID
+        defer { controller.conversationID = before }
+        controller.conversationID = nil
+        XCTAssertFalse(controller.isShowing(UUID()), "a chat the bubble hasn't open isn't being read there")
+    }
+
     func testAPreparedRequestIsWhatTheChatIsAnsweredWith() async throws {
         let agent = Agent(name: "TestCoder", emoji: "🧪", systemPrompt: "You are TestCoder.", temperature: 0.25)
         dataStore.saveAgent(agent)
