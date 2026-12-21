@@ -814,9 +814,6 @@ final class ChatGenerationService {
 
     // MARK: - Context Selection
 
-    /// What a picture costs a vision model, roughly: 256 to about 1,600
-    /// tokens depending on the model. Counted as nothing, a few pictures in a
-    /// chat overflowed a small context window.
     /// What the knowledge base and past chats are searched with: the typed
     /// question first, then the start of any attached file. A whole attached
     /// book used to be embedded on every send: slow on this Mac, and past an
@@ -828,21 +825,30 @@ final class ChatGenerationService {
         return String(pieces.filter { !$0.isEmpty }.joined(separator: "\n\n").prefix(limit))
     }
 
+    /// What a picture costs a vision model, roughly: 256 to about 1,600
+    /// tokens depending on the model. Counted as nothing, a few pictures in a
+    /// chat overflowed a small context window.
     nonisolated static let imageTokenCost = 768
 
-    /// Picks the newest messages that fit both the message cap and the token
-    /// budget. Always includes the newest message, even when it alone blows
-    /// the budget — the backend truncating one message beats sending nothing.
     /// The exchange as the rolling summary reads it: what the user asked and
     /// the assistant answered, each cut to 500 characters.
     nonisolated static func summarySource(_ messages: [ChatMessage]) -> String {
         messages
             .filter { ($0.role == .user || $0.role == .assistant) && !$0.isFailureNotice }
             .map(\.forModel)
-            .map { "\($0.role == .user ? "User" : "Assistant"): \(String($0.content.strippingThinkBlocks.prefix(500)))" }
+            .map { message in
+                // The question before any attached file, which comes first in
+                // the message and used to push it out of the 500 characters.
+                message.role == .user
+                    ? "User: \(retrievalQuery(from: message.content, limit: 500))"
+                    : "Assistant: \(message.content.strippingThinkBlocks.prefix(500))"
+            }
             .joined(separator: "\n")
     }
 
+    /// Picks the newest messages that fit both the message cap and the token
+    /// budget. Always includes the newest message, even when it alone blows
+    /// the budget — the backend truncating one message beats sending nothing.
     nonisolated static func selectContext(messages: [ChatMessage], maxMessages: Int, tokenBudget: Int) -> (included: [ChatMessage], excludedCount: Int) {
         var included: [ChatMessage] = []
         var usedTokens = 0

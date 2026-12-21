@@ -711,7 +711,7 @@ actor MCPClient: Sendable {
         let data = try encoder.encode(request)
         let jsonString = String(data: data, encoding: .utf8)! + "\n"
 
-        try await writeToTransport(jsonString)
+        try await writeToTransport(jsonString, requestID: id)
 
         return try await withCheckedThrowingContinuation { continuation in
             pendingRequests[id] = continuation
@@ -745,7 +745,9 @@ actor MCPClient: Sendable {
         return .number(requestIDCounter)
     }
 
-    private func writeToTransport(_ string: String) async throws {
+    /// `requestID` is the request being sent, if it is one: over HTTP a
+    /// failed POST fails that request and no other.
+    private func writeToTransport(_ string: String, requestID: JSONRPCID? = nil) async throws {
         guard let data = string.data(using: .utf8) else { return }
 
         switch transport {
@@ -755,7 +757,7 @@ actor MCPClient: Sendable {
             // Fire the POST as a child task so the caller (sendRequest)
             // returns immediately and waits on its pendingRequests
             // continuation, matching the stdio model.
-            let task = Task { await self.performHTTPPost(body: data) }
+            let task = Task { await self.performHTTPPost(body: data, requestID: requestID) }
             httpInFlight.append(task)
         }
     }
@@ -765,7 +767,7 @@ actor MCPClient: Sendable {
     /// which transport it's running on. Supports both plain JSON responses
     /// and SSE streams (which a Streamable-HTTP server can return when it
     /// wants to push multiple events for a single request).
-    private func performHTTPPost(body: Data, isRetry: Bool = false) async {
+    private func performHTTPPost(body: Data, requestID: JSONRPCID? = nil, isRetry: Bool = false) async {
         guard let url = httpURL else { return }
         let sentSessionID = httpSessionID
         var req = URLRequest(url: url)
@@ -802,9 +804,9 @@ actor MCPClient: Sendable {
             // call failed until the server was reconnected by hand.
             if http.statusCode == 404, let sentSessionID, !isRetry, case .connected = state {
                 if await reestablishSession(replacing: sentSessionID) {
-                    await performHTTPPost(body: body, isRetry: true)
+                    await performHTTPPost(body: body, requestID: requestID, isRetry: true)
                 } else {
-                    failAllPending(with: MCPError.transportError(
+                    failRequest(requestID, with: MCPError.transportError(
                         "The server ended the session and a new one couldn't be started. Use Reconnect on this server in Settings → MCP."
                     ))
                 }
@@ -813,11 +815,11 @@ actor MCPClient: Sendable {
 
             if !(200...299).contains(http.statusCode) {
                 var errorBody = ""
-                for try await line in bytes.lines {
+                for try await line in bytes.serverLines {
                     errorBody += line
                     if errorBody.count > 2000 { break }
                 }
-                failAllPending(with: MCPError.transportError(
+                failRequest(requestID, with: MCPError.transportError(
                     Self.httpFailureMessage(status: http.statusCode, body: errorBody)
                 ))
                 return
@@ -825,23 +827,15 @@ actor MCPClient: Sendable {
 
             let contentType = (http.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased()
             if contentType.contains("text/event-stream") {
-                // SSE: each event is `data: <json>\n\n` (multi-line data is
-                // joined with a newline per the spec). We only care about
-                // `data:` lines containing JSON-RPC frames.
-                var dataBuffer = ""
-                for try await line in bytes.lines {
-                    if line.hasPrefix("data:") {
-                        let chunk = String(line.dropFirst(5)).trimmingCharacters(in: .whitespaces)
-                        if dataBuffer.isEmpty { dataBuffer = chunk }
-                        else { dataBuffer += "\n" + chunk }
-                    } else if line.isEmpty {
-                        if !dataBuffer.isEmpty {
-                            await handleIncomingLine(dataBuffer)
-                            dataBuffer = ""
-                        }
-                    }
+                // Each event is one JSON-RPC message, handled as it arrives.
+                // A server may send progress or log notifications before the
+                // answer; they used to be read as one message with it, which
+                // didn't parse, so the request timed out.
+                var events = ServerSentEventParser()
+                for try await line in bytes.serverLines {
+                    if let event = events.feed(line) { await handleIncomingLine(event) }
                 }
-                if !dataBuffer.isEmpty { await handleIncomingLine(dataBuffer) }
+                if let event = events.finish() { await handleIncomingLine(event) }
             } else {
                 // Plain JSON response — collect the whole body and dispatch.
                 var collected = Data()
@@ -850,8 +844,10 @@ actor MCPClient: Sendable {
                     await handleIncomingLine(line)
                 }
             }
+            // The answer comes in this response or not at all.
+            failRequest(requestID, with: MCPError.transportError("The server closed the connection without answering."))
         } catch {
-            failAllPending(with: MCPError.transportError("HTTP request failed: \(error.localizedDescription)"))
+            failRequest(requestID, with: MCPError.transportError("HTTP request failed: \(error.localizedDescription)"))
         }
     }
 
@@ -890,6 +886,15 @@ actor MCPClient: Sendable {
             }
             return "HTTP \(status) from server"
         }
+    }
+
+    /// Fails one request, if it's still waiting. A failed POST used to fail
+    /// every request in flight, so one bad tool call took down the others
+    /// running beside it.
+    private func failRequest(_ id: JSONRPCID?, with error: Error) {
+        guard let id, let continuation = pendingRequests.removeValue(forKey: id) else { return }
+        pendingTimeouts.removeValue(forKey: id)?.cancel()
+        continuation.resume(throwing: error)
     }
 
     private func failAllPending(with error: Error) {

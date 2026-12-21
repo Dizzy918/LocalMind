@@ -118,6 +118,31 @@ final class DocumentFormatTests: XCTestCase {
         XCTAssertEqual(text.components(separatedBy: .newlines), ["Hello world", "Name Value", "kept", "3"])
     }
 
+    func testWordTextBoxesComeOnceWithoutTheirPosition() throws {
+        let document = """
+        <w:document><w:body><w:p><w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing>\
+        <wp:positionH relativeFrom="column"><wp:posOffset>3175</wp:posOffset></wp:positionH>\
+        <wp:positionV relativeFrom="page"><wp:align>top</wp:align></wp:positionV>\
+        <wps:txbx><w:txbxContent><w:p><w:r><w:t>Boxed note</w:t></w:r></w:p></w:txbxContent></wps:txbx>\
+        <wp14:sizeRelH relativeFrom="margin"><wp14:pctWidth>40000</wp14:pctWidth></wp14:sizeRelH>\
+        </w:drawing></mc:Choice><mc:Fallback><w:pict><w:txbxContent><w:p><w:r><w:t>Boxed note</w:t></w:r></w:p></w:txbxContent></w:pict></mc:Fallback>\
+        </mc:AlternateContent></w:r></w:p><w:p><w:r><w:t>Body</w:t></w:r></w:p></w:body></w:document>
+        """
+        let url = try archive(named: "box.docx", ["word/document.xml": document])
+        let text = try XCTUnwrap(DocumentImporter.extractText(from: url))
+        XCTAssertEqual(text.components(separatedBy: .newlines).filter { !$0.isEmpty }, ["Boxed note", "Body"])
+    }
+
+    func testPowerPointStyleIdsAndAnimationsAreNotText() throws {
+        let animated = """
+        <p:sld><a:tbl><a:tblPr firstRow="1"><a:tableStyleId>{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}</a:tableStyleId></a:tblPr>\
+        <a:tr h="1"><a:tc><a:txBody><a:p><a:r><a:t>Q1</a:t></a:r></a:p></a:txBody></a:tc></a:tr></a:tbl>\
+        <p:timing><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:timing></p:sld>
+        """
+        let url = try archive(named: "animated.pptx", ["ppt/slides/slide1.xml": animated])
+        XCTAssertEqual(DocumentImporter.extractText(from: url), "Q1")
+    }
+
     func testWordTableRowsStayTogether() throws {
         let document = """
         <w:document><w:body><w:p><w:r><w:t>Team</w:t></w:r></w:p><w:tbl><w:tblGrid/>\

@@ -21,6 +21,13 @@ nonisolated enum SpreadsheetText {
     /// `entries` maps each archive path, lowercased and without a leading
     /// slash ("xl/worksheets/sheet1.xml"), to its contents.
     static func xlsx(entries: [String: String]) -> String? {
+        // Some exporters write every tag with a prefix ("<x:row>"), which is
+        // the same document but matched nothing here.
+        let entries = entries.mapValues { xml in
+            xml.contains("<x:")
+                ? xml.replacingOccurrences(of: "<x:", with: "<").replacingOccurrences(of: "</x:", with: "</")
+                : xml
+        }
         let sharedStrings = entries["xl/sharedstrings.xml"].map(sharedStringTable) ?? []
         let formats = entries["xl/styles.xml"].map(numberKinds) ?? [:]
         let workbook = entries["xl/workbook.xml"] ?? ""
@@ -84,6 +91,8 @@ nonisolated enum SpreadsheetText {
     enum NumberKind: Equatable, Sendable {
         case date
         case percent
+        /// Elapsed time ("[h]:mm"), which runs past 24 hours.
+        case duration
     }
 
     /// The cell formats (`s` on a cell, an index into cellXfs) that show a
@@ -93,7 +102,9 @@ nonisolated enum SpreadsheetText {
         for match in Pattern.numberFormat.matches(in: stylesXML) {
             let values = attributeValues(in: match[0] ?? "")
             guard let id = values["numFmtId"].flatMap(Int.init), let code = values["formatCode"] else { continue }
-            if isDateFormat(code) {
+            if isDurationFormat(code) {
+                customFormats[id] = .duration
+            } else if isDateFormat(code) {
                 customFormats[id] = .date
             } else if isPercentFormat(code) {
                 customFormats[id] = .percent
@@ -104,7 +115,9 @@ nonisolated enum SpreadsheetText {
         for (index, match) in Pattern.cellFormat.matches(in: cellFormats).enumerated() {
             guard let id = attributeValues(in: match[0] ?? "")["numFmtId"].flatMap(Int.init) else { continue }
             // Excel's built-in date, time and percent formats, and custom ones.
-            if (14...22).contains(id) || (45...47).contains(id) {
+            if id == 46 {
+                result[index] = .duration
+            } else if (14...22).contains(id) || id == 45 || id == 47 {
                 result[index] = .date
             } else if id == 9 || id == 10 {
                 result[index] = .percent
@@ -117,7 +130,7 @@ nonisolated enum SpreadsheetText {
 
     /// Indexes of the cell formats that show a date or time.
     static func dateStyleIndices(_ stylesXML: String) -> Set<Int> {
-        Set(numberKinds(stylesXML).filter { $0.value == .date }.keys)
+        Set(numberKinds(stylesXML).filter { $0.value == .date || $0.value == .duration }.keys)
     }
 
     /// Whether a number format code shows a percentage ("0.0%"), not
@@ -129,7 +142,25 @@ nonisolated enum SpreadsheetText {
     private static func formatCodeWithoutLiterals(_ code: String) -> String {
         var stripped = code.replacingOccurrences(of: #""[^"]*""#, with: "", options: .regularExpression)
         stripped = stripped.replacingOccurrences(of: #"\[[^\]]*\]"#, with: "", options: .regularExpression)
-        return stripped.replacingOccurrences(of: #"\\."#, with: "", options: .regularExpression)
+        // Escaped characters, and the ones after "_" and "*", which stand
+        // for a space of that width and a fill.
+        return stripped.replacingOccurrences(of: #"[\\_*]."#, with: "", options: .regularExpression)
+    }
+
+    /// Whether a number format code shows elapsed time: hours, minutes or
+    /// seconds in square brackets.
+    static func isDurationFormat(_ code: String) -> Bool {
+        code.replacingOccurrences(of: #""[^"]*""#, with: "", options: .regularExpression)
+            .range(of: #"(?i)\[(h+|m+|s+)\]"#, options: .regularExpression) != nil
+    }
+
+    /// Elapsed time as "40:00:00". It was read as a date, so a 40-hour week
+    /// came out as "1899-12-31 16:00".
+    static func duration(serial: Double) -> String? {
+        guard abs(serial) < 2_958_466 else { return nil }
+        let seconds = Int((abs(serial) * 86_400).rounded())
+        return (serial < 0 && seconds > 0 ? "-" : "")
+            + "\(seconds / 3600):\(padded(seconds / 60 % 60, 2)):\(padded(seconds % 60, 2))"
     }
 
     /// Whether a number format code shows a date or time ("yyyy-mm-dd",
@@ -184,6 +215,9 @@ nonisolated enum SpreadsheetText {
         default:
             if kind == .date, let serial = Double(raw), let date = excelDate(serial: serial, uses1904: uses1904) {
                 return date
+            }
+            if kind == .duration, let serial = Double(raw), let elapsed = duration(serial: serial) {
+                return elapsed
             }
             if kind == .percent, let fraction = Double(raw) {
                 return String(format: "%.15g", fraction * 100) + "%"
@@ -270,10 +304,14 @@ nonisolated enum SpreadsheetText {
 
     /// The field separator: a tab for .tsv; otherwise whichever of comma,
     /// semicolon (Excel's CSV where the decimal mark is a comma) and tab the
-    /// first line uses most.
+    /// first line uses most, not counting any inside quotes.
     static func separator(for text: String, fileExtension: String) -> Character {
         if fileExtension.lowercased() == "tsv" { return "\t" }
-        let firstLine = text.prefix { !$0.isNewline }
+        var inQuotes = false
+        let firstLine = text.prefix { !$0.isNewline }.filter { character in
+            if character == "\"" { inQuotes.toggle() }
+            return !inQuotes
+        }
         let commas = firstLine.filter { $0 == "," }.count
         let semicolons = firstLine.filter { $0 == ";" }.count
         let tabs = firstLine.filter { $0 == "\t" }.count

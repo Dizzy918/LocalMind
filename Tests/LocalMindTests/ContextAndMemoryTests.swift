@@ -148,6 +148,27 @@ final class ChatMemoryStoreTests: XCTestCase {
         XCTAssertTrue(exchanges[0].contains("Use sorted()."))
     }
 
+    func testExchangesKeepTheQuestionAskedAboutAFile() {
+        let file = ComposerAttachment(name: "report.txt", fullText: String(repeating: "Quarterly figures. ", count: 60))
+        let content = ComposerAttachment.message(text: "Which region grew fastest?", attachments: [file])
+        let exchange = ChatMemoryStore.exchanges(from: [ChatMessage(role: .user, content: content)])[0]
+        XCTAssertTrue(exchange.hasPrefix("User: Which region grew fastest?"), exchange)
+
+        let summary = ChatGenerationService.summarySource([ChatMessage(role: .user, content: content)])
+        XCTAssertTrue(summary.hasPrefix("User: Which region grew fastest?"), summary)
+    }
+
+    func testAThinkTagOpenedInThePromptIsStillReasoning() {
+        let (reasoning, answer) = "Let me count.\n\n</think>\n\nThere are 3.".separatingThinkBlocks
+        XCTAssertEqual(reasoning, "Let me count.")
+        XCTAssertEqual(answer, "There are 3.")
+        // An answer that's about the tag stays whole.
+        for text in ["Close it with </think> when done.", "```\nthinking\n</think>\n```\nThat's the format."] {
+            XCTAssertNil(text.separatingThinkBlocks.reasoning)
+            XCTAssertEqual(text.strippingThinkBlocks, text)
+        }
+    }
+
     func testExchangesLeaveOutTheModelsThinking() {
         let reasoning = String(repeating: "Let me think about sorting. ", count: 30)
         let messages = [

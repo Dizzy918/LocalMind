@@ -529,6 +529,16 @@ final class OpenAIWireTests: XCTestCase {
         XCTAssertTrue(sent.allSatisfy { $0 == "Bearer sk-lm-secret" }, "\(sent)")
     }
 
+    func testTheNativeModelListingCarriesTheToken() async throws {
+        server = try ScriptedHTTPServer { _ in ScriptedHTTPServer.json(#"{"data":[{"id":"m","type":"llm","state":"loaded"}]}"#) }
+        try server.start()
+        let url = server.baseURL
+        let service = await MainActor.run { OpenAICompatibleService(baseURL: url, apiKey: "sk-lm-secret") }
+        let model = await service.preferredLoadedChatModel()
+        XCTAssertEqual(model, "m")
+        XCTAssertEqual(server.receivedHeaders.map(authorizationHeader(in:)), ["Bearer sk-lm-secret"])
+    }
+
     func testNoAuthorizationHeaderWithoutAToken() async throws {
         server = try ScriptedHTTPServer { _ in ScriptedHTTPServer.json(#"{"data":[]}"#) }
         try server.start()

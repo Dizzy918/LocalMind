@@ -118,6 +118,15 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Remote MCP servers that stream progress or log messages before their answer work; the call used to time out. One failed call no longer fails the others running beside it, and a server that hangs up without answering is reported at once.
+- An LM Studio server that needs an API token is reconnected to by itself after it was away, and LocalMind sees which of its models is loaded and which read images. A server address typed without `http://` works, and agents pinned to that server follow a changed address or token.
+- Tool calls from servers that send blank names on later pieces, or number every call 0, are no longer lost or run together. A call whose arguments can't be read goes back to the model to try again, instead of running the tool without them.
+- Chat memory and the running summary of a long chat keep what you asked about an attached file; the file's text used to push the question out.
+- Reasoning from models whose chat template opens the thinking block itself is folded away, instead of showing as part of the answer.
+- Knowledge base: two pages of a site with the same title no longer replace each other, a file replaced by an older copy is indexed again, and removing a watched folder keeps files another watched folder covers. Rebuilding no longer repeats short paragraphs in documents whose file is gone.
+- Word files no longer give text boxes twice or stray position numbers, and PowerPoint files no longer give table style ids and animation names.
+- Excel files: elapsed times such as 40:00 are read as hours instead of a date in 1899, workbooks from exporters that prefix every tag are read, and commas inside quoted CSV headings no longer decide the separator.
+- A focus session that ran out while the Mac slept is dated when it ended, not when the Mac woke.
 - The sign-in screen offers Sign in with Apple only in builds signed to use it. Elsewhere, which so far meant every build, the button could only fail with "error 1000".
 - Searching chats no longer crashes, or highlights the wrong letters, when the matching message has Turkish "İ" or other letters that grow when lowercased before the match.
 - Knowledge-base keyword search finds Korean words with a particle attached ("서울" in "서울에서") and words inside Thai, Lao, Khmer and Burmese text, which has no spaces between words, as it already did for Chinese and Japanese.

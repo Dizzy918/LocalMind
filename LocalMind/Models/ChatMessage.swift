@@ -214,6 +214,7 @@ nonisolated extension String {
     /// `<think>` counts its tail as reasoning — that's the live-streaming
     /// state while the model is still thinking.
     nonisolated var separatingThinkBlocks: (reasoning: String?, answer: String) {
+        if let split = splitAtUnopenedThinkClose { return split }
         guard contains("<think>") else { return (nil, self) }
         var answer = ""
         var reasoningParts: [String] = []
@@ -234,6 +235,25 @@ nonisolated extension String {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return (reasoning.isEmpty ? nil : reasoning,
                 answer.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    /// Some chat templates put the opening `<think>` in the prompt, so the
+    /// reply starts inside the reasoning and only `</think>` arrives; the
+    /// reasoning was then shown as part of the answer. Only a tag alone on
+    /// its line and outside a code block counts, so an answer about the tag
+    /// stays whole.
+    private nonisolated var splitAtUnopenedThinkClose: (reasoning: String?, answer: String)? {
+        guard let close = range(of: "</think>") else { return nil }
+        let before = self[..<close.lowerBound]
+        guard !before.contains("<think>"),
+              before.last?.isNewline == true,
+              self[close.upperBound...].prefix(while: { !$0.isNewline }).allSatisfy(\.isWhitespace),
+              (before.components(separatedBy: "```").count - 1).isMultiple(of: 2) else { return nil }
+        let reasoning = before.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !reasoning.isEmpty else { return nil }
+        let rest = String(self[close.upperBound...]).separatingThinkBlocks
+        return ([reasoning, rest.reasoning].compactMap { $0 }.joined(separator: "\n\n"),
+                rest.answer.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     /// The visible answer with all reasoning blocks removed.

@@ -104,7 +104,9 @@ final class FocusTimerModel {
     func finish(completed: Bool, at date: Date = Date()) {
         stopTicker()
         guard var finished = session else { return }
-        finished.completedAt = date
+        // A session that ran out while the Mac slept is noticed on waking,
+        // hours later; it was completed when its time was up.
+        finished.completedAt = completed ? min(date, endDate ?? date) : date
         finished.wasCompleted = completed
         finished.userNotes = finished.aiGeneratedGoal
         dataStore?.saveFocusSession(finished)

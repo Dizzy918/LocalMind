@@ -144,7 +144,7 @@ actor OpenAICompatibleService: AIServiceProtocol {
     /// with its type (llm, vlm, embeddings) and load state. nil on servers
     /// that don't offer it.
     func nativeModelListing() async -> [LMStudioModel]? {
-        var request = URLRequest(url: baseURL.appendingPathComponent("api/v0/models"))
+        var request = Self.request("api/v0/models", baseURL: baseURL, apiKey: apiKey)
         request.timeoutInterval = 3
         guard let (data, response) = try? await URLSession.shared.data(for: request),
               (response as? HTTPURLResponse)?.statusCode == 200,
@@ -270,7 +270,7 @@ actor OpenAICompatibleService: AIServiceProtocol {
                         }
                     }
 
-                    var askedForUsage = await self.streamUsageEnabled()
+                    let askedForUsage = await self.streamUsageEnabled()
                     if askedForUsage {
                         body["stream_options"] = ["include_usage": true]
                     }
@@ -282,12 +282,14 @@ actor OpenAICompatibleService: AIServiceProtocol {
                     // A strict server may reject the usage request outright.
                     // Retry once without it rather than failing the message.
                     if askedForUsage, status == 400 || status == 422 {
-                        await self.disableStreamUsage()
-                        askedForUsage = false
                         body.removeValue(forKey: "stream_options")
                         request.httpBody = try encodeChatRequestBody(body)
                         (bytes, response) = try await URLSession.shared.bytes(for: request)
                         status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                        // Only when that was the objection: a prompt that's
+                        // too long is refused either way, and it used to turn
+                        // token counts off for the rest of the session.
+                        if status == 200 { await self.disableStreamUsage() }
                     }
 
                     guard status == 200 else {
@@ -298,7 +300,7 @@ actor OpenAICompatibleService: AIServiceProtocol {
                         // unknown model, a prompt past the context length);
                         // a bare status code left the user guessing.
                         var errorBody = ""
-                        for try await line in bytes.lines {
+                        for try await line in bytes.serverLines {
                             errorBody += line + "\n"
                             if errorBody.utf8.count > 4096 { break }
                         }
@@ -318,7 +320,7 @@ actor OpenAICompatibleService: AIServiceProtocol {
                     var assembler = OpenAIToolCallAssembler()
                     var reasoning = ReasoningTagger()
 
-                    for try await line in bytes.lines {
+                    for try await line in bytes.serverLines {
                         if Task.isCancelled { break }
 
                         // SSE lines are prefixed with "data:"; the space
@@ -426,26 +428,40 @@ private nonisolated struct PartialToolCall {
 /// from the stream loop so the merge logic is unit-testable without a live
 /// server. Fragments with no usable name are dropped.
 nonisolated struct OpenAIToolCallAssembler {
-    private var byIndex: [Int: PartialToolCall] = [:]
-    /// First-seen order of indices, so calls come out the way they arrived
-    /// even if a server numbers them oddly.
-    private var order: [Int] = []
+    /// In the order they first arrived, even if a server numbers them oddly.
+    private var calls: [PartialToolCall] = []
+    /// Where in `calls` the call each index now stands for is.
+    private var positions: [Int: Int] = [:]
 
     mutating func ingest(_ fragments: [OpenAIStreamChunk.OpenAIToolCall]) {
         for fragment in fragments {
             let index = fragment.index ?? 0
-            if byIndex[index] == nil { order.append(index) }
-            var partial = byIndex[index] ?? PartialToolCall()
-            if let id = fragment.id { partial.id = id }
-            if let name = fragment.function?.name { partial.name = name }
-            if let args = fragment.function?.arguments { partial.arguments += args }
-            byIndex[index] = partial
+            // Some servers repeat the fields as "" on later fragments, which
+            // used to wipe the name and lose the call.
+            let id = fragment.id.flatMap { $0.isEmpty ? nil : $0 }
+            let name = fragment.function?.name.flatMap { $0.isEmpty ? nil : $0 }
+
+            var position = positions[index]
+            // Others send every call as index 0. A new id with a name is
+            // another call, not more of the last one.
+            if let current = position, let id, name != nil,
+               let known = calls[current].id, known != id {
+                position = nil
+            }
+            let target = position ?? calls.count
+            if position == nil {
+                calls.append(PartialToolCall())
+                positions[index] = target
+            }
+            if let id { calls[target].id = id }
+            if let name { calls[target].name = name }
+            if let args = fragment.function?.arguments { calls[target].arguments += args }
         }
     }
 
     func assembled() -> [AIToolCall] {
-        order.compactMap { index -> AIToolCall? in
-            guard let partial = byIndex[index], let name = partial.name, !name.isEmpty else { return nil }
+        calls.compactMap { partial -> AIToolCall? in
+            guard let name = partial.name else { return nil }
             return AIToolCall(
                 id: partial.id ?? UUID().uuidString,
                 name: name,

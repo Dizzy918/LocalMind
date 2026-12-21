@@ -120,6 +120,89 @@ final class MCPHTTPSessionTests: XCTestCase {
         await client.disconnect()
     }
 
+    /// Connects to a server whose tools answer with whatever `call` returns
+    /// for a tool's name and request id.
+    private func connect(call: @escaping @Sendable (_ tool: String, _ id: Int) -> String) async throws -> MCPClient {
+        let server = try ScriptedHTTPServer(handler: { _, _, body in
+            guard let message = (try? JSONSerialization.jsonObject(with: Data(body.utf8))) as? [String: Any],
+                  let id = message["id"] as? Int else {
+                return "HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            }
+            if message["method"] as? String == "initialize" {
+                return ScriptedHTTPServer.json(#"{"jsonrpc":"2.0","id":\#(id),"result":{"protocolVersion":"2024-11-05","capabilities":{"tools":{}},"serverInfo":{"name":"s","version":"1"}}}"#)
+            }
+            return call((message["params"] as? [String: Any])?["name"] as? String ?? "", id)
+        })
+        try server.start()
+        self.server = server
+        let client = MCPClient(config: MCPServerConfig(
+            name: "Scripted HTTP \(UUID().uuidString)",
+            transport: .http(url: "http://127.0.0.1:\(server.port)/mcp", headers: nil),
+            enabled: true
+        ))
+        try await client.connect()
+        return client
+    }
+
+    private static func eventStream(_ body: String) -> String {
+        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
+    }
+
+    private static func result(_ text: String, id: Int) -> String {
+        #"{"jsonrpc":"2.0","id":\#(id),"result":{"content":[{"type":"text","text":"\#(text)"}]}}"#
+    }
+
+    func testAnAnswerAfterANotificationInTheSameStreamIsRead() async throws {
+        let client = try await connect { _, id in
+            Self.eventStream("""
+            event: message
+            data: {"jsonrpc":"2.0","method":"notifications/message","params":{"level":"info","data":"working"}}
+
+            event: message
+            data: \(Self.result("a\u{2028}b", id: id))
+
+
+            """)
+        }
+        // The two used to be read as one message, and this timed out.
+        let content = try await client.callTool(name: "slow", arguments: [:])
+        XCTAssertEqual(content.compactMap(\.text), ["a\u{2028}b"])
+        await client.disconnect()
+    }
+
+    func testAFailedCallLeavesTheOthersRunning() async throws {
+        let client = try await connect { tool, id in
+            if tool == "bad" { return ScriptedHTTPServer.json(#"{"error":"boom"}"#, status: 500) }
+            // Answer well after the failure (this blocks only the scripted
+            // server's queue, which has sent the 500 by then).
+            Thread.sleep(forTimeInterval: 0.5)
+            return ScriptedHTTPServer.json(Self.result("done", id: id))
+        }
+        let bad = Task {
+            do {
+                _ = try await client.callTool(name: "bad", arguments: [:])
+                XCTFail("expected an error")
+            } catch {
+                XCTAssertTrue(error.localizedDescription.contains("500"), error.localizedDescription)
+            }
+        }
+        let content = try await client.callTool(name: "good", arguments: [:])
+        await bad.value
+        XCTAssertEqual(content.compactMap(\.text), ["done"])
+        await client.disconnect()
+    }
+
+    func testAStreamThatEndsWithoutAnAnswerFailsAtOnce() async throws {
+        let client = try await connect { _, _ in Self.eventStream(": nothing\n\n") }
+        do {
+            _ = try await client.callTool(name: "silent", arguments: [:])
+            XCTFail("expected an error")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("without answering"), error.localizedDescription)
+        }
+        await client.disconnect()
+    }
+
     func testDisconnectEndsTheSessionOnTheServer() async throws {
         let client = try await connect()
         await client.disconnect()

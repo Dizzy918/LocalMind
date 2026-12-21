@@ -166,7 +166,7 @@ actor OllamaService: AIServiceProtocol {
                     if httpResponse.statusCode != 200 {
                         // Try to read the error body for a useful message
                         var errorBody = ""
-                        for try await line in bytes.lines {
+                        for try await line in bytes.serverLines {
                             errorBody += line
                             if errorBody.count > 500 { break }
                         }
@@ -178,7 +178,7 @@ actor OllamaService: AIServiceProtocol {
 
                     var reasoning = ReasoningTagger()
 
-                    for try await line in bytes.lines {
+                    for try await line in bytes.serverLines {
                         if Task.isCancelled { break }
 
                         guard let data = line.data(using: .utf8) else { continue }
@@ -273,7 +273,7 @@ actor OllamaService: AIServiceProtocol {
                     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                     guard status == 200 else {
                         var body = ""
-                        for try await line in bytes.lines {
+                        for try await line in bytes.serverLines {
                             body += line
                             if body.count > 4096 { break }
                         }
@@ -283,7 +283,7 @@ actor OllamaService: AIServiceProtocol {
                     }
 
                     var finished = false
-                    for try await line in bytes.lines {
+                    for try await line in bytes.serverLines {
                         if Task.isCancelled { break }
                         guard let data = line.data(using: .utf8),
                               let chunk = try? JSONDecoder().decode(OllamaPullChunk.self, from: data) else { continue }

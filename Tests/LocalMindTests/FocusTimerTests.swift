@@ -95,6 +95,14 @@ final class FocusTimerModelTests: XCTestCase {
         XCTAssertTrue(cancelled.isEmpty)
     }
 
+    func testASessionThatEndedDuringSleepIsDatedWhenItEnded() throws {
+        model.start(minutes: 25, goal: "", dataStore: dataStore, at: start)
+        model.tick(at: start.addingTimeInterval(8 * 3600))
+        let saved = try XCTUnwrap(dataStore.focusSessions.first)
+        XCTAssertTrue(saved.wasCompleted)
+        XCTAssertEqual(saved.completedAt, start.addingTimeInterval(25 * 60))
+    }
+
     func testStoppingEarlySavesAnUnfinishedSessionWithoutNotifying() throws {
         model.start(minutes: 45, goal: "", dataStore: dataStore, at: start)
         model.finish(completed: false, at: start.addingTimeInterval(60))

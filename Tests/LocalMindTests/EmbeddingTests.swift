@@ -183,6 +183,49 @@ final class EmbeddingTests: XCTestCase {
         XCTAssertEqual(once, twice)
     }
 
+    func testStitchDropsOverlapThatSpansParagraphs() {
+        let stitched = KnowledgeBaseStore.stitch([
+            "Intro.\n\nPoint one.\n\nPoint two.",
+            "Point one.\n\nPoint two.\n\nPoint three.",
+        ])
+        XCTAssertEqual(stitched, "Intro.\n\nPoint one.\n\nPoint two.\n\nPoint three.")
+    }
+
+    // MARK: - Which document an import replaces, and what a sync picks up
+
+    private func document(name: String, path: String? = nil, address: String? = nil) -> KnowledgeDocument {
+        KnowledgeDocument(id: UUID(), name: name, addedAt: Date(), chunkCount: 1, sourcePath: path, webAddress: address)
+    }
+
+    func testPagesWithTheSameTitleAreKeptApart() {
+        let page = document(name: "Docs — example.com", address: "https://example.com/a")
+        func replaces(_ document: KnowledgeDocument, _ name: String, path: String? = nil, address: String? = nil) -> Bool {
+            KnowledgeBaseStore.isSameDocument(document, name: name, sourcePath: path, webAddress: address)
+        }
+        XCTAssertFalse(replaces(page, page.name, address: "https://example.com/b"))
+        XCTAssertTrue(replaces(page, "New title — example.com", address: "https://example.com/a"))
+        XCTAssertFalse(replaces(page, page.name), "a file doesn't replace a page")
+
+        let older = document(name: "Docs — example.com")
+        XCTAssertTrue(replaces(older, older.name, address: "https://example.com/a"), "pages from before addresses were kept")
+        XCTAssertTrue(replaces(document(name: "a.txt", path: "/n/a.txt"), "a.txt", path: "/n/a.txt"))
+        XCTAssertFalse(replaces(document(name: "a.txt", path: "/n/a.txt"), "a.txt"))
+    }
+
+    func testAnOlderCopyCountsAsAChange() {
+        let indexed = Date(timeIntervalSinceReferenceDate: 800_000_000.123)
+        XCTAssertFalse(KnowledgeBaseStore.isChanged(indexed, since: indexed))
+        XCTAssertTrue(KnowledgeBaseStore.isChanged(indexed.addingTimeInterval(-3600), since: indexed))
+        XCTAssertTrue(KnowledgeBaseStore.isChanged(indexed.addingTimeInterval(1), since: indexed))
+    }
+
+    func testAFileCoveredByAnotherWatchedFolderStays() {
+        XCTAssertTrue(KnowledgeBaseStore.isFile("/notes/work/a.md", onlyInFolder: "/notes", notIn: ["/other"]))
+        XCTAssertFalse(KnowledgeBaseStore.isFile("/notes/work/a.md", onlyInFolder: "/notes", notIn: ["/notes/work"]))
+        XCTAssertFalse(KnowledgeBaseStore.isFile("/notes/work/a.md", onlyInFolder: "/notes/work", notIn: ["/notes"]))
+        XCTAssertFalse(KnowledgeBaseStore.isFile("/notesy/a.md", onlyInFolder: "/notes", notIn: []))
+    }
+
     func testStitchHandlesEdgeCases() {
         XCTAssertEqual(KnowledgeBaseStore.stitch([]), "")
         XCTAssertEqual(KnowledgeBaseStore.stitch(["only"]), "only")

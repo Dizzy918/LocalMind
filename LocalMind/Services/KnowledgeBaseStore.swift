@@ -554,7 +554,12 @@ nonisolated enum DocumentImporter {
 
     /// The words of one slide or notes page: <a:t> runs, a paragraph per <a:p>.
     private static func slideText(_ xml: String) -> String? {
-        let spaced = xml.replacingOccurrences(of: #"<a:(br|tab)\b[^>]*/>"#, with: " ", options: .regularExpression)
+        // Not words on the slide: the older copy of newer content, a table's
+        // style id, and the names of what animations change.
+        let words = xml.replacingOccurrences(
+            of: #"(?s)<(mc:Fallback|a:tableStyleId|p:timing)\b[^>]*(?<!/)>.*?</\1>"#, with: "", options: .regularExpression
+        )
+        let spaced = words.replacingOccurrences(of: #"<a:(br|tab)\b[^>]*/>"#, with: " ", options: .regularExpression)
         let tables = flatteningTableRows(
             spaced, row: #"(?s)<a:tr\b[^>]*>.*?</a:tr>"#, cell: #"(?s)<a:tc\b.*?</a:tc>"#, paragraphEnd: "</a:p>"
         ) { "<a:p><a:r><a:t>\($0)</a:t></a:r></a:p>" }
@@ -568,6 +573,11 @@ nonisolated enum DocumentImporter {
     static func wordText(_ xml: String) -> String? {
         var text = xml.replacingOccurrences(
             of: #"(?s)<w:(delText|instrText)\b[^>]*>.*?</w:\1>"#, with: "", options: .regularExpression
+        )
+        // A text box comes twice, the second time for older versions of Word,
+        // and a picture's position and size are numbers between tags.
+        text = text.replacingOccurrences(
+            of: #"(?s)<(mc:Fallback|wp:posOffset|wp:align|wp14:pct\w+)\b[^>]*(?<!/)>.*?</\1>"#, with: "", options: .regularExpression
         )
         text = text.replacingOccurrences(of: #"<w:(tab|br|cr)\b[^>]*/>"#, with: " ", options: .regularExpression)
         text = flatteningTableRows(
@@ -964,9 +974,8 @@ final class KnowledgeBaseStore {
         // otherwise by name (for manual imports). The replacement inherits
         // the old document's collection unless a new one was given.
         var effectiveCollection = collection
-        if let existing = documents.first(where: { doc in
-            if let sourcePath { return doc.sourcePath == sourcePath }
-            return doc.sourcePath == nil && doc.name == name
+        if let existing = documents.first(where: {
+            Self.isSameDocument($0, name: name, sourcePath: sourcePath, webAddress: webAddress)
         }) {
             effectiveCollection = collection ?? existing.collection
             chunks.removeAll { $0.documentID == existing.id }
@@ -983,6 +992,19 @@ final class KnowledgeBaseStore {
         chunks.append(contentsOf: produced)
         save()
         return produced.count
+    }
+
+    /// Whether an import replaces `document`. A web page is known by its
+    /// address: two pages of one site can share a title, and the second used
+    /// to take the first one's place. Pages from before addresses were kept
+    /// are still matched by name.
+    nonisolated static func isSameDocument(_ document: KnowledgeDocument, name: String, sourcePath: String?, webAddress: String?) -> Bool {
+        if let sourcePath { return document.sourcePath == sourcePath }
+        guard document.sourcePath == nil else { return false }
+        if let webAddress, let known = document.webAddress { return known == webAddress }
+        // A file never replaces a page that happens to share its name.
+        if webAddress == nil, document.webAddress != nil { return false }
+        return document.name == name
     }
 
     func removeDocument(_ document: KnowledgeDocument) {
@@ -1025,6 +1047,17 @@ final class KnowledgeBaseStore {
     /// Whether `path` lies inside `folder` (at any depth).
     nonisolated static func isFile(_ path: String, inFolder folder: String) -> Bool {
         path.hasPrefix(folder.hasSuffix("/") ? folder : folder + "/")
+    }
+
+    nonisolated static func isFile(_ path: String, onlyInFolder folder: String, notIn others: [String]) -> Bool {
+        isFile(path, inFolder: folder) && !others.contains { isFile(path, inFolder: $0) }
+    }
+
+    /// Whether a file was changed since it was indexed. Any other date
+    /// counts, not only a later one: a file restored from a backup or
+    /// replaced by an older copy keeps that copy's date.
+    nonisolated static func isChanged(_ modified: Date, since indexed: Date) -> Bool {
+        abs(modified.timeIntervalSince(indexed)) > 0.001
     }
 
     /// The exclusions still worth keeping after a folder was listed: one
@@ -1233,16 +1266,25 @@ final class KnowledgeBaseStore {
         guard var result = chunks.first else { return "" }
         for chunk in chunks.dropFirst() {
             // Overlapped chunks are "<tail from previous>\n\n<own content>".
-            if let separator = chunk.range(of: "\n\n") {
-                let carried = String(chunk[..<separator.lowerBound])
-                if !carried.isEmpty, result.hasSuffix(carried) {
-                    result += "\n\n" + String(chunk[separator.upperBound...])
-                    continue
-                }
-            }
-            result += "\n\n" + chunk
+            result += "\n\n" + ownContent(of: chunk, after: result)
         }
         return result
+    }
+
+    /// `chunk` without the text it carries over from the end of `text`. That
+    /// can span short paragraphs of its own, so the longest match counts:
+    /// looking only at the first paragraph left the carried text in twice.
+    private nonisolated static func ownContent(of chunk: String, after text: String) -> String {
+        var own = chunk
+        var searchStart = chunk.startIndex
+        while let separator = chunk.range(of: "\n\n", range: searchStart..<chunk.endIndex) {
+            let carried = chunk[..<separator.lowerBound]
+            if !carried.isEmpty, text.hasSuffix(carried) {
+                own = String(chunk[separator.upperBound...])
+            }
+            searchStart = separator.upperBound
+        }
+        return own
     }
 
     /// Top-`topK` chunks most similar to `query`, each paired with its source
@@ -1365,8 +1407,11 @@ final class KnowledgeBaseStore {
     /// Stops watching a folder and removes the documents it contributed.
     func removeWatchedFolder(_ path: String) {
         watchedFolders.removeAll { $0 == path }
-        excludedSourcePaths = excludedSourcePaths.filter { !Self.isFile($0, inFolder: path) }
-        for document in documents where document.sourcePath?.hasPrefix(path + "/") == true {
+        // A file another watched folder still covers (one inside this one, or
+        // around it) stays, and stays left out if it was deleted.
+        let remaining = watchedFolders
+        excludedSourcePaths = excludedSourcePaths.filter { !Self.isFile($0, onlyInFolder: path, notIn: remaining) }
+        for document in documents where document.sourcePath.map({ Self.isFile($0, onlyInFolder: path, notIn: remaining) }) == true {
             chunks.removeAll { $0.documentID == document.id }
             documents.removeAll { $0.id == document.id }
         }
@@ -1427,7 +1472,7 @@ final class KnowledgeBaseStore {
                 let modified = (try? FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate]) as? Date
                 let existing = documents.first(where: { $0.sourcePath == file.path })
                 if let existing {
-                    guard let modified, let known = existing.fileModifiedAt, modified > known else { continue }
+                    guard let modified, let known = existing.fileModifiedAt, Self.isChanged(modified, since: known) else { continue }
                     // Changed on disk. addDocument replaces the old copy once
                     // the new one is indexed; removing it first lost the
                     // document whenever the new version couldn't be read.

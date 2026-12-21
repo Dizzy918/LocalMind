@@ -72,6 +72,36 @@ final class SpreadsheetTextTests: XCTestCase {
         XCTAssertEqual(text, "## Sheet: Sheet 1\n15% | 100% | 0.15")
     }
 
+    func testElapsedTimeIsNotReadAsADate() throws {
+        let styles = #"<styleSheet><numFmts><numFmt numFmtId="170" formatCode="[h]:mm"/></numFmts><cellXfs><xf numFmtId="0"/><xf numFmtId="170"/><xf numFmtId="46"/><xf numFmtId="20"/></cellXfs></styleSheet>"#
+        XCTAssertEqual(SpreadsheetText.numberKinds(styles), [1: .duration, 2: .duration, 3: .date])
+        XCTAssertEqual(SpreadsheetText.duration(serial: 40.0 / 24), "40:00:00")
+        XCTAssertEqual(SpreadsheetText.duration(serial: -0.0625), "-1:30:00")
+        XCTAssertFalse(SpreadsheetText.isDurationFormat("[Red]h:mm"))
+
+        let sheet = #"<worksheet><sheetData><row r="1"><c r="A1" s="1"><v>1.6666666666666667</v></c><c r="B1" s="3"><v>0.5</v></c></row></sheetData></worksheet>"#
+        let text = try XCTUnwrap(SpreadsheetText.xlsx(entries: ["xl/styles.xml": styles, "xl/worksheets/sheet1.xml": sheet]))
+        XCTAssertEqual(text, "## Sheet: Sheet 1\n40:00:00 | 12:00")
+    }
+
+    func testSpacingAndFillCharactersAreNotDateCodes() {
+        XCTAssertFalse(SpreadsheetText.isDateFormat("0_d"))
+        XCTAssertFalse(SpreadsheetText.isDateFormat("0*s"))
+        XCTAssertTrue(SpreadsheetText.isDateFormat("d/m/yy_)"))
+    }
+
+    func testPrefixedWorkbooksAreRead() throws {
+        let text = try XCTUnwrap(SpreadsheetText.xlsx(entries: [
+            "xl/sharedstrings.xml": "<x:sst><x:si><x:t>Rent</x:t></x:si></x:sst>",
+            "xl/worksheets/sheet1.xml": #"<x:worksheet><x:sheetData><x:row r="1"><x:c r="A1" t="s"><x:v>0</x:v></x:c><x:c r="B1"><x:v>950</x:v></x:c></x:row></x:sheetData></x:worksheet>"#,
+        ]))
+        XCTAssertEqual(text, "## Sheet: Sheet 1\nRent | 950")
+    }
+
+    func testSeparatorsInsideQuotesDoNotCount() {
+        XCTAssertEqual(SpreadsheetText.separator(for: "\"Name, first, last\";Cost\nx;1", fileExtension: "csv"), ";")
+    }
+
     func testFloatingPointNoiseIsTrimmed() {
         XCTAssertEqual(SpreadsheetText.tidyNumber("0.30000000000000004"), "0.3")
         XCTAssertEqual(SpreadsheetText.tidyNumber("1200.5"), "1200.5")

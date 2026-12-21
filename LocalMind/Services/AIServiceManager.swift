@@ -271,8 +271,15 @@ final class AIServiceManager {
         for call in calls {
             let started = Date()
             do {
-                let argsData = call.arguments.data(using: .utf8) ?? Data()
-                let args = (try? JSONSerialization.jsonObject(with: argsData) as? [String: Any]) ?? [:]
+                guard let args = Self.toolArguments(from: call.arguments) else {
+                    results.append(AIToolResult(
+                        toolCallId: call.id,
+                        content: "Error — the arguments weren't a valid JSON object, so the tool wasn't run. Call it again with valid JSON.",
+                        isError: true,
+                        seconds: Date().timeIntervalSince(started)
+                    ))
+                    continue
+                }
                 let content = try await mcpService.callTool(name: call.name, arguments: args)
                 let textParts = content.compactMap { $0.text }.joined(separator: "\n")
                 results.append(AIToolResult(
@@ -290,6 +297,19 @@ final class AIServiceManager {
             }
         }
         return results
+    }
+
+    /// The arguments of a tool call; nil when they can't be read. Those used
+    /// to become no arguments at all, and the tool ran without them. None
+    /// given is fine, and some models wrap the object in a JSON string.
+    nonisolated static func toolArguments(from text: String) -> [String: Any]? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty || trimmed == "null" { return [:] }
+        let value = try? JSONSerialization.jsonObject(with: Data(trimmed.utf8), options: .fragmentsAllowed)
+        if let object = value as? [String: Any] { return object }
+        guard let inner = value as? String else { return nil }
+        if inner.isEmpty { return [:] }
+        return (try? JSONSerialization.jsonObject(with: Data(inner.utf8))) as? [String: Any]
     }
 
     /// Streams an assistant turn, transparently running any MCP tool calls the
@@ -647,6 +667,10 @@ final class AIServiceManager {
             statusMessage = "Checking AI availability..."
         }
         serverNeedingToken = nil
+        // Made again from the address and token in Settings when next needed.
+        // Agents pinned to this server kept using the old ones after a change
+        // made while another backend was active.
+        openAIService = nil
 
         // 1. Honour the user's explicit preference if the backend is reachable.
         if let preferred = preferredBackend {
@@ -750,7 +774,8 @@ final class AIServiceManager {
     
     /// Creates an OpenAI-compatible service from user preferences.
     private func createOpenAIService() -> OpenAICompatibleService? {
-        guard let url = URL(string: openAIServerURL) else { return nil }
+        // Not URL(string:): it takes "localhost:1234" for a scheme.
+        guard let url = OpenAICompatibleService.baseURL(from: openAIServerURL) else { return nil }
         let preset = LocalAIServerPreset.presets.first { $0.id == selectedPresetID }
         let name = preset?.name ?? "OpenAI Compatible"
         openAIServerName = name
@@ -780,7 +805,7 @@ final class AIServiceManager {
         for preset in scannablePresets {
             // The token only goes to the server the user configured it for,
             // never to whatever else happens to be listening on another port.
-            let isConfiguredServer = URL(string: openAIServerURL).map { Self.sameServer(preset.defaultURL, $0) } ?? false
+            let isConfiguredServer = OpenAICompatibleService.baseURL(from: openAIServerURL).map { Self.sameServer(preset.defaultURL, $0) } ?? false
             let service = OpenAICompatibleService(
                 baseURL: preset.defaultURL,
                 model: "default",
@@ -955,8 +980,10 @@ final class AIServiceManager {
         case .ollama:
             return await ollamaService.checkAvailability()
         case .openAICompatible:
-            guard let url = URL(string: openAIServerURL) else { return false }
-            return await OpenAICompatibleService(baseURL: url, model: selectedOpenAIModel, displayName: "probe")
+            guard let url = OpenAICompatibleService.baseURL(from: openAIServerURL) else { return false }
+            // With the token: a server that asks for one looked offline here,
+            // so LocalMind never went back to it after falling back.
+            return await OpenAICompatibleService(baseURL: url, model: selectedOpenAIModel, displayName: "probe", apiKey: openAIAPIKey)
                 .checkAvailability()
         case .none:
             return false

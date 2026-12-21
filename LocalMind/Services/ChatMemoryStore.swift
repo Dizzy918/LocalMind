@@ -290,7 +290,9 @@ final class ChatMemoryStore {
         var index = 0
         while index < messages.count {
             if messages[index].role == .user {
-                var text = "User: \(messages[index].content.prefix(300))"
+                // The question before any attached file: the file comes first
+                // in the message, and filled the 300 characters on its own.
+                var text = "User: \(ChatGenerationService.retrievalQuery(from: messages[index].content, limit: 300))"
                 if index + 1 < messages.count, messages[index + 1].role == .assistant {
                     let answer = messages[index + 1].content.strippingThinkBlocks
                         .trimmingCharacters(in: .whitespacesAndNewlines)

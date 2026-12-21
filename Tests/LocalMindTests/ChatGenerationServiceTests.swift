@@ -1022,6 +1022,33 @@ final class OpenAIToolCallAssemblerTests: XCTestCase {
         XCTAssertTrue(assembler.assembled().isEmpty, "a fragment that never carried a name isn't a usable call")
     }
 
+    func testBlankFieldsOnLaterFragmentsDoNotWipeTheCall() {
+        var assembler = OpenAIToolCallAssembler()
+        assembler.ingest(fragments(#"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"a","function":{"name":"look","arguments":""}}]}}]}"#))
+        assembler.ingest(fragments(#"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"","function":{"name":"","arguments":"{\"q\":1}"}}]}}]}"#))
+        XCTAssertEqual(assembler.assembled().map(\.id), ["a"])
+        XCTAssertEqual(assembler.assembled().map(\.name), ["look"])
+        XCTAssertEqual(assembler.assembled().map(\.arguments), [#"{"q":1}"#])
+    }
+
+    func testCallsThatShareAnIndexAreKeptApart() {
+        var assembler = OpenAIToolCallAssembler()
+        assembler.ingest(fragments(#"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"a","function":{"name":"first","arguments":"{}"}}]}}]}"#))
+        assembler.ingest(fragments(#"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"b","function":{"name":"second","arguments":"{\"n\":"}}]}}]}"#))
+        assembler.ingest(fragments(#"{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"2}"}}]}}]}"#))
+        XCTAssertEqual(assembler.assembled().map(\.name), ["first", "second"])
+        XCTAssertEqual(assembler.assembled().map(\.arguments), ["{}", #"{"n":2}"#])
+    }
+
+    func testUnreadableArgumentsAreToldFromNone() {
+        XCTAssertEqual(AIServiceManager.toolArguments(from: "")?.isEmpty, true)
+        XCTAssertEqual(AIServiceManager.toolArguments(from: "null")?.isEmpty, true)
+        XCTAssertEqual(AIServiceManager.toolArguments(from: #"{"q":"swift"}"#)?["q"] as? String, "swift")
+        XCTAssertEqual(AIServiceManager.toolArguments(from: #""{\"q\":\"swift\"}""#)?["q"] as? String, "swift")
+        XCTAssertNil(AIServiceManager.toolArguments(from: #"{"q":"swi"#))
+        XCTAssertNil(AIServiceManager.toolArguments(from: "[1]"))
+    }
+
     func testEmptyArgumentsDefaultToJSONObject() {
         var assembler = OpenAIToolCallAssembler()
         assembler.ingest(fragments(#"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c","function":{"name":"noargs"}}]}}]}"#))
