@@ -20,8 +20,9 @@ final class WatchedFolderTests: XCTestCase {
         try super.setUpWithError()
         try XCTSkipUnless(EmbeddingService.isAvailable, "no on-device embeddings here")
         root = FileManager.default.temporaryDirectory
+            // On a Mac this is behind a link (/var is /private/var), which
+            // is a case of its own.
             .appendingPathComponent("LocalMindWatched-\(UUID().uuidString)")
-            .resolvingSymlinksInPath()
         folder = root.appendingPathComponent("Recipes")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         store = makeStore()
@@ -44,6 +45,8 @@ final class WatchedFolderTests: XCTestCase {
             try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: url.path)
         }
     }
+
+    private var watchedPath: String { store.watchedFolders.first ?? "" }
 
     private var names: [String] { store.documents.map(\.name).sorted() }
 
@@ -83,9 +86,9 @@ final class WatchedFolderTests: XCTestCase {
         await store.syncWatchedFolders()
         try await settle()
         XCTAssertEqual(names, [])
-        XCTAssertEqual(store.excludedFileCount(inFolder: folder.path), 1)
+        XCTAssertEqual(store.excludedFileCount(inFolder: watchedPath), 1)
 
-        await store.includeExcludedFiles(inFolder: folder.path)
+        await store.includeExcludedFiles(inFolder: watchedPath)
         try await settle()
         XCTAssertEqual(names, ["bread.txt"])
     }
@@ -99,7 +102,7 @@ final class WatchedFolderTests: XCTestCase {
         while store.documents.isEmpty, Date().timeIntervalSince(start) < 20 {
             try await Task.sleep(nanoseconds: 1_000_000)
         }
-        store.removeWatchedFolder(folder.path)
+        store.removeWatchedFolder(watchedPath)
         await adding.value
         try await settle()
         XCTAssertEqual(names, [], "the rest of the folder was imported after it stopped being watched")

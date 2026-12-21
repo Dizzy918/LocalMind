@@ -947,7 +947,7 @@ final class KnowledgeBaseStore {
     /// Chunks + embeds off the main actor, then commits the result. Returns the
     /// number of chunks indexed (0 if the text yielded no usable vectors).
     @discardableResult
-    func addDocument(name: String, text: String, collection: String? = nil, sourcePath: String? = nil, fileModifiedAt: Date? = nil, webAddress: String? = nil) async -> Int {
+    func addDocument(name: String, text: String, collection: String? = nil, sourcePath: String? = nil, fileModifiedAt: Date? = nil, webAddress: String? = nil, onlyWhileSynced: Bool = false) async -> Int {
         indexingJobs += 1
         defer { indexingJobs -= 1 }
 
@@ -971,7 +971,7 @@ final class KnowledgeBaseStore {
               documents.isEmpty || provider.id == embedderID else { return 0 }
         // Its folder may have stopped being watched, or the document been
         // deleted, while it was embedded. Adding it now would bring it back.
-        if let sourcePath, !isSynced(sourcePath) { return 0 }
+        if onlyWhileSynced, let sourcePath, !isSynced(sourcePath) { return 0 }
 
         // Re-importing the same file replaces the old copy instead of
         // duplicating its chunks — matched by source path when known,
@@ -1049,9 +1049,19 @@ final class KnowledgeBaseStore {
     }
 
     /// Whether a file belongs in the knowledge base on a watched folder's
-    /// account: only documents that come from one have a source path.
+    /// account.
     private func isSynced(_ path: String) -> Bool {
         !excludedSourcePaths.contains(path) && watchedFolders.contains { Self.isFile(path, inFolder: $0) }
+    }
+
+    /// A path with its symbolic links followed, which is how a folder's files
+    /// are listed. A folder watched through a link (/tmp is one) didn't
+    /// match its own files: one deleted from it stayed in the knowledge
+    /// base, and so did all of them once it was no longer watched.
+    nonisolated static func canonicalPath(_ path: String) -> String {
+        guard let resolved = realpath(path, nil) else { return path }
+        defer { free(resolved) }
+        return String(cString: resolved)
     }
 
     /// Whether `path` lies inside `folder` (at any depth).
@@ -1408,7 +1418,7 @@ final class KnowledgeBaseStore {
     /// collection named after the folder) and keeps them in sync as files
     /// change on disk.
     func addWatchedFolder(_ url: URL) async {
-        let path = url.path
+        let path = Self.canonicalPath(url.path)
         guard !watchedFolders.contains(path) else { return }
         watchedFolders.append(path)
         save()
@@ -1507,7 +1517,8 @@ final class KnowledgeBaseStore {
                     // collection isn't reset to the folder's name on an edit.
                     collection: existing == nil ? collection : nil,
                     sourcePath: file.path,
-                    fileModifiedAt: modified
+                    fileModifiedAt: modified,
+                    onlyWhileSynced: true
                 )
                 // Still write now and then, so quitting mid-sync loses little.
                 importedSinceSave += 1
@@ -1551,7 +1562,10 @@ final class KnowledgeBaseStore {
         documents = archive.documents
         chunks = archive.chunks
         embedderID = archive.embedderID ?? "apple"
-        watchedFolders = archive.watchedFolders ?? []
+        watchedFolders = (archive.watchedFolders ?? []).reduce(into: []) { folders, saved in
+            let folder = Self.canonicalPath(saved)
+            if !folders.contains(folder) { folders.append(folder) }
+        }
         excludedSourcePaths = Set(archive.excludedSourcePaths ?? [])
         // Rewritten once in the compact form, so later launches are quick.
         if source == legacyFileURL { writeArchive() }
