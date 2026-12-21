@@ -7,8 +7,8 @@
 //  pointer for the active profile so it survives relaunch.
 //
 //  Each profile has its own Personal Context (the instructions injected into
-//  every chat), its own conversations and its own automations. Agents,
-//  projects and the knowledge base are shared by everyone on this Mac.
+//  every chat), its own conversations, projects and automations. Agents and
+//  the knowledge base are shared by everyone on this Mac.
 //
 
 import Foundation

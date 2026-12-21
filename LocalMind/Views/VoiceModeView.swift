@@ -120,8 +120,8 @@ struct VoiceModeView: View {
         .onChange(of: generationService.isStreaming(conversation.id)) { wasAnswering, isAnswering in
             // Ended without an answer to read (stopped before it wrote
             // anything): listen again. Voice Mode used to stay on
-            // "Thinking…", where a tap does nothing. The pause lets an
-            // answer that did land reach the view first.
+            // "Thinking…". The pause lets an answer that did land reach the
+            // view first.
             guard wasAnswering, !isAnswering, phase == .thinking else { return }
             Task {
                 try? await Task.sleep(for: .milliseconds(400))
@@ -196,7 +196,7 @@ struct VoiceModeView: View {
         switch phase {
         case .idle: return "Start listening"
         case .listening: return "Send now"
-        case .thinking: return "Thinking (tap does nothing)"
+        case .thinking: return "Stop the answer"
         case .speaking: return "Skip to listening"
         }
     }
@@ -259,7 +259,10 @@ struct VoiceModeView: View {
                 sendUtterance()
             }
         case .thinking:
-            break
+            // A long answer to a misheard question had to be sat through.
+            // Listening again first, so what it had written isn't read out.
+            generationService.stop(conversationID: conversation.id)
+            beginListening()
         case .speaking:
             voiceManager.stopSpeaking()
             beginListening()

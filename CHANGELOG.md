@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Voice Mode: tapping the orb while an answer is being written stops it and listens again
 - Editing a message: the cursor is in the text at once, ⌘Return saves and Esc cancels
 - **Chat → Mark All as Read** clears every unread dot in your chats at once, for when several automations have delivered.
 - Settings → About → **Check for updates automatically** turns background update checks on or off at any time (Sparkle only asked once before), with **Check for Updates Now** beside it.
