@@ -40,6 +40,16 @@ final class AIServiceManager {
     /// Models available on the connected OpenAI-compatible server.
     private(set) var availableOpenAIModels: [OpenAIModel] = []
 
+    /// The installed Ollama models that can chat. One for embeddings, pulled
+    /// for the knowledge base, was offered with the rest, and picked by
+    /// itself when it was the newest: every message then failed.
+    var chatOllamaModels: [OllamaModel] { availableModels.filter { !$0.isForEmbeddings } }
+
+    /// The connected server's models that can chat.
+    var chatOpenAIModels: [OpenAIModel] {
+        availableOpenAIModels.filter { !Self.isEmbeddingModel($0.id, types: openAIModelTypes) }
+    }
+
     /// Each model's type as LM Studio's native listing gives it ("llm",
     /// "vlm", "embeddings"), by id. nil for servers that don't say.
     private(set) var openAIModelTypes: [String: String]?
@@ -142,6 +152,15 @@ final class AIServiceManager {
         }
     }
 
+    /// The selected Ollama model, when Ollama says it can't use tools: its
+    /// chats get none, which nothing used to tell.
+    var selectedModelWithoutTools: String? {
+        guard currentBackend == .ollama,
+              let listed = availableModels.first(where: { $0.name == selectedOllamaModel }),
+              let capabilities = listed.capabilities, !capabilities.contains("tools") else { return nil }
+        return listed.name
+    }
+
     /// LM Studio says which of its models read images (type "vlm"). A model
     /// it doesn't list, or a server that doesn't say, gets no warning: the
     /// server reports its own error if the image can't be read.
@@ -154,9 +173,9 @@ final class AIServiceManager {
     var allAvailableModelIDs: [String] {
         switch currentBackend {
         case .ollama:
-            return availableModels.map { $0.name }
+            return chatOllamaModels.map(\.name)
         case .openAICompatible:
-            return availableOpenAIModels.map { $0.id }
+            return chatOpenAIModels.map(\.id)
         case .appleFoundationModels, .none:
             return []
         }
@@ -641,20 +660,15 @@ final class AIServiceManager {
         switch backend {
         case .ollama:
             if backend == currentBackend, !availableModels.isEmpty {
-                return availableModels.map(\.name)
+                return chatOllamaModels.map(\.name)
             }
-            return (try? await ollamaService.listModels())?.map(\.name) ?? []
+            return (try? await ollamaService.listModels())?.filter { !$0.isForEmbeddings }.map(\.name) ?? []
         case .openAICompatible:
             if backend == currentBackend, !availableOpenAIModels.isEmpty {
-                return availableOpenAIModels.map(\.id)
+                return chatOpenAIModels.map(\.id)
             }
-            if let existing = openAIService {
-                return (try? await existing.listModels())?.map(\.id) ?? []
-            }
-            if let created = createOpenAIService() {
-                return (try? await created.listModels())?.map(\.id) ?? []
-            }
-            return []
+            guard let server = openAIService ?? createOpenAIService() else { return [] }
+            return ((try? await server.listModels()) ?? []).map(\.id).filter { !Self.isEmbeddingModel($0, types: nil) }
         case .appleFoundationModels, .none:
             return []
         }
@@ -931,6 +945,22 @@ final class AIServiceManager {
         return markers.contains { name.contains($0) }
     }
 
+    /// Whether a server's model is one for embeddings: as LM Studio types it,
+    /// or going by its name.
+    nonisolated static func isEmbeddingModel(_ model: String, types: [String: String]?) -> Bool {
+        if let type = types?[model] { return type == "embeddings" }
+        return modelLikelyEmbeds(model)
+    }
+
+    /// Whether a model's name is that of an embedding model
+    /// ("nomic-embed-text", "BAAI/bge-m3", "all-minilm:22m").
+    nonisolated static func modelLikelyEmbeds(_ model: String) -> Bool {
+        let name = model.lowercased()
+        if name.contains("embed") || name.contains("minilm") { return true }
+        let short = name.split(separator: "/").last ?? ""
+        return ["bge-", "gte-", "e5-", "multilingual-e5"].contains { short.hasPrefix($0) }
+    }
+
     /// Whether two URLs point at the same host and port.
     nonisolated static func sameServer(_ a: URL, _ b: URL) -> Bool {
         func normalizedHost(_ url: URL) -> String {
@@ -1097,9 +1127,27 @@ final class AIServiceManager {
         // status read "Connected to Ollama (qwen3:8b)" on a server with no
         // models, or after the selected one was deleted, and every message
         // then failed with a model-not-found error.
-        let installed = availableModels.map(\.name)
+        await selectInstalledModel()
+        // Not waited for: connecting shouldn't take longer for it.
+        Task { await loadOllamaCapabilities() }
+    }
+
+    /// What each model can do, as Ollama says it. Names and families are only
+    /// a guess, and none covers the models of next year.
+    private func loadOllamaCapabilities() async {
+        let known = await ollamaService.capabilities(of: availableModels)
+        for index in availableModels.indices {
+            availableModels[index].capabilities = known[availableModels[index].name] ?? availableModels[index].capabilities
+        }
+        if currentBackend == .ollama { await selectInstalledModel() }
+    }
+
+    private func selectInstalledModel() async {
+        let installed = chatOllamaModels.map(\.name)
         if installed.isEmpty {
-            statusMessage = "Ollama is running but has no models — pull one to start"
+            statusMessage = availableModels.isEmpty
+                ? "Ollama is running but has no models — pull one to start"
+                : "Ollama is running but has no model that can chat — pull one to start"
         } else if let replacement = Self.reconciledModel(selected: selectedOllamaModel, installed: installed),
                   replacement != selectedOllamaModel {
             selectedOllamaModel = replacement
@@ -1138,13 +1186,11 @@ final class AIServiceManager {
             // that then labelled answers it didn't write. Skip embedding
             // models when falling back. An auto-detected server was also
             // never told the selection at all, and asked for "default".
-            let offered = availableOpenAIModels.map(\.id)
+            let offered = chatOpenAIModels.isEmpty ? listed.map(\.id) : chatOpenAIModels.map(\.id)
             if !offered.isEmpty, !offered.contains(selectedOpenAIModel) {
                 var choice = native.flatMap(OpenAICompatibleService.preferredChatModel(from:))
                 if let picked = choice, !offered.contains(picked) { choice = nil }
-                selectedOpenAIModel = choice
-                    ?? offered.first { !$0.lowercased().contains("embed") }
-                    ?? offered[0]
+                selectedOpenAIModel = choice ?? offered[0]
             }
             await service.setModel(selectedOpenAIModel)
         } catch {

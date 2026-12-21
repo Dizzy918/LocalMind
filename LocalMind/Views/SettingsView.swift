@@ -334,14 +334,14 @@ struct SettingsView: View {
                 if aiManager.preferredBackend == .ollama || (aiManager.preferredBackend == nil && aiManager.currentBackend == .ollama) {
                     GroupBox("Ollama Settings") {
                         VStack(alignment: .leading, spacing: AppTheme.Spacing.md) {
-                            if !aiManager.availableModels.isEmpty {
+                            if !aiManager.chatOllamaModels.isEmpty {
                                 Picker("Model:", selection: Binding(
                                     get: { aiManager.selectedOllamaModel },
                                     set: { newValue in
                                         Task { await aiManager.selectModel(newValue, for: .ollama) }
                                     }
                                 )) {
-                                    ForEach(aiManager.availableModels) { model in
+                                    ForEach(aiManager.chatOllamaModels) { model in
                                         Text("\(model.name) (\(model.formattedSize))")
                                             .tag(model.name)
                                     }
@@ -421,14 +421,14 @@ struct SettingsView: View {
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                             
-                            if !aiManager.availableOpenAIModels.isEmpty {
+                            if !aiManager.chatOpenAIModels.isEmpty {
                                 Picker("Model:", selection: Binding(
                                     get: { aiManager.selectedOpenAIModel },
                                     set: { newValue in
                                         Task { await aiManager.selectModel(newValue, for: .openAICompatible) }
                                     }
                                 )) {
-                                    ForEach(aiManager.availableOpenAIModels) { model in
+                                    ForEach(aiManager.chatOpenAIModels) { model in
                                         Text(model.id).tag(model.id)
                                     }
                                 }

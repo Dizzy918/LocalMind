@@ -1120,14 +1120,14 @@ struct SidebarView: View {
     /// a connection is established).
     @ViewBuilder
     private var modelSelector: some View {
-        if aiManager.currentBackend == .ollama && !aiManager.availableModels.isEmpty {
+        if aiManager.currentBackend == .ollama && !aiManager.chatOllamaModels.isEmpty {
             Picker("Model", selection: Binding(
                 get: { aiManager.selectedOllamaModel },
                 set: { newValue in
                     Task { await aiManager.selectModel(newValue, for: .ollama) }
                 }
             )) {
-                ForEach(aiManager.availableModels, id: \.name) { model in
+                ForEach(aiManager.chatOllamaModels, id: \.name) { model in
                     Text(model.name).tag(model.name)
                 }
             }
@@ -1135,14 +1135,14 @@ struct SidebarView: View {
             .pickerStyle(.menu)
             .controlSize(.small)
             .frame(maxWidth: 120)
-        } else if aiManager.currentBackend == .openAICompatible && !aiManager.availableOpenAIModels.isEmpty {
+        } else if aiManager.currentBackend == .openAICompatible && !aiManager.chatOpenAIModels.isEmpty {
             Picker("Model", selection: Binding(
                 get: { aiManager.selectedOpenAIModel },
                 set: { newValue in
                     Task { await aiManager.selectModel(newValue, for: .openAICompatible) }
                 }
             )) {
-                ForEach(aiManager.availableOpenAIModels) { model in
+                ForEach(aiManager.chatOpenAIModels) { model in
                     Text(model.id).tag(model.id)
                 }
             }

@@ -26,7 +26,13 @@ struct MCPSettingsView: View {
 
                 approvalControls
 
-                if let note = ToolResultFitting.toolsNote(
+                if !mcpService.allConfigs.isEmpty, let model = aiManager.selectedModelWithoutTools {
+                    Label("\(model) can't use tools, so your chats with it won't. Choose a model that can, such as qwen3:8b, in Settings → Providers.",
+                          systemImage: "exclamationmark.triangle")
+                        .font(AppTheme.Typography.captionSecondary)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if let note = ToolResultFitting.toolsNote(
                     count: mcpService.availableTools.count, tokens: toolTokens,
                     window: aiManager.contextWindow, backend: aiManager.currentBackend
                 ) {

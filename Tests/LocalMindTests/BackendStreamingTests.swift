@@ -277,6 +277,29 @@ final class OllamaStreamingTests: XCTestCase {
         XCTAssertEqual(server.receivedBodies.count, 3, "the second message isn't refused first")
     }
 
+    func testWhatAModelCanDoIsAskedOnce() async throws {
+        server = try ScriptedHTTPServer(handler: { path, _, body in
+            guard path == "/api/show" else {
+                return ScriptedHTTPServer.json(#"{"message":{"role":"assistant","content":"Hello"},"done":true}"#)
+            }
+            if body.contains("old") { return ScriptedHTTPServer.json(#"{"license":"MIT"}"#) }
+            return body.contains("nomic")
+                ? ScriptedHTTPServer.json(#"{"capabilities":["embedding"]}"#)
+                : ScriptedHTTPServer.json(#"{"capabilities":["completion","vision"]}"#)
+        })
+        try server.start()
+        let service = OllamaService(baseURL: server.baseURL, model: "gemma3:4b")
+        let models = ["gemma3:4b", "nomic-embed-text:latest", "old:7b"].map { OllamaModel(name: $0, size: nil, digest: "d-\($0)") }
+        let known = await service.capabilities(of: models)
+        XCTAssertEqual(known, ["gemma3:4b": ["completion", "vision"], "nomic-embed-text:latest": ["embedding"]])
+        _ = await service.capabilities(of: Array(models.prefix(2)))
+        XCTAssertEqual(server.receivedBodies.count, 3)
+
+        // And its first message isn't sent with tools only to be refused.
+        let offered = await service.offersTools(to: nil)
+        XCTAssertFalse(offered)
+    }
+
     func testOnlyARefusalOfToolsAltogetherCounts() {
         XCTAssertTrue(ServerErrorText.refusesTools(#"{"error":"phi3 does not support tools"}"#))
         XCTAssertTrue(ServerErrorText.refusesTools(#"{"error":{"message":"tools param requires --jinja flag"}}"#))

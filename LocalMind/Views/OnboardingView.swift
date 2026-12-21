@@ -103,13 +103,13 @@ struct OnboardingView: View {
     private var backendReady: Bool {
         switch aiManager.currentBackend {
         case .none: return false
-        case .ollama: return !aiManager.availableModels.isEmpty
+        case .ollama: return !aiManager.chatOllamaModels.isEmpty
         case .appleFoundationModels, .openAICompatible: return true
         }
     }
 
     private var ollamaConnectedButEmpty: Bool {
-        aiManager.currentBackend == .ollama && aiManager.availableModels.isEmpty
+        aiManager.currentBackend == .ollama && aiManager.chatOllamaModels.isEmpty
     }
 
     private var backendStep: some View {

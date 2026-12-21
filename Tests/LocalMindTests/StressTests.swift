@@ -449,6 +449,26 @@ final class ModelReconciliationTests: XCTestCase {
         XCTAssertEqual(AIServiceManager.housekeepingModel(for: conversation, offered: offered), "qwen3:8b")
     }
 
+    func testEmbeddingModelsAreNotOfferedForChat() throws {
+        for name in ["nomic-embed-text:latest", "qwen3-embedding:0.6b", "all-minilm:22m", "bge-m3", "BAAI/bge-small-en"] {
+            XCTAssertTrue(AIServiceManager.modelLikelyEmbeds(name), name)
+        }
+        for name in ["qwen3:8b", "gemma3:4b", "llama3.2:3b", "gpt-oss:20b"] {
+            XCTAssertFalse(AIServiceManager.modelLikelyEmbeds(name), name)
+        }
+        XCTAssertTrue(AIServiceManager.isEmbeddingModel("custom", types: ["custom": "embeddings"]))
+        XCTAssertFalse(AIServiceManager.isEmbeddingModel("embedder-chat", types: ["embedder-chat": "llm"]), "the server knows best")
+
+        let json = #"{"models":[{"name":"mine","details":{"family":"nomic-bert"}},{"name":"other","details":{"family":"llama"}}]}"#
+        var models = try JSONDecoder().decode(OllamaModelsResponse.self, from: Data(json.utf8)).models
+        XCTAssertEqual(models.map(\.isForEmbeddings), [true, false])
+        models[1].capabilities = ["embedding"]
+        XCTAssertTrue(models[1].isForEmbeddings)
+        models[1].capabilities = ["completion", "vision"]
+        XCTAssertFalse(models[1].isForEmbeddings)
+        XCTAssertTrue(models[1].supportsVision, "whatever it's called")
+    }
+
     func testMissingSelectionFallsBackToAnInstalledModel() {
         // The default selection on a fresh install, or a model the user deleted.
         XCTAssertEqual(AIServiceManager.reconciledModel(selected: "qwen3:8b", installed: ["llama3.2:3b"]), "llama3.2:3b")

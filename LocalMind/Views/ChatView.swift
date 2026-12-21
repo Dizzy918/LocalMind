@@ -2589,9 +2589,6 @@ struct ChatView: View {
     }
 }
 
-/// The header's token count, kept until the messages change. It tokenizes
-/// every message, and worked out in the view's body it ran again with each
-/// keystroke in the message box: a chat holding a long file made typing lag.
 /// The day headings in a chat, worked out again only when its messages
 /// change or the day turns, not on every keystroke.
 final class ChatDayDividers {
@@ -2613,9 +2610,15 @@ final class ChatDayDividers {
     }
 }
 
+/// The header's token count, kept until the messages change. It tokenizes
+/// every message, and worked out in the view's body it ran again with each
+/// keystroke in the message box: a chat holding a long file made typing lag.
+/// Each message is counted once: with every new one the whole chat used to be
+/// tokenized again, a noticeable hitch in a long chat.
 final class ConversationTokenCounter {
     private var key: Int?
     private var cachedTokens = 0
+    private var perMessage: [UUID: (size: Int, tokens: Int)] = [:]
 
     func tokens(in messages: [ChatMessage]) -> Int {
         var hasher = Hasher()
@@ -2628,9 +2631,17 @@ final class ConversationTokenCounter {
             self.key = key
             // Without hidden <think> blocks (in messages saved by older
             // builds), so the count reflects what the user actually sees.
-            cachedTokens = TokenEstimator.estimate(
-                messages.map(\.content).joined(separator: " ").strippingThinkBlocks
-            )
+            var counted: [UUID: (size: Int, tokens: Int)] = [:]
+            for message in messages {
+                let size = message.content.utf8.count
+                if let known = perMessage[message.id], known.size == size {
+                    counted[message.id] = known
+                } else {
+                    counted[message.id] = (size, TokenEstimator.estimate(message.content.strippingThinkBlocks))
+                }
+            }
+            perMessage = counted
+            cachedTokens = counted.values.reduce(0) { $0 + $1.tokens }
         }
         return cachedTokens
     }

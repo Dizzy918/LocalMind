@@ -50,6 +50,49 @@ actor OllamaService: AIServiceProtocol {
         return response.models
     }
 
+    /// Capabilities already asked for, by digest: they don't change.
+    private var knownCapabilities: [String: [String]] = [:]
+
+    /// What each of `models` can do, by name, from `/api/show`. Those it
+    /// doesn't say it for are left out.
+    func capabilities(of models: [OllamaModel]) async -> [String: [String]] {
+        let url = baseURL.appendingPathComponent("api/show")
+        let unknown = models.filter { $0.capabilities == nil && knownCapabilities[$0.digest ?? $0.name] == nil }
+        let found = await withTaskGroup(of: (String, [String])?.self) { group in
+            for model in unknown {
+                group.addTask {
+                    var request = URLRequest(url: url)
+                    request.httpMethod = "POST"
+                    request.timeoutInterval = 5
+                    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                    request.httpBody = try? JSONEncoder().encode(["model": model.name])
+                    guard let (data, response) = try? await URLSession.shared.data(for: request),
+                          (response as? HTTPURLResponse)?.statusCode == 200,
+                          let listed = try? JSONDecoder().decode(OllamaCapabilities.self, from: data).capabilities,
+                          !listed.isEmpty else { return nil }
+                    return (model.digest ?? model.name, listed)
+                }
+            }
+            var results: [String: [String]] = [:]
+            for await case let (key, listed)? in group { results[key] = listed }
+            return results
+        }
+        knownCapabilities.merge(found) { $1 }
+
+        var byName: [String: [String]] = [:]
+        for model in models {
+            guard let listed = knownCapabilities[model.digest ?? model.name] else { continue }
+            byName[model.name] = listed
+            // Known up front, a model isn't sent tools only to refuse them.
+            if listed.contains("tools") {
+                modelsWithoutTools.remove(model.name)
+            } else {
+                modelsWithoutTools.insert(model.name)
+            }
+        }
+        return byName
+    }
+
     func setModel(_ model: String) {
         selectedModel = model
     }
@@ -519,6 +562,10 @@ private nonisolated struct OllamaPullChunk: Decodable, Sendable {
     let error: String?
 }
 
+private nonisolated struct OllamaCapabilities: Decodable {
+    let capabilities: [String]?
+}
+
 nonisolated struct OllamaModel: Identifiable, Decodable, Sendable {
     let name: String
     let size: Int64?
@@ -526,6 +573,9 @@ nonisolated struct OllamaModel: Identifiable, Decodable, Sendable {
     /// Architecture info from `/api/tags`. Optional: older servers and
     /// OpenAI-style proxies omit it.
     var details: Details? = nil
+    /// What Ollama says the model can do: "completion", "vision", "tools",
+    /// "embedding", "thinking". nil on servers too old to say.
+    var capabilities: [String]? = nil
 
     struct Details: Decodable, Sendable {
         let family: String?
@@ -538,9 +588,19 @@ nonisolated struct OllamaModel: Identifiable, Decodable, Sendable {
     /// extra architecture family (`clip` for LLaVA-style models, `mllama` for
     /// Llama 3.2 Vision); names cover servers that don't report families.
     var supportsVision: Bool {
-        let families = Set(((details?.families ?? []) + [details?.family].compactMap { $0 }).map { $0.lowercased() })
+        if let capabilities { return capabilities.contains("vision") }
         if !families.isDisjoint(with: Self.visionFamilies) { return true }
         return AIServiceManager.modelLikelySupportsImages(name)
+    }
+
+    private var families: Set<String> {
+        Set(((details?.families ?? []) + [details?.family].compactMap { $0 }).map { $0.lowercased() })
+    }
+
+    /// Whether this model only makes embeddings and can't answer.
+    var isForEmbeddings: Bool {
+        if let capabilities { return capabilities.contains("embedding") && !capabilities.contains("completion") }
+        return families.contains { $0.contains("bert") } || AIServiceManager.modelLikelyEmbeds(name)
     }
 
     private static let visionFamilies: Set<String> = ["clip", "mllama", "qwen25vl", "qwen2vl", "gemma3", "llama4", "mistral3"]

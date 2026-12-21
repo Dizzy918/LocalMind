@@ -79,6 +79,11 @@ struct ModelManagerView: View {
                             Text("active")
                                 .font(AppTheme.Typography.captionSecondary)
                                 .foregroundStyle(AppTheme.Colors.statusOnline)
+                        } else if model.isForEmbeddings {
+                            Text("for documents")
+                                .font(AppTheme.Typography.captionSecondary)
+                                .foregroundStyle(.secondary)
+                                .help("Makes embeddings for the knowledge base; it can't chat")
                         } else {
                             useButton(for: model.name, on: .ollama)
                         }
@@ -219,6 +224,11 @@ struct ModelManagerView: View {
                             Text("active")
                                 .font(AppTheme.Typography.captionSecondary)
                                 .foregroundStyle(AppTheme.Colors.statusOnline)
+                        } else if AIServiceManager.isEmbeddingModel(model.id, types: aiManager.openAIModelTypes) {
+                            Text("for documents")
+                                .font(AppTheme.Typography.captionSecondary)
+                                .foregroundStyle(.secondary)
+                                .help("Makes embeddings for the knowledge base; it can't chat")
                         } else {
                             useButton(for: model.id, on: .openAICompatible)
                         }
