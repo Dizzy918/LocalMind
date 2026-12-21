@@ -44,11 +44,17 @@ struct CircularImageCropper: View {
             HStack(spacing: AppTheme.Spacing.md) {
                 Image(systemName: "minus.magnifyingglass")
                     .foregroundStyle(.secondary)
-                Slider(value: $scale, in: minScale...maxScale)
-                    .onChange(of: scale) { _, _ in
-                        offset = clampedOffset(offset, scale: scale)
+                // Committed as it moves, so a pinch afterwards carries on
+                // from here; it used to jump back to the last pinch's zoom.
+                Slider(value: Binding(
+                    get: { scale },
+                    set: { newScale in
+                        scale = newScale
+                        lastScale = newScale
+                        offset = clampedOffset(offset, scale: newScale)
                         lastOffset = offset
                     }
+                ), in: minScale...maxScale)
                 Image(systemName: "plus.magnifyingglass")
                     .foregroundStyle(.secondary)
             }
@@ -149,9 +155,11 @@ struct CircularImageCropper: View {
 
     @MainActor
     private func confirm() {
+        // The whole square: avatars are drawn in a circle anyway, and JPEG has
+        // no transparency, so corners cut off here left a dark rim.
         let content = framedImage
             .frame(width: cropDiameter, height: cropDiameter)
-            .clipShape(Circle())
+            .clipped()
 
         let renderer = ImageRenderer(content: content)
         // Render at 2× the on-screen size for crispness, then downscale to a
@@ -167,8 +175,7 @@ struct CircularImageCropper: View {
     }
 
     /// Draws `image` into a `target`×`target` square and returns JPEG data.
-    /// The input is already square (the circular render sits on a square
-    /// canvas), so this is a straight resize — no cropping.
+    /// The input is already square, so this is a straight resize — no cropping.
     @MainActor
     private static func encodeJPEG(_ image: NSImage, target: CGFloat) -> Data? {
         let bitmap = NSImage(size: NSSize(width: target, height: target))

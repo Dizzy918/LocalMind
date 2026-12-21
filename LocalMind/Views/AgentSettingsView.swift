@@ -644,12 +644,14 @@ struct AgentEditorView: View {
     private func reloadBackendInfo() async {
         isLoadingModels = true
         let target = backend ?? aiManager.currentBackend
-        backendModels = await aiManager.modelIDs(for: target)
-        if backend == nil {
-            backendReachable = true
-        } else {
-            backendReachable = await aiManager.isBackendAvailable(target)
-        }
+        let models = await aiManager.modelIDs(for: target)
+        // Another backend was picked meanwhile; its own load fills these in.
+        // A slow answer used to list this one's models under the other.
+        guard !Task.isCancelled else { return }
+        backendModels = models
+        let reachable = backend == nil ? true : await aiManager.isBackendAvailable(target)
+        guard !Task.isCancelled else { return }
+        backendReachable = reachable
         isLoadingModels = false
     }
 

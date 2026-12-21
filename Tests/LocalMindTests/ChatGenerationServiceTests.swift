@@ -49,6 +49,8 @@ final class MockAIService: AIServiceProtocol, @unchecked Sendable {
     var generateOnceReply: String
     /// When set, streamChat fails with this error instead of yielding.
     var errorToThrow: Error?
+    /// When set, streamChat fails with this error once `chunks` are out.
+    var errorAfterChunks: Error?
     /// When non-empty, each streamChat call consumes the next element and
     /// yields exactly those chunks (for tool-loop tests). Overrides `chunks`.
     private var _scriptedRounds: [[AIStreamChunk]] = []
@@ -84,6 +86,7 @@ final class MockAIService: AIServiceProtocol, @unchecked Sendable {
         let chunks = self.chunks
         let delay = self.chunkDelayNanos
         let error = self.errorToThrow
+        let errorAfterChunks = self.errorAfterChunks
         return AsyncThrowingStream { continuation in
             let task = Task {
                 if let error {
@@ -104,6 +107,10 @@ final class MockAIService: AIServiceProtocol, @unchecked Sendable {
                     if delay > 0 { try? await Task.sleep(nanoseconds: delay) }
                     if Task.isCancelled { break }
                     continuation.yield(.text(chunk))
+                }
+                if let errorAfterChunks {
+                    continuation.finish(throwing: errorAfterChunks)
+                    return
                 }
                 continuation.yield(.done)
                 continuation.finish()
@@ -311,6 +318,42 @@ final class ChatGenerationServiceTests: XCTestCase {
         // second assistant message.
         try? await Task.sleep(nanoseconds: 300_000_000)
         XCTAssertEqual(storedConversation(conversation.id)?.messages.count, 2)
+    }
+
+    func testStoppingKeepsTheRecordOfToolsThatRan() async {
+        let run = ToolRun(name: "delete_file", arguments: "{}", result: "done")
+        mock.scriptedRounds = [[AIStreamChunk.toolRuns([run])] + Array(repeating: AIStreamChunk.text("word "), count: 100)]
+        mock.chunkDelayNanos = 20_000_000
+
+        let conversation = makeConversation()
+        generationService.start(conversationID: conversation.id, oneShotModel: "some-model")
+        await waitForFirstText(conversation.id)
+        generationService.stop(conversationID: conversation.id)
+
+        let last = storedConversation(conversation.id)?.messages.last
+        XCTAssertTrue(last?.wasStopped ?? false)
+        XCTAssertEqual(last?.toolRuns?.map(\.name), ["delete_file"])
+        XCTAssertEqual(last?.modelUsed, "some-model", "a stopped answer still says which model wrote it")
+    }
+
+    func testAConnectionLostPartWayKeepsWhatWasWritten() async {
+        mock.chunks = ["The first ", "half"]
+        mock.errorAfterChunks = AIServiceError.serverError("boom")
+
+        let conversation = makeConversation()
+        generationService.start(conversationID: conversation.id)
+        await waitForFinish(conversation.id)
+
+        let last = storedConversation(conversation.id)?.messages.last
+        XCTAssertTrue(last?.isFailureNotice ?? false, "the failure is what's shown")
+        XCTAssertTrue(last?.content.contains("boom") ?? false)
+        XCTAssertEqual(last?.variants?.first, "The first half" + ChatMessage.stoppedMarker)
+        XCTAssertEqual(last?.variants?.count, 2)
+    }
+
+    func testToolMarkersAreNotAnAnswer() {
+        XCTAssertEqual(ChatGenerationService.withoutToolMarkers("\n\n_🔧 get_time_\n\n"), "")
+        XCTAssertEqual(ChatGenerationService.withoutToolMarkers("Checking.\n\n_🔧 get_time_\n\nIt's noon."), "Checking.\n\nIt's noon.")
     }
 
     func testThinkBlocksAreStrippedFromFinalMessage() async {

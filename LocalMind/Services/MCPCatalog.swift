@@ -136,7 +136,7 @@ enum MCPCatalog {
             description: "Read repositories, issues, and pull requests on github.com.",
             iconSystemName: "chevron.left.forwardslash.chevron.right",
             category: .dev,
-            officialURL: "https://github.com/modelcontextprotocol/servers/tree/main/src/github",
+            officialURL: "https://github.com/modelcontextprotocol/servers-archived/tree/main/src/github",
             template: MCPServerConfig(
                 name: "GitHub",
                 transport: .stdio(
@@ -154,7 +154,7 @@ enum MCPCatalog {
             description: "Query and inspect any local SQLite database.",
             iconSystemName: "cylinder.split.1x2",
             category: .files,
-            officialURL: "https://github.com/modelcontextprotocol/servers/tree/main/src/sqlite",
+            officialURL: "https://github.com/modelcontextprotocol/servers-archived/tree/main/src/sqlite",
             template: MCPServerConfig(
                 name: "SQLite",
                 transport: .stdio(
@@ -427,20 +427,20 @@ enum MCPCatalog {
         MCPCatalogEntry(
             id: "apple-reminders",
             name: "Apple Reminders",
-            description: "Read, create, and complete reminders in the Reminders app.",
+            description: "Read, create, and complete reminders, and see your calendar.",
             iconSystemName: "checklist",
             category: .appleApps,
-            officialURL: "https://github.com/FradSer/mcp-server-apple-reminders",
+            officialURL: "https://github.com/FradSer/mcp-server-apple-events",
             template: MCPServerConfig(
                 name: "Apple Reminders",
                 transport: .stdio(
                     command: "npx",
-                    args: ["-y", "mcp-server-apple-reminders"],
+                    args: ["-y", "mcp-server-apple-events"],
                     env: nil
                 ),
                 enabled: true
             ),
-            setupHint: "macOS asks for Reminders permission on first use."
+            setupHint: "macOS asks for Reminders and Calendar permission on first use."
         ),
         MCPCatalogEntry(
             id: "apple-shortcuts",
@@ -536,6 +536,14 @@ enum MCPCatalog {
             setupHint: "Uses your current kubectl context (~/.kube/config). Keep per-call approval ON for anything beyond read-only."
         )
     ]
+
+    /// Whether `entry` is among the installed servers. It's installed under
+    /// its template's name, which isn't always the one the catalog shows:
+    /// "Browser (Playwright)" installs as "Browser", so it kept offering
+    /// Install, and that put its settings back to the defaults.
+    static func isInstalled(_ entry: MCPCatalogEntry, among configs: [MCPServerConfig]) -> Bool {
+        configs.contains { $0.name == entry.template.name }
+    }
 
     static func entries(in category: MCPCatalogEntry.Category) -> [MCPCatalogEntry] {
         all.filter { $0.category == category }

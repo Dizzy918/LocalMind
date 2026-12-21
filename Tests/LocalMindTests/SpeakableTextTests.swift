@@ -468,6 +468,29 @@ final class ConversationExportTests: XCTestCase {
     }
 }
 
+final class MarkdownImageTests: XCTestCase {
+    func testAnImageInCodeStaysText() {
+        let text = "Write `![alt](cat.png)` to add a picture."
+        XCTAssertEqual(MessageMarkdownView.parse(text), [.text(text)])
+    }
+
+    func testAnImagesTitleIsNotPartOfItsAddress() {
+        XCTAssertEqual(
+            MessageMarkdownView.parse("Use `x`: ![A cat](https://example.com/cat.png \"Tom\")"),
+            [.text("Use `x`:"), .image(source: "https://example.com/cat.png")]
+        )
+    }
+}
+
+final class WrappingRowTests: XCTestCase {
+    func testItemsCarryOnBelowWhenTheRowIsFull() {
+        XCTAssertEqual(WrappingRow.lines(widths: [40, 40, 40], available: 100, spacing: 6), [[0, 1], [2]])
+        XCTAssertEqual(WrappingRow.lines(widths: [40, 40, 40], available: .infinity, spacing: 6), [[0, 1, 2]])
+        XCTAssertEqual(WrappingRow.lines(widths: [200, 40], available: 100, spacing: 6), [[0], [1]])
+        XCTAssertEqual(WrappingRow.lines(widths: [], available: 100, spacing: 6), [])
+    }
+}
+
 final class OnDeviceSpeechMessageTests: XCTestCase {
     func testNamesTheLanguageAndPromisesNothingLeavesTheMac() {
         let message = VoiceManager.noOnDeviceRecognitionMessage(for: Locale(identifier: "fr_FR"))

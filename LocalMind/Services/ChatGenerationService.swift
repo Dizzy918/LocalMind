@@ -70,6 +70,10 @@ final class ChatGenerationService {
         /// Attribution for the streaming bubble (set when an agent answers).
         var agentName: String?
         var agentEmoji: String?
+        /// What the answer already comes with — its sources, model and the
+        /// tools it has run — for when it's stopped or fails part-way. Tools
+        /// run real programs, and stopping used to erase the record of them.
+        var details = AnswerDetails()
     }
 
     /// In-flight generations by conversation ID. Empty entry = nothing running.
@@ -255,6 +259,7 @@ final class ChatGenerationService {
            case let split = (liveText[conversationID] ?? "").separatingThinkBlocks, !split.answer.isEmpty,
            var conversation = dataStore.conversations.first(where: { $0.id == conversationID }) {
             var partial = ChatMessage(role: .assistant, content: split.answer + ChatMessage.stoppedMarker)
+            partial.details = state.details
             partial.reasoning = split.reasoning
             partial.agentName = state.agentName
             partial.agentEmoji = state.agentEmoji
@@ -658,6 +663,9 @@ final class ChatGenerationService {
         // agents keep their tools.
         let tools = aiManager.tools(for: agent)
 
+        live[conversationID]?.details.modelUsed = effectiveModel ?? aiManager.defaultModelLabel(for: service.backend)
+        if !retrievedSources.isEmpty { live[conversationID]?.details.sources = retrievedSources }
+
         let generationStart = Date()
 
         do {
@@ -673,6 +681,13 @@ final class ChatGenerationService {
                 parameters: effectiveParameters,
                 tools: tools,
                 shouldContinue: { !Task.isCancelled },
+                onToolRuns: { runs in
+                    // A stopped run's last tool can finish after a new run
+                    // has started here; its record isn't the new one's.
+                    guard !Task.isCancelled, !runs.isEmpty else { return }
+                    let earlier = self.live[conversationID]?.details.toolRuns ?? []
+                    self.live[conversationID]?.details.toolRuns = earlier + runs
+                },
                 onDelta: { delta in
                     if self.live[conversationID] != nil {
                         self.liveText[conversationID, default: ""] += delta
@@ -758,7 +773,7 @@ final class ChatGenerationService {
             }
         } catch {
             if !Task.isCancelled {
-                let description: String
+                var description: String
                 if let serviceError = error as? AIServiceError {
                     description = "⚠️ \(serviceError.localizedDescription)\n\n💡 \(serviceError.recoverySuggestion ?? "")"
                 } else if (error as NSError).code == NSURLErrorTimedOut {
@@ -770,12 +785,34 @@ final class ChatGenerationService {
                 if let fresh = dataStore.conversations.first(where: { $0.id == conversationID }) {
                     conversation = fresh
                 }
-                appendFailure(description)
+                // What it had written before the connection dropped is kept as
+                // the version before the failure; it used to vanish with it.
+                let details = live[conversationID]?.details ?? AnswerDetails()
+                let split = (liveText[conversationID] ?? "").separatingThinkBlocks
+                let written = Self.withoutToolMarkers(split.answer)
+                if !written.isEmpty {
+                    var kept = details
+                    kept.reasoning = split.reasoning
+                    kept.agentName = agent?.name
+                    kept.agentEmoji = agent?.emoji
+                    pendingVariants[conversationID, default: []].append(
+                        AnswerVersion(content: written + ChatMessage.stoppedMarker, details: kept)
+                    )
+                    description += "\n\nWhat it had written is kept: press ‹ below to see it."
+                }
+                appendFailure(description, toolRuns: details.toolRuns ?? [])
             }
         }
     }
 
-    /// What to show when a generation finished without any answer text.
+    /// The streamed text without the "🔧 name" lines that mark a tool running.
+    nonisolated static func withoutToolMarkers(_ text: String) -> String {
+        text.components(separatedBy: "\n\n")
+            .filter { !($0.hasPrefix("_🔧 ") && $0.hasSuffix("_")) }
+            .joined(separator: "\n\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     /// Throughput for an answer's stats: the backend's own count over its
     /// generation time when it reports both, its count over wall-clock time
     /// next, and an estimate only when it reported nothing. nil for answers
@@ -791,6 +828,7 @@ final class ChatGenerationService {
         return Double(TokenEstimator.estimate(displayText)) / wallSeconds
     }
 
+    /// What to show when a generation finished without any answer text.
     nonisolated static func emptyAnswerNotice(hadReasoning: Bool) -> String {
         if hadReasoning {
             return "⚠️ The model finished thinking but didn't write an answer.\n\n💡 Try again. If it keeps happening, raise the response length limit in Settings → Chat → Generation Parameters, or pick a model that thinks less."

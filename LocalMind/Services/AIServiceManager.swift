@@ -327,7 +327,9 @@ final class AIServiceManager {
     /// as a clean answer), the marker-inclusive text the user actually watched,
     /// and a `ToolRun` per call for the message's durable transcript. A live
     /// `_🔧 name_` marker still goes out through `onDelta` so the wait reads as
-    /// productive while a tool is running.
+    /// productive while a tool is running. `onToolRuns` hears of each round's
+    /// calls as they finish, for a caller that has to keep them when the answer
+    /// is stopped or fails and nothing comes back.
     func streamChatWithTools(
         service: any AIServiceProtocol,
         messages: [ChatMessage],
@@ -337,6 +339,7 @@ final class AIServiceManager {
         tools: [AITool]?,
         maxToolRounds: Int = 5,
         shouldContinue: @escaping () -> Bool = { true },
+        onToolRuns: ([ToolRun]) -> Void = { _ in },
         onDelta: (String) -> Void
     ) async throws -> ToolAugmentedAnswer {
         // Pauses health probing for the duration: a backend that's answering
@@ -411,6 +414,7 @@ final class AIServiceManager {
                     // Intelligence) reports what it did; there's nothing for
                     // this loop to execute, only to record.
                     toolRuns.append(contentsOf: runs)
+                    onToolRuns(runs)
                 case .done:
                     break
                 }
@@ -462,6 +466,7 @@ final class AIServiceManager {
             // Execute (each call is approval-gated inside MCPService.callTool)
             // and feed the results back as tool messages.
             let results = await runToolCalls(pending)
+            let earlierRuns = toolRuns.count
             for (call, result) in zip(pending, results) {
                 toolRuns.append(ToolRun(
                     name: call.name,
@@ -474,6 +479,8 @@ final class AIServiceManager {
                 toolMessage.toolCallID = call.id
                 working.append(toolMessage)
             }
+
+            onToolRuns(Array(toolRuns[earlierRuns...]))
 
             if !shouldContinue() { return answer() }
             // Loop: stream the model's follow-up turn with the results in context.

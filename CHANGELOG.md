@@ -118,6 +118,17 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Stopping an answer keeps the record of the tools it had run, with its sources and model. They used to disappear from the chat, though the tools had really run
+- When the connection drops part-way through an answer, what was already written is kept, one click back (‹) from the error message
+- The Apple Reminders server in the MCP catalog installs again: its package had been taken off npm under the old name. One already installed is updated by itself
+- Browser (Playwright) in the MCP catalog shows as installed once it is; pressing Install again used to put its settings back to the defaults. Catalog entries also link to each server's project page
+- **Clear all** in Your Documents asks before emptying the knowledge base
+- Deleting documents while the list is filtered no longer hides the filter field with some documents still filtered out
+- Voice Mode listens again when an answer ends without anything to read, instead of staying on "Thinking…"
+- Tool and source chips under an answer wrap onto more lines instead of being squeezed together
+- Zooming a profile photo with the slider and then pinching no longer jumps back to the earlier zoom, and the saved photo has no dark rim
+- Importing memory from another AI keeps list items that aren't plain text; one of them used to lose the whole list
+- An image example inside `code` stays as written, and an image with a title in quotes loads
 - Flipping between versions of an answer with ‹ › shows each with its own model, reasoning, sources, tools and speed; one model's answer used to sit under another's name.
 - With every LocalMind window closed, the bubble's **Open in main window**, a click on an "answer ready" notification and **Ask LocalMind** in the Services menu open a window with the chat, instead of seeming to do nothing.
 - A chat deleted in another window or from Settings no longer stays open as an empty one that lost what was typed into it.

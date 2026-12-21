@@ -244,7 +244,10 @@ final class MCPService {
         //    stays npx) — e.g. Brave's server left @modelcontextprotocol, whose
         //    old package is now deprecated/unpublished.
         let renamedPackages: [String: String] = [
-            "@modelcontextprotocol/server-brave-search": "@brave/brave-search-mcp-server"
+            "@modelcontextprotocol/server-brave-search": "@brave/brave-search-mcp-server",
+            // Taken off npm altogether, so the old name can't be installed,
+            // and could be registered again by anyone.
+            "mcp-server-apple-reminders": "mcp-server-apple-events"
         ]
         if newCommand == "npx",
            let idx = newArgs.firstIndex(where: { renamedPackages.keys.contains($0) }) {

@@ -223,17 +223,24 @@ final class AppleFoundationModelService: AIServiceProtocol, @unchecked Sendable 
     ) -> AsyncThrowingStream<AIStreamChunk, Error> {
         return AsyncThrowingStream { continuation in
             let task = Task {
+                // The framework runs the tool loop itself, so tools are
+                // attached to the session rather than driven by the app's
+                // own loop the way the HTTP backends are.
+                let (session, bridges) = self.makeSession(tools: tools ?? [])
+                // Reports whatever the framework has run, as it goes: an
+                // answer that's stopped or fails still ran its tools.
+                func reportRuns() {
+                    let runs = bridges.flatMap { $0.drainRuns() }
+                    if !runs.isEmpty { continuation.yield(.toolRuns(runs)) }
+                }
                 do {
                     let prompt = self.buildPrompt(from: messages, systemPrompt: systemPrompt)
-                    // The framework runs the tool loop itself, so tools are
-                    // attached to the session rather than driven by the app's
-                    // own loop the way the HTTP backends are.
-                    let (session, bridges) = self.makeSession(tools: tools ?? [])
                     let stream = session.streamResponse(to: prompt, options: self.options(from: parameters))
 
                     var lastLength = 0
                     for try await partialResponse in stream {
                         if Task.isCancelled { break }
+                        reportRuns()
 
                         let currentText = partialResponse.content
                         if currentText.count > lastLength {
@@ -243,15 +250,11 @@ final class AppleFoundationModelService: AIServiceProtocol, @unchecked Sendable 
                         }
                     }
 
-                    // Report whatever the framework ran so the transcript is
-                    // populated here too.
-                    let runs = bridges.flatMap { $0.drainRuns() }
-                    if !runs.isEmpty {
-                        continuation.yield(.toolRuns(runs))
-                    }
+                    reportRuns()
                     continuation.yield(.done)
                     continuation.finish()
                 } catch {
+                    reportRuns()
                     continuation.finish(throwing: Self.readableError(error))
                 }
             }

@@ -106,6 +106,29 @@ final class MCPMigrationTests: XCTestCase {
         XCTAssertEqual(args, ["-y", "@brave/brave-search-mcp-server"])
     }
 
+    func testRemovedRemindersPackageRenamed() {
+        let migrated = MCPService.migrate(config(command: "npx", args: ["-y", "mcp-server-apple-reminders"]))
+        XCTAssertEqual(stdio(migrated)?.1, ["-y", "mcp-server-apple-events"])
+    }
+
+    @MainActor
+    func testTheCatalogKnowsWhatItInstalled() {
+        for entry in MCPCatalog.all {
+            XCTAssertTrue(MCPCatalog.isInstalled(entry, among: [entry.template]), entry.name)
+            XCTAssertFalse(MCPCatalog.isInstalled(entry, among: []), entry.name)
+        }
+    }
+
+    @MainActor
+    func testTheCatalogInstallsNothingThatIsThenMigrated() {
+        for entry in MCPCatalog.all {
+            let before = stdio(entry.template)
+            let after = stdio(MCPService.migrate(entry.template))
+            XCTAssertEqual(before?.0, after?.0, entry.name)
+            XCTAssertEqual(before?.1, after?.1, entry.name)
+        }
+    }
+
     func testWorkingNpmPackageLeftAlone() {
         // server-memory is still on npm — the migrator must not touch it.
         let original = config(command: "npx", args: ["-y", "@modelcontextprotocol/server-memory"])

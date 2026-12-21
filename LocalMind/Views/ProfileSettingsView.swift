@@ -586,6 +586,32 @@ extension ImportedMemory {
             let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
             return trimmed.isEmpty ? [] : [trimmed]
         }
+        // Items that aren't plain text, as in {"project": "…", "status": "…"}.
+        // One of them used to lose the whole list without a word.
+        if let values = try? container.decodeIfPresent([AnyCodable?].self, forKey: key) {
+            return values.compactMap { $0 }.map { words(for: $0.value) }.filter { !$0.isEmpty }
+        }
         return []
+    }
+
+    private static func words(for value: Any) -> String {
+        switch value {
+        case let text as String:
+            return text.trimmingCharacters(in: .whitespacesAndNewlines)
+        case let number as Int:
+            return String(number)
+        case let number as Double:
+            return String(number)
+        case let items as [Any]:
+            return items.map(words).filter { !$0.isEmpty }.joined(separator: ", ")
+        case let fields as [String: Any]:
+            return fields.sorted { $0.key < $1.key }
+                .map { (label: $0.key, text: words(for: $0.value)) }
+                .filter { !$0.text.isEmpty }
+                .map { fields.count == 1 ? $0.text : "\($0.label): \($0.text)" }
+                .joined(separator: ", ")
+        default:
+            return ""
+        }
     }
 }

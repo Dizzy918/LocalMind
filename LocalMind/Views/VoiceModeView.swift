@@ -116,6 +116,18 @@ struct VoiceModeView: View {
             // instead of waiting in the speaking phase forever.
             if !voiceManager.isSpeaking { beginListening() }
         }
+        .onChange(of: generationService.isStreaming(conversation.id)) { wasAnswering, isAnswering in
+            // Ended without an answer to read (stopped before it wrote
+            // anything): listen again. Voice Mode used to stay on
+            // "Thinking…", where a tap does nothing. The pause lets an
+            // answer that did land reach the view first.
+            guard wasAnswering, !isAnswering, phase == .thinking else { return }
+            Task {
+                try? await Task.sleep(for: .milliseconds(400))
+                guard phase == .thinking, !generationService.isStreaming(conversation.id) else { return }
+                beginListening()
+            }
+        }
         .onChange(of: voiceManager.isSpeaking) { wasSpeaking, isSpeaking in
             // Finished reading the answer → open the mic again.
             guard phase == .speaking, wasSpeaking, !isSpeaking else { return }

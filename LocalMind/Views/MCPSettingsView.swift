@@ -184,7 +184,7 @@ struct MCPSettingsView: View {
                         ForEach(entries) { entry in
                             CatalogEntryRow(
                                 entry: entry,
-                                isInstalled: mcpService.allConfigs.contains(where: { $0.name == entry.name }),
+                                isInstalled: MCPCatalog.isInstalled(entry, among: mcpService.allConfigs),
                                 onInstall: {
                                     Task { await mcpService.addServer(entry.template) }
                                 }
@@ -228,6 +228,13 @@ struct CatalogEntryRow: View {
                         .font(.system(size: 10))
                         .foregroundStyle(.orange)
                         .padding(.top, 2)
+                }
+                // Setup notes send people to the server's own instructions.
+                if let address = entry.officialURL, let url = URL(string: address) {
+                    Link("Project page", destination: url)
+                        .font(.system(size: 10))
+                        .help(address)
+                        .accessibilityLabel("\(entry.name) project page")
                 }
             }
 

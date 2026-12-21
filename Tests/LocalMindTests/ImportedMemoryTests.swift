@@ -78,6 +78,16 @@ final class ImportedMemoryTests: XCTestCase {
         XCTAssertEqual(memory.do_not, [])
     }
 
+    func testListItemsThatAreObjectsAreKept() throws {
+        let raw = """
+        { "facts": ["runs", {"fact": "has a dog"}, null],
+          "ongoing_projects": [{"name": "Atlas", "status": "drafting"}] }
+        """
+        let memory = try ImportedMemory.parse(raw)
+        XCTAssertEqual(memory.facts, ["runs", "has a dog"])
+        XCTAssertEqual(memory.ongoing_projects, ["name: Atlas, status: drafting"])
+    }
+
     func testThrowsWhenNoJSONFound() {
         XCTAssertThrowsError(try ImportedMemory.parse("I don't know anything about you yet."))
     }

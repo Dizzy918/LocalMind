@@ -711,7 +711,7 @@ struct MessageBubble: View {
     private func sourcesFooter(_ sources: [MessageSource]) -> some View {
         var seen = Set<String>()
         let unique = sources.filter { seen.insert($0.documentName).inserted }
-        return HStack(spacing: 6) {
+        return WrappingRow(spacing: 6) {
             Image(systemName: "doc.text.magnifyingglass")
                 .font(.system(size: 10))
                 .foregroundStyle(AppTheme.Colors.textTertiary)
@@ -755,6 +755,70 @@ struct MessageBubble: View {
     }
 }
 
+/// A row that carries on below when it runs out of width. An answer's tool
+/// and source chips sat in one line, so with more than a few each was squeezed
+/// to a couple of letters.
+nonisolated struct WrappingRow: Layout {
+    var spacing: CGFloat = 6
+
+    /// Which items go on each line, given their widths.
+    static func lines(widths: [CGFloat], available: CGFloat, spacing: CGFloat) -> [[Int]] {
+        var lines: [[Int]] = []
+        var used: CGFloat = 0
+        for (index, width) in widths.enumerated() {
+            // Half a point of slack: the row is laid out in the width it asked
+            // for, which can come back rounded.
+            if !lines.isEmpty, used + spacing + width <= available + 0.5 {
+                lines[lines.count - 1].append(index)
+                used += spacing + width
+            } else {
+                lines.append([index])
+                used = width
+            }
+        }
+        return lines
+    }
+
+    /// Each item's frame, and the size of them all.
+    private func arrange(_ subviews: Subviews, in available: CGFloat) -> (frames: [CGRect], size: CGSize) {
+        // One wider than the row gets the row's width and shortens its text.
+        let sizes = subviews.map { subview in
+            let ideal = subview.sizeThatFits(.unspecified)
+            guard ideal.width > available else { return ideal }
+            return subview.sizeThatFits(ProposedViewSize(width: available, height: nil))
+        }
+        var frames = [CGRect](repeating: .zero, count: sizes.count)
+        var total = CGSize.zero
+        for line in Self.lines(widths: sizes.map(\.width), available: available, spacing: spacing) {
+            let height = line.map { sizes[$0].height }.max() ?? 0
+            let top = total.height == 0 ? 0 : total.height + spacing
+            var left: CGFloat = 0
+            for index in line {
+                let size = sizes[index]
+                frames[index] = CGRect(x: left, y: top + (height - size.height) / 2, width: size.width, height: size.height)
+                left += size.width + spacing
+            }
+            total.width = max(total.width, left - spacing)
+            total.height = top + height
+        }
+        return (frames, total)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        arrange(subviews, in: proposal.width ?? .infinity).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let frames = arrange(subviews, in: bounds.width).frames
+        for (subview, frame) in zip(subviews, frames) {
+            subview.place(
+                at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                proposal: ProposedViewSize(frame.size)
+            )
+        }
+    }
+}
+
 /// The tools an answer ran, collapsed to a row of chips. Expanding one shows
 /// exactly what was sent and what came back — the app runs real executables
 /// outside a sandbox, so "what did it just do on my Mac?" has to be
@@ -767,7 +831,7 @@ struct ToolRunTranscript: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
-            HStack(spacing: 6) {
+            WrappingRow(spacing: 6) {
                 Image(systemName: "wrench.and.screwdriver")
                     .font(.system(size: 10))
                     .foregroundStyle(AppTheme.Colors.textTertiary)

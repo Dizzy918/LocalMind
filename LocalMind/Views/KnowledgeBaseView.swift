@@ -40,6 +40,8 @@ struct KnowledgeBaseView: View {
     /// A document waiting on "Remove?": its text and embeddings go, and
     /// bringing it back means adding and indexing it again.
     @State private var documentPendingDeletion: KnowledgeDocument?
+    /// "Clear all" waiting on an answer. One click used to empty the library.
+    @State private var isConfirmingClear = false
 
     /// Documents shown in the list: filtered by the search field and sorted
     /// newest-first so recent imports are visible without scrolling.
@@ -381,10 +383,22 @@ struct KnowledgeBaseView: View {
                           ? "Re-embed every document with the selected model — no need to delete anything"
                           : "Re-chunk and re-embed every document, picking up indexing improvements")
 
-                    Button("Clear all") { store.clear() }
+                    Button("Clear all…") { isConfirmingClear = true }
                         .controlSize(.small)
                         .disabled(store.isIndexing)
                         .help("Remove all documents")
+                        .confirmationDialog(
+                            "Remove all \(store.documents.count) documents from the knowledge base?",
+                            isPresented: $isConfirmingClear,
+                            titleVisibility: .visible
+                        ) {
+                            Button("Remove All", role: .destructive) { store.clear() }
+                            Button("Cancel", role: .cancel) {}
+                        } message: {
+                            Text(store.watchedFolders.isEmpty
+                                 ? "Bringing them back means adding and indexing them again. The files on disk aren't touched."
+                                 : "Bringing them back means adding and indexing them again. Watched folders stay watched, so their files return at the next sync. The files on disk aren't touched.")
+                        }
                 }
             }
 
@@ -441,7 +455,9 @@ struct KnowledgeBaseView: View {
                 }
             }
             // Filter — with dozens of documents, scrolling stops scaling.
-            if store.documents.count > 5 {
+            // It stays while it's in use: deleting down to five used to take
+            // the field away with its filter still hiding documents.
+            if store.documents.count > 5 || !documentFilter.isEmpty {
                 HStack(spacing: AppTheme.Spacing.sm) {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 11))
@@ -466,7 +482,14 @@ struct KnowledgeBaseView: View {
                 .background(RoundedRectangle(cornerRadius: 6).fill(AppTheme.Colors.backgroundTertiary))
             }
 
-            scrollableDocuments
+            if visibleDocuments.isEmpty {
+                Text("No document matches “\(documentFilter)”.")
+                    .font(AppTheme.Typography.captionSecondary)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                scrollableDocuments
+            }
         }
     }
 

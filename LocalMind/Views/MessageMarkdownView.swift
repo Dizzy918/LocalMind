@@ -356,14 +356,16 @@ struct MessageMarkdownView: View {
 
     /// Splits a text run on `![alt](src)` image markers and returns alternating
     /// text and image blocks. The src can be an http(s) URL or a `data:` URI.
+    /// One inside `code` is an example of how to write it, and stays text.
     private nonisolated static func splitTextAndImages(_ text: String) -> [MarkdownBlock] {
-        let pattern = #"!\[[^\]]*\]\(([^)]+)\)"#
+        let pattern = #"`[^`\n]+`|!\[[^\]]*\]\(([^)]+)\)"#
         guard let regex = try? NSRegularExpression(pattern: pattern) else {
             return [.text(text)]
         }
 
         let ns = text as NSString
         let matches = regex.matches(in: text, range: NSRange(location: 0, length: ns.length))
+            .filter { $0.range(at: 1).location != NSNotFound }
         guard !matches.isEmpty else { return [.text(text)] }
 
         var blocks: [MarkdownBlock] = []
@@ -375,7 +377,11 @@ struct MessageMarkdownView: View {
                 let chunk = ns.substring(with: textRange).trimmingCharacters(in: .whitespacesAndNewlines)
                 if !chunk.isEmpty { blocks.append(.text(chunk)) }
             }
+            // ![alt](src "title"): the title isn't part of the address, and
+            // left on it the picture couldn't be found.
             let src = ns.substring(with: match.range(at: 1))
+                .replacingOccurrences(of: #"\s+("[^"]*"|'[^']*')\s*$"#, with: "", options: .regularExpression)
+                .trimmingCharacters(in: .whitespaces)
             blocks.append(.image(source: src))
             cursor = match.range.location + match.range.length
         }
