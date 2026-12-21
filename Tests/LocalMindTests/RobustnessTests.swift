@@ -465,6 +465,15 @@ final class MessageRobustnessTests: XCTestCase {
         XCTAssertEqual(TokenEstimator.estimate("The cat sat on the mat"), 6)
     }
 
+    func testWordsInOtherScriptsCostMoreThanEnglishOnes() {
+        // Two or three letters a token: by word length alone this was 9.
+        XCTAssertGreaterThanOrEqual(TokenEstimator.estimate("Здравейте как мога да ви помогна днес"), 14)
+        XCTAssertGreaterThanOrEqual(TokenEstimator.estimate("Καλημέρα σας"), 5)
+        XCTAssertGreaterThan(TokenEstimator.estimate("मुझे मौसम के बारे में बताओ"), 12)
+        // Accented Latin is still counted as Latin.
+        XCTAssertEqual(TokenEstimator.estimate("été"), TokenEstimator.estimate("ete"))
+    }
+
     func testTheChatTokenCountFollowsItsMessages() {
         let counter = ConversationTokenCounter()
         var messages = [ChatMessage(role: .user, content: "How do I sort a list in Python?")]

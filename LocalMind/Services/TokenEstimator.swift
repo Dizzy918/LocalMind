@@ -22,6 +22,9 @@ import NaturalLanguage
 /// Chinese, Japanese and Korean run about a token per character, whatever
 /// the word length: counted by length they came out at half that, so a long
 /// chat in those languages overflowed the context window it was trimmed for.
+/// Other scripts sit between: vocabularies are learned mostly from English,
+/// so Cyrillic, Greek, Arabic or Hebrew words break into pieces of two or
+/// three letters, and Hindi or Thai ones into smaller pieces still.
 nonisolated enum TokenEstimator {
     /// What the chat's token count says on hover: a note once the chat is
     /// longer than the context window, where the model no longer reads all
@@ -44,6 +47,11 @@ nonisolated enum TokenEstimator {
                 wordTokens += dense + Int((Double(length - dense) / 3.5).rounded(.up))
                 return true
             }
+            if let first = text[range].unicodeScalars.first, let size = lettersPerToken(first) {
+                let letters = Double(text[range].unicodeScalars.count)
+                wordTokens += Int((letters / size).rounded(.up))
+                return true
+            }
             switch length {
             case ...4: wordTokens += 1
             case 5...8: wordTokens += 2
@@ -60,6 +68,21 @@ nonisolated enum TokenEstimator {
         }
         let symbolTokens = nonWordChars / 3
         return max(1, wordTokens + symbolTokens)
+    }
+
+    /// How many letters a token covers in a word of this script; nil for
+    /// Latin and anything else not known to be shorter.
+    private static func lettersPerToken(_ scalar: Unicode.Scalar) -> Double? {
+        switch scalar.value {
+        case 0x0370...0x077F:   // Greek, Cyrillic, Armenian, Hebrew, Arabic, Syriac
+            return 2.5
+        case 0x0900...0x109F,   // Devanagari to Tibetan and Burmese; Thai, Lao
+             0x10A0...0x10FF,   // Georgian
+             0x1780...0x17FF:   // Khmer
+            return 1.5
+        default:
+            return nil
+        }
     }
 
     /// Han ideographs, kana and Hangul: scripts a tokenizer splits close to
