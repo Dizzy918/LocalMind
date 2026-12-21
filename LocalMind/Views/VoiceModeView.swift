@@ -85,6 +85,7 @@ struct VoiceModeView: View {
                     .font(AppTheme.Typography.captionSecondary)
                     .foregroundStyle(.secondary)
                 Slider(value: $silenceWindowSeconds, in: 1.0...4.0, step: 0.2)
+                    .accessibilityLabel("Pause to send, in seconds")
                     .frame(width: 140)
                 Text(String(format: "%.1fs", silenceWindowSeconds))
                     .font(AppTheme.Typography.captionSecondary)

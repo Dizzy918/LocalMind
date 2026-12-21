@@ -186,6 +186,7 @@ struct ProfileSettingsView: View {
             footer: Text("Injected as a system message at the start of every chat in this profile, on every AI backend. Use it for facts about you the AI should always know: your name, role, preferences, communication style, ongoing projects.")
         ) {
             TextEditor(text: $personalContextDraft)
+                .accessibilityLabel("Personal Context")
                 .frame(minHeight: 160)
                 .font(.body)
 
@@ -374,6 +375,7 @@ struct MemoryImporterSheet: View {
                 .foregroundStyle(.secondary)
 
             TextEditor(text: $pastedResponse)
+                .accessibilityLabel("The other AI's response")
                 .frame(minHeight: 140)
                 .font(.system(.caption, design: .monospaced))
                 .padding(4)

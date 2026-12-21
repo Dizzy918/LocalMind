@@ -145,6 +145,7 @@ struct AddCustomToolView: View {
                 }
                 
                 TextEditor(text: $systemPrompt)
+                    .accessibilityLabel("System prompt")
                     .frame(height: 150)
                     .overlay(
                         RoundedRectangle(cornerRadius: 4)
@@ -158,6 +159,7 @@ struct AddCustomToolView: View {
             
             HStack {
                 Button("Cancel", action: onDismiss)
+                    .keyboardShortcut(.cancelAction)
                 Spacer()
                 Button("Save") {
                     var tool = existing ?? CustomTool(name: trimmedName, icon: trimmedIcon, systemPrompt: systemPrompt)
@@ -167,6 +169,7 @@ struct AddCustomToolView: View {
                     onDismiss()
                 }
                 .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
                 .disabled(trimmedName.isEmpty || nameIsTaken
                           || systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }

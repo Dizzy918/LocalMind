@@ -179,6 +179,7 @@ struct TabPickerView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isHighlighted ? .isSelected : [])
         .background {
             RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusSmall)
                 .fill(isHighlighted

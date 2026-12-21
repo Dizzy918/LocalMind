@@ -516,6 +516,7 @@ struct AgentEditorView: View {
                             .font(AppTheme.Typography.caption)
                             .foregroundStyle(.secondary)
                         TextEditor(text: $systemPrompt)
+                            .accessibilityLabel("Instructions")
                             .font(.system(size: 12))
                             .frame(height: 120)
                             .overlay(
@@ -554,7 +555,8 @@ struct AgentEditorView: View {
                     Toggle("Custom temperature", isOn: $usesCustomTemperature)
                     if usesCustomTemperature {
                         HStack {
-                            Slider(value: $temperature, in: 0...1, step: 0.05)
+                            Slider(value: $temperature, in: 0...2, step: 0.05)
+                                .accessibilityLabel("Temperature")
                             Text(String(format: "%.2f", temperature))
                                 .font(.system(.caption, design: .monospaced))
                                 .frame(width: 36)

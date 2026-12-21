@@ -803,9 +803,12 @@ struct ChatView: View {
                         .font(.system(.caption, design: .monospaced))
                         .foregroundStyle(conversation.temperatureOverride != nil ? AppTheme.Colors.accentPrimary : AppTheme.Colors.textSecondary)
                 }
-                Slider(value: $tempDraft, in: 0...1, step: 0.05) { editing in
+                // As far as the setting in Settings goes: a chat couldn't be
+                // given a temperature above 1, or keep one it started with.
+                Slider(value: $tempDraft, in: 0...2, step: 0.05) { editing in
                     if !editing { conversation.temperatureOverride = tempDraft }
                 }
+                .accessibilityLabel("Temperature")
                 Text("Lower = focused & deterministic · Higher = creative & varied")
                     .font(AppTheme.Typography.captionSecondary)
                     .foregroundStyle(AppTheme.Colors.textTertiary)
@@ -2813,6 +2816,7 @@ struct SystemPromptEditor: View {
                 Spacer()
             }
             TextEditor(text: $text)
+                .accessibilityLabel("System prompt")
                 .font(.system(size: 13))
                 .padding(8)
                 .background(

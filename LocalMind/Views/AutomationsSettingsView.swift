@@ -238,6 +238,7 @@ struct ScheduledRunEditorView: View {
                         .font(AppTheme.Typography.caption)
                         .foregroundStyle(.secondary)
                     TextEditor(text: $prompt)
+                        .accessibilityLabel("Prompt to run")
                         .font(.system(size: 12))
                         .frame(height: 90)
                         .overlay(

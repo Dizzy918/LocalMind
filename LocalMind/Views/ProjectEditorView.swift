@@ -76,6 +76,7 @@ struct ProjectEditorView: View {
                         .font(AppTheme.Typography.caption)
                         .foregroundStyle(.secondary)
                     TextEditor(text: $systemPrompt)
+                        .accessibilityLabel("Project context")
                         .font(.system(size: 12))
                         .frame(height: 90)
                         .overlay(

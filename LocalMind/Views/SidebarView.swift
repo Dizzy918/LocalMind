@@ -540,6 +540,10 @@ struct SidebarView: View {
         }
     }
 
+    private func chatCountLabel(_ count: Int) -> String {
+        count == 1 ? "1 chat" : "\(count) chats"
+    }
+
     private func projectRow(_ project: Project) -> some View {
         let isSelected = selectedSelection == .project(project.id)
         return Button {
@@ -582,6 +586,10 @@ struct SidebarView: View {
             .help(isCompact ? project.name : "")
         }
         .buttonStyle(.plain)
+        // Collapsed, the row is only its emoji.
+        .accessibilityLabel(project.name)
+        .accessibilityValue(chatCountLabel(dataStore.conversationCount(inProject: project.id)))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .dropDestination(for: String.self) { payloads, _ in
             moveDroppedConversations(payloads, toProject: project.id)
         } isTargeted: { targeted in

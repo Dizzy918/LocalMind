@@ -169,6 +169,7 @@ struct FocusTimerView: View {
                                 }
                         }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(customMinutes == preset.rawValue ? .isSelected : [])
                     }
                 }
 
@@ -238,7 +239,9 @@ struct FocusTimerView: View {
                             .foregroundStyle(AppTheme.Colors.accentPrimary)
                         }
                         .buttonStyle(.plain)
-                        .disabled(isGeneratingGoal)
+                        // Without a backend it did nothing when pressed.
+                        .disabled(isGeneratingGoal || aiManager.currentService == nil)
+                        .help(aiManager.currentService == nil ? "Connect an AI backend to get a suggestion" : "Suggest a goal for this session")
                     }
                 }
                 
@@ -303,6 +306,7 @@ struct FocusTimerView: View {
                         .foregroundStyle(
                             session.wasCompleted ? AppTheme.Colors.accentGreen : AppTheme.Colors.textTertiary
                         )
+                        .accessibilityLabel(session.wasCompleted ? "Completed" : "Stopped early")
                     
                     VStack(alignment: .leading, spacing: AppTheme.Spacing.xxs) {
                         Text(session.aiGeneratedGoal.isEmpty ? "\(session.durationMinutes) min session" : session.aiGeneratedGoal)

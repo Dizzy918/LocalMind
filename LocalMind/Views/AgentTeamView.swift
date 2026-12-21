@@ -176,6 +176,7 @@ struct AgentTeamView: View {
         .opacity(!isSelected && selectionFull ? 0.4 : 1)
         .disabled(isRunning)
         .help(agent.tagline.isEmpty ? agent.name : agent.tagline)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     // MARK: - Prompt

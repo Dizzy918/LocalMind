@@ -118,6 +118,9 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- VoiceOver names every slider and text box in Settings, the editors and Voice Mode, and says which project, agent or duration is selected
+- A chat's or an agent's temperature goes up to 2, as the one in Settings does; it stopped at 1
+- Esc and Return work in the custom tool editor
 - MCP tools that answer with a file, a link, a picture or only data are read; the model used to be told they returned nothing
 - Remote MCP servers are asked for a protocol version that covers their transport and are told the agreed one, and a sign-in the server turns down early is renewed instead of asking you to sign in again
 - Signing in to a remote MCP server opens only web addresses: a server could name a file or another app's link as its sign-in page, and macOS would have opened it

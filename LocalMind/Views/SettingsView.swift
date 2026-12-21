@@ -463,6 +463,7 @@ struct SettingsView: View {
         Form {
             Section(header: Text("Global Chat Rules"), footer: Text("These rules apply to all standard conversations.")) {
                 TextEditor(text: $defaultSystemPrompt)
+                    .accessibilityLabel("Global chat rules")
                     .frame(height: 100)
                     .font(.body)
             }
@@ -516,6 +517,7 @@ struct SettingsView: View {
                                 aiManager.aiParameters = params
                             }
                         ), in: 0.0...2.0, step: 0.1)
+                        .accessibilityLabel("Temperature")
                     }
                     Text("Higher values make output more random, lower values make it more focused.")
                         .font(.caption)
@@ -535,6 +537,7 @@ struct SettingsView: View {
                                 aiManager.aiParameters = params
                             }
                         ), in: 0.0...1.0, step: 0.05)
+                        .accessibilityLabel("Top-P")
                     }
                     Text("Limits tokens to top cumulative probability. 1.0 means no limit.")
                         .font(.caption)

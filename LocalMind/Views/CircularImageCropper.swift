@@ -43,6 +43,7 @@ struct CircularImageCropper: View {
 
             HStack(spacing: AppTheme.Spacing.md) {
                 Image(systemName: "minus.magnifyingglass")
+                    .accessibilityHidden(true)
                     .foregroundStyle(.secondary)
                 // Committed as it moves, so a pinch afterwards carries on
                 // from here; it used to jump back to the last pinch's zoom.
@@ -55,7 +56,9 @@ struct CircularImageCropper: View {
                         lastOffset = offset
                     }
                 ), in: minScale...maxScale)
+                .accessibilityLabel("Zoom")
                 Image(systemName: "plus.magnifyingglass")
+                    .accessibilityHidden(true)
                     .foregroundStyle(.secondary)
             }
             .frame(width: cropDiameter)
