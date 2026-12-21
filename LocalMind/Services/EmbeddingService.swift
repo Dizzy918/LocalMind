@@ -114,7 +114,6 @@ nonisolated enum EmbeddingService {
         return sentences.isEmpty ? [text] : sentences
     }
 
-    /// Cosine similarity in [-1, 1]; 0 when either vector is degenerate.
     /// A vector as packed 64-bit floats, for saving: about half the size of
     /// the numbers written out in JSON and many times quicker to read back.
     /// Little-endian, so a file reads the same on any Mac.
@@ -133,6 +132,7 @@ nonisolated enum EmbeddingService {
         }
     }
 
+    /// Cosine similarity in [-1, 1]; 0 when either vector is degenerate.
     /// Vectorised with Accelerate: retrieval scores every chunk in the
     /// knowledge base, and a plain loop made that the slow part of a large one.
     static func cosineSimilarity(_ a: [Double], _ b: [Double]) -> Double {

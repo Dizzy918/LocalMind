@@ -189,17 +189,17 @@ struct ChatCommands: Commands {
     }
 }
 
-/// Adds "New Window" back to the File menu, and Window → Focus Timer.
-///
-/// Lives in its own `Commands` type because it needs `@Environment(\.openWindow)`,
-/// which only resolves inside a `Commands`/`View` body — the app's `.commands`
-/// closure has no environment of its own.
 /// App-wide setup that the main window's onAppear performs on the first
 /// window only.
 enum AppLaunch {
     static var didRunSetup = false
 }
 
+/// Adds "New Window" back to the File menu, and Window → Focus Timer.
+///
+/// Lives in its own `Commands` type because it needs `@Environment(\.openWindow)`,
+/// which only resolves inside a `Commands`/`View` body — the app's `.commands`
+/// closure has no environment of its own.
 struct NewWindowCommand: Commands {
     @Environment(\.openWindow) private var openWindow
 
@@ -409,8 +409,6 @@ struct LocalMindApp: App {
         exit(0)
     }
 
-    /// Shared entry point for external asks (URL scheme, Services menu):
-    /// creates a conversation, opens it, and starts generating.
     /// Asks in a chat already there and shows it. False when it isn't the
     /// signed-in profile's or is still answering, for a new chat instead.
     private func askInExistingChat(_ id: UUID, prompt: String) -> Bool {
@@ -426,6 +424,8 @@ struct LocalMindApp: App {
         return true
     }
 
+    /// Shared entry point for external asks (URL scheme, Services menu):
+    /// creates a conversation, opens it, and starts generating.
     private func startQuickAsk(prompt: String, agentName: String?, title: String? = nil, opensWindow: Bool = false) {
         var conversation = Conversation(
             title: title ?? Conversation.provisionalTitle(from: prompt) ?? "New Conversation",

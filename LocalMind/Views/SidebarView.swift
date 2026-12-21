@@ -1168,11 +1168,6 @@ struct SidebarView: View {
         #endif
     }
     
-    /// Small avatar pip in the status footer. Tapping it opens a popover with
-    /// the active profile's identity, a shortcut into Profile settings, and
-    /// Sign Out. Falls back to a generic icon when no profile is signed in
-    /// (shouldn't happen here since we gate the whole app on sign-in, but
-    /// keeps the view defensible).
     /// Flips to the appearance not on screen and holds it, leaving "Match
     /// System" if it was on.
     private func switchAppearance() {
@@ -1182,6 +1177,11 @@ struct SidebarView: View {
         isDarkMode = stored.isDarkMode
     }
 
+    /// Small avatar pip in the status footer. Tapping it opens a popover with
+    /// the active profile's identity, a shortcut into Profile settings, and
+    /// Sign Out. Falls back to a generic icon when no profile is signed in
+    /// (shouldn't happen here since we gate the whole app on sign-in, but
+    /// keeps the view defensible).
     private func profileButton(size: CGFloat) -> some View {
         Button {
             showingProfileMenu.toggle()
@@ -1514,15 +1514,16 @@ struct SearchSnippetView: View {
         return attributed
     }
 
-    /// Where the query's first term is in the snippet, in characters, found
-    /// the way DataStore.searchSnippet found it. Measured in the snippet
+    /// Where the first of the query's terms to appear in the snippet is, in
+    /// characters, found the way DataStore.searchSnippet found it. Measured in the snippet
     /// itself: positions from a lowercased copy were applied to it before,
     /// and lowercasing can make a string longer ("İ" in Turkish), which put
     /// the highlight on the wrong letters or past the end of the snippet.
     nonisolated static func highlight(in snippet: String, term: String) -> Range<Int>? {
-        guard let first = term.split(whereSeparator: \.isWhitespace).first,
-              let range = snippet.range(of: String(first), options: .caseInsensitive,
-                                        range: nil, locale: .current) else { return nil }
+        let ranges = term.split(whereSeparator: \.isWhitespace).lazy.compactMap {
+            snippet.range(of: String($0), options: .caseInsensitive, range: nil, locale: .current)
+        }
+        guard let range = ranges.first else { return nil }
         let start = snippet.distance(from: snippet.startIndex, to: range.lowerBound)
         let length = snippet.distance(from: range.lowerBound, to: range.upperBound)
         guard length > 0 else { return nil }

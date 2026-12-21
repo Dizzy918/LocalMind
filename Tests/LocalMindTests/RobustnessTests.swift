@@ -162,6 +162,13 @@ final class StoreRobustnessTests: XCTestCase {
         XCTAssertEqual(store.searchSnippet(for: convo, query: "kyoto"), "Kyoto first")
     }
 
+    func testSearchSnippetFallsBackToALaterWord() {
+        // "trip" is only in the title; the chat was found by "kyoto" too.
+        let convo = saved("Trip", "Kyoto first")
+        XCTAssertEqual(store.searchSnippet(for: convo, query: "trip kyoto"), "Kyoto first")
+        XCTAssertNil(store.searchSnippet(for: convo, query: "trip"))
+    }
+
     func testSearchSnippetLeavesOutMarkdown() {
         let convo = saved("Trip", "Start in **Kyoto**, then [Nara](https://nara.jp).")
         XCTAssertEqual(store.searchSnippet(for: convo, query: "kyoto"), "Start in Kyoto, then Nara (https://nara.jp).")
@@ -185,6 +192,7 @@ final class StoreRobustnessTests: XCTestCase {
         XCTAssertEqual(SearchSnippetView.highlight(in: "İİİİ x", term: "x"), 5..<6)
         XCTAssertEqual(SearchSnippetView.highlight(in: "İstanbul trip", term: "TRIP plans"), 9..<13,
                        "the first term of the query, ignoring case")
+        XCTAssertEqual(SearchSnippetView.highlight(in: "Kyoto first", term: "trip kyoto"), 0..<5)
         XCTAssertNil(SearchSnippetView.highlight(in: "nothing here", term: "kyoto"))
         XCTAssertNil(SearchSnippetView.highlight(in: "anything", term: "   "))
     }

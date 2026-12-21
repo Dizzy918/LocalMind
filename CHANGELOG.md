@@ -118,6 +118,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Sidebar search shows where it found a chat when the first word you typed is only in its title
+- A long answer coming in no longer makes the rest of the chat slower to scroll
 - MCP tools with a dot, a slash or a very long name, and servers named in another script or with accents, work with LM Studio and other OpenAI-style servers, which refused the whole message over one such name
 - Two MCP servers whose names differ only in capitals or punctuation keep their tools, and what you've allowed them, apart
 - Removing an MCP server, or pointing it at something else, also forgets which of its tools were always allowed; another server added under the same name used to run them unasked

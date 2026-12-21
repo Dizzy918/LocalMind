@@ -1711,14 +1711,14 @@ struct ChatView: View {
         }
     }
     
-    /// Continue is offered on the last answer, when it was cut off and the
-    /// chat can send.
     /// A failed answer at the end of the chat can be asked for again in a click.
     private func retryAction(for message: ChatMessage) -> (() -> Void)? {
         guard message.isFailureNotice, message.id == conversation.messages.last?.id, !isStreaming else { return nil }
         return { regenerate(from: message) }
     }
 
+    /// Continue is offered on the last answer, when it was cut off and the
+    /// chat can send.
     private func continueAction(for message: ChatMessage) -> (() -> Void)? {
         guard message.stoppedAtLengthLimit == true || message.wasStopped,
               message.id == conversation.messages.last?.id,

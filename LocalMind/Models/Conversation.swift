@@ -204,8 +204,6 @@ nonisolated struct Conversation: Identifiable, Codable, Sendable {
         return name.isEmpty ? nil : name
     }
 
-    /// Whether `title` is one LocalMind put there (the default, or the start
-    /// of the first message) rather than a name the user chose.
     /// A new chat holding this one's messages — all of them, or those up to
     /// and including `messageID` — with the same agent, model, prompt, tags
     /// and project, so a conversation can go two ways without losing either.
@@ -308,6 +306,8 @@ nonisolated struct Conversation: Identifiable, Codable, Sendable {
         }
     }
 
+    /// Whether `title` is one LocalMind put there (the default, or the start
+    /// of the first message) rather than a name the user chose.
     static func isStandInTitle(_ title: String, firstMessage: String) -> Bool {
         title == "New Conversation" || title == provisionalTitle(from: firstMessage)
     }

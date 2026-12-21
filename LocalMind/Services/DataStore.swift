@@ -637,7 +637,6 @@ final class DataStore {
         setTags(stored(conversation).tags.filter { $0 != tag.lowercased() }, for: conversation)
     }
 
-    /// Drops a tag from every conversation that carries it.
     /// Takes a tag off every chat of the active profile. Tags are each
     /// profile's own: another profile's chats keep theirs.
     func deleteTagEverywhere(_ tag: String) {
@@ -755,21 +754,24 @@ final class DataStore {
     }
 
     /// Returns a short snippet around the first query match within a conversation's
-    /// message text. Returns nil when no message contains the term (e.g. title-only matches).
+    /// message text. Returns nil when no message contains any of the terms (e.g. title-only matches).
     func searchSnippet(for conversation: Conversation, query: String) -> String? {
-        let firstTerm = query
-            .split(whereSeparator: \.isWhitespace)
-            .first
-            .map(String.init) ?? ""
-        guard !firstTerm.isEmpty else { return nil }
+        // Only the first word was looked for, so when the title was what held
+        // it, nothing showed where the other words were found.
+        for term in query.split(whereSeparator: \.isWhitespace) {
+            if let snippet = snippet(around: String(term), in: conversation) { return snippet }
+        }
+        return nil
+    }
 
+    private func snippet(around term: String, in conversation: Conversation) -> String? {
         for message in conversation.messages {
             let content = message.content
             // Found in the text itself, the way `matches` compares (localized,
             // case-insensitive). Offsets measured in a lowercased copy were
             // applied to the original, and lowercasing can change a string's
             // length — enough to step past its end and crash.
-            guard let range = content.range(of: firstTerm, options: .caseInsensitive,
+            guard let range = content.range(of: term, options: .caseInsensitive,
                                             range: nil, locale: .current) else { continue }
             let radius = 40
             let start = content.index(range.lowerBound, offsetBy: -radius, limitedBy: content.startIndex)
@@ -803,10 +805,8 @@ final class DataStore {
     ///
     /// Diacritic insensitivity is deliberately not used: it costs that 16×
     /// and the app never had it — the lowercased index didn't fold accents
-    /// either, so "cafe" never matched "café" and still doesn't.
-    /// Every term somewhere in the title or the messages, ignoring case.
-    /// Accents count: folding them costs about 16 times as much per message,
-    /// on every keystroke (see DataStoreTests).
+    /// either, so "cafe" never matched "café" and still doesn't (see
+    /// DataStoreTests).
     nonisolated private static func matches(_ conversation: Conversation, terms: [String]) -> Bool {
         terms.allSatisfy { term in
             if conversation.title.localizedCaseInsensitiveContains(term) { return true }

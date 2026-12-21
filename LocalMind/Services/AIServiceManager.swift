@@ -518,12 +518,6 @@ final class AIServiceManager {
 
     // MARK: - Cross-backend Resolution
 
-    /// Resolves a live service for a specific backend, regardless of which
-    /// one is currently active. This is what lets an agent pinned to Ollama
-    /// answer while the app is connected to Apple Intelligence (and lets a
-    /// team run mix backends). Falls back to the current service when the
-    /// requested backend is unreachable, so a dead pin degrades gracefully
-    /// instead of erroring.
     /// The model a backend answers with when nothing pins one: what an
     /// answer records as its model.
     func defaultModelLabel(for backend: AIBackend) -> String? {
@@ -535,6 +529,12 @@ final class AIServiceManager {
         }
     }
 
+    /// Resolves a live service for a specific backend, regardless of which
+    /// one is currently active. This is what lets an agent pinned to Ollama
+    /// answer while the app is connected to Apple Intelligence (and lets a
+    /// team run mix backends). Falls back to the current service when the
+    /// requested backend is unreachable, so a dead pin degrades gracefully
+    /// instead of erroring.
     func service(matching backend: AIBackend?) async -> (any AIServiceProtocol)? {
         guard let backend, backend != currentBackend else { return currentService }
         switch backend {
