@@ -76,6 +76,29 @@ nonisolated struct MessageSource: Codable, Identifiable, Sendable {
     }
 }
 
+/// What an answer came with besides its text: who wrote it, its reasoning,
+/// its sources and tools, and how long it took.
+nonisolated struct AnswerDetails: Codable, Sendable {
+    var reasoning: String?
+    var sources: [MessageSource]?
+    var toolRuns: [ToolRun]?
+    var agentName: String?
+    var agentEmoji: String?
+    var modelUsed: String?
+    var generationSeconds: Double?
+    var tokensPerSecond: Double?
+    var promptTokens: Int?
+    var completionTokens: Int?
+    var stoppedAtLengthLimit: Bool?
+}
+
+/// One of the versions of an answer. `details` is nil when it isn't known,
+/// as for versions saved before it was kept.
+nonisolated struct AnswerVersion: Sendable {
+    var content: String
+    var details: AnswerDetails?
+}
+
 nonisolated struct ChatMessage: Identifiable, Codable, Sendable {
     let id: UUID
     let role: MessageRole
@@ -91,6 +114,10 @@ nonisolated struct ChatMessage: Identifiable, Codable, Sendable {
     /// `variants[activeVariantIndex]`; nil/≤1 means a single answer.
     var variants: [String]?
     var activeVariantIndex: Int?
+    /// What each of `variants` came with, at the same positions. Only the
+    /// text used to be kept, so switching versions showed one model's answer
+    /// under another's name, reasoning, sources and speed.
+    var variantDetails: [AnswerDetails?]?
 
     // Attribution: which persona/model produced an assistant message. Shown
     // as a small caption on the bubble so multi-agent chats stay legible.
@@ -146,10 +173,8 @@ nonisolated struct ChatMessage: Identifiable, Codable, Sendable {
     /// earlier ones stay a click away in the ‹ › navigator. The stats and
     /// model were the replaced answer's.
     func addingVersion(_ answer: String, reasoning: String?, model: String?) -> ChatMessage {
+        let earlier = versions
         var message = self
-        let versions = (variants ?? [content]) + [answer]
-        message.variants = versions
-        message.activeVariantIndex = versions.count - 1
         message.content = answer
         message.reasoning = reasoning
         message.modelUsed = model
@@ -158,6 +183,82 @@ nonisolated struct ChatMessage: Identifiable, Codable, Sendable {
         message.promptTokens = nil
         message.completionTokens = nil
         message.stoppedAtLengthLimit = nil
+        message.addEarlierVersions(earlier)
+        return message
+    }
+
+    /// What this message came with, for keeping beside its text.
+    var details: AnswerDetails {
+        get {
+            AnswerDetails(
+                reasoning: reasoning, sources: sources, toolRuns: toolRuns,
+                agentName: agentName, agentEmoji: agentEmoji, modelUsed: modelUsed,
+                generationSeconds: generationSeconds, tokensPerSecond: tokensPerSecond,
+                promptTokens: promptTokens, completionTokens: completionTokens,
+                stoppedAtLengthLimit: stoppedAtLengthLimit
+            )
+        }
+        set {
+            reasoning = newValue.reasoning
+            sources = newValue.sources
+            toolRuns = newValue.toolRuns
+            agentName = newValue.agentName
+            agentEmoji = newValue.agentEmoji
+            modelUsed = newValue.modelUsed
+            generationSeconds = newValue.generationSeconds
+            tokensPerSecond = newValue.tokensPerSecond
+            promptTokens = newValue.promptTokens
+            completionTokens = newValue.completionTokens
+            stoppedAtLengthLimit = newValue.stoppedAtLengthLimit
+        }
+    }
+
+    /// Every version of this answer; just the one when it has no others.
+    var versions: [AnswerVersion] {
+        guard let variants, !variants.isEmpty else {
+            return [AnswerVersion(content: content, details: details)]
+        }
+        let shown = activeVariantIndex ?? 0
+        return variants.enumerated().map { index, text in
+            // The one showing is described by the message itself.
+            if index == shown { return AnswerVersion(content: text, details: details) }
+            guard let kept = variantDetails, kept.indices.contains(index) else {
+                return AnswerVersion(content: text, details: nil)
+            }
+            return AnswerVersion(content: text, details: kept[index])
+        }
+    }
+
+    /// Makes `versions` this answer's, showing the one at `index`.
+    private mutating func setVersions(_ versions: [AnswerVersion], showing index: Int) {
+        guard versions.indices.contains(index) else { return }
+        variants = versions.map(\.content)
+        variantDetails = versions.map(\.details)
+        activeVariantIndex = index
+        content = versions[index].content
+        // Unknown: say nothing about its model or sources rather than
+        // repeat another version's. The agent is the turn's.
+        details = versions[index].details
+            ?? AnswerDetails(agentName: agentName, agentEmoji: agentEmoji)
+    }
+
+    /// Shows the version at `index`, with what it came with.
+    mutating func showVersion(at index: Int) {
+        setVersions(versions, showing: index)
+    }
+
+    /// Puts `earlier` before this answer, which stays the one showing.
+    mutating func addEarlierVersions(_ earlier: [AnswerVersion]) {
+        guard !earlier.isEmpty else { return }
+        setVersions(earlier + [AnswerVersion(content: content, details: details)], showing: earlier.count)
+    }
+
+    /// The newest of `versions` as an answer, the others kept beside it.
+    static func answer(from versions: [AnswerVersion]) -> ChatMessage? {
+        guard let newest = versions.last else { return nil }
+        var message = ChatMessage(role: .assistant, content: newest.content)
+        if let details = newest.details { message.details = details }
+        message.addEarlierVersions(Array(versions.dropLast()))
         return message
     }
 
@@ -174,9 +275,10 @@ nonisolated struct ChatMessage: Identifiable, Codable, Sendable {
     /// The versions a new try at this answer keeps beside the new one: all
     /// of them, or for a failure notice those other than the failure, which
     /// isn't an answer to switch back to. nil when nothing is left.
-    var versionsToKeep: [String]? {
-        guard isFailureNotice else { return variants ?? [content] }
-        guard var kept = variants, let index = activeVariantIndex, kept.indices.contains(index) else { return nil }
+    var versionsToKeep: [AnswerVersion]? {
+        guard isFailureNotice else { return versions }
+        var kept = versions
+        guard variants != nil, let index = activeVariantIndex, kept.indices.contains(index) else { return nil }
         kept.remove(at: index)
         return kept.isEmpty ? nil : kept
     }

@@ -36,6 +36,10 @@ struct AgentTeamView: View {
     // Ordered selection so columns keep the order the user picked.
     @State private var selectedAgentIDs: [UUID] = []
     @State private var prompt = ""
+    /// What the answers on screen were asked. The next question typed into
+    /// the field used to stand in for it in a debate, a verdict, a synthesis
+    /// and "Continue as chat".
+    @State private var askedQuestion = ""
     // Agents captured at launch time — editing the selection mid-run must not
     // reshuffle the columns.
     @State private var runAgents: [Agent] = []
@@ -468,6 +472,7 @@ struct AgentTeamView: View {
         let agents = selectedAgentIDs.compactMap { id in dataStore.agents.first { $0.id == id } }
         guard !question.isEmpty, !agents.isEmpty else { return }
 
+        askedQuestion = question
         runAgents = agents
         runs = [:]
         round = 1
@@ -484,7 +489,7 @@ struct AgentTeamView: View {
     /// Debate: each agent reads everyone's previous answers, critiques them,
     /// and streams a revised answer into a fresh round of columns.
     private func startDebateRound() {
-        let question = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        let question = askedQuestion
         let previous = runAgents.compactMap { agent -> (agent: Agent, answer: String)? in
             guard let text = runs[agent.id]?.text, !text.isEmpty else { return nil }
             return (agent, text)
@@ -641,7 +646,7 @@ struct AgentTeamView: View {
     /// An impartial moderator reads all answers and declares a winner.
     private func moderatorVerdict() {
         guard let service = aiManager.currentService, !isJudging else { return }
-        let question = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        let question = askedQuestion
         let answers = runAgents.compactMap { agent -> String? in
             guard let text = runs[agent.id]?.text, !text.isEmpty else { return nil }
             return "[\(agent.name)]:\n\(text)"
@@ -701,7 +706,7 @@ struct AgentTeamView: View {
 
     private func synthesize() {
         guard let service = aiManager.currentService, !isSynthesizing else { return }
-        let question = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        let question = askedQuestion
         let answers = runAgents.compactMap { agent -> String? in
             guard let text = runs[agent.id]?.text, !text.isEmpty else { return nil }
             return "### \(agent.name)\n\(text)"
@@ -750,7 +755,7 @@ struct AgentTeamView: View {
     /// Saves the exchange as a real conversation pinned to this agent, then
     /// asks the main window to open it so the user can keep talking.
     private func continueAsChat(agent: Agent, answer: String) {
-        let question = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        let question = askedQuestion
         // Labelled with the agent, like the answers that follow; it used to
         // read "LocalMind" above the agent's own words.
         var reply = ChatMessage(role: .assistant, content: answer)

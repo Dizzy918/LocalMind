@@ -216,6 +216,9 @@ struct PipelineRunnerView: View {
     let onClose: () -> Void
 
     @State private var input = ""
+    /// What the steps on screen worked on: the field may have been edited
+    /// since, and "Open as chat" saved the edit as the question.
+    @State private var askedRequest = ""
     @State private var stepOutputs: [String] = []
     /// Tools each step ran, so a pipeline isn't a black box when a step
     /// depends on a tool that failed or returned something unexpected.
@@ -440,6 +443,7 @@ struct PipelineRunnerView: View {
         expandedInputs = []
         isRunning = true
         let request = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        askedRequest = request
         let runID = UUID()
         activeRunID = runID
 
@@ -553,7 +557,7 @@ struct PipelineRunnerView: View {
     /// Saves the whole run as a conversation — the request, then every step's
     /// output as an attributed assistant message — and opens it.
     private func saveAsChat() {
-        let request = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        let request = askedRequest
         var messages = [ChatMessage(role: .user, content: request)]
         for (index, step) in pipeline.steps.enumerated() where index < stepOutputs.count && !stepOutputs[index].isEmpty {
             let agent = dataStore.agent(withID: step.agentID)

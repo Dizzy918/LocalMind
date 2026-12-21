@@ -537,12 +537,9 @@ struct QuickActionPanel: View {
         if FrontWindow.token != nil {
             NotificationCenter.default.post(name: .openConversation, object: id)
         } else {
-            // No main window to show it in: open one, then show it there
-            // once it's ready to hear about it.
+            // No main window to show it in: the one opened here shows it.
+            FrontWindow.pendingConversationID = id
             openWindow(id: "main")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                NotificationCenter.default.post(name: .openConversation, object: id)
-            }
         }
     }
 

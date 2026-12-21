@@ -23,6 +23,27 @@ enum FrontWindow {
     /// A chat to show in the next window that opens: "Open in New Window".
     static var pendingConversationID: UUID?
 
+    /// Shows a chat in the front chat window, or in a new one when none is
+    /// open: the app carries on in the menu bar after its last window closes,
+    /// and there "Open in main window" and a click on an "answer ready"
+    /// notification had nothing to show the chat in.
+    static func show(_ id: UUID) {
+        guard token == nil else {
+            NotificationCenter.default.post(name: .openConversation, object: id)
+            return
+        }
+        pendingConversationID = id
+        // Still launching: its window is on the way and will show the chat.
+        guard !NSApp.windows.contains(where: { $0.identifier?.rawValue.hasPrefix("main") == true && $0.isVisible }) else { return }
+        // Only a view can open a SwiftUI window, and these callers aren't
+        // in one. One of the app's own links opens it.
+        NSWorkspace.shared.open(
+            [ConversationLink.url(for: id)],
+            withApplicationAt: Bundle.main.bundleURL,
+            configuration: NSWorkspace.OpenConfiguration()
+        )
+    }
+
     /// Each chat window, by its token, to bring forward.
     private static var windows: [UUID: WeakWindow] = [:]
 
@@ -236,9 +257,12 @@ struct ContentView: View {
             // Opened with "Open in New Window": this window shows that chat.
             if let pending = FrontWindow.pendingConversationID {
                 FrontWindow.pendingConversationID = nil
-                selectedSelection = dataStore.conversations.first { $0.id == pending }
-                    .map(SidebarSelection.init(for:)) ?? .chat
-                selectedConversationID = pending
+                // Asked for before someone else signed in: not theirs to see.
+                if dataStore.belongsToActiveProfile(pending) {
+                    selectedSelection = dataStore.conversations.first { $0.id == pending }
+                        .map(SidebarSelection.init(for:)) ?? .chat
+                    selectedConversationID = pending
+                }
             }
             select(selectedConversationID)
             if !hasCompletedOnboarding {
@@ -252,6 +276,9 @@ struct ContentView: View {
             }
         }
         .task {
+            // A second window needn't look for the server again: while it did,
+            // the first one's chat couldn't send.
+            guard aiManager.currentService == nil else { return }
             await aiManager.detectAndConnect()
         }
         .sheet(isPresented: $showingOnboarding) {
@@ -743,8 +770,15 @@ struct ContentView: View {
     /// menu, or by clearing history), and re-anchors the selection if the
     /// deleted chat was the visible one.
     private func pruneDeletedTabs() {
-        guard layout == .tabbed else { return }
         let live = Set(dataStore.conversations.map(\.id))
+        guard layout == .tabbed else {
+            // Deleted in another window or from Settings: the chat stayed on
+            // screen, empty, and what was typed into it was lost to view.
+            if let selected = selectedConversationID, !live.contains(selected), draftConversations[selected] == nil {
+                selectedConversationID = nil
+            }
+            return
+        }
         let survivors = openTabIDs.filter { live.contains($0) || draftConversations[$0] != nil }
         guard survivors.count != openTabIDs.count else { return }
 
@@ -775,7 +809,7 @@ struct ContentView: View {
                 if let draft = draftConversations[id] {
                     return draft
                 }
-                return Conversation()
+                return Conversation(id: id)
             },
             set: { updated in
                 let isPersisted = !updated.messages.isEmpty

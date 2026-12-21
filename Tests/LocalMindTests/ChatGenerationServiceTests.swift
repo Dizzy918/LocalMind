@@ -327,7 +327,7 @@ final class ChatGenerationServiceTests: XCTestCase {
         mock.chunks = ["fresh answer"]
 
         let conversation = makeConversation()
-        generationService.start(conversationID: conversation.id, carryVariants: ["old answer"])
+        generationService.start(conversationID: conversation.id, carryVariants: [AnswerVersion(content: "old answer")])
         await waitForFinish(conversation.id)
 
         let last = storedConversation(conversation.id)?.messages.last
@@ -374,11 +374,11 @@ final class ChatGenerationServiceTests: XCTestCase {
     func testTryingAgainAfterAFailedRerollKeepsTheAnswerNotTheFailure() async {
         mock.errorToThrow = AIServiceError.serverError("boom")
         var conversation = makeConversation(question: "Question")
-        generationService.start(conversationID: conversation.id, carryVariants: ["First answer"])
+        generationService.start(conversationID: conversation.id, carryVariants: [AnswerVersion(content: "First answer")])
         await waitForFinish(conversation.id)
         let failure = storedConversation(conversation.id)!.messages.last!
         XCTAssertTrue(failure.isFailureNotice)
-        XCTAssertEqual(failure.versionsToKeep, ["First answer"])
+        XCTAssertEqual(failure.versionsToKeep?.map(\.content), ["First answer"])
 
         // What Try Again does: take the failure off and ask again.
         mock.errorToThrow = nil
@@ -391,7 +391,7 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertEqual(storedConversation(conversation.id)?.messages.last?.variants, ["First answer", "Second answer"])
 
         XCTAssertNil(ChatMessage(role: .assistant, content: "⚠️ Can't reach the model").versionsToKeep)
-        XCTAssertEqual(ChatMessage(role: .assistant, content: "Hello").versionsToKeep, ["Hello"])
+        XCTAssertEqual(ChatMessage(role: .assistant, content: "Hello").versionsToKeep?.map(\.content), ["Hello"])
     }
 
     func testTheRollingSummaryReadsOnlyWhatWasSaid() {
@@ -1088,7 +1088,7 @@ extension ChatGenerationServiceTests {
         mock.errorToThrow = AIServiceError.serverError("boom")
 
         let conversation = makeConversation()
-        generationService.start(conversationID: conversation.id, carryVariants: ["old answer"])
+        generationService.start(conversationID: conversation.id, carryVariants: [AnswerVersion(content: "old answer")])
         await waitForFinish(conversation.id)
 
         let last = storedConversation(conversation.id)?.messages.last
@@ -1103,7 +1103,7 @@ extension ChatGenerationServiceTests {
         mock.chunkDelayNanos = 200_000_000
 
         let conversation = makeConversation()
-        generationService.start(conversationID: conversation.id, carryVariants: ["first", "second"])
+        generationService.start(conversationID: conversation.id, carryVariants: [AnswerVersion(content: "first"), AnswerVersion(content: "second")])
         generationService.stop(conversationID: conversation.id)
 
         let last = storedConversation(conversation.id)?.messages.last

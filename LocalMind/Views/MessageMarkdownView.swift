@@ -183,10 +183,7 @@ struct MessageMarkdownView: View {
             index += 1
             if let level = headingLevel(of: trimmed) {
                 flush()
-                var title = trimmed.dropFirst(level).trimmingCharacters(in: .whitespaces)
-                // A closing run of #s is decoration ("## Title ##").
-                while title.hasSuffix("#") { title.removeLast() }
-                blocks.append(.heading(level: level, text: title.trimmingCharacters(in: .whitespaces)))
+                blocks.append(.heading(level: level, text: headingText(of: trimmed, level: level)))
             } else if isRule(trimmed) {
                 flush()
                 blocks.append(.rule)
@@ -196,6 +193,17 @@ struct MessageMarkdownView: View {
         }
         flush()
         return blocks
+    }
+
+    /// The words of a heading line. A closing run of #s is decoration
+    /// ("## Title ##"), but only after a space: "## Learning C#" used to
+    /// be shown as "Learning C".
+    nonisolated static func headingText(of line: String, level: Int) -> String {
+        let title = line.dropFirst(level).trimmingCharacters(in: .whitespaces)
+        let closing = title.reversed().prefix(while: { $0 == "#" }).count
+        let body = title.dropLast(closing)
+        guard closing > 0, let last = body.last, last.isWhitespace else { return title }
+        return body.trimmingCharacters(in: .whitespaces)
     }
 
     /// 1–6 for "# " … "###### "; nil otherwise ("#hashtag" isn't a heading).

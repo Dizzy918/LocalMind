@@ -1764,6 +1764,7 @@ struct ChatView: View {
         // A name the user gave the chat (renamed before or while it was
         // answered) stays; only the stand-in title is replaced.
         let titleAtStart = conversation.title
+        let conversationID = conversation.id
         guard Conversation.isStandInTitle(titleAtStart, firstMessage: firstMessage.content) else { return }
 
         Task { @MainActor in
@@ -1796,26 +1797,32 @@ struct ChatView: View {
 
                 let title = Self.cleanedTitle(from: response)
                     ?? Conversation.provisionalTitle(from: firstMessage.content)
-                    ?? conversation.title
-                guard conversation.title == titleAtStart else { return }
-                conversation.title = title
-                dataStore.saveConversation(conversation)
+                    ?? titleAtStart
+                updateStored(conversationID) { if $0.title == titleAtStart { $0.title = title } }
             } catch {
-                if conversation.title == titleAtStart,
-                   let fallback = Conversation.provisionalTitle(from: firstMessage.content) {
-                    conversation.title = fallback
-                    dataStore.saveConversation(conversation)
-                }
+                guard let fallback = Conversation.provisionalTitle(from: firstMessage.content) else { return }
+                updateStored(conversationID) { if $0.title == titleAtStart { $0.title = fallback } }
             }
         }
     }
     
+    /// Changes the stored chat, if it's still there. The name and the emoji
+    /// arrive seconds after they were asked for: with the chat deleted
+    /// meanwhile, saving them put an empty "New Conversation" in the sidebar.
+    private func updateStored(_ id: UUID, _ change: (inout Conversation) -> Void) {
+        guard var stored = dataStore.conversations.first(where: { $0.id == id }) else { return }
+        change(&stored)
+        dataStore.saveConversation(stored)
+    }
+
     /// Asks the AI to pick a relevant emoji for the conversation topic
     private func generateEmojiIfNeeded() {
         guard conversation.emoji == nil,
               let firstMessage = conversation.messages.first(where: { $0.role == .user }),
               let service = aiManager.currentService else { return }
-        
+        let conversationID = conversation.id
+        let fallback = conversation.toolType.emoji
+
         Task { @MainActor in
             // The topic is in the opening lines; a pasted document needn't be
             // sent again in full just to pick an icon.
@@ -1837,18 +1844,10 @@ struct ChatView: View {
                 
                 // Extract the first emoji from the answer — not from a
                 // reasoning model's thinking, which can mention several.
-                let emoji = extractFirstEmoji(from: response.strippingThinkBlocks)
-                
-                if let emoji {
-                    conversation.emoji = String(emoji)
-                    dataStore.saveConversation(conversation)
-                } else {
-                    conversation.emoji = conversation.toolType.emoji
-                    dataStore.saveConversation(conversation)
-                }
+                let emoji = extractFirstEmoji(from: response.strippingThinkBlocks).map { String($0) } ?? fallback
+                updateStored(conversationID) { $0.emoji = emoji }
             } catch {
-                conversation.emoji = conversation.toolType.emoji
-                dataStore.saveConversation(conversation)
+                updateStored(conversationID) { $0.emoji = fallback }
             }
         }
     }
@@ -1934,7 +1933,7 @@ struct ChatView: View {
 
         if isStreaming { stopStreaming() }
 
-        var carryVariants: [String]?
+        var carryVariants: [AnswerVersion]?
         if index == conversation.messages.count - 1 {
             // Re-rolling the latest answer: keep the existing answer(s) as
             // switchable variants of this turn (the ‹ i/n › navigator).
@@ -1968,10 +1967,8 @@ struct ChatView: View {
     /// Switch which stored variant of an assistant turn is displayed.
     private func selectVariant(for message: ChatMessage, index: Int) {
         guard let i = conversation.messages.firstIndex(where: { $0.id == message.id }),
-              let variants = conversation.messages[i].variants,
-              index >= 0, index < variants.count else { return }
-        conversation.messages[i].activeVariantIndex = index
-        conversation.messages[i].content = variants[index]
+              conversation.messages[i].variants?.indices.contains(index) == true else { return }
+        conversation.messages[i].showVersion(at: index)
         conversation.updatedAt = Date()
         dataStore.saveConversation(conversation)
     }

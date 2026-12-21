@@ -100,7 +100,7 @@ final class ChatGenerationService {
     private var runIDs: [UUID: UUID] = [:]
     /// Earlier answers to carry into the next generation as per-turn variants
     /// (set when the user re-rolls the latest answer).
-    private var pendingVariants: [UUID: [String]] = [:]
+    private var pendingVariants: [UUID: [AnswerVersion]] = [:]
     /// Conversations with a rolling-summary refresh in flight.
     private var summaryTasks: Set<UUID> = []
 
@@ -215,7 +215,7 @@ final class ChatGenerationService {
     /// Starts generating the next assistant turn for a conversation. The
     /// conversation (including the just-appended user message) must already
     /// be saved in the data store.
-    func start(conversationID: UUID, oneShotModel: String? = nil, carryVariants: [String]? = nil) {
+    func start(conversationID: UUID, oneShotModel: String? = nil, carryVariants: [AnswerVersion]? = nil) {
         guard !isStreaming(conversationID) else { return }
         // Before the answer can land in the background, so its notice isn't
         // dropped while the permission prompt waits for a reply.
@@ -258,23 +258,15 @@ final class ChatGenerationService {
             partial.reasoning = split.reasoning
             partial.agentName = state.agentName
             partial.agentEmoji = state.agentEmoji
-            if let pending = pendingVariants[conversationID] {
-                partial.variants = pending + [partial.content]
-                partial.activeVariantIndex = pending.count
-            }
+            partial.addEarlierVersions(pendingVariants[conversationID] ?? [])
             conversation.messages.append(partial)
             conversation.updatedAt = Date()
             dataStore.saveConversation(conversation)
-        } else if let pending = pendingVariants[conversationID], let previous = pending.last,
+        } else if let restored = ChatMessage.answer(from: pendingVariants[conversationID] ?? []),
                   var conversation = dataStore.conversations.first(where: { $0.id == conversationID }) {
             // A re-roll stopped before it wrote anything. The answers it was
             // re-rolling were taken off the conversation when it started, so
             // without this they were simply gone.
-            var restored = ChatMessage(role: .assistant, content: previous)
-            if pending.count > 1 {
-                restored.variants = pending
-                restored.activeVariantIndex = pending.count - 1
-            }
             conversation.messages.append(restored)
             conversation.updatedAt = Date()
             dataStore.saveConversation(conversation)
@@ -511,10 +503,7 @@ final class ChatGenerationService {
             // A failed re-roll keeps the answers it was adding to. They were
             // taken off the conversation when it started, and used to be lost
             // with the attempt; now they're a click away in the ‹ › navigator.
-            if let pending = pendingVariants[conversationID], !pending.isEmpty {
-                failure.variants = pending + [text]
-                failure.activeVariantIndex = pending.count
-            }
+            failure.addEarlierVersions(pendingVariants[conversationID] ?? [])
             conversation.messages.append(failure)
             conversation.updatedAt = Date()
             dataStore.saveConversation(conversation)
@@ -729,10 +718,7 @@ final class ChatGenerationService {
                         usage: outcome.usage, wallSeconds: seconds, displayText: outcome.displayText
                     )
 
-                    if let pending = pendingVariants[conversationID] {
-                        assistantMessage.variants = pending + [finalText]
-                        assistantMessage.activeVariantIndex = pending.count
-                    }
+                    assistantMessage.addEarlierVersions(pendingVariants[conversationID] ?? [])
 
                     // Re-read the conversation: the user may have renamed it
                     // (or the title/emoji tasks may have written) mid-stream.

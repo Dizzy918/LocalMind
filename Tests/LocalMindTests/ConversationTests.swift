@@ -279,6 +279,48 @@ final class AppAppearanceTests: XCTestCase {
         XCTAssertEqual(swapped.addingVersion("Third", reasoning: nil, model: nil).variants, ["First take", "Second take", "Third"])
     }
 
+    func testSwitchingVersionsBringsBackWhatEachCameWith() throws {
+        var original = ChatMessage(role: .assistant, content: "First take")
+        original.modelUsed = "llama3"
+        original.reasoning = "llama's thoughts"
+        original.completionTokens = 40
+        original.sources = [MessageSource(documentName: "Notes.pdf", snippet: "…")]
+        var answer = original.addingVersion("Second take", reasoning: "qwen's thoughts", model: "qwen")
+
+        answer.showVersion(at: 0)
+        XCTAssertEqual(answer.content, "First take")
+        XCTAssertEqual(answer.modelUsed, "llama3")
+        XCTAssertEqual(answer.reasoning, "llama's thoughts")
+        XCTAssertEqual(answer.completionTokens, 40)
+        XCTAssertEqual(answer.sources?.first?.documentName, "Notes.pdf")
+
+        // Kept through saving, and the other way round.
+        answer = try JSONDecoder().decode(ChatMessage.self, from: JSONEncoder().encode(answer))
+        answer.showVersion(at: 1)
+        XCTAssertEqual(answer.content, "Second take")
+        XCTAssertEqual(answer.modelUsed, "qwen")
+        XCTAssertEqual(answer.reasoning, "qwen's thoughts")
+        XCTAssertNil(answer.completionTokens)
+
+        answer.showVersion(at: 7)
+        XCTAssertEqual(answer.content, "Second take", "no such version: nothing changes")
+    }
+
+    func testAnOlderVersionWithoutDetailsDoesNotBorrowAnothers() {
+        // Saved before versions kept more than their text.
+        var answer = ChatMessage(role: .assistant, content: "New")
+        answer.variants = ["Old", "New"]
+        answer.activeVariantIndex = 1
+        answer.modelUsed = "qwen"
+        answer.agentName = "Researcher"
+        answer.showVersion(at: 0)
+        XCTAssertEqual(answer.content, "Old")
+        XCTAssertNil(answer.modelUsed)
+        XCTAssertEqual(answer.agentName, "Researcher")
+        answer.showVersion(at: 1)
+        XCTAssertEqual(answer.modelUsed, "qwen")
+    }
+
     func testAStoppedAnswerKnowsItWasStopped() {
         XCTAssertTrue(ChatMessage(role: .assistant, content: "Half" + ChatMessage.stoppedMarker).wasStopped)
         XCTAssertFalse(ChatMessage(role: .assistant, content: "Whole").wasStopped)

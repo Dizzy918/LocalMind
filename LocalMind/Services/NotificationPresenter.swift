@@ -26,7 +26,7 @@ nonisolated final class NotificationPresenter: NSObject, UNUserNotificationCente
               let id = UUID(uuidString: raw) else { return }
         await MainActor.run {
             NSApplication.shared.activate(ignoringOtherApps: true)
-            NotificationCenter.default.post(name: .openConversation, object: id)
+            FrontWindow.show(id)
         }
     }
 }

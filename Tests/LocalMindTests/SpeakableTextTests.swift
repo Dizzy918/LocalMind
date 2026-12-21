@@ -174,6 +174,12 @@ final class MarkdownBlockParsingTests: XCTestCase {
         ])
     }
 
+    func testAHeadingKeepsAHashThatIsPartOfAWord() {
+        XCTAssertEqual(MessageMarkdownView.parse("## Learning C#"), [.heading(level: 2, text: "Learning C#")])
+        XCTAssertEqual(MessageMarkdownView.parse("# F# ##"), [.heading(level: 1, text: "F#")])
+        XCTAssertEqual(MessageMarkdownView.headingText(of: "### Usage ###", level: 3), "Usage")
+    }
+
     func testHashtagsAndCodeAreNotHeadings() {
         let blocks = MessageMarkdownView.parse("""
         #swift is fun

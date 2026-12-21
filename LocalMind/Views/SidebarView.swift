@@ -1331,7 +1331,7 @@ struct SidebarView: View {
             }
         }
         .padding(AppTheme.Spacing.lg)
-        .frame(width: 300, alignment: .leading)
+        .frame(width: 340, alignment: .leading)
     }
 
     private func shortcutRow(_ keys: String, _ label: String) -> some View {
@@ -1339,7 +1339,7 @@ struct SidebarView: View {
             Text(keys)
                 .font(.system(.caption, design: .monospaced).weight(.semibold))
                 .foregroundStyle(AppTheme.Colors.textPrimary)
-                .frame(width: 60, alignment: .leading)
+                .frame(width: 96, alignment: .leading)
             Text(label)
                 .font(.caption)
                 .foregroundStyle(AppTheme.Colors.textSecondary)

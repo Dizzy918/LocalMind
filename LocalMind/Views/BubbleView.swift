@@ -318,8 +318,8 @@ struct BubbleView: View {
     /// Hands the current conversation off to the main window and hides the bubble.
     private func openInApp() {
         guard let id = selectedConversationID else { return }
-        NotificationCenter.default.post(name: .openConversation, object: id)
         NSApp.activate(ignoringOtherApps: true)
+        FrontWindow.show(id)
         onClose()
     }
 }

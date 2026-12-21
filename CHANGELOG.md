@@ -118,6 +118,13 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Flipping between versions of an answer with ‹ › shows each with its own model, reasoning, sources, tools and speed; one model's answer used to sit under another's name.
+- With every LocalMind window closed, the bubble's **Open in main window**, a click on an "answer ready" notification and **Ask LocalMind** in the Services menu open a window with the chat, instead of seeming to do nothing.
+- A chat deleted in another window or from Settings no longer stays open as an empty one that lost what was typed into it.
+- Deleting a chat while it was still being named no longer leaves an empty "New Conversation" behind.
+- An agent team's debate, verdict, combined answer and **Open as chat** use the question the agents were asked, not what has been typed since; so does a pipeline's **Open as chat**.
+- Opening a second window no longer looks for the model server again, which kept the first from sending meanwhile.
+- A heading that ends in C# or F# keeps its #.
 - Remote MCP servers that stream progress or log messages before their answer work; the call used to time out. One failed call no longer fails the others running beside it, and a server that hangs up without answering is reported at once.
 - An LM Studio server that needs an API token is reconnected to by itself after it was away, and LocalMind sees which of its models is loaded and which read images. A server address typed without `http://` works, and agents pinned to that server follow a changed address or token.
 - Tool calls from servers that send blank names on later pieces, or number every call 0, are no longer lost or run together. A call whose arguments can't be read goes back to the model to try again, instead of running the tool without them.

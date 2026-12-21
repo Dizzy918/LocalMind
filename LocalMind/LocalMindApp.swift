@@ -426,7 +426,7 @@ struct LocalMindApp: App {
         return true
     }
 
-    private func startQuickAsk(prompt: String, agentName: String?, title: String? = nil) {
+    private func startQuickAsk(prompt: String, agentName: String?, title: String? = nil, opensWindow: Bool = false) {
         var conversation = Conversation(
             title: title ?? Conversation.provisionalTitle(from: prompt) ?? "New Conversation",
             messages: [ChatMessage(role: .user, content: prompt)]
@@ -439,7 +439,13 @@ struct LocalMindApp: App {
             conversation.emoji = agent.emoji
         }
         sharedDataStore.saveConversation(conversation)
-        NotificationCenter.default.post(name: .openConversation, object: conversation.id)
+        if opensWindow {
+            FrontWindow.show(conversation.id)
+        } else {
+            // A link opens a window by itself when there is none.
+            if FrontWindow.token == nil { FrontWindow.pendingConversationID = conversation.id }
+            NotificationCenter.default.post(name: .openConversation, object: conversation.id)
+        }
         sharedGenerationService.start(conversationID: conversation.id)
     }
     
@@ -510,13 +516,13 @@ struct LocalMindApp: App {
                     servicesProvider.onAsk = { text in
                         guard sharedProfileStore.isSignedIn else { return }
                         NSApp.activate(ignoringOtherApps: true)
-                        startQuickAsk(prompt: text, agentName: nil)
+                        startQuickAsk(prompt: text, agentName: nil, opensWindow: true)
                     }
                     servicesProvider.onSummarize = { text in
                         guard sharedProfileStore.isSignedIn else { return }
                         NSApp.activate(ignoringOtherApps: true)
                         let request = ServicesProvider.summaryRequest(for: text)
-                        startQuickAsk(prompt: request.prompt, agentName: nil, title: request.title)
+                        startQuickAsk(prompt: request.prompt, agentName: nil, title: request.title, opensWindow: true)
                     }
                     NSApp.servicesProvider = servicesProvider
                     NSUpdateDynamicServices()
