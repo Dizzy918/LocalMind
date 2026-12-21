@@ -161,6 +161,22 @@ nonisolated enum DocumentImporter {
         "__pycache__", "site-packages", "venv"
     ]
 
+    /// The supported files of a folder with when each was last changed, or
+    /// nil if the folder isn't there: before the listing or after it, since
+    /// a drive unplugged meanwhile leaves a list that's cut short.
+    static func datedFiles(inFolder folder: URL) -> [(path: String, modified: Date?)]? {
+        func isThere() -> Bool {
+            var isDirectory: ObjCBool = false
+            return FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory) && isDirectory.boolValue
+        }
+        guard isThere() else { return nil }
+        let files = collectSupportedFiles(from: [folder]).map { file in
+            let attributes = try? FileManager.default.attributesOfItem(atPath: file.path)
+            return (path: file.path, modified: attributes?[.modificationDate] as? Date)
+        }
+        return isThere() ? files : nil
+    }
+
     static func collectSupportedFiles(from urls: [URL]) -> [URL] {
         let fm = FileManager.default
         var result: [URL] = []
@@ -1035,6 +1051,18 @@ final class KnowledgeBaseStore {
         return document.name == name
     }
 
+    /// Takes out every document `isDoomed` picks, in one go: one at a time,
+    /// a folder of thousands went through every passage for each of them.
+    /// Doesn't save. Returns whether there were any.
+    @discardableResult
+    private func removeDocuments(where isDoomed: (KnowledgeDocument) -> Bool) -> Bool {
+        let doomed = Set(documents.filter(isDoomed).map(\.id))
+        guard !doomed.isEmpty else { return false }
+        chunks.removeAll { doomed.contains($0.documentID) }
+        documents.removeAll { doomed.contains($0.id) }
+        return true
+    }
+
     func removeDocument(_ document: KnowledgeDocument) {
         chunks.removeAll { $0.documentID == document.id }
         documents.removeAll { $0.id == document.id }
@@ -1132,7 +1160,7 @@ final class KnowledgeBaseStore {
     func collectionHasWatchedFiles(_ name: String) -> Bool {
         documents.contains { document in
             document.collection == name && watchedFolders.contains { folder in
-                document.sourcePath?.hasPrefix(folder + "/") == true
+                document.sourcePath.map { Self.isFile($0, inFolder: folder) } == true
             }
         }
     }
@@ -1416,23 +1444,31 @@ final class KnowledgeBaseStore {
 
     /// The keyword (BM25) scores of `searchable` for `query`, from an index
     /// that's rebuilt when the corpus it was built from no longer matches
-    /// (documents added, removed, or re-indexed). Building the index and scoring both happen off the main actor: tokenising a large
-    /// knowledge base took long enough to stall the window.
+    /// (documents added, removed, or re-indexed). Building the index and
+    /// scoring both happen off the main actor: tokenising a large knowledge
+    /// base took long enough to stall the window.
+    ///
+    /// One index of everything serves searches of a few collections too, its
+    /// scores narrowed to them. Those used to build an index of their own
+    /// for every question.
     private func lexicalScores(of query: String, in searchable: [KnowledgeChunk]) async -> [UUID: Double] {
-        // A collection-filtered query works over a subset, so only the
-        // full-corpus index is worth caching.
-        let isWholeCorpus = searchable.count == chunks.count
-        if isWholeCorpus, let cached = lexicalIndexCache, cached.count == chunks.count {
-            return await Task.detached(priority: .userInitiated) { cached.scores(for: query) }.value
+        let index: LexicalIndex
+        if let cached = lexicalIndexCache {
+            index = cached
+        } else {
+            let version = chunksVersion
+            let everything = chunks
+            index = await Task.detached(priority: .userInitiated) {
+                LexicalIndex(documents: everything.map { ($0.id, $0.text) })
+            }.value
+            if version == chunksVersion { lexicalIndexCache = index }
         }
-        let version = chunksVersion
-        let index = await Task.detached(priority: .userInitiated) {
-            LexicalIndex(documents: searchable.map { ($0.id, $0.text) })
+        return await Task.detached(priority: .userInitiated) {
+            let scores = index.scores(for: query)
+            guard searchable.count != index.count else { return scores }
+            let wanted = Set(searchable.map(\.id))
+            return scores.filter { wanted.contains($0.key) }
         }.value
-        if isWholeCorpus, version == chunksVersion {
-            lexicalIndexCache = index
-        }
-        return await Task.detached(priority: .userInitiated) { index.scores(for: query) }.value
     }
 
     // MARK: - Watched Folders
@@ -1456,9 +1492,8 @@ final class KnowledgeBaseStore {
         // around it) stays, and stays left out if it was deleted.
         let remaining = watchedFolders
         excludedSourcePaths = excludedSourcePaths.filter { !Self.isFile($0, onlyInFolder: path, notIn: remaining) }
-        for document in documents where document.sourcePath.map({ Self.isFile($0, onlyInFolder: path, notIn: remaining) }) == true {
-            chunks.removeAll { $0.documentID == document.id }
-            documents.removeAll { $0.id == document.id }
+        removeDocuments { document in
+            document.sourcePath.map { Self.isFile($0, onlyInFolder: path, notIn: remaining) } == true
         }
         save()
         startWatchingIfNeeded()
@@ -1492,12 +1527,12 @@ final class KnowledgeBaseStore {
             // A folder that isn't there right now (an unplugged drive, an
             // unmounted share) is skipped, not read as empty: that removed
             // every document it held, all to be embedded again on its return.
-            var isDirectory: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: folder, isDirectory: &isDirectory),
-                  isDirectory.boolValue else { continue }
-
+            // Listed in the background: going through a big folder, on every
+            // change in it, held up the window.
             let folderURL = URL(fileURLWithPath: folder)
-            let files = DocumentImporter.collectSupportedFiles(from: [folderURL])
+            guard let files = await Task.detached(priority: .utility, operation: {
+                DocumentImporter.datedFiles(inFolder: folderURL)
+            }).value, watchedFolders.contains(folder) else { continue }
             let livePaths = Set(files.map(\.path))
             let stillExcluded = Self.excludedPaths(excludedSourcePaths, afterListing: folder, livePaths: livePaths)
             if stillExcluded != excludedSourcePaths {
@@ -1506,40 +1541,52 @@ final class KnowledgeBaseStore {
             }
 
             // Files that vanished → remove their documents.
-            for document in documents
-            where document.sourcePath?.hasPrefix(folder + "/") == true
-                && !livePaths.contains(document.sourcePath ?? "") {
-                removeDocument(document)
+            if removeDocuments(where: { document in
+                guard let path = document.sourcePath else { return false }
+                return Self.isFile(path, inFolder: folder) && !livePaths.contains(path)
+            }) {
+                save()
             }
+
+            // What was indexed when, looked up by path: searching the
+            // documents for each file took a big folder seconds.
+            let indexedDates = Dictionary(
+                documents.compactMap { document in document.sourcePath.map { ($0, document.fileModifiedAt) } },
+                uniquingKeysWith: { first, _ in first }
+            )
 
             let collection = folderURL.lastPathComponent
             // Asked of each file as its turn comes: the folder can stop being
             // watched part-way, and the rest of it used to be imported all
             // the same, for good.
-            for file in files where isSynced(file.path) {
-                let modified = (try? FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate]) as? Date
-                let existing = documents.first(where: { $0.sourcePath == file.path })
-                if let existing {
-                    guard let modified, let known = existing.fileModifiedAt, Self.isChanged(modified, since: known) else { continue }
+            for (path, modified) in files {
+                let isIndexed: Bool
+                if let entry = indexedDates[path] {
+                    guard let modified, let indexed = entry, Self.isChanged(modified, since: indexed) else { continue }
                     // Changed on disk. addDocument replaces the old copy once
                     // the new one is indexed; removing it first lost the
                     // document whenever the new version couldn't be read.
+                    isIndexed = true
+                } else {
+                    isIndexed = false
                 }
-                if let modified, unreadableFiles[file.path] == modified { continue }
+                if let modified, unreadableFiles[path] == modified { continue }
+                guard isSynced(path) else { continue }
+                let file = URL(fileURLWithPath: path)
                 guard let text = await DocumentImporter.extractTextInBackground(from: file),
                       !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                    if let modified { unreadableFiles[file.path] = modified }
+                    if let modified { unreadableFiles[path] = modified }
                     continue
                 }
-                unreadableFiles[file.path] = nil
+                unreadableFiles[path] = nil
                 await addDocument(
                     name: file.lastPathComponent,
                     text: text,
                     // A file already indexed keeps its collection (nil lets
                     // addDocument carry it over), so a renamed or ungrouped
                     // collection isn't reset to the folder's name on an edit.
-                    collection: existing == nil ? collection : nil,
-                    sourcePath: file.path,
+                    collection: isIndexed ? nil : collection,
+                    sourcePath: path,
                     fileModifiedAt: modified,
                     onlyWhileSynced: true
                 )

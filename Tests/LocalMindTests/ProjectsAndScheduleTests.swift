@@ -630,6 +630,37 @@ final class ScheduleServiceLifecycleTests: XCTestCase {
         XCTAssertTrue(ScheduleService.isDue(try XCTUnwrap(service.runs.first), now: monday(hour: 9, minute: 1), calendar: calendar))
     }
 
+    func testADueRunFiresOnceADayAndOnlyForItsProfile() throws {
+        let mock = MockAIService()
+        mock.chunks = ["Done"]
+        aiManager.setServiceForTesting(mock)
+        let alice = UUID()
+        dataStore.defaults.set(alice.uuidString, forKey: "activeProfileID")
+        // Whole days in this Mac's own calendar, which is what a tick uses.
+        let day = Calendar.current.startOfDay(for: Date(timeIntervalSince1970: 1_780_000_000))
+        func at(_ hour: Int, dayOffset: Int = 0) -> Date {
+            let base = Calendar.current.date(byAdding: .day, value: dayOffset, to: day)!
+            return Calendar.current.date(bySettingHour: hour, minute: 0, second: 0, of: base)!
+        }
+        func delivered() -> Int { dataStore.conversations.filter { $0.title.hasPrefix("⏰ Morning") }.count }
+        service.save(ScheduledRun(name: "Morning", prompt: "hi", hour: 9), now: at(8))
+
+        service.tick(now: at(8))
+        XCTAssertEqual(delivered(), 0, "not yet due")
+
+        dataStore.defaults.set(UUID().uuidString, forKey: "activeProfileID")
+        service.tick(now: at(10))
+        XCTAssertEqual(delivered(), 0, "someone else is signed in")
+
+        dataStore.defaults.set(alice.uuidString, forKey: "activeProfileID")
+        service.tick(now: at(10))
+        service.tick(now: at(11))
+        XCTAssertEqual(delivered(), 1, "caught up, once")
+
+        service.tick(now: at(9, dayOffset: 1))
+        XCTAssertEqual(delivered(), 2)
+    }
+
     func testRunsBelongToTheProfileThatMadeThem() throws {
         let mock = MockAIService()
         mock.chunks = ["Done"]

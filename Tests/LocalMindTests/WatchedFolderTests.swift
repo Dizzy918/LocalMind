@@ -93,6 +93,30 @@ final class WatchedFolderTests: XCTestCase {
         XCTAssertEqual(names, ["bread.txt"])
     }
 
+    func testSearchingACollectionLeavesTheRestOut() async throws {
+        try write("bread.txt", "Knead the sourdough for ten minutes.")
+        await store.addWatchedFolder(folder)
+        try await settle()
+        await store.addDocument(name: "Diary", text: "The sourdough starter was a gift.", collection: "Private")
+
+        let everywhere = await store.retrieve("sourdough")
+        XCTAssertEqual(Set(everywhere.map(\.documentName)), ["bread.txt", "Diary"])
+        // Answered from the index of everything, narrowed to the collection.
+        let recipes = await store.retrieve("sourdough", collections: ["Recipes"])
+        XCTAssertEqual(recipes.map(\.documentName), ["bread.txt"])
+    }
+
+    func testAFolderThatIsGoneKeepsItsDocuments() async throws {
+        try write("bread.txt", "Knead the dough for ten minutes.")
+        await store.addWatchedFolder(folder)
+        try await settle()
+        XCTAssertNil(DocumentImporter.datedFiles(inFolder: root.appendingPathComponent("elsewhere")))
+        try FileManager.default.moveItem(at: folder, to: root.appendingPathComponent("unplugged"))
+        await store.syncWatchedFolders()
+        try await settle()
+        XCTAssertEqual(names, ["bread.txt"])
+    }
+
     func testAFolderStoppedPartWayAddsNothingMore() async throws {
         for number in 0..<30 {
             try write("note\(number).txt", "Note number \(number) is about baking bread at home.")

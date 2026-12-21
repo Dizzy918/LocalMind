@@ -440,6 +440,12 @@ final class MCPOAuthService {
 
     private var pending: PendingAuthorization?
     private let session = URLSession(configuration: .ephemeral)
+    /// Shows the sign-in page; tests answer it themselves.
+    private let openPage: @MainActor (URL) -> Void
+
+    init(openPage: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }) {
+        self.openPage = openPage
+    }
 
     /// A valid access token for the server, refreshing when it's about to
     /// expire. nil when the user has never signed in to this server.
@@ -517,6 +523,25 @@ final class MCPOAuthService {
     /// redirect, exchange the code. Returns the stored token.
     @discardableResult
     func signIn(serverName: String, serverURL: URL) async throws -> MCPOAuthToken {
+        do {
+            let token = try await authorize(serverName: serverName, serverURL: serverURL)
+            // A failed attempt that this one replaced may have dropped it,
+            // and it's needed to renew the token after a relaunch.
+            if let clientID = cachedClientID[serverName] {
+                Self.saveClient(id: clientID, secret: cachedClientSecret[serverName], for: serverName)
+            }
+            return token
+        } catch {
+            // A sign-in service that no longer knows this client shows an
+            // error page and never comes back, and every new attempt used
+            // the same registration. The next one registers afresh. (While
+            // there's still a token, it's what renews it.)
+            if !isSignedIn(serverName: serverName) { Self.dropClient(for: serverName) }
+            throw error
+        }
+    }
+
+    private func authorize(serverName: String, serverURL: URL) async throws -> MCPOAuthToken {
         let forgottenBefore = timesForgotten[serverName, default: 0]
         guard let metadata = await discoverMetadata(for: serverURL) else {
             throw MCPOAuthError.discoveryFailed
@@ -555,9 +580,7 @@ final class MCPOAuthService {
                 resource: resource,
                 continuation: continuation
             )
-            #if os(macOS)
-            NSWorkspace.shared.open(authorizationURL)
-            #endif
+            openPage(authorizationURL)
             Task { [weak self] in
                 try? await Task.sleep(nanoseconds: UInt64(Self.callbackTimeout * 1_000_000_000))
                 self?.cancelSignIn(ifState: state, reason: .authorizationFailed(
@@ -639,15 +662,19 @@ final class MCPOAuthService {
         awaiting.continuation.resume(throwing: reason)
     }
 
+    /// Forgets the token, and the client registration it came with: signing
+    /// out and in again is what someone tries when a sign-in stops working,
+    /// and that used to bring back the same registration.
     func signOut(serverName: String) {
         MCPTokenStore.delete(for: serverName)
+        Self.dropClient(for: serverName)
         cachedMetadata[serverName] = nil
         cachedClientID[serverName] = nil
         cachedClientSecret[serverName] = nil
     }
 
-    /// Signs out and drops the client registration too, for a server that's
-    /// gone or now points somewhere else. Its tokens and client id were
+    /// Signs out, and ends a sign-in under way, for a server that's gone or
+    /// now points somewhere else. Its tokens and client id were
     /// issued for the old address; a server added later under the same name
     /// must not be sent them.
     func forget(serverName: String) {
@@ -656,7 +683,6 @@ final class MCPOAuthService {
         // it came back.
         if pending?.serverName == serverName { cancelSignIn() }
         signOut(serverName: serverName)
-        UserDefaults.standard.removeObject(forKey: Self.clientDefaultsKey(for: serverName))
     }
 
     func isSignedIn(serverName: String) -> Bool {
@@ -731,14 +757,22 @@ final class MCPOAuthService {
         }
 
         let secret = json["client_secret"] as? String
+        Self.saveClient(id: clientID, secret: secret, for: serverName)
+        return (clientID, secret)
+    }
+
+    private static func saveClient(id: String, secret: String?, for serverName: String) {
         // Only the client id/secret pair lives here; tokens go to the Keychain.
         // A public client (token_endpoint_auth_method "none", which is what we
         // ask for) gets no secret back — and a nil boxed as Any isn't a
         // property-list value, so writing it would crash in UserDefaults.
-        var record = ["client_id": clientID]
+        var record = ["client_id": id]
         if let secret { record["client_secret"] = secret }
-        UserDefaults.standard.set(record, forKey: Self.clientDefaultsKey(for: serverName))
-        return (clientID, secret)
+        UserDefaults.standard.set(record, forKey: clientDefaultsKey(for: serverName))
+    }
+
+    private static func dropClient(for serverName: String) {
+        UserDefaults.standard.removeObject(forKey: clientDefaultsKey(for: serverName))
     }
 
     private static func clientDefaultsKey(for serverName: String) -> String {

@@ -118,6 +118,9 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- A change in a big watched folder no longer holds up the window while the folder is gone through, and stopping watching one with thousands of files is quick
+- Questions asked of a few document collections are answered faster in a large library: the keyword index is built once, not for every question
+- Signing in to an MCP server again after a failed attempt or a sign-out registers LocalMind afresh; a sign-in service that had forgotten the old registration showed an error page every time
 - Lists, code and tables inside a quote are shown as such, in chats and in HTML and PDF exports, instead of as raw dashes and backticks
 - A `<br>` in a table cell starts a new line instead of being shown
 - Find in Conversation marks its words in tables and code blocks too
