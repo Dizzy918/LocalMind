@@ -567,6 +567,33 @@ final class ScheduleServiceLifecycleTests: XCTestCase {
         XCTAssertTrue(ScheduleService.isDue(run, now: monday(hour: 9, minute: 1), calendar: calendar))
     }
 
+    func testARunMovedToLaterTodayFiresAgainToday() throws {
+        service.save(ScheduledRun(name: "Morning", prompt: "hi", hour: 9), now: monday(hour: 8))
+        var run = try XCTUnwrap(service.runs.first)
+        run.lastRunDate = monday(hour: 9)
+        service.save(run, now: monday(hour: 9))
+
+        // Moved at noon to 15:00: that's still ahead today.
+        run.hour = 15
+        service.save(run, now: monday(hour: 12))
+        run = try XCTUnwrap(service.runs.first)
+        XCTAssertEqual(ScheduleService.nextRun(run, after: monday(hour: 12), calendar: calendar), monday(hour: 15))
+        XCTAssertFalse(ScheduleService.isDue(run, now: monday(hour: 14), calendar: calendar))
+        XCTAssertTrue(ScheduleService.isDue(run, now: monday(hour: 15, minute: 1), calendar: calendar))
+
+        // Once it has fired at the new time, that's it for the day.
+        run.lastRunDate = monday(hour: 15, minute: 1)
+        service.save(run, now: monday(hour: 15, minute: 1))
+        run = try XCTUnwrap(service.runs.first)
+        XCTAssertFalse(ScheduleService.isDue(run, now: monday(hour: 16), calendar: calendar))
+
+        // Moved to a time that has passed: tomorrow.
+        run.hour = 10
+        service.save(run, now: monday(hour: 17))
+        run = try XCTUnwrap(service.runs.first)
+        XCTAssertFalse(ScheduleService.isDue(run, now: monday(hour: 18), calendar: calendar))
+    }
+
     func testCreatingEnablingAndReschedulingArmTheRun() throws {
         let created = monday(hour: 15)
         service.save(ScheduledRun(name: "Morning", prompt: "hi", hour: 9), now: created)

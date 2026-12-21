@@ -196,8 +196,16 @@ final class ScheduleService {
         guard let scheduledToday = calendar.date(bySettingHour: run.hour, minute: run.minute, second: 0, of: now),
               now >= scheduledToday else { return false }
         if let armed = run.armedAt, scheduledToday < armed { return false }
-        if let last = run.lastRunDate, calendar.isDate(last, inSameDayAs: now) { return false }
-        return true
+        return !hasRun(run, forSlot: scheduledToday, calendar: calendar)
+    }
+
+    /// Whether the run already fired for `slot`: once a day, unless it was
+    /// rescheduled since. Moving a 9:00 run that had fired to 15:00 used to
+    /// skip 15:00 that day, though the editor's new time was still ahead.
+    nonisolated private static func hasRun(_ run: ScheduledRun, forSlot slot: Date, calendar: Calendar) -> Bool {
+        guard let last = run.lastRunDate, calendar.isDate(last, inSameDayAs: slot) else { return false }
+        let rescheduledSince = run.armedAt.map { $0 > last } ?? false
+        return !(rescheduledSince && slot > last)
     }
 
     /// Whether the run's frequency includes the day `date` falls on.
@@ -222,7 +230,7 @@ final class ScheduleService {
                   let slot = calendar.date(bySettingHour: run.hour, minute: run.minute, second: 0, of: day)
             else { continue }
             if let armed = run.armedAt, slot < armed { continue }
-            if let last = run.lastRunDate, calendar.isDate(last, inSameDayAs: slot) { continue }
+            if hasRun(run, forSlot: slot, calendar: calendar) { continue }
             return slot
         }
         return nil

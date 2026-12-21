@@ -120,6 +120,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Automations: one that already ran today and is moved to a later time runs at that time today, instead of waiting for tomorrow
 - Your Documents: ✕ beside a watched folder asks before removing everything the folder added
 - An answer you watch arrive in the floating bubble no longer also sends a notification, and the number on the Dock icon goes down as answers are read there. Esc closes the bubble
 - The floating bubble sends a screenshot on its own, says when no backend is connected instead of ignoring Return, shows that the model is thinking, and doesn't leave an unread dot for an answer read there
