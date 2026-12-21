@@ -108,6 +108,56 @@ final class MCPServiceTests: XCTestCase {
         await service.disconnectAll()
     }
 
+    func testAModelsCallsAreEachAnsweredInOrder() async throws {
+        defaults.set(false, forKey: "mcpRequireApproval")
+        await service.addServer(try config("Files", tools: ["read"]))
+        let manager = AIServiceManager(defaults: defaults)
+        manager.setMCPService(service)
+
+        let results = await manager.runToolCalls([
+            AIToolCall(id: "1", name: "files__read", arguments: "{\"path\":\"a.txt\"}"),
+            AIToolCall(id: "2", name: "files__read", arguments: "{\"path\":"),
+            AIToolCall(id: "3", name: "files__gone", arguments: "{}"),
+            AIToolCall(id: "4", name: "files__read", arguments: "")
+        ])
+        XCTAssertEqual(results.map(\.toolCallId), ["1", "2", "3", "4"])
+        XCTAssertEqual(results.map(\.isError), [false, true, true, false])
+        XCTAssertEqual(results[0].content, "Files:read")
+        XCTAssertTrue(results[1].content.contains("valid JSON"))
+        XCTAssertEqual(service.auditLog.count, 3, "unreadable arguments never reach the tool")
+        await service.disconnectAll()
+    }
+
+    /// Ollama drops the oldest messages to fit its window, so a whole page
+    /// from a tool pushed out the question it was fetched for.
+    func testALongToolResultReachesTheModelCutAndTheTranscriptWhole() async throws {
+        defaults.set(false, forKey: "mcpRequireApproval")
+        let page = String(repeating: "A long page of text. ", count: 3000)
+        await service.addServer(try config("Web", tools: ["fetch"], label: page))
+        let manager = AIServiceManager(defaults: defaults)
+        manager.setMCPService(service)
+        let mock = MockAIService()
+        mock.scriptedRounds = [
+            [.toolCalls([AIToolCall(id: "1", name: "web__fetch", arguments: "{}")])],
+            [.text("Done.")]
+        ]
+
+        let outcome = try await manager.streamChatWithTools(
+            service: mock,
+            messages: [ChatMessage(role: .user, content: "What does it say?")],
+            systemPrompt: "s",
+            modelOverride: nil,
+            parameters: AIParameters(contextLength: 4096),
+            tools: manager.tools(for: nil),
+            onDelta: { _ in }
+        )
+        let sent = try XCTUnwrap(mock.streamCalls.last?.messageContents)
+        XCTAssertEqual(sent.first, "What does it say?")
+        XCTAssertLessThan(sent.reduce(0) { $0 + TokenEstimator.estimate($1) }, 4096)
+        XCTAssertEqual(outcome.toolRuns.first?.result, "\(page):fetch")
+        await service.disconnectAll()
+    }
+
     func testAToolTurnedOffIsNotOffered() async throws {
         await service.addServer(try config("Files", tools: ["read", "write"]))
         await service.setToolEnabled(false, server: "Files", tool: "write")

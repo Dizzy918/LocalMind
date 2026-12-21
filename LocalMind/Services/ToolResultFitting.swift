@@ -1,0 +1,93 @@
+//
+//  ToolResultFitting.swift
+//  LocalMind
+//
+
+import Foundation
+
+/// Shortens what tools returned to what the model can read.
+///
+/// A web page or a file comes back whole, often several times the size of the
+/// context window. Ollama makes room by dropping the oldest messages, so the
+/// question went first and the model answered about a page it no longer knew
+/// why it had read. The transcript in the chat keeps every result in full.
+nonisolated enum ToolResultFitting {
+    /// Tokens kept free for the answer, as when a chat is first fitted.
+    private static let answerReserve = 1024
+    /// The least the results get together, however full the window is.
+    private static let minimumBudget = 256
+    private static let note = "\n\n[Cut short: the rest doesn't fit in the context window. Ask the tool for a smaller part if you need more.]"
+
+    /// `messages` with the tool results among them sharing the room that's
+    /// left in `window`. Short ones stay whole; only the long ones are cut.
+    static func fitted(_ messages: [ChatMessage], promptTokens: Int, window: Int) -> [ChatMessage] {
+        let results = messages.indices.filter { messages[$0].role == .tool }
+        guard !results.isEmpty else { return messages }
+
+        // Everything from the question on has to stay. What came before it
+        // is what the server drops first, so results may take its room, up
+        // to half the window.
+        let question = messages.lastIndex { $0.role == .user } ?? messages.startIndex
+        var history = 0
+        var current = 0
+        for index in messages.indices where messages[index].role != .tool {
+            if index < question { history += cost(of: messages[index]) } else { current += cost(of: messages[index]) }
+        }
+        let room = window - min(answerReserve, window / 4) - promptTokens - current
+        let budget = max(minimumBudget, room - history, min(room, window / 2))
+
+        let costs = results.map { (index: $0, tokens: quickEstimate(messages[$0].content)) }
+        guard costs.reduce(0, { $0 + $1.tokens }) > budget else { return messages }
+
+        var fitted = messages
+        var remaining = budget
+        var left = costs.count
+        // Shortest first: what a short result doesn't use goes to the others.
+        for result in costs.sorted(by: { $0.tokens < $1.tokens }) {
+            let share = remaining / left
+            if result.tokens > share {
+                fitted[result.index].content = clipped(messages[result.index].content, toTokens: share)
+            }
+            remaining -= min(result.tokens, share)
+            left -= 1
+        }
+        return fitted
+    }
+
+    /// The start of `text`, about `tokens` long, with a note that it was cut.
+    static func clipped(_ text: String, toTokens tokens: Int) -> String {
+        let total = quickEstimate(text)
+        guard total > tokens else { return text }
+        var kept = text.prefix(Int(Double(text.count) * Double(tokens) / Double(total)))
+        // The start can be denser than the whole, such as a table before prose.
+        while kept.count > 1, TokenEstimator.estimate(String(kept)) > tokens {
+            kept = kept.prefix(kept.count * 9 / 10)
+        }
+        return String(kept) + note
+    }
+
+    /// What offering `tools` costs: their names, descriptions and schemas.
+    static func cost(of tools: [AITool]) -> Int {
+        tools.reduce(0) { total, tool in
+            let schema = tool.inputSchema.jsonValue
+            let data = JSONSerialization.isValidJSONObject(schema) ? try? JSONSerialization.data(withJSONObject: schema) : nil
+            // JSON runs to about four characters a token.
+            return total + TokenEstimator.estimate(tool.description) + (data?.count ?? 0) / 4 + 10
+        }
+    }
+
+    private static func cost(of message: ChatMessage) -> Int {
+        TokenEstimator.estimate(message.content)
+            + (message.toolCalls ?? []).reduce(0) { $0 + TokenEstimator.estimate($1.arguments) + 10 }
+            + (message.imageData == nil ? 0 : ChatGenerationService.imageTokenCost)
+    }
+
+    /// The estimate, taken from the first part of a very long text: counting
+    /// the words of a few megabytes would hold the answer up.
+    private static func quickEstimate(_ text: String) -> Int {
+        let sample = text.prefix(20_000)
+        let tokens = TokenEstimator.estimate(String(sample))
+        guard sample.endIndex < text.endIndex else { return tokens }
+        return Int(Double(tokens) * Double(text.utf8.count) / Double(max(1, sample.utf8.count)))
+    }
+}

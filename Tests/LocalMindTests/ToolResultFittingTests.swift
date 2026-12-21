@@ -1,0 +1,62 @@
+//
+//  ToolResultFittingTests.swift
+//  LocalMindTests
+//
+//  What a model is given of a tool's result when all of it doesn't fit.
+//
+
+import XCTest
+@testable import LocalMind
+
+final class ToolResultFittingTests: XCTestCase {
+
+    private let page = String(repeating: "The museum opens at nine and closes at five. ", count: 2000)
+
+    private func tokens(_ messages: [ChatMessage]) -> Int {
+        messages.reduce(0) { $0 + TokenEstimator.estimate($1.content) }
+    }
+
+    func testALongResultLeavesRoomForTheQuestion() {
+        let messages = [
+            ChatMessage(role: .user, content: "When does the museum open?"),
+            ChatMessage(role: .assistant, content: ""),
+            ChatMessage(role: .tool, content: page)
+        ]
+        let fitted = ToolResultFitting.fitted(messages, promptTokens: 200, window: 4096)
+        XCTAssertEqual(fitted[0].content, messages[0].content)
+        XCTAssertTrue(fitted[2].content.hasPrefix("The museum opens at nine"))
+        XCTAssertTrue(fitted[2].content.contains("Cut short"), "the model is told there's more")
+        XCTAssertLessThan(tokens(fitted) + 200, 4096 - 900)
+        XCTAssertGreaterThan(tokens(fitted), 2000, "and gets as much as there's room for")
+    }
+
+    func testShortResultsAreLeftWhole() {
+        let messages = [
+            ChatMessage(role: .user, content: "Compare them"),
+            ChatMessage(role: .tool, content: "It is 14 degrees."),
+            ChatMessage(role: .tool, content: page)
+        ]
+        let fitted = ToolResultFitting.fitted(messages, promptTokens: 100, window: 8192)
+        XCTAssertEqual(fitted[1].content, "It is 14 degrees.")
+        XCTAssertTrue(fitted[2].content.contains("Cut short"))
+
+        let small = Array(messages.prefix(2))
+        XCTAssertEqual(ToolResultFitting.fitted(small, promptTokens: 100, window: 4096).map(\.content), small.map(\.content))
+    }
+
+    func testAFullHistoryStillLeavesRoomForTheResult() {
+        let history = (0..<10).map { ChatMessage(role: $0 % 2 == 0 ? .user : .assistant, content: String(page.prefix(1500))) }
+        let messages = history + [
+            ChatMessage(role: .user, content: "And now?"),
+            ChatMessage(role: .tool, content: page)
+        ]
+        let fitted = ToolResultFitting.fitted(messages, promptTokens: 100, window: 4096)
+        XCTAssertGreaterThan(TokenEstimator.estimate(fitted.last?.content ?? ""), 1500)
+        XCTAssertEqual(fitted.dropLast().map(\.content), messages.dropLast().map(\.content))
+    }
+
+    func testTextWithoutSpacesIsCutToo() {
+        let clipped = ToolResultFitting.clipped(String(repeating: "漢字", count: 30_000), toTokens: 500)
+        XCTAssertLessThan(clipped.count, 700)
+    }
+}

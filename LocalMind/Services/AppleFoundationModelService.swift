@@ -53,7 +53,9 @@ final class MCPBridgeTool: FoundationModels.Tool, @unchecked Sendable {
             let text = content.compactMap(\.text).joined(separator: "\n")
             let result = text.isEmpty ? "(empty result)" : text
             record(arguments: argumentText, result: result, isError: false, started: started)
-            return result
+            // A long page or file overran the window, and the whole answer
+            // failed with "start a new chat". The transcript has all of it.
+            return ToolResultFitting.clipped(result, toTokens: AppleFoundationModelService.contextWindow / 4)
         } catch {
             let message = "Error — \(error.localizedDescription)"
             record(arguments: argumentText, result: message, isError: true, started: started)

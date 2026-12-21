@@ -383,12 +383,23 @@ final class AIServiceManager {
         /// the cap is reached, so the model has to answer in words.
         var offeredTools = tools
 
+        /// The conversation with tool results cut to what Ollama's window
+        /// holds. Other servers use a window LocalMind can't know.
+        func fitted() -> [ChatMessage] {
+            guard round > 0, service.backend == .ollama, let window = parameters.contextLength else { return working }
+            return ToolResultFitting.fitted(
+                working,
+                promptTokens: TokenEstimator.estimate(systemPrompt) + ToolResultFitting.cost(of: offeredTools ?? []),
+                window: window
+            )
+        }
+
         while true {
             var turnText = ""
             var pending: [AIToolCall] = []
 
             for try await chunk in service.streamChat(
-                messages: working,
+                messages: fitted(),
                 systemPrompt: systemPrompt,
                 modelOverride: modelOverride,
                 parameters: parameters,
