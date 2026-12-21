@@ -119,6 +119,9 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Deleting a custom tool moves its chats to Chats, as deleting a project does; they stayed under the deleted tool, where only a search could find them. Chats already lost that way are back
+- A custom tool with a slash in its name ("Q/A") is no longer gone after a relaunch, and tools are listed by name instead of in an order that could change
+- An imported chat always shows up: one from a project or tool that isn't on this Mac goes to Chats, and one another profile here already has becomes a chat of your own
 - Auto-read reads only answers that just came in: pressing Stop no longer reads out the half answer, nor a failure its error, nor Undo an old one
 - A change in a big watched folder no longer holds up the window while the folder is gone through, and stopping watching one with thousands of files is quick
 - Questions asked of a few document collections are answered faster in a large library: the keyword index is built once, not for every question

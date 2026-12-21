@@ -274,6 +274,50 @@ final class StoreRobustnessTests: XCTestCase {
                        "a chat imported in this profile shows up in it")
     }
 
+    func testAChatSomeoneElseHereHasIsImportedAsOnesOwnOnce() throws {
+        let other = UUID(), me = UUID()
+        store.defaults.set(other.uuidString, forKey: "activeProfileID")
+        let theirs = saved("Trip", "Where to?")
+        let data = try JSONEncoder().encode([theirs])
+
+        store.defaults.set(me.uuidString, forKey: "activeProfileID")
+        XCTAssertEqual(store.importConversations(from: data), 1)
+        XCTAssertEqual(store.conversationsForActiveProfile().map(\.title), ["Trip"])
+        XCTAssertEqual(store.conversations.first { $0.id == theirs.id }?.profileID, other)
+        XCTAssertEqual(store.importConversations(from: data), 0, "a second import adds nothing")
+    }
+
+    func testAnImportedChatOfAnUnknownProjectOrToolIsListed() throws {
+        var convo = Conversation(title: "Elsewhere", customToolID: "Translator", projectID: UUID())
+        convo.messages.append(ChatMessage(role: .user, content: "hi"))
+        _ = store.importConversations(from: try JSONEncoder().encode([convo]))
+        XCTAssertTrue(store.conversationsForSelection(.chat).contains { $0.id == convo.id })
+    }
+
+    // MARK: - Custom tools
+
+    func testAToolWithASlashInItsNameIsKept() {
+        store.saveCustomTool(CustomTool(name: "Q/A", icon: "hammer", systemPrompt: "Answer briefly."))
+        store.saveCustomTool(CustomTool(name: "Editor", icon: "pencil", systemPrompt: "Edit."))
+        let relaunched = DataStore(baseDirectoryOverride: testDir)
+        XCTAssertEqual(relaunched.customTools.map(\.name), ["Editor", "Q/A"])
+
+        relaunched.deleteCustomTool(relaunched.customTools[1])
+        XCTAssertEqual(DataStore(baseDirectoryOverride: testDir).customTools.map(\.name), ["Editor"])
+    }
+
+    func testDeletingAToolMovesItsChatsToChats() {
+        let tool = CustomTool(name: "Translator", icon: "globe", systemPrompt: "Translate.")
+        store.saveCustomTool(tool)
+        var convo = Conversation(title: "Menu", customToolID: tool.id)
+        convo.messages.append(ChatMessage(role: .user, content: "Speisekarte"))
+        store.saveConversation(convo)
+        XCTAssertFalse(store.conversationsForSelection(.chat).contains { $0.id == convo.id })
+
+        store.deleteCustomTool(tool)
+        XCTAssertTrue(store.conversationsForSelection(.chat).contains { $0.id == convo.id })
+    }
+
     func testDecodeRejectsNonExports() {
         XCTAssertNil(DataStore.decodeConversationExport(Data("{\"a\":1}".utf8)))
         XCTAssertEqual(DataStore.decodeConversationExport(Data("[]".utf8))?.count, 0)

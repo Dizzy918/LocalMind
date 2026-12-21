@@ -71,7 +71,7 @@ struct CustomToolSettingsView: View {
         ) { tool in
             Button("Delete", role: .destructive) { dataStore.deleteCustomTool(tool) }
         } message: { _ in
-            Text("This can't be undone.")
+            Text("Its chats move to Chats; none are deleted. This can't be undone.")
         }
         .sheet(isPresented: $showingAddTool) {
             AddCustomToolView(dataStore: dataStore) {

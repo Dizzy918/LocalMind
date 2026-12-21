@@ -168,6 +168,13 @@ struct SidebarView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(AppTheme.Colors.sidebarBackground)
         .onChange(of: searchRequest) { _, _ in openSearch() }
+        // A tool deleted in Settings while its chats were showing: a new
+        // chat would have been filed under it.
+        .onChange(of: dataStore.customTools) { _, tools in
+            if case .customTool(let id) = selectedSelection, !tools.contains(where: { $0.id == id }) {
+                selectedSelection = .chat
+            }
+        }
         .sheet(isPresented: $isCreatingProject) {
             ProjectEditorView(
                 project: nil,

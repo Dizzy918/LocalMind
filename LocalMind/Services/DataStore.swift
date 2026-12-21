@@ -392,8 +392,29 @@ final class DataStore {
         guard let imported = Self.decodeConversationExport(data) else { return 0 }
 
         var added = 0
+        let me = activeProfileID()
         for var incoming in imported {
-            if let existingIndex = conversations.firstIndex(where: { $0.id == incoming.id }) {
+            // From another Mac, or a tool or project since deleted: under a
+            // heading that isn't here, a chat was in no list at all.
+            if let projectID = incoming.projectID, !projectsForActiveProfile.contains(where: { $0.id == projectID }) {
+                incoming.projectID = nil
+            }
+            if let toolID = incoming.customToolID, !customTools.contains(where: { $0.id == toolID }) {
+                incoming.customToolID = nil
+            }
+            if let me, let owner = conversations.first(where: { $0.id == incoming.id })?.profileID, owner != me {
+                // The chat is here already, in someone else's profile. The
+                // import used to go into theirs, and "Imported 1" showed
+                // nothing; it's a chat of the importer's own instead, once.
+                let messageIDs = incoming.messages.map(\.id)
+                guard !conversations.contains(where: { $0.profileID == me && $0.messages.map(\.id) == messageIDs }) else { continue }
+                var copy = incoming.copy()
+                copy.title = incoming.title
+                copy.updatedAt = incoming.updatedAt
+                copy.profileID = me
+                saveConversation(copy)
+                added += 1
+            } else if let existingIndex = conversations.firstIndex(where: { $0.id == incoming.id }) {
                 if incoming.updatedAt > conversations[existingIndex].updatedAt {
                     incoming.profileID = conversations[existingIndex].profileID
                     conversations[existingIndex] = incoming
@@ -890,7 +911,8 @@ final class DataStore {
         }
 
         focusSessions = loadItems(from: "focus_sessions")
-        customTools = loadItems(from: "custom_tools")
+        customTools = Self.sortedByName(loadItems(from: "custom_tools"))
+        freeChatsOfDeletedTools()
         agents = loadItems(from: "agents")
         agents.sort { $0.createdAt < $1.createdAt }
         promptSnippets = loadItems(from: "prompt_snippets")
@@ -987,25 +1009,55 @@ final class DataStore {
         if let index = customTools.firstIndex(where: { $0.id == tool.id }) {
             customTools[index] = tool
         } else {
-            customTools.append(tool)
+            customTools = Self.sortedByName(customTools + [tool])
         }
 
-        let url = baseDirectory
-            .appendingPathComponent("custom_tools")
-            .appendingPathComponent("\(tool.id).json")
-
+        let url = customToolURL(for: tool.id)
         if let data = try? JSONEncoder().encode(tool) {
             writeOrLog(data, to: url)
         }
     }
 
+    /// Deletes a tool. Its chats aren't deleted: they become loose chats, as
+    /// a project's do. They used to stay under the tool that was gone, where
+    /// only a search could find them.
     func deleteCustomTool(_ tool: CustomTool) {
         customTools.removeAll { $0.id == tool.id }
+        try? fileManager.removeItem(at: customToolURL(for: tool.id))
 
-        let url = baseDirectory
+        for conversation in conversations where conversation.customToolID == tool.id {
+            var freed = conversation
+            freed.customToolID = nil
+            saveConversation(freed)
+        }
+    }
+
+    /// Brings back the chats of tools deleted before that freed them. One
+    /// whose file is there but can't be read keeps its chats.
+    private func freeChatsOfDeletedTools() {
+        let known = Set(customTools.map(\.id))
+        var gone: [String: Bool] = [:]
+        for index in conversations.indices {
+            guard let toolID = conversations[index].customToolID, !known.contains(toolID) else { continue }
+            let isGone = gone[toolID] ?? !fileManager.fileExists(atPath: customToolURL(for: toolID).path)
+            gone[toolID] = isGone
+            if isGone { conversations[index].customToolID = nil }
+        }
+    }
+
+    /// Where a tool is kept. It's named after the tool, and a name with a
+    /// slash ("Q/A") pointed into a folder that doesn't exist, so the tool
+    /// was gone at the next launch.
+    private func customToolURL(for id: String) -> URL {
+        baseDirectory
             .appendingPathComponent("custom_tools")
-            .appendingPathComponent("\(tool.id).json")
-        try? fileManager.removeItem(at: url)
+            .appendingPathComponent(id.replacingOccurrences(of: "/", with: "%2F") + ".json")
+    }
+
+    /// The order tools are listed in; as read from disk, it could change
+    /// from one launch to the next.
+    private static func sortedByName(_ tools: [CustomTool]) -> [CustomTool] {
+        tools.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     // MARK: - Agents
