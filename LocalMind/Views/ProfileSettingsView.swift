@@ -594,7 +594,7 @@ extension ImportedMemory {
         return []
     }
 
-    private static func words(for value: Any) -> String {
+    nonisolated private static func words(for value: Any) -> String {
         switch value {
         case let text as String:
             return text.trimmingCharacters(in: .whitespacesAndNewlines)
