@@ -18,6 +18,12 @@ actor OllamaService: AIServiceProtocol {
     /// memory runs out. Other apps' models are theirs to manage.
     private var modelsUsed: Set<String> = []
 
+    /// Models Ollama said can't use tools, so they aren't offered them again.
+    private var modelsWithoutTools: Set<String> = []
+
+    private func canUseTools(_ model: String) -> Bool { !modelsWithoutTools.contains(model) }
+    private func noteNoTools(_ model: String) { modelsWithoutTools.insert(model) }
+
     init(baseURL: URL = URL(string: "http://localhost:11434")!, model: String = "qwen3:8b") {
         self.baseURL = baseURL
         self.selectedModel = model
@@ -126,7 +132,7 @@ actor OllamaService: AIServiceProtocol {
                     ]
 
                     // Add tools if provided (Ollama supports tools via the "tools" parameter)
-                    if let tools = tools, !tools.isEmpty {
+                    if let tools = tools, !tools.isEmpty, await self.canUseTools(actualModel) {
                         let ollamaTools = tools.map { tool -> [String: Any] in
                             [
                                 "type": "function",
@@ -157,23 +163,29 @@ actor OllamaService: AIServiceProtocol {
 
                     request.httpBody = try encodeChatRequestBody(body)
 
-                    let (bytes, response) = try await URLSession.shared.bytes(for: request)
+                    var (bytes, response) = try await URLSession.shared.bytes(for: request)
+                    var status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                    var errorBody = status == 200 ? "" : try await Self.errorBody(of: bytes)
 
-                    guard let httpResponse = response as? HTTPURLResponse else {
-                        throw AIServiceError.networkError("No HTTP response from Ollama")
+                    // Many models can't use tools, and Ollama refuses the
+                    // whole message when it's offered them: with an MCP
+                    // server on, every chat with such a model failed. It's
+                    // asked again without.
+                    if status == 400, body["tools"] != nil, ServerErrorText.refusesTools(errorBody) {
+                        await self.noteNoTools(actualModel)
+                        body.removeValue(forKey: "tools")
+                        request.httpBody = try encodeChatRequestBody(body)
+                        (bytes, response) = try await URLSession.shared.bytes(for: request)
+                        status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                        errorBody = status == 200 ? "" : try await Self.errorBody(of: bytes)
                     }
 
-                    if httpResponse.statusCode != 200 {
-                        // Try to read the error body for a useful message
-                        var errorBody = ""
-                        for try await line in bytes.serverLines {
-                            errorBody += line
-                            if errorBody.count > 500 { break }
+                    guard status == 200 else {
+                        let detail = ServerErrorText.message(in: errorBody)
+                        if status == 404 {
+                            throw AIServiceError.modelNotFound(detail ?? "Ollama doesn't have the model '\(actualModel)'.")
                         }
-                        if httpResponse.statusCode == 404 {
-                            throw AIServiceError.modelNotFound("Model '\(actualModel)' not found on Ollama. \(errorBody)")
-                        }
-                        throw AIServiceError.serverError("Ollama returned HTTP \(httpResponse.statusCode): \(errorBody)")
+                        throw AIServiceError.serverError(detail ?? "Ollama returned HTTP \(status).")
                     }
 
                     var reasoning = ReasoningTagger()
@@ -249,6 +261,16 @@ actor OllamaService: AIServiceProtocol {
                 task.cancel()
             }
         }
+    }
+
+    /// The start of what a refusal says.
+    private nonisolated static func errorBody(of bytes: URLSession.AsyncBytes) async throws -> String {
+        var body = ""
+        for try await line in bytes.serverLines {
+            body += line + "\n"
+            if body.utf8.count > 4096 { break }
+        }
+        return body
     }
 
     // MARK: - Model Management

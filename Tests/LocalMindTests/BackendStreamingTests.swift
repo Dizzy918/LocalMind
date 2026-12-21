@@ -255,6 +255,36 @@ final class OllamaStreamingTests: XCTestCase {
         XCTAssertEqual(text, "Hello")
     }
 
+    func testAModelThatCantUseToolsAnswersWithoutThem() async throws {
+        server = try ScriptedHTTPServer(handler: { _, _, body in
+            body.contains("\"tools\"")
+                ? ScriptedHTTPServer.json(#"{"error":"registry.ollama.ai/library/gemma3:4b does not support tools"}"#, status: 400)
+                : ScriptedHTTPServer.json(#"{"message":{"role":"assistant","content":"Hello"},"done":true}"#)
+        })
+        try server.start()
+        let service = OllamaService(baseURL: server.baseURL, model: "gemma3:4b")
+        let tool = AITool(id: "search", name: "search", description: "Searches", inputSchema: AnyCodable(["type": "object"]))
+        for _ in 0..<2 {
+            var text = ""
+            for try await chunk in service.streamChat(
+                messages: [ChatMessage(role: .user, content: "hi")],
+                systemPrompt: nil, modelOverride: nil, parameters: nil, tools: [tool]
+            ) {
+                if case .text(let piece) = chunk { text += piece }
+            }
+            XCTAssertEqual(text, "Hello")
+        }
+        XCTAssertEqual(server.receivedBodies.count, 3, "the second message isn't refused first")
+    }
+
+    func testOnlyARefusalOfToolsAltogetherCounts() {
+        XCTAssertTrue(ServerErrorText.refusesTools(#"{"error":"phi3 does not support tools"}"#))
+        XCTAssertTrue(ServerErrorText.refusesTools(#"{"error":{"message":"tools param requires --jinja flag"}}"#))
+        XCTAssertFalse(ServerErrorText.refusesTools(#"{"error":"Invalid schema for tool 'search'"}"#))
+        XCTAssertFalse(ServerErrorText.refusesTools(#"{"error":"context length exceeded"}"#))
+        XCTAssertFalse(ServerErrorText.refusesTools(""))
+    }
+
     func testThinkingFieldBecomesAThinkBlock() async throws {
         let service = try startServer(lines: [
             #"{"message":{"role":"assistant","content":"","thinking":"Weighing "},"done":false}"#,

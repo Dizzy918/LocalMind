@@ -186,6 +186,17 @@ nonisolated enum ServerErrorText {
         return String(trimmed.prefix(300))
     }
 
+    /// Whether a refusal says the model or server can't use tools:
+    /// "gemma3:4b does not support tools", "tools param requires --jinja
+    /// flag", "\"auto\" tool choice requires --enable-auto-tool-choice".
+    /// One about a particular tool's definition isn't that.
+    static func refusesTools(_ body: String) -> Bool {
+        guard let message = message(in: body)?.lowercased(), message.contains("tool") else { return false }
+        return message.contains("support tools") || message.contains("support tool")
+            || message.contains("tools are not supported") || message.contains("tool calling is not supported")
+            || message.contains("requires --")
+    }
+
     /// The message of an error frame inside a stream, or nil for any frame
     /// that isn't one. Only a top-level `error` key counts, so answer text
     /// that happens to mention errors is never mistaken for a failure.

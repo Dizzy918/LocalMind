@@ -311,6 +311,22 @@ final class OpenAIWireTests: XCTestCase {
         XCTAssertEqual(result.text, "All at once")
     }
 
+    func testAServerWithoutToolSupportAnswersWithoutThem() async throws {
+        server = try ScriptedHTTPServer(handler: { _, _, body in
+            body.contains("\"tools\"") || body.contains("tool_choice")
+                ? ScriptedHTTPServer.json(#"{"error":{"code":500,"message":"tools param requires --jinja flag"}}"#, status: 500)
+                : ScriptedHTTPServer.sse([#"{"choices":[{"delta":{"content":"fine"}}]}"#])
+        })
+        try server.start()
+        let service = OpenAICompatibleService(baseURL: server.baseURL, model: "test-model", displayName: "Scripted")
+        let tool = AITool(id: "read", name: "read", description: "Read a file", inputSchema: AnyCodable(["type": "object"]))
+        let result = try await collect(service.streamChat(
+            messages: [ChatMessage(role: .user, content: "hi")],
+            systemPrompt: nil, modelOverride: nil, parameters: nil, tools: [tool]
+        ))
+        XCTAssertEqual(result.text, "fine")
+    }
+
     func testOnlyARefusalOfStreamingItselfCounts() {
         XCTAssertTrue(OpenAICompatibleService.refusesStreaming(#"{"error":"Streaming isn't supported"}"#))
         XCTAssertFalse(OpenAICompatibleService.refusesStreaming(#"{"error":"Unknown field stream_options"}"#))

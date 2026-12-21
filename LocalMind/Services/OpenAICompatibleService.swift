@@ -39,6 +39,12 @@ actor OpenAICompatibleService: AIServiceProtocol {
     /// is never asked again.
     private var requestsStreamUsage = true
 
+    /// Models refused with tools, which aren't offered them again.
+    private var modelsWithoutTools: Set<String> = []
+
+    private func canUseTools(_ model: String) -> Bool { !modelsWithoutTools.contains(model) }
+    private func noteNoTools(_ model: String) { modelsWithoutTools.insert(model) }
+
     private func streamUsageEnabled() -> Bool { requestsStreamUsage }
     private func disableStreamUsage() { requestsStreamUsage = false }
 
@@ -245,7 +251,7 @@ actor OpenAICompatibleService: AIServiceProtocol {
                     ]
 
                     // Add tools if provided
-                    if let tools = tools, !tools.isEmpty {
+                    if let tools = tools, !tools.isEmpty, await self.canUseTools(actualModel) {
                         let openAITools = tools.map { tool -> [String: Any] in
                             [
                                 "type": "function",
@@ -303,6 +309,22 @@ actor OpenAICompatibleService: AIServiceProtocol {
                             (bytes, response) = try await URLSession.shared.bytes(for: request)
                             status = (response as? HTTPURLResponse)?.statusCode ?? 0
                             errorBody = ""
+                        }
+                    }
+
+                    // One that can't use tools with this model refuses the
+                    // whole message (llama.cpp without --jinja, vLLM without
+                    // a tool parser): it's asked again without them.
+                    if [400, 422, 500, 501].contains(status), body["tools"] != nil {
+                        if errorBody.isEmpty { errorBody = try await Self.errorBody(of: bytes) }
+                        if ServerErrorText.refusesTools(errorBody) {
+                            body.removeValue(forKey: "tools")
+                            body.removeValue(forKey: "tool_choice")
+                            request.httpBody = try encodeChatRequestBody(body)
+                            (bytes, response) = try await URLSession.shared.bytes(for: request)
+                            status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                            errorBody = ""
+                            if status == 200 { await self.noteNoTools(actualModel) }
                         }
                     }
 
