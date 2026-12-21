@@ -120,6 +120,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Compare Models asks the other model with the same documents, memories and agent as the original answer, and only the messages that fit; the alternative keeps its own sources
+- A chat set to one backend's model answers with the default model while another backend is connected, instead of failing every time
 - An agent asking for an Ollama model by its short name ("llava" for "llava:latest") gets that model instead of the default one
 - Agent teams: an answer opened as a chat keeps its sources, tools, model and thinking, the lines that mark a tool running are no longer copied or read by the other agents as part of the answer, and an empty answer says why
 - A chat continued in the menu bar's quick panel is answered as it would be in the main window: by its agent, with its model, project and memory. A failure there is kept in the chat, with Try Again, and a stopped answer can be continued

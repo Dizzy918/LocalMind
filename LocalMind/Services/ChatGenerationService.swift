@@ -505,6 +505,119 @@ final class ChatGenerationService {
 
     // MARK: - Generation Pipeline
 
+    /// What a chat's next answer is asked with.
+    struct PreparedRequest {
+        var systemPrompt: String
+        var messages: [ChatMessage]
+        var parameters: AIParameters
+        var sources: [MessageSource]
+        /// Earlier messages that didn't fit the context window.
+        var excludedCount: Int
+    }
+
+    /// Puts together what the next answer in `conversation` is asked with:
+    /// instructions, documents, memories, and the messages that fit. Shared
+    /// with Compare Models, whose alternative used to be asked without the
+    /// documents the original had read. nil when cancelled meanwhile.
+    func prepare(
+        _ conversation: Conversation, agent: Agent?, backend: AIBackend, assistant: String? = nil
+    ) async -> PreparedRequest? {
+        let lastUserMessage = conversation.messages.last(where: { $0.role == .user })?.content ?? ""
+        var systemPrompt = resolvedSystemPrompt(for: conversation, agent: agent, assistant: assistant)
+
+        // Retrieval-augmented generation, enabled globally or by the agent.
+        // Agents can narrow retrieval to their subscribed collections.
+        var retrievedSources: [MessageSource] = []
+        // A project that subscribes to collections implies its chats want the
+        // knowledge base even when the global toggle is off. Empty (a legacy
+        // save of "restrict to nothing") doesn't count — retrieval would treat
+        // it as unrestricted.
+        let project = dataStore.project(withID: conversation.projectID)
+        let knowledgeEnabled = UserDefaults.standard.bool(forKey: "useKnowledgeBase")
+            || (agent?.useKnowledgeBase ?? false)
+            || project?.knowledgeCollections?.isEmpty == false
+        let searchQuery = Self.retrievalQuery(from: lastUserMessage)
+        if knowledgeEnabled, !searchQuery.isEmpty {
+            let hits = await KnowledgeBaseStore.shared.retrieve(
+                searchQuery,
+                collections: agent?.knowledgeCollections ?? project?.knowledgeCollections
+            )
+            systemPrompt = KnowledgeHit.grounding(systemPrompt, in: hits)
+            retrievedSources = hits.map(\.source)
+        }
+        if Task.isCancelled { return nil }
+
+        // Cross-conversation memory: recall similar exchanges from other
+        // chats (opt-in), so "as we discussed last week" actually works.
+        if UserDefaults.standard.bool(forKey: "rememberPastChats"), !searchQuery.isEmpty {
+            let visible = Set(dataStore.conversationsForActiveProfile(includeArchived: true).map(\.id))
+            let memories = await ChatMemoryStore.shared.recall(
+                searchQuery,
+                excluding: conversation.id,
+                within: visible
+            )
+            if !memories.isEmpty {
+                let lines = memories
+                    .map { "- [\($0.title), \($0.date.formatted(date: .abbreviated, time: .omitted))] \($0.text)" }
+                    .joined(separator: "\n")
+                systemPrompt += """
+
+
+                Relevant moments from the user's past conversations (bring them up only when helpful):
+                \(lines)
+                """
+            }
+        }
+        if Task.isCancelled { return nil }
+
+        var effectiveParameters = aiManager.aiParameters
+        if let temperature = conversation.temperatureOverride ?? agent?.temperature {
+            effectiveParameters.temperature = temperature
+        }
+        // Apple's on-device model reads about 4K tokens whatever the setting
+        // says; budgeting for more sent prompts it rejected outright.
+        if backend == .appleFoundationModels {
+            effectiveParameters.contextLength = min(effectiveParameters.contextLength ?? 4096, 4096)
+        }
+
+        // Context selection: the user's message cap AND the model's token
+        // budget both apply, so a handful of huge messages can't overflow the
+        // context window (which used to silently truncate mid-prompt).
+        let contextLimit = UserDefaults.standard.integer(forKey: "contextMessageLimit")
+        let maxMessages = contextLimit > 0 ? contextLimit : 10
+        let tokenBudget = max(
+            512,
+            (effectiveParameters.contextLength ?? 4096) - TokenEstimator.estimate(systemPrompt) - 1024
+        )
+        let selection = Self.selectContext(
+            messages: conversation.messages,
+            maxMessages: maxMessages,
+            tokenBudget: tokenBudget
+        )
+        // Failure notices are for the user, not part of the conversation.
+        let recentMessages = selection.included.filter { !$0.isFailureNotice }.map(\.forModel)
+
+        // When older turns fell out of the window, stand in for them with the
+        // rolling summary (refreshed in the background after each answer).
+        if selection.excludedCount > 0,
+           let summary = conversation.contextSummary,
+           conversation.summarizedMessageCount > 0 {
+            systemPrompt += """
+
+
+            Earlier in this conversation (summary of older messages that no longer fit the context window):
+            \(summary)
+            """
+        }
+        return PreparedRequest(
+            systemPrompt: systemPrompt,
+            messages: recentMessages,
+            parameters: effectiveParameters,
+            sources: retrievedSources,
+            excludedCount: selection.excludedCount
+        )
+    }
+
     private func run(conversationID: UUID, oneShotModel: String?, assistant: String?) async {
         guard var conversation = dataStore.conversations.first(where: { $0.id == conversationID }) else {
             endLive(conversationID)
@@ -562,96 +675,16 @@ final class ChatGenerationService {
         }
         if Task.isCancelled { return }
 
-        var systemPrompt = resolvedSystemPrompt(for: conversation, agent: agent, assistant: assistant)
-
-        // Retrieval-augmented generation, enabled globally or by the agent.
-        // Agents can narrow retrieval to their subscribed collections.
-        var retrievedSources: [MessageSource] = []
-        // A project that subscribes to collections implies its chats want the
-        // knowledge base even when the global toggle is off. Empty (a legacy
-        // save of "restrict to nothing") doesn't count — retrieval would treat
-        // it as unrestricted.
-        let project = dataStore.project(withID: conversation.projectID)
-        let knowledgeEnabled = UserDefaults.standard.bool(forKey: "useKnowledgeBase")
-            || (agent?.useKnowledgeBase ?? false)
-            || project?.knowledgeCollections?.isEmpty == false
-        let searchQuery = Self.retrievalQuery(from: lastUserMessage)
-        if knowledgeEnabled, !searchQuery.isEmpty {
-            let hits = await KnowledgeBaseStore.shared.retrieve(
-                searchQuery,
-                collections: agent?.knowledgeCollections ?? project?.knowledgeCollections
-            )
-            systemPrompt = KnowledgeHit.grounding(systemPrompt, in: hits)
-            retrievedSources = hits.map(\.source)
-        }
-        if Task.isCancelled { return }
-
-        // Cross-conversation memory: recall similar exchanges from other
-        // chats (opt-in), so "as we discussed last week" actually works.
-        if UserDefaults.standard.bool(forKey: "rememberPastChats"), !searchQuery.isEmpty {
-            let visible = Set(dataStore.conversationsForActiveProfile(includeArchived: true).map(\.id))
-            let memories = await ChatMemoryStore.shared.recall(
-                searchQuery,
-                excluding: conversationID,
-                within: visible
-            )
-            if !memories.isEmpty {
-                let lines = memories
-                    .map { "- [\($0.title), \($0.date.formatted(date: .abbreviated, time: .omitted))] \($0.text)" }
-                    .joined(separator: "\n")
-                systemPrompt += """
-
-
-                Relevant moments from the user's past conversations (bring them up only when helpful):
-                \(lines)
-                """
-            }
-        }
-        if Task.isCancelled { return }
-
-        var effectiveParameters = aiManager.aiParameters
-        if let temperature = conversation.temperatureOverride ?? agent?.temperature {
-            effectiveParameters.temperature = temperature
-        }
-        // Apple's on-device model reads about 4K tokens whatever the setting
-        // says; budgeting for more sent prompts it rejected outright.
-        if service.backend == .appleFoundationModels {
-            effectiveParameters.contextLength = min(effectiveParameters.contextLength ?? 4096, 4096)
-        }
-
-        // Context selection: the user's message cap AND the model's token
-        // budget both apply, so a handful of huge messages can't overflow the
-        // context window (which used to silently truncate mid-prompt).
-        let contextLimit = UserDefaults.standard.integer(forKey: "contextMessageLimit")
-        let maxMessages = contextLimit > 0 ? contextLimit : 10
-        let tokenBudget = max(
-            512,
-            (effectiveParameters.contextLength ?? 4096) - TokenEstimator.estimate(systemPrompt) - 1024
-        )
-        let selection = Self.selectContext(
-            messages: conversation.messages,
-            maxMessages: maxMessages,
-            tokenBudget: tokenBudget
-        )
-        // Failure notices are for the user, not part of the conversation.
-        let recentMessages = selection.included.filter { !$0.isFailureNotice }.map(\.forModel)
-
-        // When older turns fell out of the window, stand in for them with the
-        // rolling summary (refreshed in the background after each answer).
-        if selection.excludedCount > 0,
-           let summary = conversation.contextSummary,
-           conversation.summarizedMessageCount > 0 {
-            systemPrompt += """
-
-
-            Earlier in this conversation (summary of older messages that no longer fit the context window):
-            \(summary)
-            """
-        }
+        guard let request = await prepare(conversation, agent: agent, backend: service.backend, assistant: assistant) else { return }
+        let retrievedSources = request.sources
 
         // Model resolution, most specific first: one-shot > conversation pin >
         // agent pin > global.
-        let effectiveModel = chosenModel ?? aiManager.model(for: agent, on: service)
+        // A chat's pin that the connected backend doesn't have gives way: it
+        // was picked while another was connected, and every answer failed.
+        let knownModels = aiManager.allAvailableModelIDs
+        let pinned = knownModels.isEmpty || isOffered ? chosenModel : nil
+        let effectiveModel = pinned ?? aiManager.model(for: agent, on: service)
 
         // Tools: agents can disable them outright or limit them to a named
         // subset. MCP execution is backend-independent, so cross-backend
@@ -670,10 +703,10 @@ final class ChatGenerationService {
             // Tool calls are approval-gated downstream in MCPService.callTool.
             let outcome = try await aiManager.streamChatWithTools(
                 service: service,
-                messages: recentMessages,
-                systemPrompt: systemPrompt,
+                messages: request.messages,
+                systemPrompt: request.systemPrompt,
                 modelOverride: effectiveModel,
-                parameters: effectiveParameters,
+                parameters: request.parameters,
                 tools: tools,
                 shouldContinue: { !Task.isCancelled },
                 onToolRuns: { runs in
@@ -749,7 +782,7 @@ final class ChatGenerationService {
                         // if older messages have fallen out of the window.
                         let finished = conversation
                         Task { await ChatMemoryStore.shared.indexConversation(finished) }
-                        scheduleRollingSummary(conversationID: conversationID, excludedCount: selection.excludedCount)
+                        scheduleRollingSummary(conversationID: conversationID, excludedCount: request.excludedCount)
                     }
                 } else {
                     // Nothing to show. Saving nothing left the user's message

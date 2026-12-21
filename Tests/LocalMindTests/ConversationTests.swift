@@ -279,6 +279,20 @@ final class AppAppearanceTests: XCTestCase {
         XCTAssertEqual(swapped.addingVersion("Third", reasoning: nil, model: nil).variants, ["First take", "Second take", "Third"])
     }
 
+    func testAComparedAnswerShowsItsOwnSourcesAndNoneOfTheOriginalsTools() {
+        var original = ChatMessage(role: .assistant, content: "First take")
+        original.toolRuns = [ToolRun(name: "search", arguments: "{}", result: "found", isError: false, seconds: 1)]
+        var details = AnswerDetails()
+        details.modelUsed = "qwen"
+        details.sources = [MessageSource(documentName: "Notes.pdf", snippet: "…")]
+        var answer = original.addingVersion("Second take", details: details)
+        XCTAssertNil(answer.toolRuns)
+        XCTAssertEqual(answer.sources?.first?.documentName, "Notes.pdf")
+        answer.showVersion(at: 0)
+        XCTAssertEqual(answer.toolRuns?.first?.name, "search")
+        XCTAssertNil(answer.sources)
+    }
+
     func testSwitchingVersionsBringsBackWhatEachCameWith() throws {
         var original = ChatMessage(role: .assistant, content: "First take")
         original.modelUsed = "llama3"

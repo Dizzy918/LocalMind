@@ -520,6 +520,27 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertEqual(last?.agentEmoji, "🧪")
     }
 
+    func testAPreparedRequestIsWhatTheChatIsAnsweredWith() async throws {
+        let agent = Agent(name: "TestCoder", emoji: "🧪", systemPrompt: "You are TestCoder.", temperature: 0.25)
+        dataStore.saveAgent(agent)
+        var conversation = Conversation(messages: [
+            ChatMessage(role: .user, content: "One"),
+            ChatMessage(role: .assistant, content: "⚠️ Couldn't reach Ollama"),
+            ChatMessage(role: .user, content: "Two")
+        ], agentID: agent.id)
+        conversation.temperatureOverride = 0.9
+
+        let prepared = await generationService.prepare(conversation, agent: agent, backend: .ollama)
+        let request = try XCTUnwrap(prepared)
+        XCTAssertEqual(request.messages.map(\.content), ["One", "Two"])
+        XCTAssertTrue(request.systemPrompt.contains("You are TestCoder."))
+        XCTAssertEqual(request.parameters.temperature, 0.9, "the chat's own creativity comes before its agent's")
+        XCTAssertTrue(request.sources.isEmpty)
+
+        let apple = await generationService.prepare(conversation, agent: agent, backend: .appleFoundationModels)
+        XCTAssertLessThanOrEqual(try XCTUnwrap(apple?.parameters.contextLength), 4096)
+    }
+
     func testToolCallsWithNoToolBackendAreAnsweredAsErrors() async {
         let calls = [
             AIToolCall(id: "1", name: "search", arguments: "{}"),

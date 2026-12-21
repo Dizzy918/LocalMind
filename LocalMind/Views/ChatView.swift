@@ -329,16 +329,21 @@ struct ChatView: View {
             ModelCompareView(
                 request: request,
                 aiManager: aiManager,
+                generationService: generationService,
                 candidateModels: aiManager.allAvailableModelIDs,
-                onReplace: { newText, model in
+                onReplace: { newText, details in
                     if let idx = conversation.messages.firstIndex(where: { $0.id == request.messageID }) {
                         // The answer moves to its own text field and its
                         // reasoning to the disclosure, like any other answer.
                         // It's added as a new version: it used to overwrite
                         // the original, which was then gone for good.
+                        // With its own sources, and none of the tools the
+                        // original ran.
                         let (reasoning, answer) = newText.separatingThinkBlocks
+                        var details = details
+                        details.reasoning = reasoning
                         conversation.messages[idx] = conversation.messages[idx]
-                            .addingVersion(answer, reasoning: reasoning, model: model)
+                            .addingVersion(answer, details: details)
                         conversation.updatedAt = Date()
                     }
                     comparison = nil
@@ -2051,17 +2056,16 @@ struct ChatView: View {
     /// identical prompt. The result is non-destructive until the user chooses.
     private func startComparison(for message: ChatMessage) {
         guard let index = conversation.messages.firstIndex(where: { $0.id == message.id }) else { return }
-        let contextLimit = UserDefaults.standard.integer(forKey: "contextMessageLimit")
-        let limit = contextLimit > 0 ? contextLimit : 10
-        // As the chat itself sends it: without failure notices or stop notes.
-        let context = conversation.messages[..<index].suffix(limit)
-            .filter { !$0.isFailureNotice }
-            .map(\.forModel)
+        // The chat as it was when the answer was asked for.
+        var upToQuestion = conversation
+        upToQuestion.messages = Array(conversation.messages[..<index])
+        if upToQuestion.summarizedMessageCount > index { upToQuestion.contextSummary = nil }
+        // The agent that wrote it, which auto-routing may have picked.
+        let agent = message.agentName.flatMap { name in dataStore.agents.first { $0.name == name } } ?? currentAgent
         comparison = ModelComparisonRequest(
             messageID: message.id,
-            contextMessages: context,
-            systemPrompt: generationService.resolvedSystemPrompt(for: conversation, agent: currentAgent),
-            temperature: conversation.temperatureOverride ?? currentAgent?.temperature,
+            conversation: upToQuestion,
+            agent: agent,
             originalContent: message.content
         )
     }
@@ -2857,11 +2861,9 @@ struct SystemPromptEditor: View {
 struct ModelComparisonRequest: Identifiable {
     let id = UUID()
     let messageID: UUID
-    let contextMessages: [ChatMessage]
-    let systemPrompt: String
-    /// The chat's or its agent's own creativity; nil is the one in Settings.
-    /// It was left out, so the two answers weren't made alike.
-    let temperature: Double?
+    /// The chat up to the question being answered.
+    let conversation: Conversation
+    let agent: Agent?
     let originalContent: String
 }
 
@@ -2870,9 +2872,10 @@ struct ModelComparisonRequest: Identifiable {
 struct ModelCompareView: View {
     let request: ModelComparisonRequest
     let aiManager: AIServiceManager
+    let generationService: ChatGenerationService
     let candidateModels: [String]
-    /// The alternative's full text (reasoning included) and the model that wrote it.
-    let onReplace: (String, String) -> Void
+    /// The alternative's full text (reasoning included) and what it came with.
+    let onReplace: (String, AnswerDetails) -> Void
     let onClose: () -> Void
 
     @State private var selectedModel: String = ""
@@ -2881,7 +2884,7 @@ struct ModelCompareView: View {
     @State private var didFinish = false
     /// The alternative ended in an error, so there's nothing to adopt.
     @State private var didFail = false
-    @State private var altModel = ""
+    @State private var altDetails = AnswerDetails()
     @State private var genTask: Task<Void, Never>?
 
     var body: some View {
@@ -2938,7 +2941,7 @@ struct ModelCompareView: View {
             HStack {
                 Spacer()
                 Button("Keep current", action: onClose)
-                Button("Use alternative") { onReplace(altContent, altModel) }
+                Button("Use alternative") { onReplace(altContent, altDetails) }
                     .buttonStyle(.borderedProminent)
                     .help("Show the alternative in place of this answer; the original stays a click away in ‹ ›")
                     .disabled(altAnswer.isEmpty || isGenerating || !didFinish || didFail)
@@ -2984,22 +2987,27 @@ struct ModelCompareView: View {
         didFinish = false
         didFail = false
         let model = selectedModel
-        altModel = model
+        altDetails = AnswerDetails()
+        altDetails.modelUsed = model
         genTask = Task {
             guard let service = aiManager.currentService else {
                 isGenerating = false
                 return
             }
-            var parameters = aiManager.aiParameters
-            if let temperature = request.temperature { parameters.temperature = temperature }
+            // Asked as the chat asks: with the documents the original had
+            // read, and only the messages that fit.
+            guard let prepared = await generationService.prepare(
+                request.conversation, agent: request.agent, backend: service.backend
+            ), !Task.isCancelled else { return }
+            if !prepared.sources.isEmpty { altDetails.sources = prepared.sources }
             aiManager.beginRequest()
             defer { aiManager.endRequest() }
             do {
                 for try await chunk in service.streamChat(
-                    messages: request.contextMessages,
-                    systemPrompt: request.systemPrompt,
+                    messages: prepared.messages,
+                    systemPrompt: prepared.systemPrompt,
                     modelOverride: model,
-                    parameters: parameters,
+                    parameters: prepared.parameters,
                     tools: nil
                 ) {
                     if Task.isCancelled { break }

@@ -180,6 +180,13 @@ nonisolated struct ChatMessage: Identifiable, Codable, Sendable {
     /// This answer with `answer` added as its newest version and shown; the
     /// earlier ones stay a click away in the ‹ › navigator. The stats and
     /// model were the replaced answer's.
+    func addingVersion(_ answer: String, details: AnswerDetails) -> ChatMessage {
+        var message = addingVersion(answer, reasoning: details.reasoning, model: details.modelUsed)
+        message.sources = details.sources
+        message.toolRuns = details.toolRuns
+        return message
+    }
+
     func addingVersion(_ answer: String, reasoning: String?, model: String?) -> ChatMessage {
         let earlier = versions
         var message = self
