@@ -38,9 +38,50 @@ final class MCPSlugTests: XCTestCase {
         XCTAssertEqual(MCPService.slug("///"), "server")
     }
 
-    func testUnicodeLettersAreKept() {
-        // `isLetter`/`isNumber` are Unicode-aware; "Café" -> "café".
-        XCTAssertEqual(MCPService.slug("Café"), "café")
+    func testOtherLettersAreSpelledInPlainOnes() {
+        XCTAssertEqual(MCPService.slug("Café"), "cafe")
+        let cyrillic = MCPService.slug("Бележки")
+        XCTAssertNotEqual(cyrillic, "server")
+        XCTAssertTrue(cyrillic.allSatisfy { $0.isASCII })
+    }
+
+    func testServersWithTheSameSlugGetDifferentPrefixes() {
+        let names = ["My Notes", "my-notes", "Memory"]
+        let prefixes = MCPService.toolPrefixes(for: names)
+        XCTAssertEqual(prefixes["My Notes"], "my-notes")
+        XCTAssertEqual(prefixes["Memory"], "memory")
+        XCTAssertNotEqual(prefixes["my-notes"], "my-notes")
+        XCTAssertEqual(prefixes, MCPService.toolPrefixes(for: names))
+    }
+
+    func testToolNamesAreOnesAnyServerAccepts() {
+        XCTAssertEqual(MCPService.exposedName(prefix: "memory", tool: "read_graph"), "memory__read_graph")
+        XCTAssertEqual(MCPService.exposedName(prefix: "browser", tool: "page.click/now"), "browser__page_click_now")
+
+        let long = String(repeating: "a", count: 90)
+        let first = MCPService.exposedName(prefix: "s", tool: long + "1")
+        let second = MCPService.exposedName(prefix: "s", tool: long + "2")
+        XCTAssertEqual(first.count, 64)
+        XCTAssertNotEqual(first, second)
+    }
+
+    func testAToolWhoseNameIsTakenGetsAnother() {
+        let name = MCPService.exposedName(prefix: "s", tool: "a.b") { $0 == "s__a_b" }
+        XCTAssertNotEqual(name, "s__a_b")
+        XCTAssertTrue(name.hasPrefix("s__a_b_"))
+    }
+
+    func testForgettingAServersApprovalsLeavesTheOthers() {
+        let kept = MCPService.approvals(["notes__read", "notes-2__read", "memory__read"], withoutPrefix: "notes")
+        XCTAssertEqual(kept, ["notes-2__read", "memory__read"])
+    }
+
+    func testAKeyDoesNotMakeItAnotherServer() {
+        let old = MCPServerConfig(name: "s", transport: .http(url: "https://a.example/mcp", headers: [:]), enabled: true)
+        let rekeyed = MCPServerConfig(name: "s", transport: .http(url: "https://a.example/mcp ", headers: ["X": "1"]), enabled: true)
+        let moved = MCPServerConfig(name: "s", transport: .http(url: "https://b.example/mcp", headers: [:]), enabled: true)
+        XCTAssertEqual(MCPService.origin(of: old), MCPService.origin(of: rekeyed))
+        XCTAssertNotEqual(MCPService.origin(of: old), MCPService.origin(of: moved))
     }
 }
 

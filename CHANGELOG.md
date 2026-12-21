@@ -118,6 +118,10 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- MCP tools with a dot, a slash or a very long name, and servers named in another script or with accents, work with LM Studio and other OpenAI-style servers, which refused the whole message over one such name
+- Two MCP servers whose names differ only in capitals or punctuation keep their tools, and what you've allowed them, apart
+- Removing an MCP server, or pointing it at something else, also forgets which of its tools were always allowed; another server added under the same name used to run them unasked
+- The model gets its MCP tools in the same order every time, so it doesn't have to read the start of a chat again after a relaunch; and a tool switched off while the list was loading stays off
 - Apple Intelligence passes tools their arguments reliably, knows about nested values and fixed choices, and no longer runs a tool with nothing when its arguments can't be read
 - Settings → AI Backend → Preferred Backend has an **Automatic** choice. It showed Apple Intelligence when nothing had been picked, whatever was connected, and there was no way back to automatic
 - Several tool calls sent at once to a server you signed in to refresh an expired sign-in once, not once each, which some servers answer by signing you out

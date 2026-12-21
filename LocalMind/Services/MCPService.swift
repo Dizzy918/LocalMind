@@ -32,6 +32,7 @@ final class MCPService {
     /// the exposed name — that's how the old `_`-split broke when a server
     /// name happened to contain an underscore.
     private var toolRoute: [String: (serverName: String, originalName: String)] = [:]
+    @ObservationIgnored private let toolRefreshes = LatestTicket()
 
     /// Per-server set of *raw* tool names the user has hidden. Filtered
     /// out of `availableTools` (so the model never sees them) but the
@@ -172,6 +173,29 @@ final class MCPService {
     func forgetApprovals(ofProfile id: UUID) {
         guard autoApprovedByProfile.removeValue(forKey: id.uuidString) != nil else { return }
         saveAutoApprovedTools()
+    }
+
+    /// Drops every profile's standing approvals for one server's tools. They
+    /// used to outlive the server: another one added later under the same
+    /// name could run its tools without ever having been asked about.
+    private func forgetApprovals(ofServer serverName: String) {
+        guard let prefix = Self.toolPrefixes(for: serverConfigs.map(\.name))[serverName] else { return }
+        let before = autoApprovedByProfile
+        autoApprovedByProfile = before.mapValues { Self.approvals($0, withoutPrefix: prefix) }
+        if autoApprovedByProfile != before { saveAutoApprovedTools() }
+    }
+
+    nonisolated static func approvals(_ names: Set<String>, withoutPrefix prefix: String) -> Set<String> {
+        names.filter { !$0.hasPrefix("\(prefix)__") }
+    }
+
+    /// What a server runs or where it is: changing it makes it another
+    /// server, whatever it's called. Keys and headers don't count.
+    nonisolated static func origin(of config: MCPServerConfig) -> [String] {
+        switch config.transport {
+        case .stdio(let command, let args, _): return [command] + args
+        case .http(let url, _): return [url.trimmingCharacters(in: .whitespaces)]
+        }
     }
 
     /// Revoke the signed-in profile's standing approvals so each tool must be
@@ -419,6 +443,9 @@ final class MCPService {
             if Self.address(of: serverConfigs[existingIndex]) != Self.address(of: config) {
                 MCPOAuthService.shared.forget(serverName: config.name)
             }
+            if Self.origin(of: serverConfigs[existingIndex]) != Self.origin(of: config) {
+                forgetApprovals(ofServer: config.name)
+            }
             serverConfigs[existingIndex] = config
         } else {
             serverConfigs.append(config)
@@ -450,6 +477,9 @@ final class MCPService {
 
     func removeServer(_ config: MCPServerConfig) async {
         await disconnect(config: config)
+        // While its name is still in the list, which decides the prefix its
+        // tools were approved under.
+        forgetApprovals(ofServer: config.name)
         serverConfigs.removeAll { $0.name == config.name }
         // Its sign-in goes with it, or a server added later under the same
         // name, wherever it points, would be sent this one's token.
@@ -468,15 +498,22 @@ final class MCPService {
         var enabledTools: [MCPTool] = []
         var allByServer: [String: [MCPTool]] = [:]
         var route: [String: (serverName: String, originalName: String)] = [:]
-        for (serverName, client) in clients {
+        let ticket = toolRefreshes.issue()
+        // In the order the servers are listed, not the dictionary's, which
+        // differs from launch to launch: the tools open every prompt, so a
+        // new order made the model read the whole prompt again.
+        let serverNames = serverConfigs.map(\.name)
+        let prefixes = Self.toolPrefixes(for: serverNames)
+        for serverName in serverNames {
+            guard let client = clients[serverName] else { continue }
             if case .connected = await client.connectionState {
                 do {
                     let tools = try await client.listTools()
                     allByServer[serverName] = tools
-                    let slug = Self.slug(serverName)
+                    let prefix = prefixes[serverName] ?? Self.slug(serverName)
                     let disabled = disabledTools[serverName] ?? []
                     for tool in tools {
-                        let exposedName = "\(slug)__\(tool.name)"
+                        let exposedName = Self.exposedName(prefix: prefix, tool: tool.name) { route[$0] != nil }
                         // Always populate the route map so callTool works for
                         // any tool the user re-enables without needing a full
                         // refresh — only the *advertised* list is filtered.
@@ -493,6 +530,9 @@ final class MCPService {
                 }
             }
         }
+        // A refresh started since then saw a newer state. Finishing after it,
+        // this one would bring back a tool that was just turned off.
+        guard toolRefreshes.isLatest(ticket) else { return }
         availableTools = enabledTools
         toolRoute = route
         allToolsByServer = allByServer
@@ -716,24 +756,72 @@ final class MCPService {
         return arguments.keys.sorted().joined(separator: ", ")
     }
 
-    /// Lowercase, hyphen-separated, alphanumeric-and-hyphen only — produces
-    /// model-safe tool name prefixes from human-readable server names like
-    /// "Brave Search" → "brave-search".
+    /// The longest function name OpenAI-style servers accept.
+    nonisolated static let maxToolNameLength = 64
+
+    /// The tool name prefix of each server, given all of them in the order
+    /// they were added. Two names that come down to the same slug ("My
+    /// Notes", "my-notes") used to share one: whichever was listed last took
+    /// the other's calls, and its "always allow" approvals. The later one
+    /// now gets a mark of its own.
+    nonisolated static func toolPrefixes(for serverNames: [String]) -> [String: String] {
+        var prefixes: [String: String] = [:]
+        var taken = Set<String>()
+        for name in serverNames where prefixes[name] == nil {
+            var prefix = slug(name)
+            if taken.contains(prefix) { prefix += "-\(mark(name))" }
+            taken.insert(prefix)
+            prefixes[name] = prefix
+        }
+        return prefixes
+    }
+
+    /// The name the model calls a tool by. Servers may use dots, slashes and
+    /// any length in tool names, but OpenAI-style servers take only letters,
+    /// digits, _ and -, up to 64 of them, and refuse the whole request over
+    /// one name that breaks that.
+    nonisolated static func exposedName(prefix: String, tool: String, isTaken: (String) -> Bool = { _ in false }) -> String {
+        let safe = String(tool.unicodeScalars.map { isNameSafe($0) || $0 == "_" || $0 == "-" ? Character($0) : "_" })
+        let name = "\(prefix)__\(safe)"
+        if name.count <= maxToolNameLength, !isTaken(name) { return name }
+        let suffix = "_\(mark(tool))"
+        return String(name.prefix(maxToolNameLength - suffix.count)) + suffix
+    }
+
+    nonisolated private static func isNameSafe(_ scalar: Unicode.Scalar) -> Bool {
+        scalar.isASCII && scalar.properties.isAlphabetic || ("0"..."9").contains(scalar)
+    }
+
+    /// Eight hex digits that are always the same for the same text, unlike
+    /// `hashValue` (FNV-1a).
+    nonisolated private static func mark(_ text: String) -> String {
+        let hash = text.utf8.reduce(UInt32(2_166_136_261)) { ($0 ^ UInt32($1)) &* 16_777_619 }
+        let hex = String(hash, radix: 16)
+        return String(repeating: "0", count: 8 - hex.count) + hex
+    }
+
+    /// Lowercase, hyphen-separated, plain letters, digits and hyphens only —
+    /// produces model-safe tool name prefixes from human-readable server
+    /// names like "Brave Search" → "brave-search". Other scripts are spelled
+    /// in Latin letters and accents dropped, as OpenAI-style servers refuse
+    /// them in a tool's name.
     nonisolated static func slug(_ name: String) -> String {
-        let lowered = name.lowercased()
+        let latin = name.applyingTransform(.toLatin, reverse: false) ?? name
+        let lowered = latin.folding(options: .diacriticInsensitive, locale: nil).lowercased()
         var out = ""
         var lastWasHyphen = false
         for scalar in lowered.unicodeScalars {
-            let c = Character(scalar)
-            if c.isLetter || c.isNumber {
-                out.append(c)
+            if isNameSafe(scalar) {
+                out.append(Character(scalar))
                 lastWasHyphen = false
             } else if !lastWasHyphen {
                 out.append("-")
                 lastWasHyphen = true
             }
         }
-        let trimmed = out.trimmingCharacters(in: CharacterSet(charactersIn: "-"))
+        // Room is left for the tool's own name.
+        let trimmed = String(out.trimmingCharacters(in: CharacterSet(charactersIn: "-")).prefix(32))
+            .trimmingCharacters(in: CharacterSet(charactersIn: "-"))
         return trimmed.isEmpty ? "server" : trimmed
     }
 
