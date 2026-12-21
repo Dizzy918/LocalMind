@@ -118,6 +118,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- With a search open in a long history, the sidebar no longer searches everything again each time it's redrawn
 - Sidebar search shows where it found a chat when the first word you typed is only in its title
 - A long answer coming in no longer makes the rest of the chat slower to scroll
 - MCP tools with a dot, a slash or a very long name, and servers named in another script or with accents, work with LM Studio and other OpenAI-style servers, which refused the whole message over one such name

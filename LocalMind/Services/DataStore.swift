@@ -24,7 +24,13 @@ import os
 ///   - **Full-text search** — case-insensitive substring search over the loaded conversations
 @Observable
 final class DataStore {
-    private(set) var conversations: [Conversation] = []
+    private(set) var conversations: [Conversation] = [] {
+        didSet { lastSearch = nil }
+    }
+    /// The last search and what it found, until a chat changes. The sidebar
+    /// asks again whenever it's drawn, for a hover or an unread dot too, and
+    /// each time read the whole history through.
+    @ObservationIgnored private var lastSearch: (terms: [String], profile: UUID?, found: [Conversation])?
     private(set) var focusSessions: [FocusSession] = []
     private(set) var customTools: [CustomTool] = []
     private(set) var agents: [Agent] = []
@@ -496,6 +502,16 @@ final class DataStore {
             }
     }
 
+    /// How many chats the sidebar lists under a project. Counted rather than
+    /// listed and sorted: it's asked for each project on every redraw.
+    func conversationCount(inProject projectID: UUID) -> Int {
+        let activeID = activeProfileID()
+        return conversations.reduce(0) { count, conversation in
+            conversation.projectID == projectID && conversation.profileID == activeID
+                && !conversation.isArchived && !conversation.messages.isEmpty ? count + 1 : count
+        }
+    }
+
     /// Every conversation the active profile can see, newest first, regardless
     /// of which tool or project it belongs to.
     ///
@@ -710,13 +726,21 @@ final class DataStore {
         guard !terms.isEmpty else { return [] }
 
         let activeID = activeProfileID()
+        // Read even when the last search is reused: it's what has the view
+        // drawn again when a chat changes.
+        let conversations = self.conversations
+        if let lastSearch, lastSearch.terms == terms, lastSearch.profile == activeID {
+            return lastSearch.found
+        }
         // Search must stay within the active profile — otherwise profile A
         // could surface profile B's chats. Mirrors conversationsForSelection.
         // Checked first: it's cheap, and other profiles' messages needn't
         // be searched at all.
         let candidates = conversations.filter { $0.profileID == activeID }
-        return Self.matching(candidates, terms: terms)
+        let found = Self.matching(candidates, terms: terms)
             .sorted { $0.updatedAt > $1.updatedAt }
+        lastSearch = (terms, activeID, found)
+        return found
     }
 
     /// The conversations whose title or messages hold every term. It runs on

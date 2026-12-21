@@ -103,6 +103,20 @@ final class ProjectTests: XCTestCase {
         XCTAssertEqual(projectList.map(\.id), [inProject.id])
     }
 
+    func testProjectCountMatchesItsList() {
+        let project = Project(name: "Work")
+        dataStore.saveProject(project)
+        let hello = [ChatMessage(role: .user, content: "hi")]
+        let shown = Conversation(title: "Shown", messages: hello, projectID: project.id)
+        let archived = Conversation(title: "Archived", messages: hello, projectID: project.id)
+        for chat in [shown, archived, Conversation(title: "Elsewhere", messages: hello)] {
+            dataStore.saveConversation(chat)
+        }
+        dataStore.toggleArchive(archived)
+        XCTAssertEqual(dataStore.conversationCount(inProject: project.id), 1)
+        XCTAssertEqual(dataStore.conversationsForSelection(.project(project.id)).count, 1)
+    }
+
     @MainActor
     func testProjectsKeepToTheirProfile() {
         let alice = UUID(), bob = UUID()

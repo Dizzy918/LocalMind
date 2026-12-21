@@ -115,6 +115,22 @@ final class StoreRobustnessTests: XCTestCase {
         XCTAssertEqual(store.searchSnippet(for: convo, query: " résumé"), "I updated my résumé and the cover letter today.")
     }
 
+    /// The last search is kept for redraws; it mustn't outlive a change.
+    func testARepeatedSearchSeesWhatChanged() {
+        let first = saved("Trip", "Kyoto in spring")
+        XCTAssertEqual(store.searchConversations(query: "kyoto").map(\.id), [first.id])
+        XCTAssertEqual(store.searchConversations(query: "kyoto").map(\.id), [first.id])
+
+        let second = saved("Food", "Where to eat in Kyoto")
+        XCTAssertEqual(Set(store.searchConversations(query: "kyoto").map(\.id)), [first.id, second.id])
+
+        store.deleteConversation(first)
+        XCTAssertEqual(store.searchConversations(query: "kyoto").map(\.id), [second.id])
+
+        store.renameConversation(second, to: "Osaka")
+        XCTAssertEqual(store.searchConversations(query: "kyoto").first?.title, "Osaka")
+    }
+
     func testSearchTermsWithRegexMetacharactersAreLiteral() {
         _ = saved("Regexy", "cost is $5.00 (approx) [see notes] a+b")
         // These must be treated as text, not patterns — and must not throw.

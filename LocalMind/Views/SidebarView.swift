@@ -558,7 +558,7 @@ struct SidebarView: View {
                         .foregroundStyle(isSelected ? AppTheme.Colors.textPrimary : AppTheme.Colors.textSecondary)
                         .lineLimit(1)
                     Spacer()
-                    let count = dataStore.conversationsForSelection(.project(project.id)).count
+                    let count = dataStore.conversationCount(inProject: project.id)
                     if count > 0 {
                         Text("\(count)")
                             .font(AppTheme.Typography.captionSecondary)
