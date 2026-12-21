@@ -668,7 +668,27 @@ final class AIServiceManager {
     /// without announcing: with nothing connected it re-detects every few
     /// seconds, and the status line used to flash "Checking AI
     /// availability..." each time.
+    ///
+    /// Only the detection started last connects anything. Changing the
+    /// backend or address while one was still probing left two running, and
+    /// whichever finished last won: often the slow one, with the old choice.
     private func detect(announcing: Bool) async {
+        let ticket = detections.issue()
+        var awaited = Task { await connect(announcing: announcing) { self.detections.isLatest(ticket) } }
+        latestDetection = awaited
+        await awaited.value
+        // Overtaken: callers go on to use what's connected, so they wait for
+        // the one that decides it.
+        while let newer = latestDetection, newer != awaited {
+            awaited = newer
+            await awaited.value
+        }
+    }
+
+    @ObservationIgnored private let detections = LatestTicket()
+    @ObservationIgnored private var latestDetection: Task<Void, Never>?
+
+    private func connect(announcing: Bool, isCurrent: () -> Bool) async {
         if announcing {
             isCheckingAvailability = true
             statusMessage = "Checking AI availability..."
@@ -684,6 +704,7 @@ final class AIServiceManager {
             switch preferred {
             case .appleFoundationModels:
                 if let apple = appleService, await apple.checkAvailability() {
+                    guard isCurrent() else { return }
                     currentService = apple
                     currentBackend = .appleFoundationModels
                     statusMessage = "Connected to Apple Intelligence"
@@ -693,10 +714,12 @@ final class AIServiceManager {
             case .ollama:
                 if await ollamaService.checkAvailability() {
                     await ollamaService.setModel(selectedOllamaModel)
+                    guard isCurrent() else { return }
                     currentService = ollamaService
                     currentBackend = .ollama
                     statusMessage = "Connected to Ollama (\(selectedOllamaModel))"
                     await loadOllamaModels()
+                    guard isCurrent() else { return }
                     isCheckingAvailability = false
                     return
                 }
@@ -704,11 +727,13 @@ final class AIServiceManager {
                 if let service = createOpenAIService(),
                    await probeConfigured(service) {
                     await service.setModel(selectedOpenAIModel)
+                    guard isCurrent() else { return }
                     openAIService = service
                     currentService = service
                     currentBackend = .openAICompatible
                     statusMessage = "Connected to \(openAIServerName)"
                     await loadOpenAIModels(service)
+                    guard isCurrent() else { return }
                     isCheckingAvailability = false
                     return
                 }
@@ -717,18 +742,23 @@ final class AIServiceManager {
             }
         }
 
+        guard isCurrent() else { return }
+
         // 2. Auto-detect: Apple Intelligence → Ollama → OpenAI-compatible → none.
         if let apple = appleService, await apple.checkAvailability() {
+            guard isCurrent() else { return }
             currentService = apple
             currentBackend = .appleFoundationModels
             statusMessage = "Connected to Apple Intelligence"
         } else if await ollamaService.checkAvailability() {
             await ollamaService.setModel(selectedOllamaModel)
+            guard isCurrent() else { return }
             currentService = ollamaService
             currentBackend = .ollama
             statusMessage = "Connected to Ollama (\(selectedOllamaModel))"
             await loadOllamaModels()
         } else if let detected = await autoDetectOpenAIServer() {
+            guard isCurrent() else { return }
             openAIService = detected.service
             currentService = detected.service
             currentBackend = .openAICompatible
@@ -736,6 +766,7 @@ final class AIServiceManager {
             statusMessage = "Connected to \(detected.name)"
             await loadOpenAIModels(detected.service)
         } else {
+            guard isCurrent() else { return }
             currentService = nil
             currentBackend = .none
             statusMessage = serverNeedingToken.map {
@@ -746,6 +777,7 @@ final class AIServiceManager {
             openAIModelTypes = nil
         }
 
+        guard isCurrent() else { return }
         isCheckingAvailability = false
     }
 
@@ -1036,8 +1068,12 @@ final class AIServiceManager {
     /// Fetches the model list from an OpenAI-compatible server.
     private func loadOpenAIModels(_ service: OpenAICompatibleService) async {
         do {
-            availableOpenAIModels = try await service.listModels()
+            let listed = try await service.listModels()
             let native = await service.nativeModelListing()
+            // Another server may have been connected meanwhile; this one's
+            // models aren't its.
+            guard openAIService === service else { return }
+            availableOpenAIModels = listed
             openAIModelTypes = native.map { listing in
                 Dictionary(listing.compactMap { model in model.type.map { (model.id, $0) } },
                            uniquingKeysWith: { first, _ in first })
@@ -1059,6 +1095,7 @@ final class AIServiceManager {
             }
             await service.setModel(selectedOpenAIModel)
         } catch {
+            guard openAIService === service else { return }
             availableOpenAIModels = []
             openAIModelTypes = nil
         }
