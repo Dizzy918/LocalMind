@@ -169,6 +169,16 @@ final class ChatMemoryStoreTests: XCTestCase {
         }
     }
 
+    func testExchangesLeaveOutErrorsAndStopNotes() {
+        let exchanges = ChatMemoryStore.exchanges(from: [
+            ChatMessage(role: .user, content: "Plan a trip"),
+            ChatMessage(role: .assistant, content: "⚠️ Can't reach the model"),
+            ChatMessage(role: .user, content: "Where to?"),
+            ChatMessage(role: .assistant, content: "Lisbon in May" + ChatMessage.stoppedMarker)
+        ])
+        XCTAssertEqual(exchanges, ["User: Plan a trip", "User: Where to?\nAssistant: Lisbon in May"])
+    }
+
     func testExchangesLeaveOutTheModelsThinking() {
         let reasoning = String(repeating: "Let me think about sorting. ", count: 30)
         let messages = [

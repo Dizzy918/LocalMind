@@ -294,9 +294,14 @@ final class ChatMemoryStore {
                 // in the message, and filled the 300 characters on its own.
                 var text = "User: \(ChatGenerationService.retrievalQuery(from: messages[index].content, limit: 300))"
                 if index + 1 < messages.count, messages[index + 1].role == .assistant {
-                    let answer = messages[index + 1].content.strippingThinkBlocks
-                        .trimmingCharacters(in: .whitespacesAndNewlines)
-                    text += "\nAssistant: \(answer.prefix(400))"
+                    // An error isn't something the assistant said: "can't
+                    // reach the model" used to be recalled into other chats.
+                    let reply = messages[index + 1]
+                    if !reply.isFailureNotice {
+                        let answer = reply.forModel.content.strippingThinkBlocks
+                            .trimmingCharacters(in: .whitespacesAndNewlines)
+                        text += "\nAssistant: \(answer.prefix(400))"
+                    }
                     index += 1
                 }
                 result.append(text)
