@@ -56,6 +56,7 @@ final class SpeakableTextTests: XCTestCase {
         let text = "# Title\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nDone."
         XCTAssertEqual(MessageMarkdownView.cachedParse(text), MessageMarkdownView.parse(text))
         XCTAssertEqual(MessageMarkdownView.cachedParse(text), MessageMarkdownView.parse(text), "and again, from the cache")
+        XCTAssertEqual(MessageMarkdownView.cachedParse(text, isArriving: true), MessageMarkdownView.parse(text), "while it comes in, too")
     }
 
     func testPipesOutsideATableAreLeftBe() {

@@ -121,6 +121,7 @@ struct QuickActionPanel: View {
                     ScrollView {
                         // Formatted like the chat; plain Text showed the markdown.
                         MessageMarkdownView(text: displayedResult)
+                            .environment(\.isTextArriving, isGenerating)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .frame(maxHeight: 300)

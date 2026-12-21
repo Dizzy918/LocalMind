@@ -348,6 +348,7 @@ struct AgentTeamView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
                     MessageMarkdownView(text: run.error.map { visible + "\n\n⚠️ \($0)" } ?? visible)
+                        .environment(\.isTextArriving, run.isStreaming)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
@@ -447,6 +448,7 @@ struct AgentTeamView: View {
             ScrollView {
                 let visible = text.strippingThinkBlocks
                 MessageMarkdownView(text: visible.isEmpty ? "Working…" : visible)
+                    .environment(\.isTextArriving, isWorking)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(maxHeight: 160)

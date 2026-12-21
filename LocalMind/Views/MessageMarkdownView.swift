@@ -45,7 +45,9 @@ struct MessageMarkdownView: View {
     @Environment(\.revealedText) private var revealedText
     @Environment(\.messageTextSize) private var textSize
 
-    private var blocks: [MarkdownBlock] { Self.cachedParse(text) }
+    @Environment(\.isTextArriving) private var isTextArriving
+
+    private var blocks: [MarkdownBlock] { Self.cachedParse(text, isArriving: isTextArriving) }
 
     /// Rows are rebuilt as a long chat scrolls, and each rebuild parsed its
     /// message again; finished messages don't change, so their blocks are
@@ -57,16 +59,26 @@ struct MessageMarkdownView: View {
         return cache
     }()
 
+    /// For text still coming in, each word of which is a new text: one long
+    /// answer used to push every finished message out of the cache above,
+    /// and leave hundreds of copies of itself there instead.
+    private nonisolated(unsafe) static let arrivingCache: NSCache<NSString, ParsedBlocks> = {
+        let cache = NSCache<NSString, ParsedBlocks>()
+        cache.countLimit = 8
+        return cache
+    }()
+
     private nonisolated final class ParsedBlocks {
         let blocks: [MarkdownBlock]
         init(_ blocks: [MarkdownBlock]) { self.blocks = blocks }
     }
 
-    nonisolated static func cachedParse(_ text: String) -> [MarkdownBlock] {
+    nonisolated static func cachedParse(_ text: String, isArriving: Bool = false) -> [MarkdownBlock] {
         let key = text as NSString
-        if let cached = parseCache.object(forKey: key) { return cached.blocks }
+        let cache = isArriving ? arrivingCache : parseCache
+        if let cached = cache.object(forKey: key) { return cached.blocks }
         let blocks = parse(text)
-        parseCache.setObject(ParsedBlocks(blocks), forKey: key)
+        cache.setObject(ParsedBlocks(blocks), forKey: key)
         return blocks
     }
 
@@ -658,6 +670,18 @@ extension EnvironmentValues {
     }
 }
 
+private nonisolated struct TextArrivingKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Whether the text shown is an answer still coming in.
+    nonisolated var isTextArriving: Bool {
+        get { self[TextArrivingKey.self] }
+        set { self[TextArrivingKey.self] = newValue }
+    }
+}
+
 struct AttachmentBlockView: View {
     let name: String
     let text: String
@@ -733,6 +757,7 @@ struct CodeBlockView: View {
     @State private var isHovering = false
     @State private var isHoveringSave = false
     @Environment(\.messageTextSize) private var textSize
+    @Environment(\.isTextArriving) private var isTextArriving
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -772,7 +797,7 @@ struct CodeBlockView: View {
             .padding(.vertical, AppTheme.Spacing.sm)
             .background(AppTheme.Colors.codeHeader)
 
-            Text(Self.cachedHighlight(code, language: language))
+            Text(Self.cachedHighlight(code, language: language, isArriving: isTextArriving))
                 .font(.system(size: MessageTextSize.scaled(12, to: textSize), design: .monospaced))
                 .foregroundStyle(AppTheme.Colors.textPrimary)
                 .padding(AppTheme.Spacing.md)
@@ -795,16 +820,26 @@ struct CodeBlockView: View {
         return cache
     }()
 
+    /// For blocks of an answer still coming in; see
+    /// `MessageMarkdownView.arrivingCache`. Large enough to keep the blocks
+    /// already finished above the one being written.
+    private static let arrivingCache: NSCache<NSString, Highlighted> = {
+        let cache = NSCache<NSString, Highlighted>()
+        cache.countLimit = 30
+        return cache
+    }()
+
     private final class Highlighted {
         let text: AttributedString
         init(_ text: AttributedString) { self.text = text }
     }
 
-    static func cachedHighlight(_ code: String, language: String) -> AttributedString {
+    static func cachedHighlight(_ code: String, language: String, isArriving: Bool = false) -> AttributedString {
         let key = "\(language)\u{0}\(code)" as NSString
-        if let cached = highlightCache.object(forKey: key) { return cached.text }
+        let cache = isArriving ? arrivingCache : highlightCache
+        if let cached = cache.object(forKey: key) { return cached.text }
         let text = highlighted(code, language: language)
-        highlightCache.setObject(Highlighted(text), forKey: key)
+        cache.setObject(Highlighted(text), forKey: key)
         return text
     }
 

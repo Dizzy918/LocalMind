@@ -444,6 +444,7 @@ struct MessageBubble: View {
                         }
                     } else {
                         MessageMarkdownView(text: displayContent(for: message))
+                            .environment(\.isTextArriving, isStreaming)
                     }
                 }
                 .padding(isUser ? AppTheme.Spacing.md : 0)

@@ -150,6 +150,7 @@ struct BubbleView: View {
                 ScrollView {
                     // Formatted like the chat; plain Text showed the markdown.
                     MessageMarkdownView(text: (isStreaming ? streamingContent : (latestAnswer ?? "")).strippingThinkBlocks)
+                        .environment(\.isTextArriving, isStreaming)
                         .padding(AppTheme.Spacing.md)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }

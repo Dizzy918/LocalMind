@@ -418,6 +418,7 @@ struct PipelineRunnerView: View {
             let shown = raw.strippingThinkBlocks
             if !shown.isEmpty {
                 MessageMarkdownView(text: shown)
+                    .environment(\.isTextArriving, isRunning)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(AppTheme.Spacing.sm)
                     .background(
