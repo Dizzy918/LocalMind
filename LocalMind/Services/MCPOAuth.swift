@@ -73,38 +73,47 @@ nonisolated struct MCPOAuthMetadata: Sendable, Equatable {
     let authorizationEndpoint: URL
     let tokenEndpoint: URL
     let registrationEndpoint: URL?
-    let scopesSupported: [String]
+    var scopesSupported: [String]
 
     init?(json: [String: Any]) {
-        guard let authorization = (json["authorization_endpoint"] as? String).flatMap(URL.init(string:)),
-              let token = (json["token_endpoint"] as? String).flatMap(URL.init(string:)) else {
+        guard let authorization = Self.webAddress(json["authorization_endpoint"]),
+              let token = Self.webAddress(json["token_endpoint"]) else {
             return nil
         }
         self.authorizationEndpoint = authorization
         self.tokenEndpoint = token
-        self.registrationEndpoint = (json["registration_endpoint"] as? String).flatMap(URL.init(string:))
+        self.registrationEndpoint = Self.webAddress(json["registration_endpoint"])
         self.scopesSupported = (json["scopes_supported"] as? [String]) ?? []
     }
 
-    /// Well-known metadata locations to try, in order. The spec moved the
-    /// path around, so older servers only answer on the legacy location.
+    /// An endpoint, only if it's a web address. Signing in opens the
+    /// authorization endpoint, and a server could name a file or another
+    /// app's link there, which macOS would have opened just the same.
+    private static func webAddress(_ value: Any?) -> URL? {
+        guard let url = (value as? String).flatMap(URL.init(string:)),
+              let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
+              url.host?.isEmpty == false else { return nil }
+        return url
+    }
+
+    /// Well-known metadata locations to try, in order. One that includes the
+    /// server's path comes first: a host with several sign-in services
+    /// (tenants, realms) answers for a different one at its root. OpenID
+    /// services with a path, such as Microsoft Entra and Keycloak, publish
+    /// theirs after it and nowhere else.
     static func discoveryURLs(for server: URL) -> [URL] {
         guard var components = URLComponents(url: server, resolvingAgainstBaseURL: false) else { return [] }
-        let base = components.path
-        var candidates: [URL] = []
-        for path in ["/.well-known/oauth-authorization-server",
-                     "/.well-known/openid-configuration"] {
+        var base = components.path
+        while base.hasSuffix("/") { base.removeLast() }
+        components.query = nil
+        components.fragment = nil
+        let oauth = "/.well-known/oauth-authorization-server"
+        let openID = "/.well-known/openid-configuration"
+        let paths = base.isEmpty ? [oauth, openID] : [oauth + base, openID + base, base + openID, oauth, openID]
+        return paths.compactMap { path in
             components.path = path
-            components.query = nil
-            if let url = components.url { candidates.append(url) }
-            // Path-aware variant: some servers namespace the metadata under
-            // the resource path rather than the host root.
-            if !base.isEmpty, base != "/" {
-                components.path = path + base
-                if let url = components.url { candidates.append(url) }
-            }
+            return components.url
         }
-        return candidates
     }
 }
 
@@ -132,6 +141,11 @@ nonisolated enum MCPProtectedResource {
     /// The authorization servers a protected-resource document lists.
     static func authorizationServers(in json: [String: Any]) -> [URL] {
         ((json["authorization_servers"] as? [String]) ?? []).compactMap(URL.init(string:))
+    }
+
+    /// The permissions the document says this server uses.
+    static func scopes(in json: [String: Any]) -> [String] {
+        (json["scopes_supported"] as? [String]) ?? []
     }
 
     /// The `resource` value (RFC 8707) the spec requires on authorization and
@@ -164,8 +178,11 @@ nonisolated struct MCPOAuthToken: Codable, Sendable, Equatable {
         return now.addingTimeInterval(leeway) >= expiresAt
     }
 
+    /// Many authorization servers call the type "bearer", and many MCP
+    /// servers accept only "Bearer" in the header.
     var authorizationHeader: String {
-        "\(tokenType.isEmpty ? "Bearer" : tokenType) \(accessToken)"
+        let isBearer = tokenType.isEmpty || tokenType.caseInsensitiveCompare("Bearer") == .orderedSame
+        return "\(isBearer ? "Bearer" : tokenType) \(accessToken)"
     }
 
     init(accessToken: String, refreshToken: String? = nil, expiresAt: Date? = nil, tokenType: String = "Bearer") {
@@ -184,6 +201,10 @@ nonisolated struct MCPOAuthToken: Codable, Sendable, Equatable {
             self.expiresAt = now.addingTimeInterval(lifetime)
         } else if let lifetime = json["expires_in"] as? Int {
             self.expiresAt = now.addingTimeInterval(Double(lifetime))
+        } else if let lifetime = (json["expires_in"] as? String).flatMap(Double.init) {
+            // Some servers send the number as text; the token then never
+            // looked expired, and wasn't refreshed when it was.
+            self.expiresAt = now.addingTimeInterval(lifetime)
         } else {
             self.expiresAt = nil
         }
@@ -286,8 +307,11 @@ nonisolated enum MCPOAuthRequests {
               let error = items.first(where: { $0.name == "error" })?.value else {
             return nil
         }
+        // Form-encoded, so its spaces may come as plus signs.
+        let description = items.first(where: { $0.name == "error_description" })?.value?
+            .replacingOccurrences(of: "+", with: " ")
         return (error,
-                items.first(where: { $0.name == "error_description" })?.value,
+                description,
                 items.first(where: { $0.name == "state" })?.value)
     }
 
@@ -640,7 +664,13 @@ final class MCPOAuthService {
         for candidate in MCPProtectedResource.metadataURLs(for: serverURL) {
             guard let json = await fetchJSON(candidate) else { continue }
             for issuer in MCPProtectedResource.authorizationServers(in: json) {
-                if let metadata = await authorizationServerMetadata(at: issuer) { return metadata }
+                guard var metadata = await authorizationServerMetadata(at: issuer) else { continue }
+                // Ask for what this server needs, not for everything its
+                // sign-in service offers, which can cover other apps and be
+                // refused outright.
+                let scopes = MCPProtectedResource.scopes(in: json)
+                if !scopes.isEmpty { metadata.scopesSupported = scopes }
+                return metadata
             }
         }
         return await authorizationServerMetadata(at: serverURL)

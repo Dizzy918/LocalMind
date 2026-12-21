@@ -118,6 +118,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Signing in to a remote MCP server opens only web addresses: a server could name a file or another app's link as its sign-in page, and macOS would have opened it
+- Remote MCP servers that sign in through Microsoft Entra, Keycloak and other services with a path in their address are found, ask only for the permissions the server lists, and work when the service calls its token "bearer" in lower case
 - **Ask LocalMind** in Shortcuts returns an answer that opens with ⚠️ instead of reporting it as a failure
 - After an error in the menu-bar quick panel, the next answer replaces it instead of being added to it
 - Emoji and accented letters that Apple Intelligence writes in two parts show in full

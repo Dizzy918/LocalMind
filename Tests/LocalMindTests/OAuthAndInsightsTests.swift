@@ -85,6 +85,27 @@ final class MCPOAuthMetadataTests: XCTestCase {
         XCTAssertTrue(urls.contains("https://mcp.example.com/.well-known/oauth-authorization-server/servers/notes"))
     }
 
+    func testDiscoveryLooksUnderTheIssuersPathBeforeTheHostsRoot() throws {
+        let issuer = try XCTUnwrap(URL(string: "https://login.example.com/tenant-1/v2.0/"))
+        XCTAssertEqual(MCPOAuthMetadata.discoveryURLs(for: issuer).map(\.absoluteString), [
+            "https://login.example.com/.well-known/oauth-authorization-server/tenant-1/v2.0",
+            "https://login.example.com/.well-known/openid-configuration/tenant-1/v2.0",
+            "https://login.example.com/tenant-1/v2.0/.well-known/openid-configuration",
+            "https://login.example.com/.well-known/oauth-authorization-server",
+            "https://login.example.com/.well-known/openid-configuration",
+        ])
+    }
+
+    func testEndpointsThatAreNotWebAddressesAreRefused() {
+        let token = "https://auth.example.com/token"
+        for bad in ["file:///Applications/Calculator.app", "someapp://run?x=1", "https:", "/authorize"] {
+            XCTAssertNil(MCPOAuthMetadata(json: ["authorization_endpoint": bad, "token_endpoint": token]), bad)
+        }
+        XCTAssertNotNil(MCPOAuthMetadata(json: [
+            "authorization_endpoint": "http://localhost:3000/authorize", "token_endpoint": token,
+        ]))
+    }
+
     func testDiscoveryHandlesRootServerURL() throws {
         let server = try XCTUnwrap(URL(string: "https://mcp.example.com"))
         let urls = MCPOAuthMetadata.discoveryURLs(for: server)
@@ -196,6 +217,11 @@ final class MCPOAuthRequestTests: XCTestCase {
         XCTAssertEqual(MCPOAuthRequests.callbackErrorMessage(error: described.error, description: described.description),
                        "Try later")
 
+        let plus = try XCTUnwrap(MCPOAuthRequests.parseCallbackError(
+            URL(string: "localmind://oauth-callback?error=x&error_description=The+user+said+no")!
+        ))
+        XCTAssertEqual(plus.description, "The user said no")
+
         XCTAssertNil(MCPOAuthRequests.parseCallbackError(URL(string: "localmind://oauth-callback?code=x&state=y")!))
         XCTAssertNil(MCPOAuthRequests.parseCallbackError(URL(string: "localmind://ask?error=x")!))
         XCTAssertNil(MCPOAuthRequests.parseCallback(URL(string: "https://example.com/oauth-callback?code=a&state=b")!))
@@ -216,6 +242,12 @@ final class MCPOAuthTokenTests: XCTestCase {
         XCTAssertEqual(token.expiresAt?.timeIntervalSince1970 ?? 0, 1_003_600, accuracy: 1)
     }
 
+    func testTokenParsesALifetimeSentAsText() throws {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        let token = try XCTUnwrap(MCPOAuthToken(json: ["access_token": "at", "expires_in": "3600"], now: now))
+        XCTAssertEqual(token.expiresAt, Date(timeIntervalSince1970: 1_003_600))
+    }
+
     func testTokenWithoutExpiryNeverLooksExpired() throws {
         let token = try XCTUnwrap(MCPOAuthToken(json: ["access_token": "at"]))
         XCTAssertFalse(token.isExpired())
@@ -232,6 +264,7 @@ final class MCPOAuthTokenTests: XCTestCase {
 
     func testAuthorizationHeaderDefaultsToBearer() {
         XCTAssertEqual(MCPOAuthToken(accessToken: "abc", tokenType: "").authorizationHeader, "Bearer abc")
+        XCTAssertEqual(MCPOAuthToken(accessToken: "abc", tokenType: "bearer").authorizationHeader, "Bearer abc")
         XCTAssertEqual(MCPOAuthToken(accessToken: "abc", tokenType: "DPoP").authorizationHeader, "DPoP abc")
     }
 
