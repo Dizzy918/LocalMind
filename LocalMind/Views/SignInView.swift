@@ -81,7 +81,7 @@ struct SignInView: View {
         case .email(.email):
             return "We'll create a local profile. Nothing is sent over the network."
         case .email(.google):
-            return "We'll create a local profile labeled with your Google email. Real Google OAuth requires a backend — see About."
+            return "We'll create a local profile labeled with your Google email. It doesn't sign in to Google."
         case .email(.apple), .email(.guest):
             return "" // unreachable — apple and guest don't use the email form
         }
@@ -244,7 +244,7 @@ struct SignInView: View {
             if method == .google {
                 disclosureCard(
                     title: "About Google sign-in",
-                    body: "LocalMind has no backend, so this just creates a local profile labeled with your Google email. To wire real Google OAuth you'd need to register a client ID and run a token-verification server."
+                    body: "LocalMind has no server of its own, so nothing is sent to Google and nothing in your Google account is read. The email is only a label for this profile."
                 )
             }
 
@@ -259,7 +259,7 @@ struct SignInView: View {
 
                 Spacer()
 
-                Button(method == .google ? "Continue with Google" : "Create profile") {
+                Button("Create profile") {
                     submitEmailForm(method: method)
                 }
                 .buttonStyle(.borderedProminent)
