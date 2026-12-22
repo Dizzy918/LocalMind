@@ -235,12 +235,15 @@ struct ScheduledRunEditorView: View {
                 .font(AppTheme.Typography.title2)
 
             Form {
-                TextField("Name (leave empty to name it after the prompt)", text: $name)
+                // The hint was the field's label, too long for the sheet: it
+                // pushed Cancel and the repeat choices off its edges.
+                TextField("Name", text: $name, prompt: Text("Taken from the prompt if left empty"))
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Prompt to run — {{date}} and {{time}} fill in when it runs")
                         .font(AppTheme.Typography.caption)
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                     TextEditor(text: $prompt)
                         .accessibilityLabel("Prompt to run")
                         .font(.system(size: 12))

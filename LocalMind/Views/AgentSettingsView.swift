@@ -453,6 +453,7 @@ struct AgentEditorView: View {
     private let existing: Agent?
 
     @State private var name: String
+    @FocusState private var isNameFocused: Bool
     @State private var emoji: String
     @State private var tagline: String
     @State private var systemPrompt: String
@@ -527,9 +528,10 @@ struct AgentEditorView: View {
                 Form {
                     HStack(spacing: AppTheme.Spacing.sm) {
                         TextField("Emoji", text: $emoji)
-                            .frame(width: 60)
+                            .frame(width: 100)
                             .help("One emoji used as this agent's face")
                         TextField("Name", text: $name)
+                            .focused($isNameFocused)
                     }
                     if Agent.isName(name, takenAmong: otherAgentNames) {
                         Label("Another agent has this name. Auto-routing and links that name an agent can't tell them apart.", systemImage: "exclamationmark.triangle")
@@ -648,7 +650,10 @@ struct AgentEditorView: View {
             }
         }
         .padding(AppTheme.Spacing.xl)
-        .frame(width: 540, height: 620)
+        // Low enough for a small screen, where Save was behind the Dock.
+        .frame(width: 540, height: 540)
+        // Typing the name used to go into the emoji field, the first one.
+        .onAppear { isNameFocused = true }
         .task(id: backend) {
             await reloadBackendInfo()
         }

@@ -258,6 +258,47 @@ struct MessageBubble: View {
 
     private var isUser: Bool { message.role == .user }
 
+    private var actionBar: some View {
+        HStack(spacing: AppTheme.Spacing.xs) {
+            MessageActionButton(icon: showCopied ? "checkmark" : "doc.on.doc", label: showCopied ? "Copied" : "Copy") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(ConversationExport.copiedText(of: message), forType: .string)
+                showCopied = true
+                Task {
+                    try? await Task.sleep(for: .seconds(2))
+                    showCopied = false
+                }
+            }
+
+            if onEdit != nil {
+                MessageActionButton(icon: "pencil", label: isUser ? "Edit" : "Edit answer") {
+                    beginEditing()
+                    withAnimation(AppTheme.Animations.quick) {
+                        isEditing = true
+                    }
+                }
+            }
+
+            if !isUser, let onPlay {
+                MessageActionButton(icon: "speaker.wave.2", label: "Read aloud", action: onPlay)
+            }
+
+            if !isUser, let onRegenerate {
+                MessageActionButton(icon: "arrow.clockwise", label: "Regenerate", action: onRegenerate)
+            }
+
+            if !isUser, let onCompare {
+                MessageActionButton(icon: "rectangle.split.2x1", label: "Compare models", action: onCompare)
+            }
+
+            if onDelete != nil {
+                MessageActionButton(icon: "trash", label: "Delete") {
+                    showDeleteConfirmation = true
+                }
+            }
+        }
+    }
+
     /// The typed text into the editor; the files wait beside it.
     private func beginEditing() {
         // Typing goes straight into it, once it's there.
@@ -513,43 +554,11 @@ struct MessageBubble: View {
                 // loop (the up/down jitter when the pointer is over the message
                 // but not on a button). Visibility is opacity + hit-testing only.
                 if !isEditing {
-                    HStack(spacing: AppTheme.Spacing.xs) {
-                        MessageActionButton(icon: showCopied ? "checkmark" : "doc.on.doc", label: showCopied ? "Copied" : "Copy") {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(ConversationExport.copiedText(of: message), forType: .string)
-                            showCopied = true
-                            Task {
-                                try? await Task.sleep(for: .seconds(2))
-                                showCopied = false
-                            }
-                        }
-
-                        if onEdit != nil {
-                            MessageActionButton(icon: "pencil", label: isUser ? "Edit" : "Edit answer") {
-                                beginEditing()
-                                withAnimation(AppTheme.Animations.quick) {
-                                    isEditing = true
-                                }
-                            }
-                        }
-
-                        if !isUser, let onPlay {
-                            MessageActionButton(icon: "speaker.wave.2", label: "Read aloud", action: onPlay)
-                        }
-
-                        if !isUser, let onRegenerate {
-                            MessageActionButton(icon: "arrow.clockwise", label: "Regenerate", action: onRegenerate)
-                        }
-
-                        if !isUser, let onCompare {
-                            MessageActionButton(icon: "rectangle.split.2x1", label: "Compare models", action: onCompare)
-                        }
-
-                        if onDelete != nil {
-                            MessageActionButton(icon: "trash", label: "Delete") {
-                                showDeleteConfirmation = true
-                            }
-                        }
+                    // Symbols alone where the words don't fit: in a narrow
+                    // window "Compare models" broke into three lines.
+                    ViewThatFits(in: .horizontal) {
+                        actionBar
+                        actionBar.environment(\.showsActionLabels, false)
                     }
                     .opacity((isHovered || showCopied) ? 1 : 0)
                     .allowsHitTesting(isHovered || showCopied)
@@ -996,20 +1005,42 @@ struct ReasoningDisclosure: View {
     }
 }
 
+private nonisolated struct ShowsActionLabelsKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
+extension EnvironmentValues {
+    /// Whether the buttons under a message carry their names, or only their
+    /// symbols.
+    nonisolated var showsActionLabels: Bool {
+        get { self[ShowsActionLabelsKey.self] }
+        set { self[ShowsActionLabelsKey.self] = newValue }
+    }
+}
+
 struct MessageActionButton: View {
     let icon: String
     let label: String
     let action: () -> Void
 
+    @Environment(\.showsActionLabels) private var showsLabel
     @State private var isHovered = false
 
     var body: some View {
+        if showsLabel { button } else { button.help(label) }
+    }
+
+    private var button: some View {
         Button(action: action) {
             HStack(spacing: 4) {
                 Image(systemName: icon)
                     .font(.system(size: 11))
-                Text(label)
-                    .font(.system(size: 11))
+                if showsLabel {
+                    Text(label)
+                        .font(.system(size: 11))
+                        .lineLimit(1)
+                        .fixedSize()
+                }
             }
             .foregroundStyle(isHovered ? AppTheme.Colors.textPrimary : AppTheme.Colors.textTertiary)
             .padding(.horizontal, AppTheme.Spacing.sm)
@@ -1024,6 +1055,7 @@ struct MessageActionButton: View {
             }
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(label)
         .onHover { h in withAnimation(AppTheme.Animations.quick) { isHovered = h } }
     }
 }

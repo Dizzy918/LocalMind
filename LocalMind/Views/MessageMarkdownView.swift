@@ -510,6 +510,7 @@ struct MessageMarkdownView: View {
                         .font(Self.bodyFont(textSize))
                         .foregroundStyle(AppTheme.Colors.textPrimary)
                         .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
                 case .code(let lang, let code):
                     CodeBlockView(language: lang, code: code)
                 case .attachment(let name, let attached):
@@ -521,6 +522,7 @@ struct MessageMarkdownView: View {
                         .font(Self.headingFont(level, textSize: textSize))
                         .foregroundStyle(AppTheme.Colors.textPrimary)
                         .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, level <= 2 ? AppTheme.Spacing.xs : 0)
                 case .rule:
                     Divider()
@@ -949,6 +951,9 @@ struct CodeBlockView: View {
             Text(shownCode)
                 .font(.system(size: MessageTextSize.scaled(12, to: textSize), design: .monospaced))
                 .foregroundStyle(AppTheme.Colors.textPrimary)
+                // Every line of it: a two-line block could show only the
+                // first, ending in "…".
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(AppTheme.Spacing.md)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)

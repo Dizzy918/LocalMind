@@ -17,6 +17,7 @@ struct ProjectEditorView: View {
     private let existing: Project?
 
     @State private var name: String
+    @FocusState private var isNameFocused: Bool
     @State private var emoji: String
     @State private var agentID: UUID?
     @State private var systemPrompt: String
@@ -59,8 +60,9 @@ struct ProjectEditorView: View {
             Form {
                 HStack(spacing: AppTheme.Spacing.sm) {
                     TextField("Emoji", text: $emoji)
-                        .frame(width: 60)
+                        .frame(width: 100)
                     TextField("Name", text: $name)
+                        .focused($isNameFocused)
                 }
 
                 Picker("Default agent", selection: $agentID) {
@@ -106,6 +108,8 @@ struct ProjectEditorView: View {
         }
         .padding(AppTheme.Spacing.xl)
         .frame(width: 480)
+        // Typing the name used to go into the emoji field, the first one.
+        .onAppear { isNameFocused = true }
     }
 
     private func save() {

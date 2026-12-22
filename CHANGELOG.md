@@ -132,6 +132,10 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Code in an answer could lose its last lines, ending in "…".
+- The New Automation sheet was wider than its window: Cancel and the repeat choices were cut off at the edges. Voice Mode lost its title the same way, and New Agent hid Save behind the Dock on a small screen.
+- Typing right after opening New Project, New Agent or New Pipeline went into the emoji field; it goes into the name now.
+- In a narrow window the buttons under an answer broke their names over three lines. They show just their symbols there.
 - In the light theme the selected Settings tab, switched-on switches and chosen options were white on white; they are black now.
 - In the dark theme "Start Focus" and the letter on your profile picture were white on white.
 - A long table cell in an answer was cut off with "…" while the rows around it stood too tall. Cells wrap now, and each row is as tall as its text.

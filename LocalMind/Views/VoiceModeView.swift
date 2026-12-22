@@ -99,7 +99,8 @@ struct VoiceModeView: View {
                 .foregroundStyle(AppTheme.Colors.textTertiary)
         }
         .padding(AppTheme.Spacing.xl)
-        .frame(width: 420, height: 460)
+        // At 460 its own title and the hint at the bottom were cut off.
+        .frame(width: 420, height: 580)
         .onAppear(perform: beginListening)
         .onDisappear(perform: teardown)
         .onChange(of: voiceManager.transcribedText) { _, newText in

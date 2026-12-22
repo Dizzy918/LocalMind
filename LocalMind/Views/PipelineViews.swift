@@ -19,6 +19,7 @@ struct PipelineEditorView: View {
     private let existing: AgentPipeline?
 
     @State private var name: String
+    @FocusState private var isNameFocused: Bool
     @State private var emoji: String
     @State private var steps: [PipelineStep]
 
@@ -62,6 +63,8 @@ struct PipelineEditorView: View {
                     .frame(width: 60)
                 TextField("Name (e.g. Draft & Review)", text: $name)
                     .textFieldStyle(.roundedBorder)
+                    .focused($isNameFocused)
+                    .onAppear { isNameFocused = true }
             }
 
             ScrollView {
