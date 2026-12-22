@@ -295,7 +295,8 @@ actor OpenAICompatibleService: AIServiceProtocol {
                     if let params = parameters {
                         body["temperature"] = params.temperature
                         if let topP = params.topP {
-                            body["top_p"] = topP
+                            // Settings used to go down to 0, which vLLM turns away.
+                            body["top_p"] = max(topP, 0.01)
                         }
                         if let maxTokens = params.maxTokens {
                             body["max_tokens"] = maxTokens

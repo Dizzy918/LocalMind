@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Settings → Chat can put its rules and generation parameters back to their defaults; once moved, Top-P could not be handed back to the model
 - Downloading a model shows about how long is left, and says what it is doing in plain words instead of file checksums
 - The floating bubble has a copy button for its answer
 - Agent Team: **Open all as chat** keeps every answer, the verdict and the synthesis in one conversation

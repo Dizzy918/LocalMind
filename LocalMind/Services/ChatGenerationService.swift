@@ -473,6 +473,9 @@ final class ChatGenerationService {
 
     // MARK: - Prompt Resolution
 
+    /// What Settings → Chat → Global Chat Rules says until it's changed.
+    nonisolated static let standardRules = "You are LocalMind, a helpful, concise AI assistant. Provide clear, actionable responses. Use markdown formatting when appropriate."
+
     /// Builds the effective system prompt for a conversation: global default
     /// (or custom-tool prompt), replaced by the agent's instructions, replaced
     /// by the per-conversation override — with the active profile's Personal
@@ -480,9 +483,8 @@ final class ChatGenerationService {
     /// with the compare view so alternatives are produced under identical
     /// conditions.
     func resolvedSystemPrompt(for conversation: Conversation, agent: Agent?, assistant: String? = nil) -> String {
-        let fallback = "You are LocalMind, a helpful, concise AI assistant. Provide clear, actionable responses. Use markdown formatting when appropriate."
-        var systemPrompt = UserDefaults.standard.string(forKey: "defaultSystemPrompt") ?? fallback
-        if systemPrompt.isEmpty { systemPrompt = fallback }
+        var systemPrompt = UserDefaults.standard.string(forKey: "defaultSystemPrompt") ?? ""
+        if systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { systemPrompt = Self.standardRules }
         if let assistant { systemPrompt = assistant }
 
         if let customToolID = conversation.customToolID,

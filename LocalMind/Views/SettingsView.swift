@@ -41,7 +41,7 @@ struct SettingsView: View {
     @AppStorage(AnswerNotifier.enabledKey) private var notifyWhenAnswerReady: Bool = true
     @AppStorage(UpdaterService.automaticChecksKey) private var automaticUpdateChecks: Bool = false
     @AppStorage("enableGlobalShortcut") private var enableGlobalShortcut: Bool = false
-    @AppStorage("defaultSystemPrompt") private var defaultSystemPrompt: String = "You are LocalMind, a helpful, concise AI assistant. Provide clear, actionable responses. Use markdown formatting when appropriate."
+    @AppStorage("defaultSystemPrompt") private var defaultSystemPrompt: String = ChatGenerationService.standardRules
     @AppStorage("contextMessageLimit") private var contextMessageLimit: Int = 10
     @AppStorage("rememberPastChats") private var rememberPastChats: Bool = false
     @State private var memoryEntryCount = 0
@@ -480,6 +480,14 @@ struct SettingsView: View {
                     .accessibilityLabel("Global chat rules")
                     .frame(height: 100)
                     .font(.body)
+                if defaultSystemPrompt != ChatGenerationService.standardRules {
+                    HStack {
+                        Spacer()
+                        Button("Restore Default") { defaultSystemPrompt = ChatGenerationService.standardRules }
+                            .controlSize(.small)
+                            .help("Puts back the rules LocalMind came with")
+                    }
+                }
             }
             
             Section(header: Text("Context Limit"), footer: Text("Number of past messages included to provide context (also capped by the model's token budget). When older messages fall out, a rolling summary keeps their gist in context.")) {
@@ -553,7 +561,7 @@ struct SettingsView: View {
                 
                 VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
                     HStack {
-                        Text("Top-P: \(aiManager.aiParameters.topP ?? 1.0, specifier: "%.2f")")
+                        Text(aiManager.aiParameters.topP.map { "Top-P: \(String(format: "%.2f", $0))" } ?? "Top-P: model's own")
                             .frame(width: 140, alignment: .leading)
                         Slider(value: Binding(
                             get: { aiManager.aiParameters.topP ?? 1.0 },
@@ -562,10 +570,10 @@ struct SettingsView: View {
                                 params.topP = newValue
                                 aiManager.aiParameters = params
                             }
-                        ), in: 0.0...1.0, step: 0.05)
+                        ), in: 0.05...1.0, step: 0.05)
                         .accessibilityLabel("Top-P")
                     }
-                    Text("Limits tokens to top cumulative probability. 1.0 means no limit.")
+                    Text("Limits tokens to top cumulative probability. 1.0 means no limit; until you move it, each model uses its own setting.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -615,6 +623,15 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
                 .padding(.vertical, 4)
+
+                // The only way back to a model's own Top-P once it's moved.
+                HStack {
+                    Spacer()
+                    Button("Restore Defaults") { aiManager.aiParameters = .default }
+                        .controlSize(.small)
+                        .disabled(aiManager.aiParameters == .default)
+                        .help("Puts temperature, Top-P, context window and response length back as they were")
+                }
             }
         }
         .formStyle(.grouped)
