@@ -132,6 +132,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- When a server refuses an answer for lack of memory, a chat that is too long or no loaded model, the notice says what to do about it.
 - The app could freeze for minutes, or for good, after sending a message while scrolled up in a chat.
 - A message sent while scrolled up comes into view at once; it stayed out of sight until the first word of its answer.
 - The time shown on a tool, and the speed of the answer that used it, no longer count the wait for you to allow it.

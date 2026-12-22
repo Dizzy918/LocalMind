@@ -218,6 +218,27 @@ nonisolated enum ServerErrorText {
             || message.contains("requires --")
     }
 
+    /// What to do about a server's error. Every one used to come with "The
+    /// server returned an error", which the line above it had just said.
+    static func tip(for message: String) -> String {
+        let text = message.lowercased()
+        func says(_ phrases: String...) -> Bool { phrases.contains { text.contains($0) } }
+        // "model requires more system memory (5.6 GiB) than is available",
+        // "insufficient system resources", "CUDA out of memory".
+        if says("more system memory", "out of memory", "insufficient system resources", "insufficient memory", "not enough memory") {
+            return "The model needs more memory than is free. Pick a smaller one, or quit other apps and try again."
+        }
+        // "the request exceeds the available context size", "maximum context
+        // length is 4096 tokens", "greater than the context length".
+        if text.contains("context"), says("exceed", "maximum", "greater than", "too long", "overflow", "larger than") {
+            return "This chat is longer than the model can read at once. Start a new chat, or load the model with a larger context."
+        }
+        if says("no models loaded", "no model loaded", "model not loaded", "model is not loaded") {
+            return "Load a model in the server's app, then try again."
+        }
+        return "Try again. If it keeps happening, the server's own log may say more."
+    }
+
     /// The message of an error frame inside a stream, or nil for any frame
     /// that isn't one. Only a top-level `error` key counts, so answer text
     /// that happens to mention errors is never mistaken for a failure.
@@ -384,7 +405,7 @@ nonisolated enum AIServiceError: Error, LocalizedError {
     var recoverySuggestion: String? {
         switch self {
         case .backendUnavailable: return "Make sure your AI server is running and try again."
-        case .serverError: return "The server returned an error. Check the server logs for details."
+        case .serverError(let message): return ServerErrorText.tip(for: message)
         case .modelNotFound: return "The selected model may have been removed. Choose a different model in Settings."
         case .generationFailed: return "The model failed to generate a response. Try rephrasing your message."
         case .networkError: return "Check that the server URL is correct and the server is reachable."

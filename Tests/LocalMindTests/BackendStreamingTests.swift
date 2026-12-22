@@ -81,6 +81,21 @@ final class ReasoningMarksTests: XCTestCase {
 
 final class ServerErrorTextTests: XCTestCase {
 
+    func testTheTipFitsTheError() {
+        for message in ["model requires more system memory (5.6 GiB) than is available (3.2 GiB)",
+                        "Failed to load model: insufficient system resources", "CUDA out of memory"] {
+            XCTAssertTrue(ServerErrorText.tip(for: message).contains("smaller"), message)
+        }
+        for message in ["the request exceeds the available context size, try increasing it",
+                        "This model's maximum context length is 4096 tokens",
+                        "The number of tokens to keep from the initial prompt is greater than the context length"] {
+            XCTAssertTrue(ServerErrorText.tip(for: message).contains("new chat"), message)
+        }
+        XCTAssertTrue(ServerErrorText.tip(for: "No models loaded. Please load a model").contains("Load a model"))
+        XCTAssertTrue(ServerErrorText.tip(for: "boom").contains("Try again"))
+        XCTAssertTrue(ServerErrorText.tip(for: "invalid context").contains("Try again"))
+    }
+
     func testCommonErrorShapes() {
         XCTAssertEqual(ServerErrorText.message(in: #"{"error":"model not loaded"}"#), "model not loaded")
         XCTAssertEqual(ServerErrorText.message(in: #"{"error":{"message":"No models loaded","type":"x"}}"#), "No models loaded")
