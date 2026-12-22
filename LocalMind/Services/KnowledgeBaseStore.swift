@@ -397,6 +397,7 @@ nonisolated enum DocumentImporter {
             // book's package file (.opf) lists them.
             let entries = unzippedEntries(of: url, matching: {
                 $0.hasSuffix(".xhtml") || $0.hasSuffix(".html") || $0.hasSuffix(".htm") || $0.hasSuffix(".opf")
+                    || $0.hasSuffix(".xml") || $0.hasSuffix(".svg")
             }) ?? []
             let text = epubChapters(entries)
                 // Without the head, whose title came first in each chapter.
@@ -612,10 +613,17 @@ nonisolated enum DocumentImporter {
     /// names often say nothing about order ("c3f9a.xhtml"), so sorting them
     /// shuffled the book. Without a usable spine, every page in name order.
     /// `entries` are lowercased archive paths without a leading slash, with
-    /// their contents.
+    /// their contents. A book in two versions (print and Braille, say) has
+    /// two package files, and its container names the main one first.
     static func epubChapters(_ entries: [(path: String, text: String)]) -> [String] {
-        let pages = entries.filter { !$0.path.hasSuffix(".opf") }
-        guard let package = entries.first(where: { $0.path.hasSuffix(".opf") }) else {
+        let files = Dictionary(entries.map { ($0.path, $0.text) }, uniquingKeysWith: { first, _ in first })
+        // Without a spine to say so, XML and drawings aren't chapters.
+        let pages = entries.filter { $0.path.hasSuffix("html") || $0.path.hasSuffix(".htm") }
+        let main = files["meta-inf/container.xml"]
+            .flatMap { matches(of: #"<(?:\w+:)?rootfile\b[^>]*>"#, in: $0).first }
+            .flatMap { SpreadsheetText.attributeValues(in: $0)["full-path"] }?.lowercased()
+        guard let package = entries.first(where: { $0.path == main })
+            ?? entries.first(where: { $0.path.hasSuffix(".opf") }) else {
             return pages.map(\.text)
         }
         let folder = package.path.split(separator: "/").dropLast().joined(separator: "/")
@@ -626,11 +634,10 @@ nonisolated enum DocumentImporter {
                 hrefs[id] = href
             }
         }
-        let byPath = Dictionary(pages.map { ($0.path, $0.text) }, uniquingKeysWith: { first, _ in first })
         let ordered = matches(of: #"<(?:\w+:)?itemref\b[^>]*>"#, in: package.text).compactMap { match -> String? in
             guard let id = SpreadsheetText.attributeValues(in: match)["idref"], let href = hrefs[id] else { return nil }
             let decoded = href.components(separatedBy: "#")[0].removingPercentEncoding ?? href
-            return byPath[resolvedPath(decoded, relativeTo: folder).lowercased()]
+            return files[resolvedPath(decoded, relativeTo: folder).lowercased()]
         }
         return ordered.isEmpty ? pages.map(\.text) : ordered
     }

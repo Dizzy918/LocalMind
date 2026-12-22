@@ -86,6 +86,20 @@ final class DocumentFormatTests: XCTestCase {
         XCTAssertEqual(DocumentImporter.extractText(from: url), "Now first\n\nMoved to the end\nNotes: Mention the budget")
     }
 
+    /// A book in print and in Braille has two package files, and older books
+    /// name their chapters .xml.
+    func testTheContainerSaysWhichVersionOfABookIsRead() {
+        let chapters = DocumentImporter.epubChapters([
+            ("meta-inf/container.xml", "<rootfiles><rootfile full-path=\"EPUB/package.opf\"/><rootfile full-path=\"EPUB/package-braille.opf\"/></rootfiles>"),
+            ("epub/package-braille.opf", "<item id=\"a\" href=\"b.xhtml\"/><itemref idref=\"a\"/>"),
+            ("epub/package.opf", "<item id=\"a\" href=\"c.xml\"/><itemref idref=\"a\"/>"),
+            ("epub/b.xhtml", "Braille"),
+            ("epub/c.xml", "Print"),
+        ])
+        XCTAssertEqual(chapters, ["Print"])
+        XCTAssertEqual(DocumentImporter.epubChapters([("a.xhtml", "One"), ("meta-inf/container.xml", "x"), ("b.svg", "y")]), ["One"])
+    }
+
     /// SmartArt keeps its words in a file of its own.
     func testSmartArtIsRead() throws {
         let type = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramData"

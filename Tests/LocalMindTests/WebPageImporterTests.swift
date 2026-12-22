@@ -120,6 +120,13 @@ final class WebPageImporterTests: XCTestCase {
         XCTAssertEqual(page.text, "## Table: expenses\nItem | Cost\nRent | 1200")
     }
 
+    /// The readings above Japanese words, and spans inside a word.
+    func testReadingsAreLeftOutAndSpansDontCutWords() {
+        XCTAssertEqual(WebPageImporter.readableText(ofBody: "<p><ruby>智<rp>(</rp><rt>ち</rt><rp>)</rp></ruby>に<ruby>働<rt>はたら</ruby>けば</p>"), "智に働けば")
+        XCTAssertEqual(WebPageImporter.readableText(ofBody: "<p><span class=\"cap\">L</span>es vins du XVI<span>e</span> s.</p>"), "Les vins du XVIe s.")
+        XCTAssertEqual(WebPageImporter.readableText(ofBody: "<p>Read more<span class=\"sr\">about tea</span><span>Price</span><span>10</span></p>"), "Read more about tea Price 10")
+    }
+
     func testFailuresSayWhatHappened() {
         let url = URL(string: "https://example.com/gone")!
         let missing = HTTPURLResponse(url: url, statusCode: 404, httpVersion: nil, headerFields: ["Content-Type": "text/html"])!

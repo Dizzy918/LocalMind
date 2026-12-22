@@ -312,6 +312,23 @@ nonisolated enum WebPageImporter {
             with: "",
             options: .regularExpression
         )
+        // The reading printed above a Japanese or Chinese word isn't part of
+        // the sentence: 智に came out as "智 ち に".
+        body = body.replacingOccurrences(
+            of: #"(?i)<r(?:tc?|p)\b[^>]*>[^<]*(?:<(?!/?(?:rtc?|rp|rb|ruby)\b)[^<]*)*(?:</r(?:tc?|p)\s*>)?|</?(?:ruby|rb)\b[^>]*>"#,
+            with: "",
+            options: .regularExpression
+        )
+        // A span is often there for layout, with nothing else to keep two
+        // words apart, so it leaves a space, unless it's plainly in a word: a
+        // large first letter, the "e" of XVIe, or text written without spaces.
+        for (pattern, kept) in [
+            (#"(?i)<span\b[^>]*>(\p{L})</span\s*>(?=(?-i:\p{Ll}))"#, "$1"),
+            (#"(?i)(?<=\p{L})<span\b[^>]*>((?-i:\p{Ll}){1,3})</span\s*>(?!\p{L})"#, "$1"),
+            (#"(?i)(?<=[\p{Han}\p{Hiragana}\p{Katakana}])</?span\b[^>]*>(?=[\p{Han}\p{Hiragana}\p{Katakana}])"#, ""),
+        ] {
+            body = body.replacingOccurrences(of: pattern, with: kept, options: .regularExpression)
+        }
         // Block elements start and end lines; everything else is inline.
         // Both ends count: HTML lets a page leave out </p> and </li>.
         body = body.replacingOccurrences(of: #"(?i)<(br|hr)\b[^>]*>"#, with: "\n", options: .regularExpression)
