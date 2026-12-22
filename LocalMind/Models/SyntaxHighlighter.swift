@@ -88,6 +88,9 @@ nonisolated enum SyntaxHighlighter {
                 // nor is a shell's `$#`, `${#name}` or `${name##*/}`.
                 if marker == "#", index > 0,
                    isWordCharacter(chars[index - 1]) || "$#{".contains(chars[index - 1]) { break }
+                // Nor is the `//` of a web address in `url(https://…)`: the
+                // rest of the line went grey.
+                if marker == "//", index > 0, chars[index - 1] == ":" { break }
                 let end = find("\n", from: index) ?? count
                 tokens.append(Token(kind: .comment, range: index..<end))
                 index = end
@@ -220,15 +223,54 @@ nonisolated enum SyntaxHighlighter {
                            keywords: ["true", "false", "null", "yes", "no", "on", "off"])
         case "html", "xml", "svg", "plist", "xhtml", "vue":
             return Grammar(blockComments: [("<!--", "-->")], quotes: ["\"", "'"], markup: true)
-        case "css", "scss", "sass", "less":
+        case "css":
+            // CSS has no line comments; Sass and Less do.
+            return Grammar(blockComments: [("/*", "*/")], quotes: ["\"", "'"],
+                           keywords: ["important"], directivePrefixes: ["@"])
+        case "scss", "sass", "less":
             return Grammar(lineComments: ["//"], blockComments: [("/*", "*/")], quotes: ["\"", "'"],
                            keywords: ["important"], directivePrefixes: ["@"])
         case "lua":
             return Grammar(lineComments: ["--"], quotes: ["\"", "'"], keywords: luaKeywords)
+        case "dockerfile", "docker", "containerfile":
+            return Grammar(lineComments: ["#"], quotes: ["\"", "'"], keywords: dockerKeywords, caseInsensitiveKeywords: true)
+        case "powershell", "ps1", "pwsh":
+            return Grammar(lineComments: ["#"], blockComments: [("<#", "#>")], quotes: ["\"", "'"],
+                           keywords: powerShellKeywords, caseInsensitiveKeywords: true)
+        case "r":
+            return Grammar(lineComments: ["#"], quotes: ["\"", "'"], keywords: rKeywords)
+        case "make", "makefile", "perl", "pl", "elixir", "ex", "exs", "julia", "jl", "nix", "hcl", "terraform", "tf":
+            return Grammar(lineComments: ["#"], quotes: ["\"", "'"], keywords: scriptingKeywords)
         default:
             return nil
         }
     }
+
+    private static let dockerKeywords: Set<String> = [
+        "add", "arg", "as", "cmd", "copy", "entrypoint", "env", "expose", "from", "healthcheck",
+        "label", "onbuild", "run", "shell", "stopsignal", "user", "volume", "workdir",
+    ]
+
+    private static let powerShellKeywords: Set<String> = [
+        "begin", "break", "catch", "class", "continue", "do", "else", "elseif", "end", "exit", "filter",
+        "finally", "for", "foreach", "function", "if", "in", "param", "process", "return", "switch",
+        "throw", "try", "until", "using", "while",
+    ]
+
+    private static let rKeywords: Set<String> = [
+        "FALSE", "Inf", "NA", "NULL", "NaN", "TRUE", "break", "else", "for", "function", "if", "in",
+        "library", "next", "repeat", "return", "while",
+    ]
+
+    /// Make, Perl, Elixir, Julia, Nix and Terraform: `#` comments, and
+    /// enough shared words for one set.
+    private static let scriptingKeywords: Set<String> = [
+        "case", "cond", "data", "def", "defmodule", "defp", "do", "else", "elseif", "elsif", "end",
+        "endif", "false", "fn", "for", "foreach", "function", "if", "ifdef", "ifeq", "ifndef", "ifneq",
+        "import", "in", "include", "inherit", "let", "local", "locals", "module", "my", "nil", "null",
+        "our", "output", "package", "provider", "rec", "resource", "return", "struct", "sub", "then",
+        "true", "try", "unless", "use", "using", "variable", "when", "while", "with",
+    ]
 
     private static let swiftKeywords: Set<String> = [
         "actor", "any", "as", "associatedtype", "async", "await", "break", "case", "catch", "class",

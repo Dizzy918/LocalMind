@@ -77,6 +77,17 @@ final class SyntaxHighlighterTests: XCTestCase {
         XCTAssertEqual(spans("lang: C# # yes", "yaml"), ["comment:# yes"])
     }
 
+    func testAWebAddressInAStylesheetIsNotAComment() {
+        XCTAssertEqual(spans("a { b: url(https://x.example/i) } /* c */", "css"), ["comment:/* c */"])
+        XCTAssertEqual(spans("b: url(https://x.example/i); // c", "scss"), ["comment:// c"])
+    }
+
+    func testConfigurationAndScriptLanguagesAreColoured() {
+        XCTAssertEqual(spans("FROM swift AS build # base", "dockerfile"), ["keyword:FROM", "keyword:AS", "comment:# base"])
+        XCTAssertEqual(spans("If ($a) { } <# b\nc #>", "powershell"), ["keyword:If", "comment:<# b\nc #>"])
+        XCTAssertEqual(spans("x <- NULL", "r"), ["keyword:NULL"])
+    }
+
     func testUnknownLanguagesAreLeftPlain() {
         XCTAssertTrue(SyntaxHighlighter.tokens(in: "let x = 1", language: "").isEmpty)
         XCTAssertTrue(SyntaxHighlighter.tokens(in: "let x = 1", language: "klingon").isEmpty)

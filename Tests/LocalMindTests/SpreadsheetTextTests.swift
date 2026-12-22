@@ -63,6 +63,18 @@ final class SpreadsheetTextTests: XCTestCase {
         XCTAssertEqual(SpreadsheetText.numberKinds(styles), [1: .percent, 2: .percent, 4: .date])
     }
 
+    func testExcelsEastAsianDateFormatsAreDates() {
+        let styles = #"<styleSheet><cellXfs><xf numFmtId="0"/><xf numFmtId="31"/><xf numFmtId="57"/><xf numFmtId="49"/></cellXfs></styleSheet>"#
+        XCTAssertEqual(SpreadsheetText.numberKinds(styles), [1: .date, 2: .date])
+    }
+
+    func testALineNamingTheSeparatorIsNotTheHeader() {
+        XCTAssertEqual(SpreadsheetText.delimited("sep=;\r\nName;City\r\nAda;London", named: "people", fileExtension: "csv"),
+                       "## Table: people\nName | City\nAda | London")
+        XCTAssertEqual(SpreadsheetText.delimited("sep=|\nName|City", named: "people", fileExtension: "csv"),
+                       "## Table: people\nName | City")
+    }
+
     func testPercentCellsReadAsPercentages() throws {
         let sheet = #"<worksheet><sheetData><row r="1"><c r="A1" s="1"><v>0.15</v></c><c r="B1" s="1"><v>1</v></c><c r="C1"><v>0.15</v></c></row></sheetData></worksheet>"#
         let text = try XCTUnwrap(SpreadsheetText.xlsx(entries: [

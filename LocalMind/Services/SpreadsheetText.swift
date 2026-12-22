@@ -115,14 +115,18 @@ nonisolated enum SpreadsheetText {
         for (index, match) in Pattern.cellFormat.matches(in: cellFormats).enumerated() {
             guard let id = attributeValues(in: match[0] ?? "")["numFmtId"].flatMap(Int.init) else { continue }
             // Excel's built-in date, time and percent formats, and custom ones.
-            if id == 46 {
+            if let kind = customFormats[id] {
+                result[index] = kind
+            } else if id == 46 {
                 result[index] = .duration
+            } else if (27...36).contains(id) || (50...58).contains(id) {
+                // Excel's own date formats for Chinese, Japanese and Korean,
+                // which the file only refers to by number.
+                result[index] = .date
             } else if (14...22).contains(id) || id == 45 || id == 47 {
                 result[index] = .date
             } else if id == 9 || id == 10 {
                 result[index] = .percent
-            } else if let kind = customFormats[id] {
-                result[index] = kind
             }
         }
         return result
@@ -298,6 +302,14 @@ nonisolated enum SpreadsheetText {
     /// A CSV or TSV file as a table under `name`; nil when it holds no
     /// values. Long files repeat their header row like long sheets.
     static func delimited(_ text: String, named name: String, fileExtension: String) -> String? {
+        // A first line of only "sep=;" tells Excel the separator. It was
+        // taken for the header row, and repeated in place of the column names.
+        var text = text
+        if let firstLine = text.split(maxSplits: 1, omittingEmptySubsequences: false, whereSeparator: \.isNewline).first,
+           firstLine.lowercased().hasPrefix("sep="), firstLine.count == 5, let named = firstLine.last {
+            text = String(text.dropFirst(6))
+            return section(named: name, rows: delimitedRows(text, separator: named), label: "Table")
+        }
         let fieldSeparator = separator(for: text, fileExtension: fileExtension)
         return section(named: name, rows: delimitedRows(text, separator: fieldSeparator), label: "Table")
     }
