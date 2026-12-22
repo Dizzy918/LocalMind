@@ -471,6 +471,31 @@ final class OpenAIWireTests: XCTestCase {
         XCTAssertEqual(reply, "Python Sorting Help")
     }
 
+    /// Naming a chat took a thinking model as long as an answer. llama.cpp
+    /// and vLLM can be told not to; others may refuse the field.
+    func testOneShotAnswersSkipTheThinkingWhereTheServerCan() async throws {
+        for (owner, skips) in [("llamacpp", true), ("vllm", true), ("someone", false)] {
+            let server = try ScriptedHTTPServer { path in
+                path == "/v1/models"
+                    ? ScriptedHTTPServer.json(#"{"data":[{"id":"m","owned_by":"\#(owner)"}]}"#)
+                    : ScriptedHTTPServer.sse([#"{"choices":[{"delta":{"content":"Title"}}]}"#])
+            }
+            try server.start()
+            defer { server.stop() }
+            let service = OpenAICompatibleService(baseURL: server.baseURL, model: "m")
+            _ = try await service.listModels()
+            _ = try await service.generateOnce(prompt: "title?", systemPrompt: nil, modelOverride: nil, parameters: nil, tools: nil)
+            _ = try await collect(service.streamChat(
+                messages: [ChatMessage(role: .user, content: "hi")],
+                systemPrompt: nil, modelOverride: nil, parameters: nil, tools: nil
+            ))
+            let bodies = server.receivedBodies
+            XCTAssertEqual(bodies.count, 2)
+            XCTAssertEqual(bodies.first?.contains("enable_thinking"), skips, owner)
+            XCTAssertEqual(bodies.last?.contains("enable_thinking"), false, "an answer in a chat thinks as usual")
+        }
+    }
+
     func testEmptyStreamCompletesInsteadOfHanging() async throws {
         let service = try startServer { _ in ScriptedHTTPServer.sse([]) }
         let result = try await collect(service.streamChat(

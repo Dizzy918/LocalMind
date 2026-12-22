@@ -52,6 +52,16 @@ actor OpenAICompatibleService: AIServiceProtocol {
     private func canUseTools(_ model: String) -> Bool { !modelsWithoutTools.contains(model) }
     private func noteNoTools(_ model: String) { modelsWithoutTools.insert(model) }
 
+    /// Whether the server can be told not to let a model think first.
+    private var canSkipThinking = false
+
+    /// llama.cpp and vLLM hand `chat_template_kwargs` to the model's prompt
+    /// template, where the thinking switch is, and templates without one
+    /// ignore it. Other servers may refuse a field they don't know.
+    nonisolated static func canSkipThinking(_ listed: [OpenAIModel]) -> Bool {
+        listed.contains { ["llamacpp", "vllm"].contains($0.ownedBy) }
+    }
+
     private func streamUsageEnabled() -> Bool { requestsStreamUsage }
     private func disableStreamUsage() { requestsStreamUsage = false }
 
@@ -155,6 +165,7 @@ actor OpenAICompatibleService: AIServiceProtocol {
 
         let modelsResponse = try JSONDecoder().decode(OpenAIModelsResponse.self, from: data)
         listedDetails = ServerListedModel.listing(from: data)
+        canSkipThinking = Self.canSkipThinking(modelsResponse.data)
         return modelsResponse.data
     }
 
@@ -253,6 +264,22 @@ actor OpenAICompatibleService: AIServiceProtocol {
         parameters: AIParameters?,
         tools: [AITool]?
     ) -> AsyncThrowingStream<AIStreamChunk, Error> {
+        stream(
+            messages: messages, systemPrompt: systemPrompt, modelOverride: modelOverride,
+            parameters: parameters, tools: tools, skipsThinking: false
+        )
+    }
+
+    /// `skipsThinking` asks a thinking model to answer straight away, on
+    /// servers known to take that.
+    private nonisolated func stream(
+        messages: [ChatMessage],
+        systemPrompt: String?,
+        modelOverride: String?,
+        parameters: AIParameters?,
+        tools: [AITool]?,
+        skipsThinking: Bool
+    ) -> AsyncThrowingStream<AIStreamChunk, Error> {
         let baseURL = self.baseURL
         let apiKey = self.apiKey
         let backendName = self.backendName
@@ -350,6 +377,10 @@ actor OpenAICompatibleService: AIServiceProtocol {
                         if let maxTokens = params.maxTokens {
                             body["max_tokens"] = maxTokens
                         }
+                    }
+
+                    if skipsThinking, await self.canSkipThinking {
+                        body["chat_template_kwargs"] = ["enable_thinking": false]
                     }
 
                     let askedForUsage = await self.streamUsageEnabled()
@@ -557,7 +588,11 @@ actor OpenAICompatibleService: AIServiceProtocol {
     nonisolated func generateOnce(prompt: String, systemPrompt: String?, modelOverride: String?, parameters: AIParameters?, tools: [AITool]?) async throws -> String {
         var result = ""
         let messages = [ChatMessage(role: .user, content: prompt)]
-        for try await chunk in streamChat(messages: messages, systemPrompt: systemPrompt, modelOverride: modelOverride, parameters: parameters, tools: tools) {
+        // Nor is the thinking worth waiting for, as with Ollama.
+        for try await chunk in stream(
+            messages: messages, systemPrompt: systemPrompt, modelOverride: modelOverride,
+            parameters: parameters, tools: tools, skipsThinking: true
+        ) {
             if case .text(let text) = chunk {
                 result += text
             }
