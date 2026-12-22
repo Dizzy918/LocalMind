@@ -126,6 +126,16 @@ final class AIServiceManager {
         return currentBackend == .appleFoundationModels ? min(setting, 4096) : setting
     }
 
+    /// How many tokens a model on `backend` reads at once, where LocalMind
+    /// decides it or knows it; nil for a server that has its own setting.
+    func knownWindow(of backend: AIBackend?) -> Int? {
+        switch backend ?? currentBackend {
+        case .ollama: return aiParameters.contextLength ?? 4096
+        case .appleFoundationModels: return min(aiParameters.contextLength ?? 4096, 4096)
+        default: return nil
+        }
+    }
+
     private static func storedParameters(from defaults: UserDefaults) -> AIParameters {
         if let data = defaults.data(forKey: "aiParameters"),
            let decoded = try? JSONDecoder().decode(AIParameters.self, from: data) {

@@ -121,6 +121,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Long answers in an Agent Team debate, verdict or synthesis, and long drafts between pipeline steps, are cut to fit the model, which used to lose the question instead
 - Personal Context edits are kept when Settings moves to another tab before Save is clicked
 - Dates in spreadsheets made with Chinese, Japanese and Korean Excel read as dates, not day counts, and a CSV file's `sep=;` line isn't taken for its column names
 - Web addresses in CSS no longer turn the rest of their line into a comment; Dockerfiles, PowerShell, R, Terraform and a few more are coloured too

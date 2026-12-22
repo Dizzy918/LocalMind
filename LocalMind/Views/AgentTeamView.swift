@@ -517,8 +517,17 @@ struct AgentTeamView: View {
         verdictText = ""
 
         for agent in runAgents {
-            let own = previous.first { $0.agent.id == agent.id }?.answer ?? "(you gave no answer)"
-            let others = previous
+            // All of it has to fit what this agent's model reads at once.
+            let window = aiManager.knownWindow(of: agent.backend)
+            let documents = agent.useKnowledgeBase ? (window ?? 0) / 4 : 0
+            let texts = ToolResultFitting.sharing(
+                previous.map(\.answer),
+                promptTokens: TokenEstimator.estimate(question) + TokenEstimator.estimate(agent.systemPrompt) + documents + 150,
+                window: window
+            )
+            let answers = zip(previous, texts).map { (agent: $0.agent, answer: $1) }
+            let own = answers.first { $0.agent.id == agent.id }?.answer ?? "(you gave no answer)"
+            let others = answers
                 .filter { $0.agent.id != agent.id }
                 .map { "[\($0.agent.name)]:\n\($0.answer)" }
                 .joined(separator: "\n\n")
@@ -657,14 +666,26 @@ struct AgentTeamView: View {
         }
     }
 
+    /// The answers on screen, cut where they'd be more together than the
+    /// model that reads them takes in.
+    private func quotedAnswers(to question: String) -> [(name: String, text: String)] {
+        let given = runAgents.compactMap { agent -> (name: String, text: String)? in
+            guard let text = runs[agent.id]?.text, !text.isEmpty else { return nil }
+            return (agent.name, text)
+        }
+        let texts = ToolResultFitting.sharing(
+            given.map(\.text),
+            promptTokens: TokenEstimator.estimate(question) + 200,
+            window: aiManager.knownWindow(of: nil)
+        )
+        return zip(given, texts).map { (name: $0.name, text: $1) }
+    }
+
     /// An impartial moderator reads all answers and declares a winner.
     private func moderatorVerdict() {
         guard let service = aiManager.currentService, !isJudging else { return }
         let question = askedQuestion
-        let answers = runAgents.compactMap { agent -> String? in
-            guard let text = runs[agent.id]?.text, !text.isEmpty else { return nil }
-            return "[\(agent.name)]:\n\(text)"
-        }
+        let answers = quotedAnswers(to: question).map { "[\($0.name)]:\n\($0.text)" }
         guard answers.count >= 2 else { return }
 
         isJudging = true
@@ -721,10 +742,7 @@ struct AgentTeamView: View {
     private func synthesize() {
         guard let service = aiManager.currentService, !isSynthesizing else { return }
         let question = askedQuestion
-        let answers = runAgents.compactMap { agent -> String? in
-            guard let text = runs[agent.id]?.text, !text.isEmpty else { return nil }
-            return "### \(agent.name)\n\(text)"
-        }
+        let answers = quotedAnswers(to: question).map { "### \($0.name)\n\($0.text)" }
         guard answers.count >= 2 else { return }
 
         isSynthesizing = true

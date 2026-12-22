@@ -16,7 +16,7 @@ nonisolated enum ToolResultFitting {
     private static let answerReserve = 1024
     /// The least the results get together, however full the window is.
     private static let minimumBudget = 256
-    private static let note = "\n\n[Cut short: the rest doesn't fit in the context window. Ask the tool for a smaller part if you need more.]"
+    static let note = "\n\n[Cut short: the rest doesn't fit in the context window. Ask the tool for a smaller part if you need more.]"
 
     /// `messages` with the tool results among them sharing the room that's
     /// left in `window`. Short ones stay whole; only the long ones are cut.
@@ -54,8 +54,32 @@ nonisolated enum ToolResultFitting {
         return fitted
     }
 
+    /// `texts` quoted in one prompt, such as the answers a moderator judges,
+    /// sharing the room `promptTokens` leaves in `window`. The server cuts an
+    /// overlong prompt from its start, so what it lost was the question and
+    /// the first answer. A nil window is one LocalMind can't know: nothing
+    /// is cut.
+    static func sharing(_ texts: [String], promptTokens: Int, window: Int?) -> [String] {
+        guard let window, !texts.isEmpty else { return texts }
+        let costs = texts.indices.map { (index: $0, tokens: quickEstimate(texts[$0])) }
+        var remaining = max(minimumBudget, window - min(answerReserve, window / 4) - promptTokens)
+        guard costs.reduce(0, { $0 + $1.tokens }) > remaining else { return texts }
+
+        var shared = texts
+        var left = costs.count
+        for cost in costs.sorted(by: { $0.tokens < $1.tokens }) {
+            let share = remaining / left
+            if cost.tokens > share {
+                shared[cost.index] = clipped(texts[cost.index], toTokens: share, note: "\n[Cut short to fit the context window.]")
+            }
+            remaining -= min(cost.tokens, share)
+            left -= 1
+        }
+        return shared
+    }
+
     /// The start of `text`, about `tokens` long, with a note that it was cut.
-    static func clipped(_ text: String, toTokens tokens: Int) -> String {
+    static func clipped(_ text: String, toTokens tokens: Int, note: String = ToolResultFitting.note) -> String {
         let total = quickEstimate(text)
         guard total > tokens else { return text }
         var kept = text.prefix(Int(Double(text.count) * Double(tokens) / Double(total)))

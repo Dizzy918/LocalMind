@@ -484,10 +484,18 @@ struct PipelineRunnerView: View {
                     systemPrompt = KnowledgeHit.grounding(systemPrompt, in: hits)
                     sources = hits.map(\.source)
                 }
+                // A long draft with the request before it and the task after
+                // could be more than the model reads, which lost the request.
+                let handedOn = index == 0 ? previousOutput : ToolResultFitting.sharing(
+                    [previousOutput],
+                    promptTokens: TokenEstimator.estimate(systemPrompt) + TokenEstimator.estimate(request)
+                        + TokenEstimator.estimate(step.instruction) + 50,
+                    window: aiManager.knownWindow(of: service.backend)
+                )[0]
                 let userContent = AgentPipeline.stepPrompt(
                     index: index,
                     request: request,
-                    previousOutput: previousOutput,
+                    previousOutput: handedOn,
                     instruction: step.instruction
                 )
                 stepInputs[index] = userContent

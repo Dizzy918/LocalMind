@@ -12,6 +12,20 @@ final class ToolResultFittingTests: XCTestCase {
 
     private let page = String(repeating: "The museum opens at nine and closes at five. ", count: 2000)
 
+    func testAnswersQuotedTogetherShareTheWindow() {
+        let long = String(repeating: "The river runs to the sea. ", count: 900)
+        let shared = ToolResultFitting.sharing(["Short.", long, long], promptTokens: 200, window: 4096)
+        XCTAssertEqual(shared[0], "Short.")
+        XCTAssertTrue(shared[1].hasPrefix("The river runs"))
+        XCTAssertTrue(shared[1].hasSuffix("[Cut short to fit the context window.]"))
+        XCTAssertLessThan(shared.reduce(0) { $0 + TokenEstimator.estimate($1) }, 4096 - 1024)
+
+        // Left alone when there's room, or when the window isn't known.
+        XCTAssertEqual(ToolResultFitting.sharing(["a", "b"], promptTokens: 10, window: 4096), ["a", "b"])
+        XCTAssertEqual(ToolResultFitting.sharing([long], promptTokens: 10, window: nil), [long])
+        XCTAssertEqual(ToolResultFitting.sharing([], promptTokens: 10, window: 4096), [])
+    }
+
     private func tokens(_ messages: [ChatMessage]) -> Int {
         messages.reduce(0) { $0 + TokenEstimator.estimate($1.content) }
     }
