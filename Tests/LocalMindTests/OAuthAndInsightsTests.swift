@@ -226,6 +226,24 @@ final class MCPOAuthRequestTests: XCTestCase {
         XCTAssertNil(MCPOAuthRequests.parseCallbackError(URL(string: "localmind://ask?error=x")!))
         XCTAssertNil(MCPOAuthRequests.parseCallback(URL(string: "https://example.com/oauth-callback?code=a&state=b")!))
     }
+
+    func testARedirectFromAnotherSignInServiceIsRefused() throws {
+        func metadata(_ extra: [String: Any]) throws -> MCPOAuthMetadata {
+            try XCTUnwrap(MCPOAuthMetadata(json: extra.merging([
+                "authorization_endpoint": "https://a.example.com/authorize", "token_endpoint": "https://a.example.com/token"
+            ]) { old, _ in old }))
+        }
+        let ours = URL(string: "localmind://oauth-callback?code=a&state=b&iss=https%3A%2F%2Fa.example.com")!
+        let other = URL(string: "localmind://oauth-callback?code=a&state=b&iss=https%3A%2F%2Fevil.example.com")!
+        let unsigned = URL(string: "localmind://oauth-callback?code=a&state=b")!
+        let plain = try metadata(["issuer": "https://a.example.com"])
+        XCTAssertTrue(MCPOAuthRequests.isFrom(plain, redirect: ours))
+        XCTAssertFalse(MCPOAuthRequests.isFrom(plain, redirect: other))
+        XCTAssertTrue(MCPOAuthRequests.isFrom(plain, redirect: unsigned))
+        let signing = try metadata(["issuer": "https://a.example.com", "authorization_response_iss_parameter_supported": true])
+        XCTAssertFalse(MCPOAuthRequests.isFrom(signing, redirect: unsigned))
+        XCTAssertTrue(MCPOAuthRequests.isFrom(try metadata([:]), redirect: ours))
+    }
 }
 
 // MARK: - Token lifetime

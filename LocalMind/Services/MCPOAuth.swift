@@ -74,6 +74,10 @@ nonisolated struct MCPOAuthMetadata: Sendable, Equatable {
     let tokenEndpoint: URL
     let registrationEndpoint: URL?
     var scopesSupported: [String]
+    /// The sign-in service's name for itself, as it writes it.
+    let issuer: String?
+    /// Whether it says it always signs its redirects with that name.
+    let namesIssuerInRedirect: Bool
 
     init?(json: [String: Any]) {
         guard let authorization = Self.webAddress(json["authorization_endpoint"]),
@@ -84,6 +88,8 @@ nonisolated struct MCPOAuthMetadata: Sendable, Equatable {
         self.tokenEndpoint = token
         self.registrationEndpoint = Self.webAddress(json["registration_endpoint"])
         self.scopesSupported = (json["scopes_supported"] as? [String]) ?? []
+        self.issuer = json["issuer"] as? String
+        self.namesIssuerInRedirect = json["authorization_response_iss_parameter_supported"] as? Bool ?? false
     }
 
     /// An endpoint, only if it's a web address. Signing in opens the
@@ -302,6 +308,17 @@ nonisolated enum MCPOAuthRequests {
             return nil
         }
         return (code, state)
+    }
+
+    /// Whether a redirect comes from the sign-in service that was asked, by
+    /// the `iss` it carries (RFC 9207). Without looking, one service could
+    /// pass on a code from another and be handed it. Compared as written: the
+    /// spec rules out tidying either one first.
+    static func isFrom(_ metadata: MCPOAuthMetadata, redirect url: URL) -> Bool {
+        let named = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+            .first { $0.name == "iss" }?.value
+        guard let named else { return !metadata.namesIssuerInRedirect }
+        return metadata.issuer.map { $0 == named } ?? true
     }
 
     /// The error an authorization server redirects back with instead of a
@@ -620,7 +637,7 @@ final class MCPOAuthService {
               let awaiting = pending else { return false }
         // A mismatched state means this redirect isn't the one we started —
         // the CSRF check the flow exists to provide.
-        guard state == awaiting.state else {
+        guard state == awaiting.state, MCPOAuthRequests.isFrom(awaiting.metadata, redirect: url) else {
             pending = nil
             awaiting.continuation.resume(throwing: MCPOAuthError.authorizationFailed("The redirect didn't match the request."))
             return true
@@ -743,6 +760,9 @@ final class MCPOAuthService {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try? JSONSerialization.data(withJSONObject: [
             "client_name": "LocalMind",
+            // Left out, a service takes it for a website, whose redirect
+            // has to be an https address, and may turn ours down.
+            "application_type": "native",
             "redirect_uris": [MCPOAuthRequests.redirectURI],
             "grant_types": ["authorization_code", "refresh_token"],
             "response_types": ["code"],
