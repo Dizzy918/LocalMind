@@ -132,6 +132,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Find in a chat scrolls to the words themselves. In an answer longer than the window it showed the middle of the answer, with the words out of sight.
 - The sign-in screen has one “Create a Profile” button in place of Continue with Google and Continue with Email. Neither signed in to anything: both made a profile on this Mac. The email is optional now.
 - Dictation and Voice Mode listen in the language your Mac is set to; they always listened in English on a Mac set to German or French. Another can be chosen in Settings → General → Voice.
 - The context window is chosen for your Mac: 8K tokens with 16 GB of memory, up to 32K on larger Pro, Max and Ultra Macs. It was 4K for everyone, too little for long chats and documents. A size you picked yourself is kept (Settings → Chat).

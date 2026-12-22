@@ -502,52 +502,14 @@ struct MessageMarkdownView: View {
     }
 
     var body: some View {
+        let blocks = self.blocks
+        let match = Self.firstBlock(in: blocks, holding: revealedText)
         VStack(alignment: .leading, spacing: AppTheme.Spacing.md) {
-            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
-                switch block {
-                case .text(let t):
-                    Self.inline(t, marking: revealedText)
-                        .font(Self.bodyFont(textSize))
-                        .foregroundStyle(AppTheme.Colors.textPrimary)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                case .code(let lang, let code):
-                    CodeBlockView(language: lang, code: code)
-                case .attachment(let name, let attached):
-                    AttachmentBlockView(name: name, text: attached)
-                case .image(let source, let description):
-                    InlineImageView(source: source, description: description)
-                case .heading(let level, let title):
-                    Self.inline(title, marking: revealedText)
-                        .font(Self.headingFont(level, textSize: textSize))
-                        .foregroundStyle(AppTheme.Colors.textPrimary)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, level <= 2 ? AppTheme.Spacing.xs : 0)
-                case .rule:
-                    Divider()
-                case .table(let table):
-                    MarkdownTableView(table: table)
-                case .list(let items):
-                    MarkdownListView(items: items)
-                case .quote(let quoted):
-                    HStack(alignment: .top, spacing: AppTheme.Spacing.sm) {
-                        RoundedRectangle(cornerRadius: 1.5)
-                            .fill(AppTheme.Colors.textTertiary)
-                            .frame(width: 3)
-                        // A list or code in a quote used to show as raw
-                        // dashes and backticks.
-                        if Self.quotedBlocks(quoted) != nil {
-                            MessageMarkdownView(text: quoted)
-                        } else {
-                            Self.inline(quoted, marking: revealedText)
-                                .font(Self.bodyFont(textSize))
-                                .foregroundStyle(AppTheme.Colors.textSecondary)
-                                .textSelection(.enabled)
-                        }
+            ForEach(Array(blocks.enumerated()), id: \.offset) { offset, block in
+                blockView(block)
+                    .background(alignment: .top) {
+                        if offset == match { Color.clear.frame(height: 1).id(Self.matchID) }
                     }
-                    .fixedSize(horizontal: false, vertical: true)
-                }
             }
         }
         // Answers can be steered by a document or web page the model read,
@@ -556,6 +518,75 @@ struct MessageMarkdownView: View {
         .environment(\.openURL, OpenURLAction { url in
             MarkdownHTML.isOpenableLink(url) ? .systemAction : .discarded
         })
+    }
+
+    /// Where Find scrolls to in the message it's on. It centred the message,
+    /// so in an answer longer than the window the words were out of sight.
+    nonisolated static let matchID = "find-match"
+
+    /// The first block with the words Find is on.
+    nonisolated static func firstBlock(in blocks: [MarkdownBlock], holding term: String?) -> Int? {
+        guard let term = term?.trimmingCharacters(in: .whitespacesAndNewlines), !term.isEmpty else { return nil }
+        return blocks.firstIndex { block in
+            let texts: [String]
+            switch block {
+            case .text(let text), .quote(let text), .heading(_, let text), .code(_, let text), .attachment(_, let text):
+                texts = [text]
+            case .image(_, let description): texts = [description]
+            case .list(let items): texts = items.map(\.text)
+            case .table(let table): texts = table.header + table.rows.flatMap { $0 }
+            case .rule: texts = []
+            }
+            return texts.contains { $0.localizedStandardContains(term) }
+        }
+    }
+
+    @ViewBuilder
+    private func blockView(_ block: MarkdownBlock) -> some View {
+        switch block {
+        case .text(let t):
+            Self.inline(t, marking: revealedText)
+                .font(Self.bodyFont(textSize))
+                .foregroundStyle(AppTheme.Colors.textPrimary)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+        case .code(let lang, let code):
+            CodeBlockView(language: lang, code: code)
+        case .attachment(let name, let attached):
+            AttachmentBlockView(name: name, text: attached)
+        case .image(let source, let description):
+            InlineImageView(source: source, description: description)
+        case .heading(let level, let title):
+            Self.inline(title, marking: revealedText)
+                .font(Self.headingFont(level, textSize: textSize))
+                .foregroundStyle(AppTheme.Colors.textPrimary)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, level <= 2 ? AppTheme.Spacing.xs : 0)
+        case .rule:
+            Divider()
+        case .table(let table):
+            MarkdownTableView(table: table)
+        case .list(let items):
+            MarkdownListView(items: items)
+        case .quote(let quoted):
+            HStack(alignment: .top, spacing: AppTheme.Spacing.sm) {
+                RoundedRectangle(cornerRadius: 1.5)
+                    .fill(AppTheme.Colors.textTertiary)
+                    .frame(width: 3)
+                // A list or code in a quote used to show as raw
+                // dashes and backticks.
+                if Self.quotedBlocks(quoted) != nil {
+                    MessageMarkdownView(text: quoted)
+                } else {
+                    Self.inline(quoted, marking: revealedText)
+                        .font(Self.bodyFont(textSize))
+                        .foregroundStyle(AppTheme.Colors.textSecondary)
+                        .textSelection(.enabled)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 

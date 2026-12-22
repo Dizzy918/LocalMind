@@ -304,6 +304,15 @@ final class LocalMindUITests: XCTestCase {
         ask("Give me a long answer")
         XCTAssertTrue(shows("everything").waitForExistence(timeout: 30), "the long reply should appear")
 
+        // Finding words at the start of the long answer shows them, not the
+        // middle of the answer.
+        app.typeKey("f", modifierFlags: .command)
+        app.typeText("Comparing")
+        let heading = shows("Comparing options")
+        expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: heading)
+        waitForExpectations(timeout: 10)
+        app.typeKey(.escape, modifierFlags: [])
+
         // Finding the question goes back up to it.
         app.typeKey("f", modifierFlags: .command)
         app.typeText("Give me")

@@ -1060,6 +1060,12 @@ struct ChatView: View {
         guard let id = currentMatchID else { return }
         // Without an animation, as in `scrollToBottom`.
         scrollProxy?.scrollTo(id, anchor: .center)
+        // Then to the words themselves, once the message is laid out.
+        Task {
+            try? await Task.sleep(for: .milliseconds(80))
+            guard isChatSearching, currentMatchID == id else { return }
+            scrollProxy?.scrollTo(MessageMarkdownView.matchID, anchor: .center)
+        }
     }
 
     // MARK: - Messages Area

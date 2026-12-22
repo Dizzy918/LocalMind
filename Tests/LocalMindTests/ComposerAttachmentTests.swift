@@ -195,4 +195,31 @@ final class ComposerAttachmentTests: XCTestCase {
         let id = UUID()
         XCTAssertNotEqual(DataStore.draftAttachmentsKey(for: id), DataStore.draftKey(for: id))
     }
+
+    func testFindGoesToTheBlockWithTheWords() {
+        let blocks = MessageMarkdownView.parse("""
+        Intro
+
+        ## Costs
+
+        - rent
+        - Café bills
+
+        | Item | Price |
+        |---|---|
+        | Train | 40 |
+
+        ```swift
+        let total = 40
+        ```
+        """)
+        func first(_ term: String?) -> Int? { MessageMarkdownView.firstBlock(in: blocks, holding: term) }
+        XCTAssertEqual(first("costs"), 1)
+        XCTAssertEqual(first("cafe"), 2)
+        XCTAssertEqual(first("40"), 3, "the first of two")
+        XCTAssertEqual(first("total"), 4)
+        XCTAssertNil(first("nowhere"))
+        XCTAssertNil(first(" "))
+        XCTAssertNil(first(nil))
+    }
 }
