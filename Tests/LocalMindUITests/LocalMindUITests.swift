@@ -142,6 +142,7 @@ final class LocalMindUITests: XCTestCase {
 
         // Asked for another tab while it's open, the window goes there.
         app.menuBars.menuBarItems["File"].click()
+        XCTAssertTrue(app.menuBars.menuItems["Export As"].firstMatch.exists, "File → Export As is missing")
         app.menuBars.menuItems["Import Chats…"].firstMatch.click()
         XCTAssertTrue(
             app.buttons["Import Conversations…"].firstMatch.waitForExistence(timeout: 5),

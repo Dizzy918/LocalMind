@@ -716,7 +716,6 @@ struct LocalMindApp: App {
                 .keyboardShortcut("w", modifiers: [.command, .option])
             }
             NewWindowCommand()
-            ChatCommands(dataStore: sharedDataStore, generationService: sharedGenerationService)
 
             // AppKit's own Print… sent print: to whatever had focus, which
             // printed the message field. This prints the conversation, on the
@@ -733,6 +732,10 @@ struct LocalMindApp: App {
                 }
                 .keyboardShortcut("p", modifiers: .command)
             }
+            // After the print items above: its Export As goes before them, and
+            // replacing a group drops what was put there earlier. It was never
+            // in the menu.
+            ChatCommands(dataStore: sharedDataStore, generationService: sharedGenerationService)
 
             // The size of the text in conversations. macOS has no setting that
             // scales an app's own fonts, so this is the way to read larger.
