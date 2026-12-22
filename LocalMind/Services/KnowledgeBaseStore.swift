@@ -132,12 +132,13 @@ private nonisolated struct KnowledgeArchive: Codable, Sendable {
 nonisolated enum DocumentImporter {
     static let supportedExtensions: Set<String> = [
         // Plain text & data
-        "txt", "md", "markdown", "mdx", "text", "csv", "tsv", "json", "log",
+        "txt", "md", "markdown", "mdx", "text", "csv", "tsv", "json", "jsonl", "log",
         "rst", "org", "adoc", "asciidoc", "tex", "ini", "cfg", "conf",
         // Subtitles and captions — transcripts of talks, lectures, meetings
         "srt", "vtt",
         // Documents
-        "pdf", "rtf", "docx", "pptx", "odt", "odp", "epub", "html", "htm", "xhtml", "xml",
+        "pdf", "rtf", "doc", "docx", "docm", "pptx", "pptm", "odt", "odp", "epub",
+        "html", "htm", "xhtml", "webarchive", "xml",
         // Jupyter notebooks
         "ipynb",
         // Emails saved from Mail (drag a message to the Finder)
@@ -145,7 +146,7 @@ nonisolated enum DocumentImporter {
         // Spreadsheets
         "xlsx", "xlsm", "ods",
         // Images (indexed via on-device OCR)
-        "png", "jpg", "jpeg", "heic", "tiff", "webp", "bmp",
+        "png", "jpg", "jpeg", "heic", "heif", "tiff", "tif", "webp", "bmp", "gif",
         // Source code
         "swift", "py", "js", "ts", "tsx", "jsx", "java", "c", "cpp", "h", "hpp",
         "rb", "go", "rs", "kt", "kts", "sh", "zsh", "bash", "fish", "yaml", "yml", "toml",
@@ -228,9 +229,9 @@ nonisolated enum DocumentImporter {
     /// Formats with a reader of their own, which the cap above doesn't
     /// apply to.
     static let formatsWithOwnReader: Set<String> = [
-        "pdf", "png", "jpg", "jpeg", "heic", "tiff", "webp", "bmp",
-        "docx", "pptx", "odt", "odp", "xlsx", "xlsm", "ods", "epub",
-        "ipynb", "eml", "html", "htm", "xhtml", "rtf"
+        "pdf", "png", "jpg", "jpeg", "heic", "heif", "tiff", "tif", "webp", "bmp", "gif",
+        "doc", "docx", "docm", "pptx", "pptm", "odt", "odp", "xlsx", "xlsm", "ods", "epub",
+        "ipynb", "eml", "html", "htm", "xhtml", "webarchive", "rtf"
     ]
 
     /// Whether `url` is read as text and is over the cap, so an import that
@@ -250,7 +251,7 @@ nonisolated enum DocumentImporter {
         case "pdf":
             return PDFDocument(url: url)?.isLocked ?? false
         #endif
-        case "docx", "pptx", "xlsx", "xlsm":
+        case "docx", "docm", "pptx", "pptm", "xlsx", "xlsm":
             // Encrypted, these stop being zips: Office wraps them in its old
             // container format, which starts with these bytes.
             guard let file = try? FileHandle(forReadingFrom: url) else { return false }
@@ -308,12 +309,25 @@ nonisolated enum DocumentImporter {
             guard let document = PDFDocument(url: url), !document.isLocked else { return nil }
             return pdfText(document)
 
-        case "png", "jpg", "jpeg", "heic", "tiff", "webp", "bmp":
+        case "tiff", "tif":
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            let pages = OlderDocuments.pages(ofImage: data).compactMap { page in autoreleasepool { ocrText(from: page) } }
+            return pages.isEmpty ? nil : pages.joined(separator: "\n")
+
+        case "png", "jpg", "jpeg", "heic", "heif", "webp", "bmp", "gif":
             guard let image = NSImage(contentsOf: url),
                   let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
             return ocrText(from: cgImage)
 
-        case "docx":
+        case "doc":
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            return OlderDocuments.wordText(data)
+
+        case "webarchive":
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            return OlderDocuments.webArchiveText(data)
+
+        case "docx", "docm":
             // .docx is a zip; the text lives in word/document.xml, or
             // document2.xml in some that Word for the web saved.
             guard let entries = unzippedEntries(of: url, matching: { path in
@@ -326,7 +340,7 @@ nonisolated enum DocumentImporter {
                 endnotes: entries.first { $0.path == "word/endnotes.xml" }?.text
             )
 
-        case "pptx":
+        case "pptx", "pptm":
             // Slides in the deck's order, each with its speaker notes.
             let entries = unzippedEntries(of: url, matching: { path in
                 path == "/ppt/presentation.xml" || path == "/ppt/_rels/presentation.xml.rels"
@@ -393,9 +407,8 @@ nonisolated enum DocumentImporter {
             return WebPageImporter.pageText(html: WebPageImporter.decodedText(data, declaredEncoding: nil)).text
 
         case "rtf":
-            guard let data = try? Data(contentsOf: url),
-                  let attributed = NSAttributedString(rtf: data, documentAttributes: nil) else { return nil }
-            return attributed.string
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            return OlderDocuments.richText(data, type: .rtf)
 
         default:
             return readText(at: url)
