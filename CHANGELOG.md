@@ -125,6 +125,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- The menu bar panel lets you choose the model with LM Studio and other servers too, not only with Ollama
 - Agent teams: Synthesize can be run again, and a verdict or synthesis that comes back empty says so. Long tool results in teams and pipelines are cut to what a model in LM Studio can read, as in chats.
 - Exporting a chat with a long title full of emoji no longer fails
 - Pictures in answers keep their description: it is shown while the picture is not loaded, read by VoiceOver, and written in exports. Addresses with brackets in them work, and a picture that is also a link no longer leaves stray markup.

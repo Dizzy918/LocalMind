@@ -338,18 +338,19 @@ struct QuickActionPanel: View {
                 .help(colorScheme == .dark ? "Switch to light mode" : "Switch to dark mode")
                 .accessibilityLabel(colorScheme == .dark ? "Switch to light mode" : "Switch to dark mode")
                 
-                if aiManager.currentBackend == .ollama && !aiManager.chatOllamaModels.isEmpty {
+                // LM Studio's models too; only Ollama's could be chosen here.
+                if !aiManager.allAvailableModelIDs.isEmpty {
                     // Bound to the manager, not to UserDefaults: the manager
                     // reads the default only at launch, so writing it here
                     // changed the picker and nothing else.
                     Picker("Model", selection: Binding(
-                        get: { aiManager.selectedOllamaModel },
+                        get: { aiManager.defaultModelLabel(for: aiManager.currentBackend) ?? "" },
                         set: { newValue in
-                            Task { await aiManager.selectModel(newValue, for: .ollama) }
+                            Task { await aiManager.selectModel(newValue, for: aiManager.currentBackend) }
                         }
                     )) {
-                        ForEach(aiManager.chatOllamaModels, id: \.name) { model in
-                            Text(model.name).tag(model.name)
+                        ForEach(aiManager.allAvailableModelIDs, id: \.self) { model in
+                            Text(model).tag(model)
                         }
                     }
                     .labelsHidden()
