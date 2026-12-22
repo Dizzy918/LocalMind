@@ -98,6 +98,28 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertTrue((field.value as? String)?.contains("hello from the UI test") ?? false)
     }
 
+    /// The menu bar panel is for a quick question: what is typed once it's
+    /// open goes in its field, without a click there first.
+    @MainActor
+    func testTheMenuBarPanelTakesTypingAtOnce() throws {
+        let app = launchApp()
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        let item = app.statusItems.firstMatch
+        guard item.waitForExistence(timeout: 5) else {
+            throw XCTSkip("No menu bar icon on this machine")
+        }
+        item.click()
+        let field = app.textFields["Ask LocalMind..."].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "the panel should open")
+        let ready = NSPredicate(format: "hasKeyboardFocus == true")
+        expectation(for: ready, evaluatedWith: field)
+        waitForExpectations(timeout: 5)
+        app.typeText("quick question")
+        XCTAssertEqual(field.value as? String, "quick question")
+    }
+
     @MainActor
     func testSettingsOpensAgentsTab() throws {
         let app = launchApp()

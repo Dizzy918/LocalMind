@@ -386,9 +386,14 @@ struct QuickActionPanel: View {
             }
         }
         // It appears before its window can take the keyboard, so the field
-        // wasn't the one being typed into until it was clicked.
+        // wasn't the one being typed into until it was clicked. The state
+        // says true by then, and setting it to what it is does nothing.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
-            isInputFocused = true
+            isInputFocused = false
+            Task {
+                try? await Task.sleep(for: .milliseconds(50))
+                isInputFocused = true
+            }
         }
         // What one person was asking isn't left there for the next.
         .onReceive(NotificationCenter.default.publisher(for: .profileSignedOut)) { _ in

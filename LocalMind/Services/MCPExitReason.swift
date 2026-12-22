@@ -18,7 +18,7 @@ nonisolated enum MCPExitReason {
         }
         if let engine = unsupportedNode(in: stderr) {
             return "This server needs Node.js \(engine.required), and this Mac has \(engine.current). "
-                + "Update Node.js (nodejs.org, or `brew upgrade node`), then reconnect."
+                + "Update Node.js (nodejs.org, or “brew upgrade node”), then reconnect."
         }
         if let line = telling(stderr) {
             return "Server process exited (status \(status)): \(line)"

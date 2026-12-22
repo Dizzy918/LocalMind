@@ -77,6 +77,34 @@ final class MCPApprovalTests: XCTestCase {
         XCTAssertTrue(long.hasSuffix("x… (108 more characters)"), long)
     }
 
+    func testThePromptNamesTheToolAndItsArgumentsPlainly() {
+        let arguments: [String: Any] = ["to": "Kyoto", "from": "Tokyo", "seats": 2, "quiet": true, "via": ["Nagoya"], "note": ""]
+        XCTAssertEqual(MCPService.readableArguments(arguments), """
+        from: Tokyo
+        note: (empty)
+        quiet: true
+        seats: 2
+        to: Kyoto
+        via: ["Nagoya"]
+        """)
+        XCTAssertEqual(MCPService.readableArguments([:]), "No arguments.")
+        let request = MCPToolApprovalRequest(toolName: "trains__find_trains", serverName: "Trains", argumentsPreview: "from: Tokyo") { _ in }
+        XCTAssertEqual(request.message, "Trains wants to run “find_trains”.\n\nfrom: Tokyo")
+    }
+
+    func testTextInAnArgumentCantPassForAnotherOne() {
+        XCTAssertEqual(MCPService.readableArguments(["command": "ls\npath: /tmp", "a\nb": "1"]), "a b: 1\ncommand: ls\n    path: /tmp")
+        let long = MCPService.readableArguments(["c": String(repeating: "x", count: 600)])
+        XCTAssertTrue(long.hasSuffix("x… (103 more characters)"), long)
+    }
+
+    func testAToolsOwnNameHasNoServerPrefix() {
+        XCTAssertEqual(MCPService.displayName(ofTool: "my-files__read__all"), "read__all")
+        XCTAssertEqual(MCPService.displayName(ofTool: "search_web"), "search_web")
+        XCTAssertEqual(MCPService.displayName(ofTool: "__init"), "__init")
+        XCTAssertEqual(MCPService.displayName(ofTool: "files__"), "files__")
+    }
+
     func testAlwaysAllowHoldsOnlyForTheProfileThatChoseIt() async {
         let savedProfile = UserDefaults.standard.string(forKey: "activeProfileID")
         defer {

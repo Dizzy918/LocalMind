@@ -980,7 +980,7 @@ struct MCPAuditLogView: View {
                 .frame(width: 18)
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
-                    Text(record.toolName)
+                    Text("\(record.serverName): \(MCPService.displayName(ofTool: record.toolName))")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(AppTheme.Colors.textPrimary)
                     Text("· \(record.status.rawValue)")

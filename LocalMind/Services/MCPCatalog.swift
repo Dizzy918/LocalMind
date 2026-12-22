@@ -81,7 +81,7 @@ enum MCPCatalog {
                 ),
                 enabled: true
             ),
-            setupHint: "Requires `uv` (install with: brew install uv)."
+            setupHint: "Requires uv (install with: brew install uv)."
         ),
         MCPCatalogEntry(
             id: "memory",
@@ -119,7 +119,7 @@ enum MCPCatalog {
                 ),
                 enabled: true
             ),
-            setupHint: "Requires `uv` (install with: brew install uv)."
+            setupHint: "Requires uv (install with: brew install uv)."
         ),
         MCPCatalogEntry(
             id: "brave-search",
@@ -177,7 +177,7 @@ enum MCPCatalog {
                 ),
                 enabled: true
             ),
-            setupHint: "Requires `uv` (install with: brew install uv). Edit the path argument to point at your database file."
+            setupHint: "Requires uv (install with: brew install uv). Edit the path argument to point at your database file."
         ),
         MCPCatalogEntry(
             id: "apple-notes",
@@ -213,7 +213,7 @@ enum MCPCatalog {
                 ),
                 enabled: true
             ),
-            setupHint: "Requires `uv` (install with: brew install uv). Keyless — the easiest way to give the AI web search."
+            setupHint: "Requires uv (install with: brew install uv). Keyless — the easiest way to give the AI web search."
         ),
         MCPCatalogEntry(
             id: "playwright",
@@ -249,7 +249,7 @@ enum MCPCatalog {
                 ),
                 enabled: true
             ),
-            setupHint: "Requires `uv` (install with: brew install uv)."
+            setupHint: "Requires uv (install with: brew install uv)."
         ),
         MCPCatalogEntry(
             id: "sequential-thinking",
@@ -360,7 +360,7 @@ enum MCPCatalog {
                 ),
                 enabled: true
             ),
-            setupHint: "Needs a one-time Google OAuth setup: create a Google Cloud OAuth client, save it as ~/.gmail-mcp/gcp-oauth.keys.json, then run `npx @gongrzhe/server-gmail-autoauth-mcp auth` once in Terminal. Keep per-call approval ON — this server can send mail."
+            setupHint: "Needs a one-time Google OAuth setup: create a Google Cloud OAuth client, save it as ~/.gmail-mcp/gcp-oauth.keys.json, then run “npx @gongrzhe/server-gmail-autoauth-mcp auth” once in Terminal. Keep per-call approval ON — this server can send mail."
         ),
         MCPCatalogEntry(
             id: "google-calendar",

@@ -382,7 +382,7 @@ struct ChatView: View {
             Button("Deny", role: .cancel) { request.respond(.deny) }
                 .keyboardShortcut(.defaultAction)
         } message: { request in
-            Text("\(request.serverName) wants to run “\(request.toolName)”.\n\n\(request.argumentsPreview)")
+            Text(request.message)
         }
         .sheet(isPresented: $showingKnowledgeBase) {
             KnowledgeBaseView(store: KnowledgeBaseStore.shared, dataStore: dataStore) {

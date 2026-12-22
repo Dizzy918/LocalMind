@@ -928,7 +928,7 @@ private struct ToolRunChip: View {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.system(size: 8))
                 }
-                Text(run.name)
+                Text(MCPService.displayName(ofTool: run.name))
                     .font(.system(size: 10, weight: .medium))
                     .lineLimit(1)
                 if let duration {

@@ -679,7 +679,7 @@ final class MCPService {
 
         // More of them than the log keeps, and how much is left out: a long
         // command was cut at 500 characters with only "…" to say so.
-        let preview = Self.previewArguments(arguments, limit: 1_200)
+        let preview = Self.readableArguments(arguments, limit: 1_200)
         let requestID = UUID()
         KeepAwake.shared.startedWaitingForAnswer()
         defer { KeepAwake.shared.gotAnswer() }
@@ -786,7 +786,7 @@ final class MCPService {
     static func approvalAlert(for request: MCPToolApprovalRequest) -> NSAlert {
         let alert = NSAlert()
         alert.messageText = "Allow tool call?"
-        alert.informativeText = "\(request.serverName) wants to run “\(request.toolName)”.\n\n\(request.argumentsPreview)"
+        alert.informativeText = request.message
         alert.addButton(withTitle: "Allow once").keyEquivalent = ""
         alert.addButton(withTitle: "Always allow this tool")
         alert.addButton(withTitle: "Deny").keyEquivalent = "\u{1b}"
@@ -850,6 +850,40 @@ final class MCPService {
             return hidden > 0 ? String(str.prefix(limit)) + "… (\(hidden) more characters)" : str
         }
         return arguments.keys.sorted().joined(separator: ", ")
+    }
+
+    /// The arguments for someone deciding on a call: one "name: value" to a
+    /// line, where the prompt used to show them as raw JSON. Further lines of
+    /// a value are set in, so text inside one can't pass for another argument.
+    nonisolated static func readableArguments(_ arguments: [String: Any], limit: Int = 500) -> String {
+        guard !arguments.isEmpty else { return "No arguments." }
+        var lines: [String] = []
+        for key in arguments.keys.sorted() {
+            let name = key.components(separatedBy: .newlines).joined(separator: " ")
+            let value = readableValue(arguments[key] ?? "").components(separatedBy: .newlines)
+            lines.append("\(name): " + value.joined(separator: "\n    "))
+        }
+        let text = lines.joined(separator: "\n")
+        let hidden = text.count - limit
+        return hidden > 0 ? String(text.prefix(limit)) + "… (\(hidden) more characters)" : text
+    }
+
+    /// Text as it is, and anything else as JSON, checked first for the reason
+    /// given in `previewArguments`.
+    nonisolated private static func readableValue(_ value: Any) -> String {
+        if let text = value as? String { return text.isEmpty ? "(empty)" : text }
+        guard JSONSerialization.isValidJSONObject([value]),
+              let data = try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed, .sortedKeys, .withoutEscapingSlashes]),
+              let text = String(data: data, encoding: .utf8) else { return String(describing: value) }
+        return text
+    }
+
+    /// A tool's own name, without the server's prefix the model calls it by
+    /// ("trains__find_trains"). A prefix never has an underscore in it.
+    nonisolated static func displayName(ofTool name: String) -> String {
+        guard let mark = name.range(of: "__"), mark.lowerBound > name.startIndex,
+              mark.upperBound < name.endIndex else { return name }
+        return String(name[mark.upperBound...])
     }
 
     /// The longest function name OpenAI-style servers accept.
@@ -973,6 +1007,11 @@ struct MCPToolApprovalRequest: Identifiable {
     let serverName: String
     let argumentsPreview: String
     let respond: (Decision) -> Void
+
+    /// What both prompts say, in a window and over other apps.
+    var message: String {
+        "\(serverName) wants to run “\(MCPService.displayName(ofTool: toolName))”.\n\n\(argumentsPreview)"
+    }
 
     init(id: UUID = UUID(), toolName: String, serverName: String, argumentsPreview: String,
          respond: @escaping (Decision) -> Void) {

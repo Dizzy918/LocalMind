@@ -549,7 +549,7 @@ actor MCPClient: Sendable {
                 return candidate
             }
         }
-        throw MCPError.transportError("Could not find '\(command)' on PATH. Install it (e.g. `brew install node` for npx) or specify an absolute path.")
+        throw MCPError.transportError("Could not find '\(command)' on PATH. Install it (e.g. “brew install node” for npx) or specify an absolute path.")
     }
 
     /// PATH from the user's login shell, cached. GUI apps launched from
