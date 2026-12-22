@@ -164,10 +164,12 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
         replace("`([^`\\n]*)`", with: "$1")                                    // inline code
         replace("^[ \\t]*\\|?[ \\t]*:?-{3,}[-:| \\t]*(\\n|$)", with: "", lines: true) // rules, table separators
         replace("^[ \\t]*(\\*[ \\t]*){3,}(\\n|$)", with: "", lines: true)            // *** rules
-        replace("^[ \\t]{0,3}#{1,6}[ \\t]+", with: "", lines: true)                  // headings
+        replace("^[ \\t]{0,3}#{1,6}[ \\t]+(.*?)([ \\t]+#+)?[ \\t]*$", with: "$1", lines: true) // headings
         replace("^[ \\t]*>[ \\t]?", with: "", lines: true)                           // quotes
+        replace("^[ \\t]*[-*+][ \\t]+\\[[xX]\\][ \\t]+", with: "Done: ", lines: true)      // ticked tasks
+        replace("^[ \\t]*[-*+][ \\t]+\\[ \\][ \\t]+", with: "", lines: true)              // open tasks
         replace("^[ \\t]*([-*+]|\\d+[.)])[ \\t]+", with: "", lines: true)            // list markers
-        replace("(\\*\\*|\\*|~~)(?=\\S)(.+?)(?<=\\S)\\1", with: "$2")                // emphasis
+        text = MarkdownPlainText.withoutEmphasis(text)
         replace("https?://\\S+", with: "link")                                 // bare URLs
         replace("\\n{3,}", with: "\n\n")
         return text.trimmingCharacters(in: .whitespacesAndNewlines)

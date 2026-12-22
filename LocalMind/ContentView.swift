@@ -44,6 +44,25 @@ enum FrontWindow {
         )
     }
 
+    /// A new chat was asked for with no window open; the next one to open
+    /// starts it.
+    static var wantsNewChat = false
+
+    /// Starts a new chat in the front chat window, or in the next one to
+    /// open. With none open nobody was listening, and the window that opened
+    /// showed the last chat instead of a new one.
+    static func requestNewChat() {
+        wantsNewChat = token == nil
+        NotificationCenter.default.post(name: .newConversation, object: nil)
+    }
+
+    /// File → New Chat. With every window closed it did nothing: it takes
+    /// the place of New Window, so there was no way to open one with ⌘N.
+    static func startNewChat() {
+        requestNewChat()
+        if token == nil { showAny() }
+    }
+
     /// Brings the app's window forward, or opens one, for the sign-in it shows
     /// while nobody is signed in.
     static func showAny() {
@@ -107,6 +126,9 @@ struct ContentView: View {
     /// nothing, so that tab vanished from the strip while remaining stuck in the
     /// list — unselectable and uncloseable.
     @State private var draftConversations: [UUID: Conversation] = [:]
+    /// When this window opened to show a new chat, if it did: the link that
+    /// opened it asks for one as well, right after.
+    @State private var openedForNewChat: Date?
 
     // First-run onboarding: shown once, then never again.
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
@@ -270,6 +292,7 @@ struct ContentView: View {
             // Opened with "Open in New Window": this window shows that chat.
             if let pending = FrontWindow.pendingConversationID {
                 FrontWindow.pendingConversationID = nil
+                FrontWindow.wantsNewChat = false
                 // Asked for before someone else signed in: not theirs to see.
                 if dataStore.belongsToActiveProfile(pending) {
                     selectedSelection = dataStore.conversations.first { $0.id == pending }
@@ -277,7 +300,13 @@ struct ContentView: View {
                     selectedConversationID = pending
                 }
             }
-            select(selectedConversationID)
+            if FrontWindow.wantsNewChat {
+                FrontWindow.wantsNewChat = false
+                openedForNewChat = Date()
+                startNewConversation()
+            } else {
+                select(selectedConversationID)
+            }
             if !hasCompletedOnboarding {
                 if dataStore.conversations.isEmpty {
                     showingOnboarding = true
@@ -384,8 +413,11 @@ struct ContentView: View {
         shell
         .onReceive(NotificationCenter.default.publisher(for: .newConversation)) { _ in
             guard isCommandTarget else { return }
+            FrontWindow.wantsNewChat = false
             DispatchQueue.main.async {
-                startNewConversation()
+                let isSameRequest = openedForNewChat.map { Date().timeIntervalSince($0) < 2 } ?? false
+                openedForNewChat = nil
+                if !isSameRequest { startNewConversation() }
                 FrontWindow.bringForward(windowToken)
             }
         }

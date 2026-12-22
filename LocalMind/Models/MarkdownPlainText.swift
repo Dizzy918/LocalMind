@@ -111,6 +111,10 @@ nonisolated enum MarkdownPlainText {
         (#"\[(https?://[^\]\s]+)\]\(\1\)"#, "$1"),
         (#"\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)"#, "$1 ($2)"),
         (#"<(https?://[^>\s]+)>"#, "$1"),
+    ] + emphasis
+
+    /// Bold, italic and struck-through text.
+    private static let emphasis: [(pattern: String, template: String)] = [
         (#"\*\*\*(.+?)\*\*\*"#, "$1"),
         (#"\*\*(.+?)\*\*"#, "$1"),
         (#"(?<![\w])__(.+?)__(?![\w])"#, "$1"),
@@ -122,8 +126,17 @@ nonisolated enum MarkdownPlainText {
     ]
 
     private static func spans(_ text: String) -> String {
+        replacing(replacements, in: text)
+    }
+
+    /// `text` with only its emphasis markers taken out.
+    static func withoutEmphasis(_ text: String) -> String {
+        replacing(emphasis, in: text)
+    }
+
+    private static func replacing(_ rules: [(pattern: String, template: String)], in text: String) -> String {
         var result = text
-        for (pattern, template) in replacements {
+        for (pattern, template) in rules {
             result = result.replacingOccurrences(of: pattern, with: template, options: .regularExpression)
         }
         return result

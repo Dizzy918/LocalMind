@@ -18,7 +18,20 @@ final class SpeakableTextTests: XCTestCase {
         XCTAssertEqual(spoken("**Bold** and *italic* and ~~gone~~"), "Bold and italic and gone")
     }
 
+    func testNestedAndUnderscoredEmphasisIsSilentToo() {
+        XCTAssertEqual(spoken("***Very*** important"), "Very important")
+        XCTAssertEqual(spoken("**Keep the *old* one**"), "Keep the old one")
+        XCTAssertEqual(spoken("__Note__: this is _new_"), "Note: this is new")
+        XCTAssertEqual(spoken("Set max_token_count"), "Set max_token_count")
+    }
+
+    func testTaskBoxesAndClosingHashesAreNotSpelledOut() {
+        XCTAssertEqual(spoken("## Plan ##\n- [ ] Buy milk\n- [x] Call Ana"), "Plan\nBuy milk\nDone: Call Ana")
+        XCTAssertEqual(spoken("# Learning C#"), "Learning C#")
+    }
+
     func testMultiplicationIsNotTakenForEmphasis() {
+        XCTAssertEqual(spoken("5*3*2 is 30"), "5*3*2 is 30")
         XCTAssertEqual(spoken("2 * 3 * 4"), "2 * 3 * 4")
     }
 

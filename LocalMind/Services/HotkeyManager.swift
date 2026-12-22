@@ -159,9 +159,39 @@ final class HotkeyManager {
         case 117: return "Forward Delete"
         case 76:  return "Enter"
         default:
-            if let name = letterOrDigit(for: keyCode) { return name }
+            // Keys are recorded by where they are, so what's on one depends on
+            // the keyboard: ⌥Z on a German one was shown as ⌥Y.
+            if let name = letterOrDigit(for: keyCode) { return character(on: keyCode) ?? name }
             return "Key \(keyCode)"
         }
+    }
+
+    /// What the key types on the keyboard in use, without modifiers. A layout
+    /// without Latin letters (Bulgarian, Greek) gives way to the Latin one
+    /// macOS uses for shortcuts. nil when macOS doesn't say.
+    private nonisolated static func character(on keyCode: UInt32) -> String? {
+        // The input source functions stop the app off the main thread.
+        guard Thread.isMainThread,
+              let source = TISCopyCurrentASCIICapableKeyboardLayoutInputSource()?.takeRetainedValue(),
+              let property = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else { return nil }
+        let layout = Unmanaged<CFData>.fromOpaque(property).takeUnretainedValue() as Data
+        var deadKeys: UInt32 = 0
+        var length = 0
+        var characters = [UniChar](repeating: 0, count: 4)
+        let status = layout.withUnsafeBytes { bytes -> OSStatus in
+            guard let start = bytes.baseAddress else { return OSStatus(paramErr) }
+            return UCKeyTranslate(
+                start.assumingMemoryBound(to: UCKeyboardLayout.self),
+                UInt16(keyCode), UInt16(kUCKeyActionDisplay), 0, UInt32(LMGetKbdType()),
+                OptionBits(kUCKeyTranslateNoDeadKeysMask), &deadKeys, characters.count, &length, &characters
+            )
+        }
+        guard status == noErr, length > 0 else { return nil }
+        let name = String(utf16CodeUnits: characters, count: length)
+            .trimmingCharacters(in: .whitespacesAndNewlines.union(.controlCharacters))
+        // "ß" in capitals is "SS", which is no key.
+        let capital = name.uppercased()
+        return name.isEmpty ? nil : capital.count == name.count ? capital : name
     }
 
     private nonisolated static func letterOrDigit(for keyCode: UInt32) -> String? {

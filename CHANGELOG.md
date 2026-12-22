@@ -123,6 +123,9 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- ⌘N opens a window with a new chat when every window is closed; it did nothing. The "New LocalMind Chat" shortcut and `localmind://new` start a new chat there too, not the last one
+- Read aloud: `__bold__`, `***bold italic***`, italics inside bold and task checkboxes aren't spelled out, and "5*3*2" isn't read as 532
+- Settings: the global shortcut is shown with the letter on your own keyboard, so ⌥Z on a German one no longer reads ⌥Y
 - An agent whose own model was deleted is shown with the model that answers for it, not the deleted one
 - Models pulled or deleted outside LocalMind, with `ollama pull` or in LM Studio, show in the model menus as soon as you come back to it
 - MCP tools that take longer than a minute (a build, a crawl, a big query) are waited for, up to five minutes; the server is told to stop when one is given up on

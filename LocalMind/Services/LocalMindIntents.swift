@@ -290,7 +290,7 @@ struct NewConversationIntent: AppIntent {
     func perform() async throws -> some IntentResult {
         await AppServices.waitUntilReady(needsBackend: false)
         guard AppServices.isReadyForAutomation else { throw AutomationIntentError.notReady }
-        NotificationCenter.default.post(name: .newConversation, object: nil)
+        FrontWindow.requestNewChat()
         return .result()
     }
 }

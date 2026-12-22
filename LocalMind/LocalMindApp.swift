@@ -351,7 +351,7 @@ struct LocalMindApp: App {
 
         switch url.host?.lowercased() ?? "ask" {
         case "new":
-            NotificationCenter.default.post(name: .newConversation, object: nil)
+            FrontWindow.requestNewChat()
 
         case "open":
             // Another profile's chat stays closed, as it is in the sidebar.
@@ -364,7 +364,7 @@ struct LocalMindApp: App {
         case "ask":
             let prompt = (value("prompt") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !prompt.isEmpty else {
-                NotificationCenter.default.post(name: .newConversation, object: nil)
+                FrontWindow.requestNewChat()
                 return
             }
             // With the id of one of the profile's chats (Copy Link gives
@@ -619,7 +619,7 @@ struct LocalMindApp: App {
             // bridge through a notification ContentView listens for.
             CommandGroup(replacing: .newItem) {
                 Button(layout == .tabbed ? "New Tab" : "New Conversation") {
-                    NotificationCenter.default.post(name: .newConversation, object: nil)
+                    FrontWindow.startNewChat()
                 }
                 .keyboardShortcut("n", modifiers: .command)
 
