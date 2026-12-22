@@ -161,6 +161,22 @@ final class MCPMigrationTests: XCTestCase {
     }
 
     @MainActor
+    func testServersThatNeedAKeyAreSetUpBeforeTheyStart() {
+        let needsSetup = Set(MCPCatalog.all.filter(\.needsSetup).map(\.id))
+        XCTAssertTrue(needsSetup.isSuperset(of: ["github", "slack", "notion", "brave-search", "postgres", "obsidian"]))
+        // Nothing to fill in: these start, or sign in, as they are.
+        XCTAssertTrue(needsSetup.isDisjoint(with: ["filesystem", "time", "memory", "todoist"]))
+
+        // Every id that's named in needsSetup still exists.
+        XCTAssertTrue(Set(MCPCatalog.all.map(\.id)).isSuperset(of: ["sqlite", "obsidian", "postgres", "google-calendar"]))
+
+        let waiting = MCPServerConfig(name: "A", transport: .http(url: "https://a.example", headers: ["Authorization": "Bearer "]), enabled: true)
+        XCTAssertTrue(waiting.hasBlankSecrets)
+        let filled = MCPServerConfig(name: "A", transport: .http(url: "https://a.example", headers: ["Authorization": "Bearer x"]), enabled: true)
+        XCTAssertFalse(filled.hasBlankSecrets)
+    }
+
+    @MainActor
     func testTheCatalogInstallsNothingThatIsThenMigrated() {
         for entry in MCPCatalog.all {
             let before = stdio(entry.template)

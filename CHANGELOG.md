@@ -121,6 +121,9 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Setting up a tool server that needs a key or an address asks for it first, instead of starting without it and failing
+- GitHub and Todoist in the tool server catalog are the services' own hosted servers, and Slack is a maintained one, in place of packages their authors have retired; servers already installed stay as they are
+- The AppleScript server's project page is that of the package it installs, not another project of the same name
 - Naming, summarizing and sorting a chat no longer waits for a thinking model on Ollama, such as qwen3, to think it over first
 - A chat with a picture in it carries on after switching to a model that can't see pictures; LM Studio refused every message
 - The bubble's screenshot is of the screen the bubble is on, not always the main one

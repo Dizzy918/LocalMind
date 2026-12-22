@@ -20,6 +20,14 @@ struct MCPCatalogEntry: Identifiable, Sendable {
     /// Free-form note shown before install (e.g. "needs an API key").
     let setupHint: String?
 
+    /// Whether the server can't do anything until its settings are edited: a
+    /// key to paste, or an address or folder that is only an example.
+    /// Install used to start these as they were, so they failed at once and
+    /// the place to put the key was somewhere in another menu.
+    var needsSetup: Bool {
+        ["sqlite", "obsidian", "postgres", "google-calendar"].contains(id) || template.hasBlankSecrets
+    }
+
     enum Category: String, CaseIterable, Sendable {
         case files = "Files & Storage"
         case dev = "Development"
@@ -33,8 +41,9 @@ struct MCPCatalogEntry: Identifiable, Sendable {
 }
 
 enum MCPCatalog {
-    /// Curated list of MCP servers. All are stdio-launched via npx so no
-    /// separate install step is needed — Node.js + npm is the only prerequisite.
+    /// Curated list of MCP servers. Most are started with npx or uvx, which
+    /// fetch them on first run, so Node.js or uv is the only prerequisite;
+    /// a few are hosted by the service they're for.
     static let all: [MCPCatalogEntry] = [
         MCPCatalogEntry(
             id: "filesystem",
@@ -136,17 +145,19 @@ enum MCPCatalog {
             description: "Read repositories, issues, and pull requests on github.com.",
             iconSystemName: "chevron.left.forwardslash.chevron.right",
             category: .dev,
-            officialURL: "https://github.com/modelcontextprotocol/servers-archived/tree/main/src/github",
+            officialURL: "https://github.com/github/github-mcp-server",
+            // GitHub's own hosted server. The npm package this used to install
+            // is archived, with "no security guarantees" for a program that
+            // holds a GitHub token.
             template: MCPServerConfig(
                 name: "GitHub",
-                transport: .stdio(
-                    command: "npx",
-                    args: ["-y", "@modelcontextprotocol/server-github"],
-                    env: ["GITHUB_PERSONAL_ACCESS_TOKEN": ""]
+                transport: .http(
+                    url: "https://api.githubcopilot.com/mcp/",
+                    headers: ["Authorization": "Bearer "]
                 ),
                 enabled: true
             ),
-            setupHint: "Requires a GitHub personal access token — fill GITHUB_PERSONAL_ACCESS_TOKEN."
+            setupHint: "GitHub's own server. Paste a personal access token after “Bearer” in the headers. What the AI can do is what the token allows."
         ),
         MCPCatalogEntry(
             id: "sqlite",
@@ -295,7 +306,7 @@ enum MCPCatalog {
         MCPCatalogEntry(
             id: "postgres",
             name: "PostgreSQL",
-            description: "Run read-only queries against a Postgres database and inspect its schema.",
+            description: "Query a Postgres database and inspect its schema.",
             iconSystemName: "cylinder.split.1x2.fill",
             category: .dev,
             officialURL: "https://github.com/modelcontextprotocol/servers-archived/tree/main/src/postgres",
@@ -308,7 +319,7 @@ enum MCPCatalog {
                 ),
                 enabled: true
             ),
-            setupHint: "Edit the connection string argument for your database. Reference server (archived upstream, still functional)."
+            setupHint: "Edit the connection string argument for your database, and use a database user that can only read: this server is archived, and its own read-only mode isn't a safeguard to rely on."
         ),
         MCPCatalogEntry(
             id: "applescript",
@@ -316,7 +327,7 @@ enum MCPCatalog {
             description: "Let the AI control Mac apps via AppleScript — calendars, Finder, Music, and more.",
             iconSystemName: "applescript",
             category: .appleApps,
-            officialURL: "https://github.com/joshrutkowski/applescript-mcp",
+            officialURL: "https://www.npmjs.com/package/applescript-mcp",
             template: MCPServerConfig(
                 name: "AppleScript",
                 transport: .stdio(
@@ -484,20 +495,23 @@ enum MCPCatalog {
         MCPCatalogEntry(
             id: "slack",
             name: "Slack",
-            description: "Read channels and post messages in your Slack workspace.",
+            description: "Read channels and threads in your Slack workspace.",
             iconSystemName: "bubble.left.and.bubble.right.fill",
             category: .communication,
-            officialURL: "https://github.com/modelcontextprotocol/servers-archived/tree/main/src/slack",
+            officialURL: "https://github.com/korotovsky/slack-mcp-server",
+            // The reference server this used to install is archived and
+            // deprecated. This one is maintained, and doesn't post messages
+            // unless it's told to.
             template: MCPServerConfig(
                 name: "Slack",
                 transport: .stdio(
                     command: "npx",
-                    args: ["-y", "@modelcontextprotocol/server-slack"],
-                    env: ["SLACK_BOT_TOKEN": "", "SLACK_TEAM_ID": ""]
+                    args: ["-y", "slack-mcp-server@latest", "--transport", "stdio"],
+                    env: ["SLACK_MCP_XOXB_TOKEN": ""]
                 ),
                 enabled: true
             ),
-            setupHint: "Reference server (archived upstream, still functional). Needs a Slack bot token (xoxb-…) and your team ID."
+            setupHint: "Community server. Needs a Slack bot token (xoxb-…), and sees the channels the bot is invited to. Posting is off unless you add SLACK_MCP_ADD_MESSAGE_TOOL=true."
         ),
         MCPCatalogEntry(
             id: "todoist",
@@ -505,17 +519,15 @@ enum MCPCatalog {
             description: "Manage your Todoist tasks — add, complete, search, and plan.",
             iconSystemName: "checkmark.circle.fill",
             category: .productivity,
-            officialURL: "https://github.com/abhiz123/todoist-mcp-server",
+            officialURL: "https://github.com/todoist/todoist-mcp",
+            // Todoist's own hosted server, in place of a community package
+            // that hasn't changed since its first version in 2024.
             template: MCPServerConfig(
                 name: "Todoist",
-                transport: .stdio(
-                    command: "npx",
-                    args: ["-y", "@abhiz123/todoist-mcp-server"],
-                    env: ["TODOIST_API_TOKEN": ""]
-                ),
+                transport: .http(url: "https://ai.todoist.net/mcp", headers: nil),
                 enabled: true
             ),
-            setupHint: "Fill TODOIST_API_TOKEN from Todoist Settings → Integrations → Developer."
+            setupHint: "Todoist's own server. After installing, choose Sign In… from its menu; there's no key to copy."
         ),
         MCPCatalogEntry(
             id: "kubernetes",

@@ -553,6 +553,17 @@ nonisolated extension MCPServerConfig {
         return filled
     }
 
+    /// Whether an environment or header value is waiting to be filled in,
+    /// including a header that's only the word before its token.
+    var hasBlankSecrets: Bool {
+        let secrets = splittingSecrets().secrets
+        let values: [String] = Array(secrets.env.values) + Array(secrets.headers.values)
+        return values.contains { raw in
+            let value = raw.trimmingCharacters(in: .whitespaces)
+            return value.isEmpty || value == "Bearer"
+        }
+    }
+
     /// Whether any environment or header value is filled in.
     var hasSecretValues: Bool { !splittingSecrets().secrets.isEmpty }
 }

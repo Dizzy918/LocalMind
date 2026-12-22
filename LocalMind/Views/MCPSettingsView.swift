@@ -11,6 +11,8 @@ struct MCPSettingsView: View {
 
     @State private var showingCatalog = false
     @State private var editingConfig: MCPServerConfig?
+    /// A catalog server whose key or address is asked for before it's added.
+    @State private var settingUp: MCPCatalogEntry?
     @State private var showingCustomServer = false
     @State private var logsServerName: String?
     @State private var toolsServerName: String?
@@ -65,6 +67,11 @@ struct MCPSettingsView: View {
         .sheet(item: $editingConfig) { config in
             EditMCPServerView(mcpService: mcpService, config: config) {
                 editingConfig = nil
+            }
+        }
+        .sheet(item: $settingUp) { entry in
+            EditMCPServerView(mcpService: mcpService, config: entry.template, installing: entry) {
+                settingUp = nil
             }
         }
         .sheet(isPresented: $showingCustomServer) {
@@ -208,7 +215,11 @@ struct MCPSettingsView: View {
                                 entry: entry,
                                 isInstalled: MCPCatalog.isInstalled(entry, among: mcpService.allConfigs),
                                 onInstall: {
-                                    Task { await mcpService.addServer(entry.template) }
+                                    if entry.needsSetup {
+                                        settingUp = entry
+                                    } else {
+                                        Task { await mcpService.addServer(entry.template) }
+                                    }
                                 }
                             )
                         }
@@ -267,7 +278,7 @@ struct CatalogEntryRow: View {
                     .font(AppTheme.Typography.caption)
                     .foregroundStyle(.green)
             } else {
-                Button("Install", action: onInstall)
+                Button(entry.needsSetup ? "Set Up…" : "Install", action: onInstall)
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
             }
@@ -601,6 +612,8 @@ struct AddCustomServerView: View {
 struct EditMCPServerView: View {
     let mcpService: MCPService
     let config: MCPServerConfig
+    /// The catalog entry being set up, when it isn't installed yet.
+    let entry: MCPCatalogEntry?
     let onDismiss: () -> Void
 
     private let kind: MCPServerKind
@@ -610,9 +623,11 @@ struct EditMCPServerView: View {
     @State private var url = ""
     @State private var headers = ""
 
-    init(mcpService: MCPService, config: MCPServerConfig, onDismiss: @escaping () -> Void) {
+    init(mcpService: MCPService, config: MCPServerConfig, installing entry: MCPCatalogEntry? = nil,
+         onDismiss: @escaping () -> Void) {
         self.mcpService = mcpService
         self.config = config
+        self.entry = entry
         self.onDismiss = onDismiss
 
         // A remote server is edited as one: this sheet used to show its URL
@@ -639,8 +654,15 @@ struct EditMCPServerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.lg) {
-            Text("Edit \(config.name)")
+            Text(entry == nil ? "Edit \(config.name)" : "Set Up \(config.name)")
                 .font(AppTheme.Typography.title2)
+
+            if let hint = entry?.setupHint {
+                Text(hint)
+                    .font(AppTheme.Typography.captionSecondary)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             Form {
                 fields
@@ -651,7 +673,7 @@ struct EditMCPServerView: View {
                 Button("Cancel", action: onDismiss)
                     .keyboardShortcut(.cancelAction)
                 Spacer()
-                Button("Save") {
+                Button(entry == nil ? "Save" : "Install") {
                     guard let transport = fields.transport else { return }
                     let newConfig = MCPServerConfig(name: config.name, transport: transport, enabled: config.enabled)
                     Task {

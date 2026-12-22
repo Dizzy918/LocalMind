@@ -556,11 +556,12 @@ final class PromptSnippetAndCatalogTests: XCTestCase {
         XCTAssertEqual(Set(entries.map(\.name)).count, entries.count)
         for entry in entries {
             XCTAssertFalse(entry.description.isEmpty, "\(entry.id) needs a description")
-            if case let .stdio(command, args, _) = entry.template.transport {
+            switch entry.template.transport {
+            case let .stdio(command, args, _):
                 XCTAssertFalse(command.isEmpty)
                 XCTAssertFalse(args.isEmpty, "\(entry.id) should launch a package")
-            } else {
-                XCTFail("\(entry.id): catalog entries should be stdio-launched")
+            case let .http(url, _):
+                XCTAssertTrue(url.hasPrefix("https://"), "\(entry.id) should be reached securely")
             }
         }
     }
