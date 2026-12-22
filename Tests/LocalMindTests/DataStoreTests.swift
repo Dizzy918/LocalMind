@@ -280,6 +280,28 @@ final class DataStoreTests: XCTestCase {
         XCTAssertEqual(found.count, 43)
     }
 
+    func testUndoIsOfferedOnlyForAMomentAndToTheChatsOwner() throws {
+        let suite = "LocalMindUndoOffer-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let owner = UUID()
+        defaults.set(owner.uuidString, forKey: "activeProfileID")
+        let store = DataStore(baseDirectoryOverride: testDir, defaults: defaults)
+        let chat = Conversation(title: "Private", messages: [ChatMessage(role: .user, content: "Hello")])
+        store.saveConversation(chat)
+        store.deleteConversation(chat, undoable: true)
+
+        let deleted = try XCTUnwrap(store.recentlyDeleted)
+        XCTAssertEqual(store.recentlyDeletedToOffer(at: deleted.deletedAt.addingTimeInterval(5))?.id, chat.id)
+        XCTAssertNil(store.recentlyDeletedToOffer(at: deleted.deletedAt.addingTimeInterval(DataStore.undoOfferPeriod)))
+
+        // Someone else signs in: not theirs to see.
+        defaults.set(UUID().uuidString, forKey: "activeProfileID")
+        XCTAssertNil(store.recentlyDeletedToOffer(at: deleted.deletedAt))
+        defaults.set(owner.uuidString, forKey: "activeProfileID")
+        XCTAssertEqual(store.undoDelete(), chat.id, "Edit \u{2192} Undo still has it")
+    }
+
     func testUndoIsLetGoByForgettingAndByDeletingEverything() {
         let first = Conversation(title: "First")
         dataStore.saveConversation(first)

@@ -46,7 +46,25 @@ final class DataStore {
         let draft: Any?
         let draftAttachments: Any?
         let draftImage: Any?
+        var deletedAt = Date()
         var id: UUID { conversation.id }
+    }
+
+    /// How long the sidebar offers to undo a delete, in seconds.
+    nonisolated static let undoOfferPeriod: TimeInterval = 10
+
+    /// The chat just deleted, for the sidebar's "Deleted … Undo". Only for a
+    /// moment, and only to the profile whose chat it was: each window opened
+    /// later offered it again, and so did the next profile to sign in, which
+    /// showed them the chat's title.
+    var recentlyDeletedToOffer: DeletedConversation? {
+        recentlyDeletedToOffer(at: Date())
+    }
+
+    func recentlyDeletedToOffer(at now: Date) -> DeletedConversation? {
+        guard let deleted = recentlyDeleted, deleted.conversation.profileID == activeProfileID(),
+              now.timeIntervalSince(deleted.deletedAt) < Self.undoOfferPeriod else { return nil }
+        return deleted
     }
 
     private let fileManager = FileManager.default

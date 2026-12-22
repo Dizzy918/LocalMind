@@ -97,13 +97,15 @@ struct SidebarView: View {
     private var listedConversations: [Conversation] {
         hasSearchWords
             ? dataStore.searchConversations(query: searchQuery)
-            : dataStore.conversationsForSelection(selectedSelection, tag: activeTag)
+            : dataStore.conversationsForSelection(selectedSelection, tag: isCompact ? nil : activeTag)
     }
 
     /// Whether there's something to search for. A space on its own used to
-    /// empty the list, with "No results found".
+    /// empty the list, with "No results found". Collapsed, the sidebar has
+    /// no search field and no tags: chats went missing from it for a search
+    /// or a tag that nothing showed.
     private var hasSearchWords: Bool {
-        !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !isCompact && !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var emptyListMessage: String {
@@ -130,7 +132,7 @@ struct SidebarView: View {
             projectsSection
 
             // Conversation History
-            conversationList
+            scopedConversationList
 
             Spacer()
 
@@ -155,7 +157,7 @@ struct SidebarView: View {
                 .padding(.vertical, AppTheme.Spacing.xs)
             }
 
-            if let deleted = dataStore.recentlyDeleted, deleted.id != undoBarDismissedID {
+            if let deleted = dataStore.recentlyDeletedToOffer, deleted.id != undoBarDismissedID {
                 undoDeleteBar(deleted)
             }
 
@@ -312,9 +314,6 @@ struct SidebarView: View {
             .padding(.horizontal, AppTheme.Spacing.sm)
         }
         .frame(height: 24)
-        // A filter that survives into a section with no matches looks like an
-        // empty app, so it clears when the section changes.
-        .onChange(of: selectedSelection) { _, _ in activeTag = nil }
         .confirmationDialog(
             "Delete the tag “\(tagPendingDeletion ?? "")” everywhere?",
             isPresented: Binding(
@@ -628,7 +627,21 @@ struct SidebarView: View {
     }
 
     // MARK: - Conversation List
-    
+
+    /// The list, with its tag filter and search let go of when they no
+    /// longer apply.
+    private var scopedConversationList: some View {
+        conversationList
+            // A filter that survives into a section with no matches looks like
+            // an empty app, so it clears when the section changes.
+            .onChange(of: selectedSelection) { _, _ in activeTag = nil }
+            // Tags and search words are the last profile's own.
+            .onChange(of: profileStore.currentProfileID) { _, _ in
+                activeTag = nil
+                exitSearch()
+            }
+    }
+
     private var conversationList: some View {
         VStack(spacing: AppTheme.Spacing.xs) {
             if !isCompact {
@@ -990,7 +1003,7 @@ struct SidebarView: View {
         .transition(.opacity)
         // Offered for a while; after that, Edit → Undo is the way back.
         .task(id: deleted.id) {
-            try? await Task.sleep(for: .seconds(10))
+            try? await Task.sleep(for: .seconds(DataStore.undoOfferPeriod))
             guard !Task.isCancelled else { return }
             withAnimation(AppTheme.Animations.quick) { undoBarDismissedID = deleted.id }
         }

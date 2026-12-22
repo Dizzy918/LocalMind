@@ -123,6 +123,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- "Deleted … Undo" under the chat list came back in every window opened later, and for the next profile to sign in, with the deleted chat's title
+- Collapsing the sidebar during a search or with a tag chosen left chats out of it with nothing to show why
 - ⌘N opens a window with a new chat when every window is closed; it did nothing. The "New LocalMind Chat" shortcut and `localmind://new` start a new chat there too, not the last one
 - Read aloud: `__bold__`, `***bold italic***`, italics inside bold and task checkboxes aren't spelled out, and "5*3*2" isn't read as 532
 - Settings: the global shortcut is shown with the letter on your own keyboard, so ⌥Z on a German one no longer reads ⌥Y
