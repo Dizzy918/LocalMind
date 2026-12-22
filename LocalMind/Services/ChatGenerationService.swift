@@ -562,10 +562,12 @@ final class ChatGenerationService {
             || project?.knowledgeCollections?.isEmpty == false
         let searchQuery = Self.retrievalQuery(from: lastUserMessage)
         if knowledgeEnabled, !searchQuery.isEmpty {
-            let hits = await KnowledgeBaseStore.shared.retrieve(
-                searchQuery,
-                collections: agent?.knowledgeCollections ?? project?.knowledgeCollections
-            )
+            let collections = agent?.knowledgeCollections ?? project?.knowledgeCollections
+            var hits = await KnowledgeBaseStore.shared.retrieve(searchQuery, collections: collections)
+            if let inContext = Self.followUpQuery(in: conversation.messages) {
+                let related = await KnowledgeBaseStore.shared.retrieve(inContext, collections: collections)
+                hits = KnowledgeHit.combining(hits, withContext: related)
+            }
             systemPrompt = KnowledgeHit.grounding(systemPrompt, in: hits)
             retrievedSources = hits.map(\.source)
         }
@@ -918,6 +920,29 @@ final class ChatGenerationService {
             + parts.attachments.map { "\($0.name)\n\($0.text)" }
         return String(pieces.filter { !$0.isEmpty }.joined(separator: "\n\n").prefix(limit))
     }
+
+    /// What a short follow-up ("And how much is it?") is searched with as
+    /// well: itself after the questions it follows, back to one that says
+    /// more. By its own words it found nothing about the subject, and the
+    /// answer lost the document the one before it had read. nil for a
+    /// question that stands on its own, or the chat's first.
+    nonisolated static func followUpQuery(in messages: [ChatMessage]) -> String? {
+        var questions = messages.filter { $0.role == .user }.suffix(4).map(\.content)
+        guard let last = questions.popLast(), last.count <= shortQuestion else { return nil }
+        var query = retrievalQuery(from: last)
+        guard !query.isEmpty else { return nil }
+        var isLonger = false
+        while let earlier = questions.popLast() {
+            let text = retrievalQuery(from: earlier, limit: 500)
+            guard !text.isEmpty else { continue }
+            query = text + "\n" + query
+            isLonger = true
+            if text.count > shortQuestion { break }
+        }
+        return isLonger ? query : nil
+    }
+
+    private nonisolated static let shortQuestion = 80
 
     /// What a picture costs a vision model, roughly: 256 to about 1,600
     /// tokens depending on the model. Counted as nothing, a few pictures in a

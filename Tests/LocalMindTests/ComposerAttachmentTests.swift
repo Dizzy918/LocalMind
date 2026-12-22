@@ -94,6 +94,28 @@ final class ComposerAttachmentTests: XCTestCase {
         XCTAssertEqual(ChatGenerationService.retrievalQuery(from: ""), "")
     }
 
+    func testAShortFollowUpIsSearchedWithTheQuestionBeforeIt() {
+        let long = "What does my home insurance policy say about water damage from a burst pipe in the kitchen?"
+        func chat(_ questions: String...) -> [ChatMessage] {
+            questions.flatMap { [ChatMessage(role: .user, content: $0), ChatMessage(role: .assistant, content: "Answer.")] }
+        }
+        XCTAssertEqual(ChatGenerationService.followUpQuery(in: chat("Unrelated", long, "And mould?")), long + "\nAnd mould?")
+        XCTAssertEqual(ChatGenerationService.followUpQuery(in: chat(long, "And mould?", "Why?")), long + "\nAnd mould?\nWhy?")
+        XCTAssertNil(ChatGenerationService.followUpQuery(in: chat("And mould?")))
+        XCTAssertNil(ChatGenerationService.followUpQuery(in: chat("Hello", long)))
+        XCTAssertNil(ChatGenerationService.followUpQuery(in: []))
+    }
+
+    func testAFollowUpsOwnPassagesKeepHalfThePlaces() {
+        func hits(_ names: String...) -> [KnowledgeHit] {
+            names.map { KnowledgeHit(documentName: $0, text: "text", score: 1) }
+        }
+        let combined = KnowledgeHit.combining(hits("a", "b", "c", "d"), withContext: hits("b", "x", "y", "z"))
+        XCTAssertEqual(combined.map(\.documentName), ["a", "b", "x", "y"])
+        XCTAssertEqual(KnowledgeHit.combining([], withContext: hits("x")).map(\.documentName), ["x"])
+        XCTAssertEqual(KnowledgeHit.combining(hits("a", "b", "c"), withContext: hits("a")).map(\.documentName), ["a", "b", "c"])
+    }
+
     func testFilesLongerThanTheContextSayHowToFitThem() {
         let ollama = ComposerAttachment.contextWarning(attachmentTokens: 25_400, contextLength: 4096, backend: .ollama)
         XCTAssertEqual(ollama, "These files come to about 25K tokens, more than the 4K the model reads at once, so only part of them will reach it. Raise the context window in Settings → Chat → Generation Parameters, or add them to the knowledge base, which sends only the passages a question needs.")

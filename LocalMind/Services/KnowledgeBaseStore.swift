@@ -103,6 +103,17 @@ nonisolated struct KnowledgeHit: Sendable {
         """
     }
 
+    /// The passages for a short follow-up question: the best two for its own
+    /// words, then those for it together with the question before, and what's
+    /// left of its own. It may have moved to another subject, so its own
+    /// words keep half the places.
+    static func combining(_ own: [KnowledgeHit], withContext context: [KnowledgeHit], limit: Int = 4) -> [KnowledgeHit] {
+        var seen = Set<String>()
+        let half = max(1, limit / 2)
+        let ordered = Array(own.prefix(half)) + context + Array(own.dropFirst(half))
+        return Array(ordered.filter { seen.insert("\($0.documentName)\n\($0.text)").inserted }.prefix(limit))
+    }
+
     /// This passage as the source shown under an answer.
     var source: MessageSource {
         MessageSource(documentName: documentName, snippet: String(text.prefix(180)), webAddress: webAddress)

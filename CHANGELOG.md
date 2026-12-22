@@ -125,6 +125,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Short follow-up questions ("And how much is it?") are looked up in your documents together with the question before them. By their own words they found nothing on the subject, and the answer lost the document the one before it had read.
 - Limiting a project to specific collections: a long list of them scrolls instead of pushing Save off the screen. Choosing none says that all documents are searched, for agents too.
 - Importing chats, agents or pipelines brings in everything that can be read and says how many entries could not. One damaged entry used to turn away the whole file.
 - Search in a library indexed with Ollama finds the right passages more often: `nomic-embed-text` expects to be told which text is a question and which is a passage, and wasn't. New libraries do this from the start, and "Rebuild index" moves an existing one over.
