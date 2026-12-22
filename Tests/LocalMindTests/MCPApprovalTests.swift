@@ -143,6 +143,7 @@ final class MCPApprovalTests: XCTestCase {
 
     func testOnlyAClickAllowsAToolOverOtherApps() {
         let request = MCPToolApprovalRequest(toolName: "files__write", serverName: "Files", argumentsPreview: "{}") { _ in }
+        XCTAssertFalse(request.message.contains("says"), "nothing is said for a server that doesn't")
         let alert = MCPService.approvalAlert(for: request)
         XCTAssertEqual(alert.buttons.map(\.title), ["Allow once", "Always allow this tool", "Deny"])
         XCTAssertFalse(alert.buttons.contains { $0.keyEquivalent == "\r" }, "Return typed in another app isn't an answer")
@@ -209,5 +210,30 @@ final class MCPApprovalTests: XCTestCase {
         service.pendingApproval?.respond(.allowOnce)
         let secondApproved = await second.value
         XCTAssertTrue(secondApproved)
+    }
+
+    /// Hints are the server's word, so the prompt says whose they are.
+    func testThePromptSaysWhatTheToolDoes() throws {
+        func tool(_ extra: String) throws -> MCPTool {
+            try JSONDecoder().decode(MCPTool.self, from: Data(#"{"name":"rm","inputSchema":{"type":"object"}\#(extra)}"#.utf8))
+        }
+        func message(_ tool: MCPTool) -> String {
+            MCPToolApprovalRequest(toolName: "files__rm", serverName: "Files", argumentsPreview: "path: /a", tool: tool) { _ in }.message
+        }
+        let deletes = try tool(#","description":"\nRemoves a file. Use it with care.\nMore.","annotations":{"destructiveHint":true}"#)
+        XCTAssertEqual(message(deletes), """
+            Files wants to run “rm”.
+            Its description: “Removes a file.”
+            Files says it can delete or overwrite things.
+
+            path: /a
+            """)
+        // A tool that only reads can't destroy, whatever the other hint says.
+        XCTAssertEqual(try tool(#","annotations":{"readOnlyHint":true,"destructiveHint":true}"#).effect, .onlyReads)
+        XCTAssertNil(try tool(#","annotations":{"readOnlyHint":false}"#).effect)
+        XCTAssertNil(try tool(#","annotations":"none""#).effect, "a malformed hint doesn't lose the tool")
+        XCTAssertNil(try tool("").summary)
+        let long = MCPTool(name: "a", description: String(repeating: "word ", count: 100), inputSchema: AnyCodable([String: Any]()))
+        XCTAssertEqual(long.summary?.count, 161)
     }
 }

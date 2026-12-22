@@ -597,7 +597,8 @@ final class MCPService {
                         enabledTools.append(MCPTool(
                             name: exposedName,
                             description: tool.description,
-                            inputSchema: AnyCodable(ToolSchema.inlined(tool.inputSchema.jsonValue))
+                            inputSchema: AnyCodable(ToolSchema.inlined(tool.inputSchema.jsonValue)),
+                            annotations: tool.annotations
                         ))
                     }
                 } catch {
@@ -698,7 +699,8 @@ final class MCPService {
                     id: requestID,
                     toolName: toolName,
                     serverName: serverName,
-                    argumentsPreview: preview
+                    argumentsPreview: preview,
+                    tool: availableTools.first { $0.name == toolName }
                 ) { [weak self] decision in
                     switch decision {
                     case .allowOnce:
@@ -1007,19 +1009,32 @@ struct MCPToolApprovalRequest: Identifiable {
     let toolName: String
     let serverName: String
     let argumentsPreview: String
+    /// The tool as its server describes it, when it's known.
+    let tool: MCPTool?
     let respond: (Decision) -> Void
 
-    /// What both prompts say, in a window and over other apps.
+    /// What both prompts say, in a window and over other apps. It used to be
+    /// the tool's name and arguments alone, which didn't tell someone new to
+    /// "query" or "sync" what they were allowing. What the server says of its
+    /// own tool is marked as that: it can be wrong.
     var message: String {
-        "\(serverName) wants to run “\(MCPService.displayName(ofTool: toolName))”.\n\n\(argumentsPreview)"
+        var about = ["\(serverName) wants to run “\(MCPService.displayName(ofTool: toolName))”."]
+        if let summary = tool?.summary { about.append("Its description: “\(summary)”") }
+        switch tool?.effect {
+        case .onlyReads: about.append("\(serverName) says it only reads and changes nothing.")
+        case .canDestroy: about.append("\(serverName) says it can delete or overwrite things.")
+        case nil: break
+        }
+        return about.joined(separator: "\n") + "\n\n" + argumentsPreview
     }
 
-    init(id: UUID = UUID(), toolName: String, serverName: String, argumentsPreview: String,
+    init(id: UUID = UUID(), toolName: String, serverName: String, argumentsPreview: String, tool: MCPTool? = nil,
          respond: @escaping (Decision) -> Void) {
         self.id = id
         self.toolName = toolName
         self.serverName = serverName
         self.argumentsPreview = argumentsPreview
+        self.tool = tool
         self.respond = respond
     }
 }

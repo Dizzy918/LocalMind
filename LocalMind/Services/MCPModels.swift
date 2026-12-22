@@ -199,8 +199,33 @@ nonisolated struct MCPTool: Codable, Sendable, Identifiable, Hashable {
     let name: String
     let description: String?
     let inputSchema: AnyCodable
+    /// What the server says about how the tool behaves. Kept loose: one that
+    /// writes it wrongly would otherwise lose its whole list of tools.
+    var annotations: AnyCodable? = nil
 
     var id: String { name }
+
+    /// What a tool does to things, by the server's own account.
+    enum Effect: Sendable { case onlyReads, canDestroy }
+
+    /// Nil when the server doesn't say. A hint and no more, as the protocol
+    /// warns: it is shown to people and never decides whether they're asked.
+    var effect: Effect? {
+        guard let hints = annotations?.jsonValue as? [String: Any] else { return nil }
+        if hints["readOnlyHint"] as? Bool == true { return .onlyReads }
+        return hints["destructiveHint"] as? Bool == true ? .canDestroy : nil
+    }
+
+    /// The first sentence of the description, on one line. The rest is
+    /// advice to the model, often pages of it.
+    var summary: String? {
+        let line = (description ?? "").split(whereSeparator: \.isNewline).lazy
+            .map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }
+        guard let line else { return nil }
+        var sentence = line
+        if let end = line.range(of: ". ") { sentence = String(line[..<end.lowerBound]) + "." }
+        return sentence.count > 160 ? String(sentence.prefix(160)) + "…" : sentence
+    }
 
     static func == (lhs: MCPTool, rhs: MCPTool) -> Bool { lhs.name == rhs.name }
     func hash(into hasher: inout Hasher) { hasher.combine(name) }

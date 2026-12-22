@@ -132,6 +132,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- The question before a tool runs says what the tool does, and whether its server says it only reads or can delete things. The list of tools in Settings marks those too.
 - A message takes up to six pictures, so two can be compared. A second one used to replace the first, and pasting several kept only one.
 - Find in a chat scrolls to the words themselves. In an answer longer than the window it showed the middle of the answer, with the words out of sight.
 - The sign-in screen has one “Create a Profile” button in place of Continue with Google and Continue with Email. Neither signed in to anything: both made a profile on this Mac. The email is optional now.

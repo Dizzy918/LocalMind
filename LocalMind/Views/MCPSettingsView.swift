@@ -894,6 +894,13 @@ struct MCPToolsSheet: View {
                                     Text(tool.name)
                                         .font(.system(size: 13, weight: .medium, design: .monospaced))
                                         .foregroundStyle(enabled ? .primary : .secondary)
+                                    if let effect = tool.effect {
+                                        Label(effect == .onlyReads ? "Only reads" : "Can delete or overwrite",
+                                              systemImage: effect == .onlyReads ? "eye" : "exclamationmark.triangle")
+                                            .font(AppTheme.Typography.captionSecondary)
+                                            .foregroundStyle(effect == .onlyReads ? AppTheme.Colors.textSecondary : AppTheme.Colors.accentOrange)
+                                            .help("What the server says about this tool")
+                                    }
                                     if let desc = tool.description, !desc.isEmpty {
                                         Text(desc)
                                             .font(AppTheme.Typography.captionSecondary)
