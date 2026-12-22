@@ -174,10 +174,16 @@ struct BubbleView: View {
                 // few lines, whatever the answer's length.
                 FittingScrollView(maxHeight: 360) {
                     // Formatted like the chat; plain Text showed the markdown.
-                    MessageMarkdownView(text: isStreaming ? Self.shownText(streaming: streamingContent) : (latestAnswer ?? "").strippingThinkBlocks)
-                        .environment(\.isTextArriving, isStreaming)
-                        .padding(AppTheme.Spacing.md)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Group {
+                        if isStreaming, streamingContent.isEmpty, let id = selectedConversationID {
+                            FirstWordWait(generationService: generationService, conversationID: id)
+                        } else {
+                            MessageMarkdownView(text: isStreaming ? Self.shownText(streaming: streamingContent) : (latestAnswer ?? "").strippingThinkBlocks)
+                                .environment(\.isTextArriving, isStreaming)
+                        }
+                    }
+                    .padding(AppTheme.Spacing.md)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .background(AppTheme.Colors.backgroundPrimary.opacity(0.8))
 

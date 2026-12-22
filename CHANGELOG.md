@@ -8,7 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
-- When an answer takes a while to begin, the chat says why: the model is being loaded, or is reading your message, and for how long.
+- When an answer takes a while to begin, the chat, the Bubble and the menu bar panel say why: the model is being loaded, or is reading your message, and for how long.
 - A question whose answer was stopped before its first word, or cut off by quitting, has an Answer Now button; ⌘R does the same.
 - Press Return while an answer is being written and your message waits above the message box, in the Bubble too, then goes when the answer is done. It can be edited or taken off until then; stop the answer and it comes back to the message box. Return used to do nothing, and ⌘Return stopped the answer.
 - The model starts loading when you start typing, in the main window, the Bubble and the menu bar panel, so the first answer comes sooner. Works with Ollama and LM Studio; skipped while another answer is being written or memory is short.

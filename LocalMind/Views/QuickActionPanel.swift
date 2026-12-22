@@ -196,9 +196,15 @@ struct QuickActionPanel: View {
                 VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
                     FittingScrollView(maxHeight: 360) {
                         // Formatted like the chat; plain Text showed the markdown.
-                        MessageMarkdownView(text: displayedResult)
-                            .environment(\.isTextArriving, isGenerating)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Group {
+                            if isGenerating, displayedResult.isEmpty, let chatID {
+                                FirstWordWait(generationService: generationService, conversationID: chatID)
+                            } else {
+                                MessageMarkdownView(text: displayedResult)
+                                    .environment(\.isTextArriving, isGenerating)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     
                     if !displayedResult.isEmpty && !isGenerating {
