@@ -697,9 +697,12 @@ final class ChatGenerationService {
         if let tools, service.backend != .openAICompatible, await service.offersTools(to: effectiveModel) {
             toolTokens = ToolResultFitting.cost(of: tools)
         }
-        guard let request = await prepare(
+        guard var request = await prepare(
             conversation, agent: agent, backend: service.backend, assistant: assistant, toolTokens: toolTokens
         ) else { return }
+        if service.backend == aiManager.currentBackend, aiManager.isKnownNotToSeePictures(effectiveModel) {
+            request.messages = Self.withoutEarlierPictures(request.messages)
+        }
         let retrievedSources = request.sources
 
         live[conversationID]?.details.modelUsed = effectiveModel ?? aiManager.defaultModelLabel(for: service.backend)
@@ -922,6 +925,21 @@ final class ChatGenerationService {
             usedTokens += cost
         }
         return (included, messages.count - included.count)
+    }
+
+    /// `messages` with a note in place of each picture before the latest
+    /// question. After switching a chat with a picture in it to a model that
+    /// can't see, LM Studio refused every message for the old picture. One
+    /// sent with the question itself stays, for the server to object to.
+    nonisolated static func withoutEarlierPictures(_ messages: [ChatMessage]) -> [ChatMessage] {
+        let question = messages.lastIndex { $0.role == .user }
+        return messages.enumerated().map { index, message in
+            guard message.imageData != nil, index != question else { return message }
+            var message = message
+            message.imageData = nil
+            message.content = "[A picture was attached here, which you can't see.]\n" + message.content
+            return message
+        }
     }
 
     /// Refreshes the rolling summary of messages that no longer fit the

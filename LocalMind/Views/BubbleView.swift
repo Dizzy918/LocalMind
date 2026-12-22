@@ -285,9 +285,14 @@ struct BubbleView: View {
             // Step out of the picture: the bubble sat in every screenshot,
             // covering what was behind it — usually what the question is about.
             let panel = BubbleWindowController.shared.window
+            // The screen it's on: with a second one, the main one was always
+            // captured, whichever the question was about. macOS numbers them
+            // from 1, the main one first.
+            let display = panel?.screen.flatMap { NSScreen.screens.firstIndex(of: $0) }.map { $0 + 1 } ?? 1
             panel?.orderOut(nil)
             try? await Task.sleep(for: .milliseconds(250))
-            let data = await Self.captureScreen()
+            var data = await Self.captureScreen(display: display)
+            if data == nil, display > 1 { data = await Self.captureScreen(display: 1) }
             panel?.orderFrontRegardless()
             panel?.makeKey()
             inputIsFocused = true
@@ -301,7 +306,7 @@ struct BubbleView: View {
 
     nonisolated private static let logger = Logger(subsystem: "com.localmind.app", category: "Bubble")
 
-    private nonisolated static func captureScreen() async -> Data? {
+    private nonisolated static func captureScreen(display: Int) async -> Data? {
         await Task.detached(priority: .userInitiated) {
             let url = FileManager.default.temporaryDirectory
                 .appendingPathComponent("localmind_screenshot-\(UUID().uuidString).jpg")
@@ -310,7 +315,7 @@ struct BubbleView: View {
             defer { try? FileManager.default.removeItem(at: url) }
             let task = Process()
             task.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-            task.arguments = ["-x", "-t", "jpg", url.path]
+            task.arguments = ["-x", "-D", String(display), "-t", "jpg", url.path]
             do {
                 try task.run()
                 task.waitUntilExit()

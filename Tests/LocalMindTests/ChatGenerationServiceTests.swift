@@ -552,6 +552,21 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertLessThanOrEqual(try XCTUnwrap(apple?.parameters.contextLength), 4096)
     }
 
+    func testOnlyEarlierPicturesAreLeftOutForAModelThatCantSee() {
+        let picture = Data([1, 2, 3])
+        let messages = [
+            ChatMessage(role: .user, content: "What's this?", imageData: picture),
+            ChatMessage(role: .assistant, content: "A cat."),
+            ChatMessage(role: .user, content: "And this?", imageData: picture)
+        ]
+        let sent = ChatGenerationService.withoutEarlierPictures(messages)
+        XCTAssertNil(sent[0].imageData)
+        XCTAssertTrue(sent[0].content.hasSuffix("What's this?"))
+        XCTAssertTrue(sent[0].content.contains("picture"))
+        XCTAssertEqual(sent[1].content, "A cat.")
+        XCTAssertEqual(sent[2].imageData, picture)
+    }
+
     func testToolsOfferedLeaveLessRoomForOldMessages() async throws {
         let text = String(repeating: "Some earlier words. ", count: 60)
         let conversation = Conversation(title: "Long", messages: (0..<6).map {

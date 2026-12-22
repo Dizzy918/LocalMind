@@ -120,6 +120,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- A chat with a picture in it carries on after switching to a model that can't see pictures; LM Studio refused every message
+- The bubble's screenshot is of the screen the bubble is on, not always the main one
 - A picture waiting in the message box is still there after switching to another chat and back
 - Text and files left in a new chat that was never sent are removed at the next launch instead of staying in the app's preferences
 - With Apple Intelligence, attaching a picture says that it can't be read, and the model says so too instead of guessing what it shows

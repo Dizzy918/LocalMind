@@ -156,6 +156,21 @@ final class AIServiceManager {
         }
     }
 
+    /// Whether the server itself says `model` (or the selected one) can't take
+    /// pictures. False when it doesn't say.
+    func isKnownNotToSeePictures(_ model: String?) -> Bool {
+        switch currentBackend {
+        case .ollama:
+            let name = model ?? selectedOllamaModel
+            guard let capabilities = availableModels.first(where: { $0.name == name })?.capabilities else { return false }
+            return !capabilities.contains("vision")
+        case .openAICompatible:
+            return openAIModelTypes?[model ?? selectedOpenAIModel] == "llm"
+        case .appleFoundationModels, .none:
+            return false
+        }
+    }
+
     /// The selected Ollama model, when Ollama says it can't use tools: its
     /// chats get none, which nothing used to tell.
     var selectedModelWithoutTools: String? {
