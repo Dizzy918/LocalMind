@@ -12,6 +12,9 @@ import SwiftUI
 struct WaitingMessageRow: View {
     let generationService: ChatGenerationService
     let conversationID: UUID
+    /// Whether this message box can hold the message: the bubble's has no
+    /// place for files.
+    var accepts: (ChatMessage) -> Bool = { _ in true }
     /// Puts the message back in the message box.
     let takeBack: (ChatMessage) -> Void
 
@@ -27,7 +30,9 @@ struct WaitingMessageRow: View {
             guard id != nil else { return }
             // Once the chat just opened has its own draft back.
             Task { @MainActor in
-                if let message = generationService.takeReturned(in: conversationID) { takeBack(message) }
+                guard let message = generationService.returned[conversationID], accepts(message) else { return }
+                _ = generationService.takeReturned(in: conversationID)
+                takeBack(message)
             }
         }
     }
@@ -48,16 +53,18 @@ struct WaitingMessageRow: View {
             }
             .accessibilityElement(children: .combine)
             Spacer()
-            Button {
-                if let message = generationService.takeWaiting(in: conversationID) { takeBack(message) }
-            } label: {
-                Image(systemName: "pencil")
-                    .font(.system(size: 13))
-                    .foregroundStyle(AppTheme.Colors.textTertiary)
+            if accepts(message) {
+                Button {
+                    if let message = generationService.takeWaiting(in: conversationID) { takeBack(message) }
+                } label: {
+                    Image(systemName: "pencil")
+                        .font(.system(size: 13))
+                        .foregroundStyle(AppTheme.Colors.textTertiary)
+                }
+                .buttonStyle(.plain)
+                .help("Put back in the message box")
+                .accessibilityLabel("Edit waiting message")
             }
-            .buttonStyle(.plain)
-            .help("Put back in the message box")
-            .accessibilityLabel("Edit waiting message")
             Button {
                 _ = generationService.takeWaiting(in: conversationID)
             } label: {

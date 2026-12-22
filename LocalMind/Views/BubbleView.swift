@@ -219,6 +219,13 @@ struct BubbleView: View {
                     .padding(.top, AppTheme.Spacing.sm)
             }
 
+            if let id = selectedConversationID {
+                WaitingMessageRow(
+                    generationService: generationService, conversationID: id,
+                    accepts: { Self.fits($0) && BubbleWindowController.shared.isShowing(id) }, takeBack: takeBack
+                )
+            }
+
             // Input Area
             HStack {
                 TextField("Ask LocalMind...", text: $inputText, axis: .vertical)
@@ -241,6 +248,7 @@ struct BubbleView: View {
                     helpText: isStreaming ? "Stop" : "Send message",
                     action: { isStreaming ? stopStreaming() : sendMessage() }
                 )
+                .accessibilityLabel(isStreaming ? "Stop" : "Send message")
                 .disabled(!canSend && !isStreaming)
             }
             .padding(AppTheme.Spacing.md)
@@ -392,9 +400,17 @@ struct BubbleView: View {
 
     private func sendMessage() {
         let text = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
-        // Return while an answer streams would save a question the busy
-        // conversation never answers.
-        guard canSend, !isStreaming else { return }
+        guard canSend else { return }
+        // Return while an answer streams sends it once that's done, as in
+        // the main window.
+        if isStreaming, let id = selectedConversationID {
+            generationService.sendNext(
+                ChatMessage(role: .user, content: text.isEmpty ? "Please describe this image." : text, imageData: attachedImageData), in: id
+            )
+            inputText = ""
+            attachedImageData = nil
+            return
+        }
         guard aiManager.currentService != nil else {
             // Return did nothing at all, with no sign of why.
             sendNotice = "No AI backend is connected. Start Ollama or another local server, then try again."
@@ -440,6 +456,19 @@ struct BubbleView: View {
     private func stopStreaming() {
         guard let id = selectedConversationID else { return }
         generationService.stop(conversationID: id)
+    }
+
+    /// Whether the bubble can hold `message`: it takes one picture, no files.
+    static func fits(_ message: ChatMessage) -> Bool {
+        message.images.count <= 1 && ComposerAttachment.split(message.content).attachments.isEmpty
+    }
+
+    /// A message that was waiting, back in the field.
+    private func takeBack(_ message: ChatMessage) {
+        let typed = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
+        inputText = [message.content, typed].filter { !$0.isEmpty }.joined(separator: "\n\n")
+        if attachedImageData == nil { attachedImageData = message.images.first }
+        inputIsFocused = true
     }
 
     /// Hands the current conversation off to the main window and hides the bubble.
