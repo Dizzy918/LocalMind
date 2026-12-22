@@ -15,10 +15,20 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
     // MARK: - Speech Synthesis (Output)
     private let synthesizer = AVSpeechSynthesizer()
     var isSpeaking = false
-    /// The utterance being read now. A new answer stops the previous one,
-    /// and that one's "cancelled" callback lands after the new one started —
-    /// only callbacks for this utterance may clear `isSpeaking`.
-    @ObservationIgnored private var currentUtterance: AVSpeechUtterance?
+    /// What is being read now, for showing it.
+    private(set) var readingText = ""
+    /// The utterances being read or waiting their turn. A new answer stops
+    /// the previous one, and that one's "cancelled" callbacks land after the
+    /// new one started: only callbacks for these count.
+    @ObservationIgnored private var queue: [AVSpeechUtterance] = []
+    /// The answer being read while it's written; nil when there's none.
+    @ObservationIgnored private var following: SpokenAnswer?
+    /// The reading was stopped partway through an answer still coming in:
+    /// the rest of that one stays silent.
+    @ObservationIgnored private var isSilenced = false
+    @ObservationIgnored private var lastLook: ContinuousClock.Instant?
+    /// Stands in for the Mac's voice in tests.
+    @ObservationIgnored var speaker: ((AVSpeechUtterance) -> Void)?
 
     // MARK: - Speech Recognition (Input)
     private var speechRecognizer: SFSpeechRecognizer?
@@ -111,19 +121,76 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
     // MARK: - Text to Speech
 
     func speak(text: String) {
+        guard !Self.speakableText(from: text).isEmpty else { return }
+        stopSpeaking()
+        enqueue(text, partOf: text)
+    }
+
+    /// Reads `text` after what is being read already, in the voice for the
+    /// whole answer: a sentence of names and numbers doesn't say which
+    /// language it's in.
+    private func enqueue(_ text: String, partOf whole: String) {
         let spoken = Self.speakableText(from: text)
         guard !spoken.isEmpty else { return }
-        if synthesizer.isSpeaking {
-            synthesizer.stopSpeaking(at: .immediate)
-        }
         let utterance = AVSpeechUtterance(string: spoken)
         utterance.rate = 0.5
-        if let voice = Self.voice(for: spoken) {
+        if let voice = Self.voice(for: text == whole ? spoken : Self.speakableText(from: whole)) {
             utterance.voice = voice
         }
-        currentUtterance = utterance
-        synthesizer.speak(utterance)
+        if queue.isEmpty { readingText = spoken }
+        queue.append(utterance)
         isSpeaking = true
+        if let speaker { speaker(utterance) } else { synthesizer.speak(utterance) }
+    }
+
+    // MARK: - Reading along
+
+    /// A new answer is on its way, to be read as it comes in.
+    func startFollowing() {
+        following = nil
+        isSilenced = false
+        lastLook = nil
+    }
+
+    /// Reads what `answer`, the answer so far, has complete since the last
+    /// time. The whole answer ends it, whether or not any of it came before.
+    func follow(_ answer: String, isWhole: Bool) {
+        guard !isSilenced else {
+            if isWhole { startFollowing() }
+            return
+        }
+        // The text changes with every word; a few looks a second will do.
+        let now = ContinuousClock.now
+        if !isWhole, let lastLook, now - lastLook < .milliseconds(200) { return }
+        lastLook = now
+
+        let shown = ChatGenerationService.withoutToolMarkers(answer.strippingThinkBlocks)
+        guard var spoken = following ?? (isWhole || !shown.isEmpty ? SpokenAnswer() : nil) else { return }
+        let isFirst = !spoken.hasStarted
+        let piece = spoken.next(in: shown, isWhole: isWhole, first: 25)
+        following = isWhole ? nil : spoken
+        if let piece {
+            if isFirst, !queue.isEmpty { silence() }
+            enqueue(piece, partOf: shown)
+        }
+        if isWhole { startFollowing() }
+        settle()
+    }
+
+    /// The answer ended without a message to read: nothing more will come.
+    func stopFollowing() {
+        startFollowing()
+        settle()
+    }
+
+    /// Whether an answer still coming in is being read.
+    var isFollowing: Bool { following?.hasStarted == true }
+
+    /// Speaking lasts from an answer's first sentence to its last, silences
+    /// included, in which the model is slower than the voice.
+    private func settle() {
+        let speaks = !queue.isEmpty || isFollowing
+        if isSpeaking != speaks { isSpeaking = speaks }
     }
 
     /// A voice for the text's own language. Every answer used to be read by
@@ -252,14 +319,27 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
     }
 
     func stopSpeaking() {
-        if synthesizer.isSpeaking {
-            synthesizer.stopSpeaking(at: .immediate)
-        }
-        currentUtterance = nil
-        isSpeaking = false
+        if following != nil { isSilenced = true }
+        following = nil
+        silence()
+        settle()
+    }
+
+    private func silence() {
+        guard !queue.isEmpty else { return }
+        queue = []
+        if speaker == nil { synthesizer.stopSpeaking(at: .immediate) }
     }
 
     // MARK: - AVSpeechSynthesizerDelegate
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didStart utterance: AVSpeechUtterance) {
+        let id = ObjectIdentifier(utterance)
+        Task { @MainActor [weak self] in
+            guard let self, let started = self.queue.first(where: { ObjectIdentifier($0) == id }) else { return }
+            self.readingText = started.speechString
+        }
+    }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
         let id = ObjectIdentifier(utterance)
@@ -271,10 +351,9 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
         Task { @MainActor [weak self] in self?.utteranceEnded(id) }
     }
 
-    private func utteranceEnded(_ id: ObjectIdentifier) {
-        guard let current = currentUtterance, ObjectIdentifier(current) == id else { return }
-        currentUtterance = nil
-        isSpeaking = false
+    func utteranceEnded(_ id: ObjectIdentifier) {
+        queue.removeAll { ObjectIdentifier($0) == id }
+        settle()
     }
 
     // MARK: - Speech to Text
@@ -287,6 +366,8 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
         if isRecording || pendingStart != nil {
             stopRecording()
         } else {
+            // The microphone would hear it, and write it down.
+            stopSpeaking()
             pendingStart = Task { await startRecordingWithPermissions() }
         }
     }

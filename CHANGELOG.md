@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Voice Mode and Auto-read start with an answer’s first sentence, while the rest is still being written.
 - Diffs in answers show added lines in green and removed ones in red.
 - Suggested models are current ones: Qwen 3.5, Gemma 4 and Qwen 3.6 in place of Qwen 3 and Llama 3.2. The chat models all read pictures and use tools.
 - Ollama cloud models are marked wherever a model is picked, and a chat set to one says that what you send leaves this Mac
@@ -132,6 +133,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- An answer being read aloud can be stopped: a button by the message box, or Esc. Asking the next question or dictating stops it too.
 - A longer question in the menu bar panel wraps onto more lines; only the end of it was in sight.
 - Temporary chats are left out of Shortcuts and the menu bar panel’s suggestions.
 - ↑ brings back a sent question with its pictures; it came back without them.

@@ -54,6 +54,7 @@ struct ChatView: View {
     
     // Voice Dictation
     @State private var voiceManager = VoiceManager()
+    @AppStorage("autoReadResponses") private var readsAnswersAloud = false
     @State private var preDictationText = "" // Saves text that existed before hitting record
     /// Whether the composer's mic started the current recording. Voice Mode
     /// shares the VoiceManager, and its utterances used to pile up in the
@@ -299,9 +300,25 @@ struct ChatView: View {
             // Voice Mode reads its own answers; speaking here too would
             // restart the same utterance and could reopen its mic mid-answer.
             if newCount > oldCount, !showingVoiceMode,
-               let last = conversation.messages.last, last.isNewAnswer(),
-               UserDefaults.standard.bool(forKey: "autoReadResponses") {
-                voiceManager.speak(text: last.content)
+               let last = conversation.messages.last, last.isNewAnswer(), readsAnswersAloud {
+                voiceManager.follow(last.content, isWhole: true)
+            }
+        }
+        .background {
+            ReadsAlong(generationService: generationService, conversationID: conversation.id,
+                       voiceManager: voiceManager, isOn: readsAnswersAloud && !showingVoiceMode)
+        }
+        .onChange(of: isStreaming) { _, streaming in
+            guard !showingVoiceMode else { return }
+            if streaming {
+                voiceManager.startFollowing()
+            } else {
+                // An answer that failed or was stopped has nothing more to
+                // read. A finished one is handed over first.
+                Task {
+                    try? await Task.sleep(for: .milliseconds(400))
+                    if !isStreaming, !showingVoiceMode, voiceManager.isFollowing { voiceManager.stopFollowing() }
+                }
             }
         }
         .onChange(of: pendingAttachments) { _, newValue in
@@ -1456,6 +1473,18 @@ struct ChatView: View {
                             }
                         }
                         .animation(AppTheme.Animations.quick, value: voiceManager.isRecording)
+
+                        // Once an answer was being read aloud, nothing here
+                        // could stop it.
+                        if voiceManager.isSpeaking {
+                            HoverIconButton(
+                                systemName: "speaker.slash.fill",
+                                size: 16,
+                                baseColor: AppTheme.Colors.accentPrimary,
+                                helpText: "Stop reading aloud",
+                                action: { voiceManager.stopSpeaking() }
+                            )
+                        }
                     }
 
                     // Text input
@@ -1478,10 +1507,16 @@ struct ChatView: View {
                             .focused($isInputFocused)
                             // The placeholder is its name only while it's empty.
                             .accessibilityLabel("Message")
-                            // Esc in the message box stops an answer coming in.
+                            // Esc in the message box stops an answer coming in,
+                            // or being read aloud.
                             .onKeyPress(.escape) {
-                                guard isStreaming else { return .ignored }
-                                stopStreaming()
+                                if isStreaming {
+                                    stopStreaming()
+                                } else if voiceManager.isSpeaking {
+                                    voiceManager.stopSpeaking()
+                                } else {
+                                    return .ignored
+                                }
                                 return .handled
                             }
                     }
@@ -1751,6 +1786,8 @@ struct ChatView: View {
         
         // Stop dictation gracefully if user sends while still speaking
         voiceManager.stopRecording()
+        // Nor is the last answer read on over the next question.
+        voiceManager.stopSpeaking()
         
         let content = ComposerAttachment.message(text: inputText, attachments: pendingAttachments)
         let finalContent = content.isEmpty && !attachedImages.isEmpty
@@ -2139,6 +2176,7 @@ struct ChatView: View {
     }
 
     private func stopStreaming() {
+        voiceManager.stopSpeaking()
         generationService.stop(conversationID: conversation.id)
     }
     

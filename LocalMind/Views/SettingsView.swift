@@ -208,6 +208,7 @@ struct SettingsView: View {
             
             Section("Voice") {
                 Toggle("Auto-read AI Responses", isOn: $autoReadResponses)
+                    .help("Reads each answer aloud as it's written. Esc in the message box stops it.")
                 Picker("Dictation language", selection: $dictationLanguage) {
                     Text("Automatic").tag("")
                     ForEach(Self.dictationLanguages, id: \.id) { language in

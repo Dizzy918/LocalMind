@@ -87,6 +87,11 @@ nonisolated struct MarkdownFence: Equatable, Sendable {
         return (line[marker] + codeItem, fence)
     }
 
+    /// The fence `line` opens, on its own or as a list item's first thing.
+    static func opened(by line: String) -> MarkdownFence? {
+        openedByItem(line)?.fence ?? MarkdownFence(openingLine: line)
+    }
+
     /// Whether `line` closes this block: nil if it doesn't; otherwise the
     /// code on the line before the fence ("" for a fence on its own line).
     /// Small models often end the last line of code with the fence

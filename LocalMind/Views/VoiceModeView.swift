@@ -67,6 +67,8 @@ struct VoiceModeView: View {
             Group {
                 if phase == .listening, !voiceManager.transcribedText.isEmpty {
                     Text(voiceManager.transcribedText)
+                } else if phase == .speaking {
+                    Text(voiceManager.readingText.prefix(220))
                 } else if let error = voiceManager.errorMessage {
                     Text(error).foregroundStyle(AppTheme.Colors.accentOrange)
                 } else {
@@ -107,13 +109,19 @@ struct VoiceModeView: View {
         .onChange(of: voiceManager.transcribedText) { _, newText in
             scheduleSilenceSend(for: newText)
         }
+        .background {
+            // Read from its first sentence on. Every answer used to be waited
+            // for to its last word, in silence.
+            ReadsAlong(generationService: generationService, conversationID: conversation.id,
+                       voiceManager: voiceManager, isOn: phase == .thinking || phase == .speaking)
+        }
         .onChange(of: conversation.messages.count) { oldCount, newCount in
-            // The generation service delivered the answer — read it aloud.
-            guard phase == .thinking, newCount > oldCount,
+            // The generation service delivered the answer: what is left of
+            // it is read.
+            guard phase == .thinking || phase == .speaking && voiceManager.isFollowing, newCount > oldCount,
                   let last = conversation.messages.last, last.role == .assistant else { return }
             phase = .speaking
-            statusText = String(VoiceManager.speakableText(from: last.content).prefix(220))
-            voiceManager.speak(text: last.content)
+            voiceManager.follow(last.content, isWhole: true)
             // Nothing to say (an answer with no readable text) means no
             // "finished speaking" event either — listen again straight away
             // instead of waiting in the speaking phase forever.
@@ -124,14 +132,17 @@ struct VoiceModeView: View {
             // anything): listen again. Voice Mode used to stay on
             // "Thinking…". The pause lets an answer that did land reach the
             // view first.
-            guard wasAnswering, !isAnswering, phase == .thinking else { return }
+            guard wasAnswering, !isAnswering, phase == .thinking || phase == .speaking else { return }
             Task {
                 try? await Task.sleep(for: .milliseconds(400))
-                guard phase == .thinking, !generationService.isStreaming(conversation.id) else { return }
-                beginListening()
+                guard !generationService.isStreaming(conversation.id) else { return }
+                if phase == .thinking { beginListening() }
+                if phase == .speaking, voiceManager.isFollowing { voiceManager.stopFollowing() }
             }
         }
         .onChange(of: voiceManager.isSpeaking) { wasSpeaking, isSpeaking in
+            // The first sentence of an answer still being written.
+            if phase == .thinking, isSpeaking { phase = .speaking }
             // Finished reading the answer → open the mic again.
             guard phase == .speaking, wasSpeaking, !isSpeaking else { return }
             beginListening()
@@ -254,6 +265,7 @@ struct VoiceModeView: View {
 
         phase = .thinking
         statusText = "Answering…"
+        voiceManager.startFollowing()
         generationService.start(conversationID: conversation.id)
     }
 
@@ -276,7 +288,13 @@ struct VoiceModeView: View {
             generationService.stop(conversationID: conversation.id)
             beginListening()
         case .speaking:
+            // Listening first, so what an unfinished answer had written isn't
+            // read out when it's stopped.
+            phase = .listening
             voiceManager.stopSpeaking()
+            if generationService.isStreaming(conversation.id) {
+                generationService.stop(conversationID: conversation.id)
+            }
             beginListening()
         }
     }
@@ -291,5 +309,23 @@ struct VoiceModeView: View {
         voiceManager.stopRecording()
         voiceManager.stopSpeaking()
         phase = .idle
+    }
+}
+
+/// Hands an answer to the voice as it's written. A view of its own, with
+/// nothing to show, so that each new word redraws this alone.
+struct ReadsAlong: View {
+    let generationService: ChatGenerationService
+    let conversationID: UUID
+    let voiceManager: VoiceManager
+    let isOn: Bool
+
+    var body: some View {
+        if isOn, generationService.isStreaming(conversationID) {
+            Color.clear
+                .onChange(of: generationService.streamingText(conversationID), initial: true) { _, text in
+                    voiceManager.follow(text, isWhole: false)
+                }
+        }
     }
 }
