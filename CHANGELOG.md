@@ -131,6 +131,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Web pages in Your Documents leave out menus, share buttons, adverts, "related stories" and what the page itself hides, on the many sites that name these only in their code. A page whose article sat outside its marked section is read whole; only the teasers beside it were.
 - Copied as plain text, bold and italic words with `code` among them no longer keep their asterisks.
 - Code that starts right after a list number or bullet shows as code. The rest of the answer used to turn into code instead.
 - Links whose address is listed at the end of an answer, like "[the docs][1]", open.

@@ -273,9 +273,14 @@ nonisolated enum WebPageImporter {
             with: " ",
             options: .regularExpression
         )
-        if let main = firstCapture(#"(?is)<main\b[^>]*>(.*)</main\s*>"#, in: body) {
+        body = WebPageClutter.removed(from: body)
+        // Some pages have an <article> only around the teasers for others;
+        // the one being read was left out, and only the teasers were kept.
+        let prose = WebPageClutter.proseLength(in: body)
+        func holdsThePage(_ part: String) -> Bool { WebPageClutter.proseLength(in: part) * 5 >= prose }
+        if let main = firstCapture(#"(?is)<main\b[^>]*>(.*)</main\s*>"#, in: body), holdsThePage(main) {
             body = main
-        } else if let article = firstCapture(#"(?is)<article\b[^>]*>(.*)</article\s*>"#, in: body) {
+        } else if let article = firstCapture(#"(?is)<article\b[^>]*>(.*)</article\s*>"#, in: body), holdsThePage(article) {
             body = article
         } else {
             body = body.replacingOccurrences(
