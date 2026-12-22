@@ -125,6 +125,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Read aloud uses the natural-sounding voice you downloaded in System Settings, when there is one for the language, and no longer reads emoji by name
 - Adding documents: looking through a big folder no longer freezes the window, an import can be stopped, and rebuilding the index shows how far it is
 - The Mac no longer goes to sleep in the middle of a model download, a long answer or indexing documents while nobody is using it. The screen can still turn off.
 - A pipeline that stopped or failed part-way can carry on from that step, instead of running every step again

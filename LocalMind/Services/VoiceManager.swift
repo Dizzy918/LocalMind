@@ -125,13 +125,27 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
             let code = language.rawValue
             if let regional = Locale.preferredLanguages.first(where: { $0 == code || $0.hasPrefix(code + "-") }),
                let voice = AVSpeechSynthesisVoice(language: regional) {
-                return voice
+                return bestVoice(like: voice)
             }
             if let voice = AVSpeechSynthesisVoice(language: code) {
-                return voice
+                return bestVoice(like: voice)
             }
         }
-        return AVSpeechSynthesisVoice(language: AVSpeechSynthesisVoice.currentLanguageCode())
+        return AVSpeechSynthesisVoice(language: AVSpeechSynthesisVoice.currentLanguageCode()).map(bestVoice(like:))
+    }
+
+    /// The best installed voice in `voice`'s language. macOS hands out the
+    /// small built-in one even when a natural-sounding voice was downloaded
+    /// in System Settings. The same voice wins over a different one.
+    nonisolated static func bestVoice(like voice: AVSpeechSynthesisVoice) -> AVSpeechSynthesisVoice {
+        let better = AVSpeechSynthesisVoice.speechVoices().filter {
+            $0.language == voice.language && $0.quality.rawValue > voice.quality.rawValue
+                && !$0.voiceTraits.contains(.isNoveltyVoice) && !$0.voiceTraits.contains(.isPersonalVoice)
+        }
+        guard let highest = better.map(\.quality.rawValue).max() else { return voice }
+        let finest = better.filter { $0.quality.rawValue == highest }
+        // "Samantha (Enhanced)" is Samantha.
+        return finest.first { $0.name.hasPrefix(voice.name) } ?? finest[0]
     }
 
     /// The answer as it should sound: markdown is formatting, not words, so
@@ -162,8 +176,10 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
                 withTemplate: template
             )
         }
-        replace("!\\[([^\\]]*)\\]\\([^)]*\\)", with: "$1")                    // images → alt text
-        replace("\\[([^\\]]+)\\]\\([^)]*\\)", with: "$1")                     // links → their text
+        // An address may have brackets in it: ".../Mars_(planet)".
+        let address = "\\([^()]*(?:\\([^()]*\\)[^()]*)*\\)"
+        replace("!\\[([^\\]]*)\\]" + address, with: "$1")                    // images → alt text
+        replace("\\[([^\\]]+)\\]" + address, with: "$1")                     // links → their text
         replace("`([^`\\n]*)`", with: "$1")                                    // inline code
         replace("^[ \\t]*\\|?[ \\t]*:?-{3,}[-:| \\t]*(\\n|$)", with: "", lines: true) // rules, table separators
         replace("^[ \\t]*(\\*[ \\t]*){3,}(\\n|$)", with: "", lines: true)            // *** rules
@@ -174,8 +190,30 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
         replace("^[ \\t]*([-*+]|\\d+[.)])[ \\t]+", with: "", lines: true)            // list markers
         text = MarkdownPlainText.withoutEmphasis(text)
         replace("https?://\\S+", with: "link")                                 // bare URLs
+        text = withoutEmoji(text)
         replace("\\n{3,}", with: "\n\n")
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Emoji are decoration in an answer, but were read by name: "✅ Done"
+    /// came out as "white heavy check mark Done". Numbers in boxes keep the
+    /// number, and an answer that is nothing but emoji is still read.
+    nonisolated static func withoutEmoji(_ text: String) -> String {
+        guard text.unicodeScalars.contains(where: { $0.value > 0x2000 && $0.properties.isEmoji }) else { return text }
+        var result = ""
+        for character in text {
+            guard let first = character.unicodeScalars.first, first.properties.isEmoji,
+                  first.properties.isEmojiPresentation || character.unicodeScalars.contains("\u{FE0F}") else {
+                result.append(character)
+                continue
+            }
+            if first.isASCII { result.unicodeScalars.append(first) }
+            // The space that came before it is enough.
+            else if result.last == " " { result.removeLast() }
+        }
+        let read = result
+            .replacingOccurrences(of: "(?m)^[ \\t]+", with: "", options: .regularExpression)
+        return read.contains(where: { !$0.isWhitespace }) ? read : text
     }
 
     /// Tables, found as the chat finds them, read a row at a time with

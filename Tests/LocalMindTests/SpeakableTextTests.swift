@@ -5,6 +5,7 @@
 //  What read-aloud says: markdown is formatting, not words.
 //
 
+import AVFoundation
 import XCTest
 @testable import LocalMind
 
@@ -12,6 +13,24 @@ final class SpeakableTextTests: XCTestCase {
 
     private func spoken(_ markdown: String) -> String {
         VoiceManager.speakableText(from: markdown)
+    }
+
+    func testEmojiAreNotReadByName() {
+        XCTAssertEqual(spoken("✅ Done. Nice work 🎉!"), "Done. Nice work!")
+        XCTAssertEqual(spoken("- 1️⃣ Mix\n- ❤️ Bake 5 minutes"), "1 Mix\nBake 5 minutes")
+        XCTAssertEqual(spoken("Costs £5 © 2026 → done"), "Costs £5 © 2026 → done")
+        XCTAssertEqual(spoken("👍"), "👍")
+    }
+
+    func testLinksWithBracketsInTheirAddressAreReadByTheirText() {
+        XCTAssertEqual(spoken("See [Mars](https://example.com/Mars_(planet)) tonight."), "See Mars tonight.")
+    }
+
+    func testTheVoiceIsInTheSameLanguageAndNoWorse() throws {
+        guard let standard = AVSpeechSynthesisVoice(language: "en-US") else { throw XCTSkip("no voices here") }
+        let best = VoiceManager.bestVoice(like: standard)
+        XCTAssertEqual(best.language, standard.language)
+        XCTAssertGreaterThanOrEqual(best.quality.rawValue, standard.quality.rawValue)
     }
 
     func testEmphasisMarkersAreSilent() {
