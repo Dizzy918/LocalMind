@@ -123,6 +123,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Apple Intelligence gets your chat rules and an agent's prompt as its instructions, not as part of your message, and a temperature above 1 no longer goes past what it accepts
 - Small gray text (timestamps, captions, hints) and the green and red status words are dark enough to read in light mode, and light enough in dark mode
 - Increase Contrast and Reduce Motion in System Settings apply: stronger lines and text, and a sidebar and tabs that don't slide
 - An automation's weekday menu starts with the first day of your week, not always Sunday

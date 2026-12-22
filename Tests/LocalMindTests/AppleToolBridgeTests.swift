@@ -42,6 +42,31 @@ final class AppleToolBridgeTests: XCTestCase {
         XCTAssertNil(AppleFoundationModelService.addition(in: "Hi", after: 2))
     }
 
+    func testTheTemperatureStaysWithinWhatAppleAllows() throws {
+        guard #available(macOS 26.0, *) else { throw XCTSkip("Needs macOS 26") }
+        var parameters = AIParameters()
+        parameters.temperature = 1.6
+        XCTAssertEqual(AppleFoundationModelService.options(from: parameters).temperature, 1)
+        parameters.temperature = 0.3
+        XCTAssertEqual(AppleFoundationModelService.options(from: parameters).temperature, 0.3)
+        XCTAssertNil(AppleFoundationModelService.options(from: nil).temperature)
+    }
+
+    func testAConversationIsWrittenOutUnderItsRoles() throws {
+        guard #available(macOS 26.0, *) else { throw XCTSkip("Needs macOS 26") }
+        let question = ChatMessage(role: .user, content: "What's the capital of France?")
+        XCTAssertEqual(AppleFoundationModelService.prompt(from: [question]), "What's the capital of France?")
+
+        let prompt = AppleFoundationModelService.prompt(from: [
+            question,
+            ChatMessage(role: .assistant, content: "Paris."),
+            ChatMessage(role: .user, content: "And this?", imageData: Data([1]))
+        ])
+        XCTAssertTrue(prompt.hasPrefix("[User]\nWhat's the capital of France?\n\n[Assistant]\nParis.\n\n[User]\n"))
+        XCTAssertTrue(prompt.contains("You can't see pictures"))
+        XCTAssertTrue(prompt.hasSuffix("And this?"))
+    }
+
     func testNestedObjectsAndChoicesCanBeDescribed() throws {
         guard #available(macOS 26.0, *) else { throw XCTSkip("Needs macOS 26") }
         let place: [String: Any] = ["type": "object", "properties": ["name": ["type": "string"]], "required": ["name"]]

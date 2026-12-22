@@ -207,16 +207,22 @@ final class AppleFoundationModelService: AIServiceProtocol, @unchecked Sendable 
     /// the on-device context window overflowed after a few messages. It also
     /// failed outright when two requests overlapped, such as a title being
     /// generated while an answer streamed.
-    private func makeSession(tools: [AITool]) -> (session: LanguageModelSession, bridges: [MCPBridgeTool]) {
+    ///
+    /// The system prompt goes in as the session's instructions, where the
+    /// framework expects it. It used to be the first lines of the prompt,
+    /// ahead of the conversation, as if the person had typed it.
+    private func makeSession(tools: [AITool], systemPrompt: String?) -> (session: LanguageModelSession, bridges: [MCPBridgeTool]) {
         let bridges = tools.compactMap { MCPBridgeTool(tool: $0) }
-        let session = bridges.isEmpty ? LanguageModelSession() : LanguageModelSession(tools: bridges)
-        return (session, bridges)
+        let instructions: Instructions? = systemPrompt.flatMap { $0.isEmpty ? nil : Instructions($0) }
+        return (LanguageModelSession(tools: bridges, instructions: instructions), bridges)
     }
 
     /// The user's temperature and response length, which were ignored here.
-    private func options(from parameters: AIParameters?) -> GenerationOptions {
+    /// The app's temperature runs to 2, as other backends allow; this one's
+    /// has to be between 0 and 1.
+    static func options(from parameters: AIParameters?) -> GenerationOptions {
         GenerationOptions(
-            temperature: parameters?.temperature,
+            temperature: parameters.map { min(max($0.temperature, 0), 1) },
             maximumResponseTokens: parameters?.maxTokens
         )
     }
@@ -252,7 +258,7 @@ final class AppleFoundationModelService: AIServiceProtocol, @unchecked Sendable 
                 // The framework runs the tool loop itself, so tools are
                 // attached to the session rather than driven by the app's
                 // own loop the way the HTTP backends are.
-                let (session, bridges) = self.makeSession(tools: tools ?? [])
+                let (session, bridges) = self.makeSession(tools: tools ?? [], systemPrompt: systemPrompt)
                 // Reports whatever the framework has run, as it goes: an
                 // answer that's stopped or fails still ran its tools.
                 func reportRuns() {
@@ -260,8 +266,8 @@ final class AppleFoundationModelService: AIServiceProtocol, @unchecked Sendable 
                     if !runs.isEmpty { continuation.yield(.toolRuns(runs)) }
                 }
                 do {
-                    let prompt = self.buildPrompt(from: messages, systemPrompt: systemPrompt)
-                    let stream = session.streamResponse(to: prompt, options: self.options(from: parameters))
+                    let prompt = Self.prompt(from: messages)
+                    let stream = session.streamResponse(to: prompt, options: Self.options(from: parameters))
 
                     var sent = 0
                     for try await partialResponse in stream {
@@ -301,16 +307,9 @@ final class AppleFoundationModelService: AIServiceProtocol, @unchecked Sendable 
     // MARK: - Single Generation
 
     func generateOnce(prompt: String, systemPrompt: String?, modelOverride: String?, parameters: AIParameters?, tools: [AITool]?) async throws -> String {
-        let fullPrompt: String
-        if let systemPrompt {
-            fullPrompt = "\(systemPrompt)\n\n\(prompt)"
-        } else {
-            fullPrompt = prompt
-        }
-
         do {
-            let (session, _) = makeSession(tools: [])
-            let response = try await session.respond(to: fullPrompt, options: options(from: parameters))
+            let (session, _) = makeSession(tools: [], systemPrompt: systemPrompt)
+            let response = try await session.respond(to: prompt, options: Self.options(from: parameters))
             return response.content
         } catch {
             throw Self.readableError(error)
@@ -319,17 +318,13 @@ final class AppleFoundationModelService: AIServiceProtocol, @unchecked Sendable 
 
     // MARK: - Helpers
 
-    /// Builds a single prompt string from the conversation history and optional system prompt.
-    ///
-    /// Apple Foundation Models don't natively support multi-turn chat roles, so
-    /// we format the history into a structured text prompt with role labels.
-    private func buildPrompt(from messages: [ChatMessage], systemPrompt: String?) -> String {
-        var parts: [String] = []
-
-        if let systemPrompt {
-            parts.append("[System Instructions]\n\(systemPrompt)")
+    /// The conversation as one prompt, each message under its role. A lone
+    /// question goes in as it was asked.
+    static func prompt(from messages: [ChatMessage]) -> String {
+        if messages.count == 1, let only = messages.first, only.role == .user, only.imageData == nil {
+            return only.content
         }
-
+        var parts: [String] = []
         for msg in messages {
             switch msg.role {
             case .system:
