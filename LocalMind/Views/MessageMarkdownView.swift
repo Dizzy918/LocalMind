@@ -108,7 +108,7 @@ struct MessageMarkdownView: View {
                     index += 1
                 }
             case .code(let fence, let lines):
-                result.append(.code(language: fence.info, code: codeBody(lines, fenceIndent: fence.indent)))
+                result.append(.code(language: fence.language, code: codeBody(lines, fenceIndent: fence.indent)))
             }
             index += 1
         }
@@ -141,10 +141,7 @@ struct MessageMarkdownView: View {
     /// stripped the first line's, so an indented snippet came out skewed.
     /// As in CommonMark, a fence indented N spaces takes up to N off each line.
     nonisolated static func codeBody(_ lines: [String], fenceIndent: Int) -> String {
-        var lines = lines.map { line -> String in
-            let spaces = min(fenceIndent, line.prefix(while: { $0 == " " }).count)
-            return String(line.dropFirst(spaces))
-        }
+        var lines = lines.map { MarkdownFence.unindented($0, by: fenceIndent) }
         while let first = lines.first, first.trimmingCharacters(in: .whitespaces).isEmpty { lines.removeFirst() }
         while let last = lines.last, last.trimmingCharacters(in: .whitespaces).isEmpty { lines.removeLast() }
         return lines.joined(separator: "\n")
@@ -201,6 +198,12 @@ struct MessageMarkdownView: View {
             } else if isRule(trimmed) {
                 flush()
                 blocks.append(.rule)
+            } else if trimmed.count >= 3, trimmed.allSatisfy({ $0 == "=" }), let title = buffer.last,
+                      !title.trimmingCharacters(in: .whitespaces).isEmpty {
+                // A title underlined with "=====", as in a README.
+                buffer.removeLast()
+                flush()
+                blocks.append(.heading(level: 1, text: title.trimmingCharacters(in: .whitespaces)))
             } else {
                 buffer.append(line)
             }
@@ -360,7 +363,13 @@ struct MessageMarkdownView: View {
                 while indents.count > 1, let last = indents.last, parsed.indent < last { indents.removeLast() }
                 if indents.isEmpty || parsed.indent > indents[indents.count - 1] { indents.append(parsed.indent) }
                 let level = indents.count - 1
-                let shown = displayMarker(parsed.marker, level: level, text: parsed.text)
+                var text = parsed.text == MarkdownFence.codeItem ? "" : parsed.text
+                // "- ### Setup" is a title for the item; its #s were shown.
+                if let heading = headingLevel(of: text) {
+                    let title = headingText(of: text, level: heading)
+                    text = title.contains("**") ? title : "**\(title)**"
+                }
+                let shown = displayMarker(parsed.marker, level: level, text: text)
                 items.append(MarkdownListItem(level: level, marker: shown.marker, text: shown.text))
             } else if trimmed.isEmpty {
                 // Keep going only if another item follows the blank line(s).
@@ -371,9 +380,19 @@ struct MessageMarkdownView: View {
                 guard lookahead < lines.count, listMarker(in: lines[lookahead]) != nil else { break }
                 next = lookahead
                 continue
+            } else if !items.isEmpty, let empty = listMarker(in: line + " " + MarkdownFence.codeItem), empty.text == MarkdownFence.codeItem {
+                // Nothing after the marker, or nothing yet while an answer
+                // comes in: a stray "-" under the list until its first word.
+                let level = min(indents.lastIndex { $0 <= empty.indent } ?? 0, items[items.count - 1].level + 1)
+                items.append(MarkdownListItem(level: level, marker: displayMarker(empty.marker, level: level, text: "").marker, text: ""))
             } else if let first = line.first, first == " " || first == "\t", !items.isEmpty,
-                      headingLevel(of: trimmed) == nil {
-                items[items.count - 1].text += " " + trimmed
+                      headingLevel(of: trimmed) == nil, !trimmed.hasPrefix(">"), table(in: lines, at: next) == nil {
+                // Two spaces or a backslash at the end of a line break it
+                // there: "**Title**  " over its description.
+                var before = items[items.count - 1].text
+                let isBroken = lines[next - 1].hasSuffix("  ") || before.hasSuffix("\\")
+                if before.hasSuffix("\\") { before.removeLast() }
+                items[items.count - 1].text = before.isEmpty ? trimmed : before + (isBroken ? "\n" : " ") + trimmed
             } else {
                 break
             }

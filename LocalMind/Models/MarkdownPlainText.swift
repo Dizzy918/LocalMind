@@ -19,10 +19,7 @@ nonisolated enum MarkdownPlainText {
         for segment in MarkdownFence.segments(of: markdown) {
             switch segment {
             case .code(let fence, let lines):
-                output += lines.map { line in
-                    let indent = line.prefix(while: { $0 == " " }).count
-                    return String(line.dropFirst(min(indent, fence.indent)))
-                }
+                output += lines.map(fence.unindented)
             case .prose(let source):
                 let lines = InlineTags.replacing(in: MathText.plain(in: source.joined(separator: "\n"))).components(separatedBy: "\n")
                 var index = 0
@@ -44,6 +41,7 @@ nonisolated enum MarkdownPlainText {
             }
         }
         return output.joined(separator: "\n").replacingOccurrences(of: InlineTags.lineBreak, with: "\n")
+            .replacingOccurrences(of: MarkdownFence.codeItem, with: "")
     }
 
     /// The start of `markdown` as plain text on one line, cut at `limit`
@@ -64,8 +62,9 @@ nonisolated enum MarkdownPlainText {
         var body = String(line.dropFirst(indent.count))
 
         // A rule ("---", "***", "___") stands alone; it reads as a blank line.
+        // So does the "=====" under a title.
         let compact = body.replacingOccurrences(of: " ", with: "")
-        if compact.count >= 3, let first = compact.first, "-*_".contains(first),
+        if compact.count >= 3, let first = compact.first, "-*_=".contains(first),
            compact.allSatisfy({ $0 == first }) {
             return ""
         }
@@ -85,6 +84,8 @@ nonisolated enum MarkdownPlainText {
         } else if let bullet = body.range(of: #"^[-*+]\s+"#, options: .regularExpression) {
             body = "• " + body[bullet.upperBound...]
         }
+        // An item written as a heading ("- ### Setup").
+        body = body.replacingOccurrences(of: #"^(•|[0-9]{1,9}[.)])\s+#{1,6}\s+"#, with: "$1 ", options: .regularExpression)
 
         return indent + inline(body)
     }

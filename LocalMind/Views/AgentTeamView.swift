@@ -547,7 +547,7 @@ struct AgentTeamView: View {
 
         for agent in runAgents {
             // All of it has to fit what this agent's model reads at once.
-            let window = aiManager.knownWindow(of: agent.backend)
+            let window = aiManager.knownWindow(of: agent.backend, model: agent.modelID)
             let documents = agent.useKnowledgeBase ? (window ?? 0) / 4 : 0
             let texts = ToolResultFitting.sharing(
                 previous.map(\.answer),

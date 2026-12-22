@@ -15,7 +15,8 @@ nonisolated struct MarkdownFence: Equatable, Sendable {
     let marker: Character
     /// How many markers open the block; only as many or more close it.
     let length: Int
-    /// Spaces before the opening fence (a block inside a list item).
+    /// How far in the opening fence is (a block inside a list item), a tab
+    /// counting as four spaces.
     let indent: Int
     /// What follows the opening fence: the language, usually.
     let info: String
@@ -24,8 +25,13 @@ nonisolated struct MarkdownFence: Equatable, Sendable {
     /// indent, then an optional language. A backtick fence's language can't
     /// contain backticks, so "```a```" on one line is inline code.
     init?(openingLine line: String) {
-        let indent = line.prefix(while: { $0 == " " }).count
-        let rest = line.dropFirst(indent)
+        self.init(openingLine: line[...], indentedBy: 0)
+    }
+
+    private init?(openingLine line: Substring, indentedBy column: Int) {
+        let space = line.prefix(while: { $0 == " " || $0 == "\t" })
+        let indent = space.reduce(column) { $0 + ($1 == "\t" ? 4 : 1) }
+        let rest = line.dropFirst(space.count)
         guard let marker = rest.first, marker == "`" || marker == "~" else { return nil }
         let length = rest.prefix(while: { $0 == marker }).count
         guard length >= 3 else { return nil }
@@ -35,6 +41,50 @@ nonisolated struct MarkdownFence: Equatable, Sendable {
         self.length = length
         self.indent = indent
         self.info = info
+    }
+
+    /// The language alone. Some models write more after it, such as
+    /// "python title=\"app.py\"", "rust,ignore" or "swift:App.swift", or only
+    /// the file's path; the code then had no colours and all of that for a
+    /// label.
+    var language: String {
+        let named = info.drop(while: { "{. ".contains($0) }).prefix(while: { !" \t{},:".contains($0) })
+        let isPlace = !named.isEmpty && named.allSatisfy(\.isNumber)
+        let path = isPlace ? info.prefix(while: { $0 != " " }) : named
+        guard let dot = path.lastIndex(of: ".") else { return isPlace ? "" : String(named) }
+        let ending = String(path[path.index(after: dot)...])
+        return isPlace || path.contains("/") || SyntaxHighlighter.grammar(for: ending) != nil ? ending : String(named)
+    }
+
+    /// `line` without the indent it shares with the opening fence.
+    func unindented(_ line: String) -> String { Self.unindented(line, by: indent) }
+
+    static func unindented(_ line: String, by indent: Int) -> String {
+        var taken = 0
+        let rest = line.drop { character in
+            guard taken < indent, character == " " || character == "\t" else { return false }
+            taken += character == "\t" ? 4 : 1
+            return true
+        }
+        return String(rest)
+    }
+
+    /// Stands in for the words of a list item that starts with its code.
+    static let codeItem = "\u{2060}"
+
+    /// The fence opened right after a list marker ("1. ```bash"), and the
+    /// item's own line without it. It was read as the item's words, so the
+    /// closing fence opened a block instead, and the rest of the answer was
+    /// shown as code.
+    private static func openedByItem(_ line: String) -> (item: String, fence: MarkdownFence)? {
+        guard line.contains("```") || line.contains("~~~"),
+              let marker = line.range(of: #"^[ \t]*(?:[-*+]|[0-9]{1,9}[.)])[ \t]+(?=```|~~~)"#, options: .regularExpression)
+        else { return nil }
+        let column = line[marker].reduce(0) { $0 + ($1 == "\t" ? 4 : 1) }
+        guard let fence = MarkdownFence(openingLine: line[marker.upperBound...], indentedBy: column),
+              // "- ``` starts a block" is about fences, not one.
+              !fence.info.contains(" ") || fence.info.contains("=") || fence.info.contains("{") else { return nil }
+        return (line[marker] + codeItem, fence)
     }
 
     /// Whether `line` closes this block: nil if it doesn't; otherwise the
@@ -66,11 +116,13 @@ nonisolated struct MarkdownFence: Equatable, Sendable {
         let lines = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
         var index = 0
         while index < lines.count {
-            guard let fence = MarkdownFence(openingLine: lines[index]) else {
+            let item = openedByItem(lines[index])
+            guard let fence = item?.fence ?? MarkdownFence(openingLine: lines[index]) else {
                 prose.append(lines[index])
                 index += 1
                 continue
             }
+            if let item { prose.append(item.item) }
             if !prose.isEmpty {
                 segments.append(.prose(prose))
                 prose.removeAll()
@@ -89,7 +141,7 @@ nonisolated struct MarkdownFence: Equatable, Sendable {
             segments.append(.code(fence, lines: code))
         }
         if !prose.isEmpty { segments.append(.prose(prose)) }
-        return segments
+        return LinkReferences.resolved(segments)
     }
 
     /// `code` in a fence that nothing inside it can close: one backtick

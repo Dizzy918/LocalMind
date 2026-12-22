@@ -244,6 +244,7 @@ LocalMind/
 │   ├── ConversationExport.swift # Markdown, text and HTML exports
 │   ├── MarkdownHTML.swift      # Message markdown as HTML (exports, PDF)
 │   ├── MarkdownFence.swift     # Fenced code blocks, shared by chat, voice and exports
+│   ├── LinkReferences.swift    # Links whose address is listed further down
 │   ├── SyntaxHighlighter.swift # Keyword, string, comment and number colours for code
 │   ├── PromptSnippet.swift     # Saved reusable prompts
 │   ├── CustomTool.swift        # User-defined AI tools

@@ -131,6 +131,10 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Code that starts right after a list number or bullet shows as code. The rest of the answer used to turn into code instead.
+- Links whose address is listed at the end of an answer, like "[the docs][1]", open.
+- In lists: a quote or table right under an item shows as one, a title written as an item has no # signs, and a line break stays where it was put.
+- Code blocks labelled with more than their language, such as a file name, have their colours.
 - Updates come through Sparkle 2.11, which has tightened how links in release notes and signed update feeds are handled.
 - The note that your tools take up much of what the model reads also shows with LM Studio, llama.cpp and vLLM.
 - macOS is asked to allow the count of new answers on the Dock icon, which it can leave out for an app that notifies without asking.

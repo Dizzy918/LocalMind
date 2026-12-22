@@ -1,0 +1,107 @@
+//
+//  MarkdownBlockTests.swift
+//  LocalMindTests
+//
+//  Found by reading the examples of GitHub's Markdown spec with the chat's
+//  own parser.
+//
+
+import XCTest
+@testable import LocalMind
+
+final class MarkdownBlockTests: XCTestCase {
+    private func items(_ block: MarkdownBlock?) -> [String] {
+        guard case .list(let items) = block else { return [] }
+        return items.map { "\($0.level) \($0.marker) \($0.text)" }
+    }
+
+    func testCodeRightAfterAListMarker() {
+        let blocks = MessageMarkdownView.parse("""
+        1. ```bash
+           npm install
+             --save
+           ```
+        2. Then **run** it.
+
+        Done.
+        """)
+        XCTAssertEqual(blocks.count, 4)
+        XCTAssertEqual(items(blocks.first), ["0 1. "])
+        XCTAssertEqual(blocks[1], .code(language: "bash", code: "npm install\n  --save"))
+        XCTAssertEqual(items(blocks[2]), ["0 2. Then **run** it."])
+        XCTAssertEqual(blocks[3], .text("Done."))
+        XCTAssertEqual(MarkdownPlainText.convert("1. ```\n   ls\n   ```\n2. Next"), "1. \nls\n2. Next")
+
+        // About fences, not one.
+        XCTAssertEqual(MessageMarkdownView.parse("- ``` starts a block").count, 1)
+        XCTAssertEqual(items(MessageMarkdownView.parse("- ```ls``` lists files").first), ["0 • ```ls``` lists files"])
+    }
+
+    func testAFenceIndentedWithATab() {
+        XCTAssertEqual(MessageMarkdownView.parse("1. Run\n\n\t```sh\n\tls\n\t\tx\n\t```").last,
+                       .code(language: "sh", code: "ls\n\tx"))
+    }
+
+    func testTheLanguageOfAFence() {
+        func language(_ info: String) -> String? { MarkdownFence(openingLine: "```" + info)?.language }
+        XCTAssertEqual(language("python title=\"app.py\""), "python")
+        XCTAssertEqual(language("{.python .numberLines}"), "python")
+        XCTAssertEqual(language("js{1,3}"), "js")
+        XCTAssertEqual(language("rust,ignore"), "rust")
+        XCTAssertEqual(language("swift:Sources/App.swift"), "swift")
+        XCTAssertEqual(language("src/main.py"), "py")
+        XCTAssertEqual(language("12:20:app/page.tsx"), "tsx")
+        XCTAssertEqual(language("c++"), "c++")
+        XCTAssertEqual(language("objective-c"), "objective-c")
+        XCTAssertEqual(language(""), "")
+    }
+
+    func testListItems() {
+        // Two spaces at the end of a line break it there.
+        XCTAssertEqual(items(MessageMarkdownView.parse("1. **Paris**  \n   The capital.\n   Large.").first),
+                       ["0 1. **Paris**\nThe capital. Large."])
+        // A heading as an item, and an item that has no words yet.
+        XCTAssertEqual(items(MessageMarkdownView.parse("- ### Setup\n- one\n  - two\n-").first),
+                       ["0 • **Setup**", "0 • one", "1 ◦ two", "0 • "])
+        XCTAssertEqual(MarkdownPlainText.convert("- ### Setup\n1. # One"), "• Setup\n1. One")
+        // A quote or a table right under an item is not its words.
+        let quoted = MessageMarkdownView.parse("1. Save\n   > Note: keep a copy\n2. Quit")
+        XCTAssertEqual(quoted.count, 3)
+        XCTAssertEqual(quoted[1], .quote("Note: keep a copy"))
+        let table = MessageMarkdownView.parse("- Sizes:\n  | a | b |\n  |---|---|\n  | 1 | 2 |")
+        XCTAssertEqual(table.count, 2)
+    }
+
+    func testAnUnderlinedTitle() {
+        XCTAssertEqual(MessageMarkdownView.parse("LocalMind\n=========\n\nAn app."),
+                       [.heading(level: 1, text: "LocalMind"), .text("An app.")])
+        XCTAssertEqual(MessageMarkdownView.parse("a == b\n\n===").count, 1)
+    }
+
+    func testLinksWithTheirAddressFurtherDown() {
+        let answer = """
+        See [the docs][1], the [Guide][] and [guide]. It is fast [2], says one [^a].
+
+        `[1]` and [other](https://o.org) stay, as does arr[0].
+
+        [1]: https://example.com/a_(b) "Docs"
+        [Guide]: <https://example.com/guide>
+        [2]: https://two.example
+        [^a]: https://three.example
+        [unused]: https://four.example
+        """
+        XCTAssertEqual(MessageMarkdownView.parse(answer), [.text("""
+        See [the docs](https://example.com/a_%28b%29), the [Guide](https://example.com/guide) and \
+        [guide](https://example.com/guide). It is fast \\[[2](https://two.example)\\], \
+        says one \\[[a](https://three.example)\\].
+
+        `[1]` and [other](https://o.org) stay, as does arr[0].
+
+        [unused]: https://four.example
+        """)])
+        // Code is left alone, and a list of sources nothing refers to stays.
+        let code = "```\n[1]\n[1]: https://a.org\n```"
+        XCTAssertEqual(MessageMarkdownView.parse(code), [.code(language: "", code: "[1]\n[1]: https://a.org")])
+        XCTAssertEqual(MessageMarkdownView.parse("[1]: https://a.org"), [.text("[1]: https://a.org")])
+    }
+}
