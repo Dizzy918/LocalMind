@@ -831,7 +831,8 @@ nonisolated enum DocumentImporter {
         var text = xml.replacingOccurrences(
             of: #"(?s)<(office:annotation|text:tracked-changes)\b[^>]*(?<!/)>.*?</\1>"#, with: "", options: .regularExpression
         )
-        let note = #"(?s)<text:note\b[^>]*>.*?</text:note>"#
+        // Not "<text:note-body": \b also ends at the hyphen.
+        let note = #"(?s)<text:note(?:\s[^>]*)?>.*?</text:note>"#
         var notes: [String] = []
         for match in matches(of: note, in: text) {
             guard let body = match.range(of: "<text:note-body") else {
