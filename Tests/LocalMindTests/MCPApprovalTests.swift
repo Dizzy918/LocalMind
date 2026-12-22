@@ -113,6 +113,14 @@ final class MCPApprovalTests: XCTestCase {
         XCTAssertEqual(service.approvedToolCount, 0)
     }
 
+    func testOnlyAClickAllowsAToolOverOtherApps() {
+        let request = MCPToolApprovalRequest(toolName: "files__write", serverName: "Files", argumentsPreview: "{}") { _ in }
+        let alert = MCPService.approvalAlert(for: request)
+        XCTAssertEqual(alert.buttons.map(\.title), ["Allow once", "Always allow this tool", "Deny"])
+        XCTAssertFalse(alert.buttons.contains { $0.keyEquivalent == "\r" }, "Return typed in another app isn't an answer")
+        XCTAssertEqual(alert.buttons.last?.keyEquivalent, "\u{1b}")
+    }
+
     func testStoppingTheAnswerWithdrawsItsPrompt() async {
         let ask = Task { await service.requestApproval(toolName: toolName(), serverName: "s", arguments: [:]) }
         await waitForPrompt()

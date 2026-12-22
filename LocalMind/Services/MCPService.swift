@@ -720,6 +720,19 @@ final class MCPService {
     }
 
     #if os(macOS)
+    /// The prompt over other apps. It comes up while people type somewhere
+    /// else, and Return pressed there used to run the tool: only a click
+    /// allows one, and Esc denies it.
+    static func approvalAlert(for request: MCPToolApprovalRequest) -> NSAlert {
+        let alert = NSAlert()
+        alert.messageText = "Allow tool call?"
+        alert.informativeText = "\(request.serverName) wants to run “\(request.toolName)”.\n\n\(request.argumentsPreview)"
+        alert.addButton(withTitle: "Allow once").keyEquivalent = ""
+        alert.addButton(withTitle: "Always allow this tool")
+        alert.addButton(withTitle: "Deny").keyEquivalent = "\u{1b}"
+        return alert
+    }
+
     private func runStandaloneApproval(_ id: UUID) {
         // By now the request may have been answered in a window, withdrawn,
         // or already be on screen.
@@ -727,13 +740,7 @@ final class MCPService {
               standaloneApprovalID == nil, approvalPresenters == 0 else { return }
         standaloneApprovalID = id
         NSApp.activate(ignoringOtherApps: true)
-        let alert = NSAlert()
-        alert.messageText = "Allow tool call?"
-        alert.informativeText = "\(request.serverName) wants to run “\(request.toolName)”.\n\n\(request.argumentsPreview)"
-        alert.addButton(withTitle: "Allow once")
-        alert.addButton(withTitle: "Always allow this tool")
-        alert.addButton(withTitle: "Deny")
-        let response = alert.runModal()
+        let response = Self.approvalAlert(for: request).runModal()
         standaloneApprovalID = nil
         switch response {
         case .alertFirstButtonReturn: request.respond(.allowOnce)

@@ -375,9 +375,12 @@ struct ChatView: View {
             ),
             presenting: aiManager.mcpService?.pendingApproval
         ) { request in
+            // Return answers with Deny: this appears while people are typing,
+            // and sending the next message used to run the tool instead.
             Button("Allow once") { request.respond(.allowOnce) }
             Button("Always allow this tool") { request.respond(.allowAlways) }
             Button("Deny", role: .cancel) { request.respond(.deny) }
+                .keyboardShortcut(.defaultAction)
         } message: { request in
             Text("\(request.serverName) wants to run “\(request.toolName)”.\n\n\(request.argumentsPreview)")
         }
