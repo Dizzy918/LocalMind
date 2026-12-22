@@ -116,6 +116,34 @@ final class OllamaEmbeddingTests: XCTestCase {
         XCTAssertEqual(server.receivedBodies.count, 1)
     }
 
+    func testQuestionsAndPassagesAreMarkedForTheModel() async throws {
+        let marking = try provider { path in
+            ScriptedHTTPServer.json(path.contains("api/embeddings") ? #"{"embedding":[1]}"# : #"{"embeddings":[[1],[1]]}"#)
+        }
+        _ = await marking.embed(batch: ["one", "two"])
+        _ = await marking.embed(query: "which?")
+        XCTAssertTrue(server.receivedBodies[0].contains("search_document: one"), server.receivedBodies[0])
+        XCTAssertTrue(server.receivedBodies[0].contains("search_document: two"))
+        XCTAssertTrue(server.receivedBodies[1].contains("search_query: which?"), server.receivedBodies[1])
+
+        // A library indexed without the marks is searched without them.
+        let older = OllamaEmbeddingProvider(marksTask: false, baseURL: server.baseURL)
+        _ = await older.embed(query: "which?")
+        XCTAssertFalse(server.receivedBodies[2].contains("search_query"))
+    }
+
+    func testALibrarysEmbedderIsKnownByItsID() {
+        XCTAssertEqual(OllamaEmbeddingProvider().id, "ollama:nomic-embed-text+task")
+        let current = EmbedderID.ollamaModel(in: "ollama:nomic-embed-text+task")
+        XCTAssertEqual(current?.model, "nomic-embed-text")
+        XCTAssertEqual(current?.marksTask, true)
+        let older = EmbedderID.ollamaModel(in: "ollama:nomic-embed-text")
+        XCTAssertEqual(older?.model, "nomic-embed-text")
+        XCTAssertEqual(older?.marksTask, false)
+        XCTAssertNil(EmbedderID.ollamaModel(in: "apple"))
+        XCTAssertEqual(EmbedderID.label("ollama:nomic-embed-text+task"), EmbedderID.label("ollama:nomic-embed-text"))
+    }
+
     func testAnOlderOllamaIsAskedOneTextAtATime() async throws {
         let provider = try provider { path in
             path.contains("api/embeddings")

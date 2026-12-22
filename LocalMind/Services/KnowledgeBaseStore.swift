@@ -1133,12 +1133,12 @@ final class KnowledgeBaseStore {
 
     /// Friendly name of the locked embedder, for the documents panel.
     var embedderLabel: String {
-        embedderID.hasPrefix("ollama:") ? "Ollama (\(embedderID.dropFirst("ollama:".count)))" : "On-device (Apple)"
+        EmbedderID.label(embedderID)
     }
 
     private func provider(forID id: String) -> EmbeddingProvider {
-        if id.hasPrefix("ollama:") {
-            return OllamaEmbeddingProvider(model: String(id.dropFirst("ollama:".count)))
+        if let ollama = EmbedderID.ollamaModel(in: id) {
+            return OllamaEmbeddingProvider(model: ollama.model, marksTask: ollama.marksTask)
         }
         return AppleEmbeddingProvider()
     }
@@ -1410,6 +1410,8 @@ final class KnowledgeBaseStore {
         var rebuilt = 0
         var failed = 0
         var chunks = 0
+        /// The embedding model went away before the end.
+        var interrupted = false
     }
 
     /// Re-chunks and re-embeds the whole library.
@@ -1427,11 +1429,15 @@ final class KnowledgeBaseStore {
     /// since moved are rebuilt rather than dropped.
     @discardableResult
     func reindexAll(switchingTo providerID: String? = nil) async -> ReindexSummary {
+        await reindexAll(with: provider(forID: providerID ?? embedderID))
+    }
+
+    @discardableResult
+    func reindexAll(with target: EmbeddingProvider) async -> ReindexSummary {
         guard !documents.isEmpty else { return ReindexSummary() }
 
-        let targetID = providerID ?? embedderID
+        let targetID = target.id
         let switching = targetID != embedderID
-        let target = provider(forID: targetID)
         guard await target.probe() else { return ReindexSummary() }
 
         indexingJobs += 1
@@ -1451,7 +1457,7 @@ final class KnowledgeBaseStore {
         // overwriting it with a snapshot.
         var visited = Set<UUID>()
         var queue = documents
-        while !queue.isEmpty {
+        rebuilding: while !queue.isEmpty {
             for document in queue {
                 visited.insert(document.id)
                 rebuildProgress = (visited.count, max(documents.count, visited.count))
@@ -1461,7 +1467,20 @@ final class KnowledgeBaseStore {
                     continue
                 }
                 let pieces = await Task.detached(priority: .userInitiated) { EmbeddingService.chunk(text) }.value
-                let produced = await target.embedPieces(pieces).map {
+                var embedded = await target.embedPieces(pieces)
+                if embedded.isEmpty, !pieces.isEmpty {
+                    guard await target.probe() else {
+                        // Quitting Ollama halfway through a switch used to
+                        // delete every document it hadn't got to. The library
+                        // stays as it was, in the old model.
+                        if switching { return ReindexSummary(interrupted: true) }
+                        summary.interrupted = true
+                        break rebuilding
+                    }
+                    // The model can't read this one: still found by its words.
+                    embedded = pieces.map { ($0, []) }
+                }
+                let produced = embedded.map {
                     KnowledgeChunk(id: UUID(), documentID: document.id, text: $0.text, embedding: $0.vector)
                 }
                 guard !produced.isEmpty else {
@@ -1575,7 +1594,7 @@ final class KnowledgeBaseStore {
         // into the fused list on rank alone.
         var vectorRanking: [UUID] = []
         var vectorScores: [UUID: Double] = [:]
-        if let provider = await resolveProvider(), let queryVector = await provider.embed(query) {
+        if let provider = await resolveProvider(), let queryVector = await provider.embed(query: query) {
             // Off the main actor: a large knowledge base is many thousands
             // of vectors to score, and the window shouldn't stall meanwhile.
             let candidates = searchable

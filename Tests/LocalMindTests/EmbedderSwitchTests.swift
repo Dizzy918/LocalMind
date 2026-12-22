@@ -1,0 +1,82 @@
+//
+//  EmbedderSwitchTests.swift
+//  LocalMindTests
+//
+//  Moving a library to another embedding model, including one that goes away
+//  before it's done.
+//
+
+import XCTest
+@testable import LocalMind
+
+@MainActor
+final class EmbedderSwitchTests: XCTestCase {
+
+    /// Embeds until `limit` texts are done, then answers nothing.
+    private final class FlakyProvider: EmbeddingProvider, @unchecked Sendable {
+        let id = "ollama:test+task"
+        private let lock = NSLock()
+        private var left: Int
+        private let unreadable: String?
+
+        init(limit: Int, unreadable: String? = nil) {
+            left = limit
+            self.unreadable = unreadable
+        }
+
+        func embed(_ text: String) async -> [Double]? {
+            lock.withLock {
+                if let unreadable, text.contains(unreadable) { return nil }
+                guard left > 0 else { return nil }
+                left -= 1
+                return [1, 0]
+            }
+        }
+
+        func probe() async -> Bool { lock.withLock { left > 0 } }
+    }
+
+    private var folder: URL!
+    private var store: KnowledgeBaseStore!
+
+    override func setUp() async throws {
+        try XCTSkipUnless(EmbeddingService.isAvailable, "no on-device embeddings")
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("switch-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        store = KnowledgeBaseStore(directoryOverride: folder)
+        for (name, text) in [("one", "The boiler was serviced in March."), ("two", "Rent is due on the first."), ("three", "The cat eats at seven.")] {
+            _ = await store.addDocument(name: name, text: text)
+        }
+        try XCTSkipUnless(store.documents.count == 3, "the documents couldn't be embedded")
+    }
+
+    override func tearDown() async throws {
+        store = nil
+        if let folder { try? FileManager.default.removeItem(at: folder) }
+    }
+
+    /// Everything the switch hadn't got to used to be deleted.
+    func testAModelThatGoesAwayLeavesTheLibraryAsItWas() async {
+        let before = store.embedderID
+        let summary = await store.reindexAll(with: FlakyProvider(limit: 1))
+        XCTAssertTrue(summary.interrupted)
+        XCTAssertEqual(summary.rebuilt, 0)
+        XCTAssertEqual(store.documents.map(\.name), ["one", "two", "three"])
+        XCTAssertEqual(store.embedderID, before)
+        XCTAssertNil(store.rebuildProgress)
+    }
+
+    func testADocumentTheNewModelCannotReadIsKept() async {
+        let summary = await store.reindexAll(with: FlakyProvider(limit: 50, unreadable: "Rent"))
+        XCTAssertFalse(summary.interrupted)
+        XCTAssertEqual(summary.rebuilt, 3)
+        XCTAssertEqual(store.documents.map(\.name), ["one", "two", "three"])
+        XCTAssertEqual(store.embedderID, "ollama:test+task")
+    }
+
+    func testALongDocumentIsNotAddedInPart() async {
+        let provider = FlakyProvider(limit: 2)
+        let half = await provider.embedPieces(["a", "b", "c", "d"], batchSize: 2)
+        XCTAssertTrue(half.isEmpty)
+    }
+}

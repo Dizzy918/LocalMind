@@ -19,6 +19,9 @@ protocol EmbeddingProvider: Sendable {
     var id: String { get }
     /// Embeds text, or nil if the provider can't produce a vector right now.
     func embed(_ text: String) async -> [Double]?
+    /// Embeds what is searched for, where a model tells questions from the
+    /// passages that answer them.
+    func embed(query: String) async -> [Double]?
     /// Cheap check that the provider is usable at this moment.
     func probe() async -> Bool
     /// Embeds several texts, in order; nil for any that couldn't be embedded.
@@ -30,6 +33,8 @@ protocol EmbeddingProvider: Sendable {
 
 extension EmbeddingProvider {
     var canBeUnreachable: Bool { true }
+
+    func embed(query: String) async -> [Double]? { await embed(query) }
 
     /// One at a time, for providers with no batch form.
     func embed(batch texts: [String]) async -> [[Double]?] {
@@ -49,6 +54,9 @@ extension EmbeddingProvider {
         for start in stride(from: 0, to: pieces.count, by: batchSize) {
             let batch = Array(pieces[start..<min(start + batchSize, pieces.count)])
             let vectors = await embed(batch: batch)
+            // Gone in the middle of a long document: what's left would have
+            // been added without vectors, and never looked at again.
+            if canBeUnreachable, vectors.allSatisfy({ $0 == nil }), await !probe() { return [] }
             for (text, vector) in zip(batch, vectors) {
                 embedded.append((text, vector ?? []))
             }
@@ -59,8 +67,7 @@ extension EmbeddingProvider {
 
     /// Human-readable label for the UI.
     var label: String {
-        if id.hasPrefix("ollama:") { return "Ollama (\(id.dropFirst("ollama:".count)))" }
-        return "On-device (Apple)"
+        EmbedderID.label(id)
     }
 }
 
@@ -75,19 +82,59 @@ struct AppleEmbeddingProvider: EmbeddingProvider {
     func probe() async -> Bool { EmbeddingService.isAvailable }
 }
 
+/// What a library's embedder is saved as: "apple", "ollama:<model>", or
+/// "ollama:<model>+task" when passages were marked as such to the model.
+nonisolated enum EmbedderID {
+    private static let ollamaPrefix = "ollama:", taskSuffix = "+task"
+
+    static func ollama(_ model: String, marksTask: Bool) -> String {
+        ollamaPrefix + model + (marksTask ? taskSuffix : "")
+    }
+
+    /// The Ollama model in `id`; nil for the on-device embedder.
+    static func ollamaModel(in id: String) -> (model: String, marksTask: Bool)? {
+        guard id.hasPrefix(ollamaPrefix) else { return nil }
+        let name = String(id.dropFirst(ollamaPrefix.count))
+        return name.hasSuffix(taskSuffix) ? (String(name.dropLast(taskSuffix.count)), true) : (name, false)
+    }
+
+    static func label(_ id: String) -> String {
+        ollamaModel(in: id).map { "Ollama (\($0.model))" } ?? "On-device (Apple)"
+    }
+}
+
 /// Ollama embeddings via POST /api/embeddings.
 struct OllamaEmbeddingProvider: EmbeddingProvider {
     let model: String
+    /// Whether passages and questions are marked as such. Libraries indexed
+    /// without the marks go on without them until they're rebuilt.
+    let marksTask: Bool
     let baseURL: URL
 
-    init(model: String = "nomic-embed-text", baseURL: URL = URL(string: "http://localhost:11434")!) {
+    init(model: String = "nomic-embed-text", marksTask: Bool = true, baseURL: URL = URL(string: "http://localhost:11434")!) {
         self.model = model
+        self.marksTask = marksTask
         self.baseURL = baseURL
     }
 
-    var id: String { "ollama:\(model)" }
+    var id: String { EmbedderID.ollama(model, marksTask: marksTask) }
 
     func embed(_ text: String) async -> [Double]? {
+        await vector(of: marked(text, as: "search_document"))
+    }
+
+    func embed(query: String) async -> [Double]? {
+        await vector(of: marked(query, as: "search_query"))
+    }
+
+    /// nomic-embed-text is made to be told which of the two it's reading,
+    /// and Ollama passes the text on as it is. Unmarked, questions and the
+    /// passages that answer them were matched less well than it can.
+    private func marked(_ text: String, as task: String) -> String {
+        marksTask ? "\(task): \(text)" : text
+    }
+
+    private func vector(of text: String) async -> [Double]? {
         var request = URLRequest(url: baseURL.appendingPathComponent("api/embeddings"))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -123,7 +170,7 @@ struct OllamaEmbeddingProvider: EmbeddingProvider {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.timeoutInterval = 120
-        request.httpBody = try? JSONSerialization.data(withJSONObject: ["model": model, "input": texts])
+        request.httpBody = try? JSONSerialization.data(withJSONObject: ["model": model, "input": texts.map { marked($0, as: "search_document") }])
 
         if let (data, response) = try? await URLSession.shared.data(for: request),
            (response as? HTTPURLResponse)?.statusCode == 200,

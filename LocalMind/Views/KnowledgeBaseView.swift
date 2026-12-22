@@ -373,19 +373,25 @@ struct KnowledgeBaseView: View {
     /// Whether the picked embedder differs from what the library was indexed
     /// with — which a rebuild (not a wipe) is now the way to resolve.
     private var needsEmbedderSwitch: Bool {
-        !store.isEmpty && selectedEmbedderID != store.embedderID
+        // By name: a library indexed before passages were marked for the
+        // model is still the same model's.
+        !store.isEmpty && EmbedderID.label(selectedEmbedderID) != store.embedderLabel
     }
 
     /// The picker's selection as a store embedder id.
     private var selectedEmbedderID: String {
-        embeddingProvider == "ollama" ? "ollama:nomic-embed-text" : "apple"
+        embeddingProvider == "ollama" ? EmbedderID.ollama("nomic-embed-text", marksTask: true) : "apple"
     }
 
     private func rebuild() {
         rebuildSummary = nil
         Task {
             let summary = await store.reindexAll(switchingTo: selectedEmbedderID)
-            if summary.rebuilt == 0 && summary.failed == 0 {
+            if summary.interrupted {
+                rebuildSummary = summary.rebuilt == 0
+                    ? "The embedding model stopped answering, so your library is as it was."
+                    : "The embedding model stopped answering after \(summary.rebuilt) document(s). The others are as they were."
+            } else if summary.rebuilt == 0 && summary.failed == 0 {
                 rebuildSummary = "Couldn't rebuild — the embedding model isn't available right now."
             } else if summary.failed > 0 {
                 rebuildSummary = "Rebuilt \(summary.rebuilt) document(s) into \(summary.chunks) chunks. \(summary.failed) couldn't be rebuilt."
