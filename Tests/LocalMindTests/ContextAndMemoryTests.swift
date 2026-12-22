@@ -402,6 +402,38 @@ final class ChatMemoryStoreTests: XCTestCase {
         XCTAssertEqual(store.entryCount, theirCount)
     }
 
+    func testWhatWasForgottenStaysForgottenAtTheNextLaunch() async throws {
+        guard EmbeddingService.isAvailable else {
+            throw XCTSkip("On-device embeddings unavailable on this machine")
+        }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("memory-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let launched = ChatMemoryStore(fileURLOverride: file)
+        var chat = Conversation(title: "Mine", messages: [
+            ChatMessage(role: .user, content: "Remember my bike is blue"),
+            ChatMessage(role: .assistant, content: "Noted.")
+        ])
+        await launched.indexConversation(chat)
+        XCTAssertEqual(launched.entryCount, 1)
+        launched.forget(conversations: [chat.id])
+        ChatMemoryStore.waitForPendingSaves()
+
+        let relaunched = ChatMemoryStore(fileURLOverride: file)
+        await relaunched.syncAll([chat])
+        XCTAssertEqual(relaunched.entryCount, 0, "the launch backfill brought it back")
+
+        chat.messages += [
+            ChatMessage(role: .user, content: "My car is red"),
+            ChatMessage(role: .assistant, content: "Noted.")
+        ]
+        await relaunched.syncAll([chat])
+        XCTAssertEqual(relaunched.entries.map { $0.text.contains("car") }, [true], "what's said since is remembered")
+
+        relaunched.allowRemembering(conversations: [chat.id])
+        await relaunched.syncAll([chat])
+        XCTAssertEqual(relaunched.entryCount, 2)
+    }
+
     func testRecallStaysWithinTheAllowedConversations() async throws {
         guard EmbeddingService.isAvailable else {
             throw XCTSkip("On-device embeddings unavailable on this machine")

@@ -69,6 +69,8 @@ private nonisolated struct ChatMemoryArchive: Codable, Sendable {
     /// detected and re-embedded. Optional so archives written before this
     /// field decode cleanly.
     var contentSignatures: [UUID: Int]?
+    /// Optional for the same reason.
+    var forgottenUntil: [UUID: Date]?
 }
 
 @Observable
@@ -83,6 +85,10 @@ final class ChatMemoryStore {
     /// Signature of the indexed exchange prefix per conversation — lets us tell
     /// an *edit* to an old turn apart from an *append* of a new one.
     private var contentSignatures: [UUID: Int] = [:]
+    /// When each chat was last forgotten with "Forget everything". What was
+    /// said before then stays out for good: the next launch found those chats
+    /// missing from the index and quietly remembered all of them again.
+    private var forgottenUntil: [UUID: Date] = [:]
     private let fileURL: URL
     /// Conversations being embedded right now. A second request for one of
     /// them (launch backfill racing an answer finishing) waits its turn in
@@ -153,7 +159,13 @@ final class ChatMemoryStore {
 
     private func index(_ conversation: Conversation) async {
         let start = moment
-        let exchanges = Self.exchanges(from: conversation.messages)
+        let messages: [ChatMessage]
+        if let until = forgottenUntil[conversation.id] {
+            messages = conversation.messages.filter { $0.timestamp > until }
+        } else {
+            messages = conversation.messages
+        }
+        let exchanges = Self.exchanges(from: messages)
         var alreadyIndexed = indexedExchangeCounts[conversation.id] ?? 0
 
         // If the already-indexed portion changed (an edited/re-rolled earlier
@@ -241,24 +253,36 @@ final class ChatMemoryStore {
         entries.removeAll { $0.conversationID == conversationID }
         indexedExchangeCounts[conversationID] = nil
         contentSignatures[conversationID] = nil
+        forgottenUntil[conversationID] = nil
         if entries.count != before { save() }
     }
 
-    /// Drops everything remembered from these conversations, leaving other
-    /// profiles' memory alone.
-    func forget(conversations ids: Set<UUID>) {
+    /// Drops everything remembered from these conversations, for good,
+    /// leaving other profiles' memory alone.
+    func forget(conversations ids: Set<UUID>, now: Date = Date()) {
         moment += 1
         for id in ids {
             queuedWhileIndexing[id] = nil
             forgottenAt[id] = moment
         }
-        let before = entries.count
         entries.removeAll { ids.contains($0.conversationID) }
         for id in ids {
             indexedExchangeCounts[id] = nil
             contentSignatures[id] = nil
+            forgottenUntil[id] = now
         }
-        if entries.count != before { save() }
+        if !ids.isEmpty { save() }
+    }
+
+    /// Lets what was forgotten in these conversations be remembered again:
+    /// switching the feature on asks for the past chats there are.
+    func allowRemembering(conversations ids: Set<UUID>) {
+        for id in ids where forgottenUntil.removeValue(forKey: id) != nil {
+            // Only the exchanges since then are indexed; start over.
+            entries.removeAll { $0.conversationID == id }
+            indexedExchangeCounts[id] = nil
+            contentSignatures[id] = nil
+        }
     }
 
     /// Wipes the whole memory index.
@@ -269,6 +293,7 @@ final class ChatMemoryStore {
         entries.removeAll()
         indexedExchangeCounts.removeAll()
         contentSignatures.removeAll()
+        forgottenUntil.removeAll()
         save()
     }
 
@@ -389,6 +414,7 @@ final class ChatMemoryStore {
         entries = archive.entries
         indexedExchangeCounts = archive.indexedExchangeCounts
         contentSignatures = archive.contentSignatures ?? [:]
+        forgottenUntil = archive.forgottenUntil ?? [:]
         // Exchanges that couldn't be embedded used to be left out. Chats
         // missing some are read again, from the start.
         let kept = Dictionary(grouping: entries, by: \.conversationID).mapValues(\.count)
@@ -407,7 +433,8 @@ final class ChatMemoryStore {
         let archive = ChatMemoryArchive(
             entries: entries,
             indexedExchangeCounts: indexedExchangeCounts,
-            contentSignatures: contentSignatures
+            contentSignatures: contentSignatures,
+            forgottenUntil: forgottenUntil.isEmpty ? nil : forgottenUntil
         )
         let url = fileURL
         let tickets = saveTickets, ticket = tickets.issue()

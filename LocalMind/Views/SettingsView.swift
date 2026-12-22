@@ -45,6 +45,7 @@ struct SettingsView: View {
     @AppStorage("contextMessageLimit") private var contextMessageLimit: Int = 10
     @AppStorage("rememberPastChats") private var rememberPastChats: Bool = false
     @State private var memoryEntryCount = 0
+    @State private var confirmingForget = false
     
     enum SettingsTab: String, CaseIterable {
         case general = "General"
@@ -498,12 +499,23 @@ struct SettingsView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Spacer()
-                        Button("Forget everything") {
-                            ChatMemoryStore.shared.forget(conversations: profileConversationIDs)
-                            memoryEntryCount = 0
-                        }
-                        .controlSize(.small)
-                        .help("Forgets what was remembered from your chats. Other profiles' memory is left alone.")
+                        Button("Forget everything…") { confirmingForget = true }
+                            .controlSize(.small)
+                            .disabled(memoryEntryCount == 0)
+                            .help("Forgets what was remembered from your chats. Other profiles' memory is left alone.")
+                            .confirmationDialog(
+                                "Forget what was remembered from your chats?",
+                                isPresented: $confirmingForget,
+                                titleVisibility: .visible
+                            ) {
+                                Button("Forget", role: .destructive) {
+                                    ChatMemoryStore.shared.forget(conversations: profileConversationIDs)
+                                    memoryEntryCount = 0
+                                }
+                                Button("Cancel", role: .cancel) {}
+                            } message: {
+                                Text("Only what you say from now on is remembered. The chats themselves are kept, and switching this setting off and on again remembers them afresh.")
+                            }
                     }
                 }
             }
@@ -512,6 +524,7 @@ struct SettingsView: View {
                 // Backfill the index the moment the feature is switched on.
                 guard enabled else { return }
                 Task {
+                    ChatMemoryStore.shared.allowRemembering(conversations: profileConversationIDs)
                     await ChatMemoryStore.shared.syncAll(dataStore.conversations)
                     memoryEntryCount = ChatMemoryStore.shared.entryCount(within: profileConversationIDs)
                 }
