@@ -162,6 +162,28 @@ final class LocalMindUITests: XCTestCase {
         )
     }
 
+    /// The app carries on in the menu bar with every window closed. File →
+    /// New Conversation has to bring one back: it stands where New Window was.
+    @MainActor
+    func testNewChatOpensAWindowWhenNoneIsOpen() throws {
+        let app = launchApp()
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+
+        app.windows.firstMatch.buttons[XCUIIdentifierCloseWindow].click()
+        let welcome = app.staticTexts["What can I help you with?"]
+        XCTAssertTrue(welcome.waitForNonExistence(timeout: 5), "the window should close")
+
+        let file = app.menuBars.menuBarItems["File"]
+        file.click()
+        let newChat = file.menuItems
+            .matching(NSPredicate(format: "title IN %@", ["New Conversation", "New Tab"]))
+            .firstMatch
+        newChat.click()
+        XCTAssertTrue(reachWelcome(app), "a window with a new chat should open")
+    }
+
     /// The first-run wizard, as a new user meets it, through to the chat.
     /// Shown only on a machine with no chats, such as CI's.
     @MainActor
