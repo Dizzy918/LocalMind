@@ -24,6 +24,10 @@ struct KnowledgeBaseView: View {
     @State private var isAskingForWebPage = false
     @State private var webPageAddress = ""
     @State private var isFetchingWebPage = false
+    /// Which file of an import is being read, for the button that started
+    /// it. Reading a long scan takes minutes before any indexing begins, and
+    /// nothing showed that anything was happening.
+    @State private var importProgress: (file: Int, of: Int)?
     @State private var isDropTargeted = false
     /// Outcome of the last rebuild, shown inline so a partial result is stated
     /// rather than looking like a clean success.
@@ -328,6 +332,12 @@ struct KnowledgeBaseView: View {
             } label: {
                 if isFetchingWebPage {
                     HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Downloading…") }
+                } else if let importProgress {
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        Text(importProgress.of == 1 ? "Adding…" : "Adding \(importProgress.file) of \(importProgress.of)…")
+                            .monospacedDigit()
+                    }
                 } else if store.isIndexing {
                     HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Indexing…") }
                 } else {
@@ -338,7 +348,7 @@ struct KnowledgeBaseView: View {
             }
             .fixedSize()
             .help("Add files or a folder; the arrow adds a web page")
-            .disabled(store.isIndexing || isFetchingWebPage || !store.isAvailable)
+            .disabled(store.isIndexing || isFetchingWebPage || importProgress != nil || !store.isAvailable)
         }
     }
 
@@ -578,6 +588,9 @@ struct KnowledgeBaseView: View {
                         #if os(macOS)
                         if let address = document.webAddress, let url = URL(string: address) {
                             Button("Open Web Page") { NSWorkspace.shared.open(url) }
+                            // What's kept is the page as it was that day.
+                            Button("Update from Web") { addWebPages([url]) }
+                                .disabled(isFetchingWebPage)
                         }
                         if let path = document.sourcePath, FileManager.default.fileExists(atPath: path) {
                             Button("Show in Finder") {
@@ -668,6 +681,11 @@ struct KnowledgeBaseView: View {
     /// Imports a mix of files and folders. Folders are scanned recursively; each
     /// supported file is extracted and indexed, with a summary of any failures.
     private func importURLs(_ urls: [URL]) {
+        // A second drop while one import runs would lose track of the first.
+        guard importProgress == nil else {
+            importError = "Still adding the last files. Try again when they're in."
+            return
+        }
         importError = nil
         // A folder's files are named by their path in it ("notes/2024/plan.md"):
         // by file name alone, a second README.md replaced the first.
@@ -688,7 +706,9 @@ struct KnowledgeBaseView: View {
         Task {
             var failures: [String] = []
             var anyAdded = false
-            for (url, name) in files {
+            defer { importProgress = nil }
+            for (index, (url, name)) in files.enumerated() {
+                importProgress = (index + 1, files.count)
                 guard let text = await DocumentImporter.extractTextInBackground(from: url),
                       !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                       await store.addDocument(name: name, text: text) > 0 else {

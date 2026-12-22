@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Your Documents shows which file of an import is being added, and right-clicking a web page there offers to update it
 - Settings → Providers → Models marks which Ollama models read pictures, use tools or think before answering
 - Voice Mode: tapping the orb while an answer is being written stops it and listens again
 - Editing a message: the cursor is in the text at once, ⌘Return saves and Esc cancels
