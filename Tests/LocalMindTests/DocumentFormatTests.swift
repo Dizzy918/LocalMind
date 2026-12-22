@@ -142,6 +142,18 @@ final class DocumentFormatTests: XCTestCase {
         ])
     }
 
+    func testOpenDocumentNotesAndDeletedText() {
+        let xml = """
+        <office:text><text:tracked-changes><text:changed-region><text:deletion><text:p>Old opening</text:p></text:deletion>\
+        </text:changed-region></text:tracked-changes><text:p>Rent rises<text:note text:id="ftn1" text:note-class="footnote">\
+        <text:note-citation>1</text:note-citation><text:note-body><text:p>At most 3%.</text:p></text:note-body></text:note> yearly.</text:p>\
+        <text:p>Pets<text:note text:id="ftn2" text:note-class="footnote"><text:note-citation>2</text:note-citation>\
+        <text:note-body><text:p>Cats only.</text:p></text:note-body></text:note></text:p></office:text>
+        """
+        XCTAssertEqual(DocumentImporter.openDocumentText(xml)?.components(separatedBy: "\n").filter { !$0.isEmpty },
+                       ["Rent rises[1] yearly.", "Pets[2]", "Notes:", "[1] At most 3%.", "[2] Cats only."])
+    }
+
     func testWordTextBoxesComeOnceWithoutTheirPosition() throws {
         let document = """
         <w:document><w:body><w:p><w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing>\

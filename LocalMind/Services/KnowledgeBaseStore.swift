@@ -808,11 +808,34 @@ nonisolated enum DocumentImporter {
     }
 
     /// The text of an OpenDocument content.xml: spans join, spacing elements
-    /// become spaces, and comments are left out.
+    /// become spaces, and comments are left out. So is what tracked changes
+    /// deleted, which is kept at the top of the file and read as its opening.
+    /// Footnotes, which sit in the middle of the sentence they belong to and
+    /// cut it in two, are marked there, "[1]", and listed at the end.
     static func openDocumentText(_ xml: String) -> String? {
         var text = xml.replacingOccurrences(
-            of: #"(?s)<office:annotation\b.*?</office:annotation>"#, with: "", options: .regularExpression
+            of: #"(?s)<(office:annotation|text:tracked-changes)\b[^>]*(?<!/)>.*?</\1>"#, with: "", options: .regularExpression
         )
+        let note = #"(?s)<text:note\b[^>]*>.*?</text:note>"#
+        var notes: [String] = []
+        for match in matches(of: note, in: text) {
+            guard let body = match.range(of: "<text:note-body") else {
+                notes.append("")
+                continue
+            }
+            notes.append((openDocumentText(String(match[body.lowerBound...])) ?? "").replacingOccurrences(of: "\n", with: " "))
+        }
+        if !notes.isEmpty {
+            // Replaced from the last one back.
+            var number = notes.count
+            text = replacingMatches(of: note, in: text) { _ in
+                defer { number -= 1 }
+                return "[\(number)]"
+            }
+            guard let body = openDocumentText(text) else { return nil }
+            let listed = notes.enumerated().map { "[\($0.offset + 1)] \($0.element)" }
+            return body + "\n\nNotes:\n" + listed.joined(separator: "\n")
+        }
         text = text.replacingOccurrences(of: #"<text:(s|tab|line-break)\b[^>]*/>"#, with: " ", options: .regularExpression)
         text = flatteningTableRows(
             text,
