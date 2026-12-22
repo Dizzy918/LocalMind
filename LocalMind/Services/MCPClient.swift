@@ -512,7 +512,7 @@ actor MCPClient: Sendable {
         // hanging forever in the initialize handshake.
         process.terminationHandler = { [weak self] proc in
             let code = proc.terminationStatus
-            Task { await self?.handleProcessTermination(exitCode: code) }
+            Task { await self?.handleProcessTermination(of: proc, exitCode: code) }
         }
 
         do {
@@ -741,12 +741,18 @@ actor MCPClient: Sendable {
     /// Called when the spawned MCP server process exits. Fails any pending
     /// JSON-RPC requests so callers like connect() unblock instead of
     /// waiting forever on a process that's no longer there.
-    private func handleProcessTermination(exitCode: Int32) async {
+    private func handleProcessTermination(of ended: Process, exitCode: Int32) async {
+        // Its last words can still be on their way, and usually say why.
+        try? await Task.sleep(for: .milliseconds(200))
+        // Disconnected, or already replaced by another: nothing here is its.
+        guard process === ended else { return }
         for task in pendingTimeouts.values { task.cancel() }
         pendingTimeouts.removeAll()
         let pending = pendingRequests
         pendingRequests.removeAll()
-        let msg = "Server process exited (status \(exitCode)) before responding. Check the package name and that the command is correct."
+        let msg = MCPExitReason.message(
+            status: exitCode, stderr: logLines.filter { $0.source == .stderr }.suffix(60).map(\.text)
+        )
         appendLog(.init(timestamp: Date(), source: .transport, text: msg))
         let err = MCPError.transportError(msg)
         for (_, cont) in pending {
