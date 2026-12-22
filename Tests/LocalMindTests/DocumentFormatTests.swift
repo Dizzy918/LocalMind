@@ -100,6 +100,43 @@ final class DocumentFormatTests: XCTestCase {
         XCTAssertEqual(DocumentImporter.epubChapters([("a.xhtml", "One"), ("meta-inf/container.xml", "x"), ("b.svg", "y")]), ["One"])
     }
 
+    func testTextBoxesFootersAndDescriptionsStayApart() {
+        XCTAssertEqual(DocumentImporter.openDocumentText("""
+        <office:styles><style:style/><style:style/></office:styles><office:body>\
+        <presentation:footer-decl presentation:name="f">My footer</presentation:footer-decl>\
+        <text:h>Title</text:h><text:p>Around<draw:frame><draw:text-box><text:p>Inside</text:p></draw:text-box></draw:frame></text:p>\
+        <text:p>See <draw:frame><svg:title>formula</svg:title></draw:frame>and <text:page-number>4</text:page-number></text:p></office:body>
+        """), "Title\nAround\nInside\nSee formula and 4")
+    }
+
+    /// The styles at the top once made this take longer than anyone waits.
+    func testAnOpenDocumentFullOfStylesIsReadQuickly() {
+        let styles = String(repeating: "<style:style style:name=\"P1\"><style:text-properties/></style:style>", count: 20_000)
+        let start = Date()
+        XCTAssertEqual(DocumentImporter.openDocumentText("<office:body><text:p>\(styles)Hello</text:p></office:body>"), "Hello")
+        XCTAssertLessThan(Date().timeIntervalSince(start), 20)
+    }
+
+    /// What's said can begin with "NOTE", and cues can follow each other, or
+    /// the header, without a blank line.
+    func testSubtitlesKeepWhatOnlyLooksLikeAComment() {
+        XCTAssertEqual(DocumentImporter.subtitleText("""
+        WEBVTT
+        00:00.000 --> 00:01.000
+        First
+
+        NOTE left out
+
+        00:01.000 --> 00:02.000
+        NOTE this down
+        00:02.000 --> 00:03.000
+        STYLE
+        3
+        00:03.000 --> 00:04.000
+        matters
+        """), "First\nNOTE this down\nSTYLE\nmatters")
+    }
+
     /// SmartArt keeps its words in a file of its own.
     func testSmartArtIsRead() throws {
         let type = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramData"

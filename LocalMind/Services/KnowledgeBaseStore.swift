@@ -837,14 +837,23 @@ nonisolated enum DocumentImporter {
                 skippingBlock = false
                 continue
             }
+            // A timing line, which also ends a header with no blank after it.
+            if line.contains("-->") {
+                skippingBlock = false
+                continue
+            }
             if skippingBlock { continue }
-            if line.hasPrefix("WEBVTT") || line == "NOTE" || line.hasPrefix("NOTE ") || line == "STYLE" || line == "REGION" {
+            // Notes and styles start a block of their own: what's said in a
+            // cue can begin with "NOTE" too.
+            let startsBlock = index == 0 || lines[index - 1].isEmpty
+            if startsBlock, line.hasPrefix("WEBVTT") || line == "NOTE" || line.hasPrefix("NOTE ") || line == "STYLE" || line == "REGION" {
                 skippingBlock = true
                 continue
             }
-            // A timing line, or the cue's number or name just above one.
-            if line.contains("-->") { continue }
-            if index + 1 < lines.count, lines[index + 1].contains("-->") { continue }
+            // The cue's number or name, just above its timing. Without a
+            // blank line between cues, only a number is sure to be one.
+            if index + 1 < lines.count, lines[index + 1].contains("-->"),
+               startsBlock || line.allSatisfy(\.isNumber) { continue }
             let text = SpreadsheetText.decodeEntities(line
                 .replacingOccurrences(of: #"<[^>]*>|\{[^}]*\}"#, with: "", options: .regularExpression))
                 .trimmingCharacters(in: .whitespaces)
@@ -875,12 +884,17 @@ nonisolated enum DocumentImporter {
 
     private static func replacingMatches(of pattern: String, in text: String, with transform: (String) -> String) -> String {
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return text }
-        let result = NSMutableString(string: text)
-        // From the end, so the earlier ranges still point at the right text.
-        for match in regex.matches(in: text, range: NSRange(location: 0, length: result.length)).reversed() {
-            result.replaceCharacters(in: match.range, with: transform(result.substring(with: match.range)))
+        // Written out from start to end: replacing in place moved the rest of
+        // the document for each of a long table's thousands of rows.
+        let source = text as NSString
+        var result = ""
+        var end = 0
+        for match in regex.matches(in: text, range: NSRange(location: 0, length: source.length)) {
+            result += source.substring(with: NSRange(location: end, length: match.range.location - end))
+            result += transform(source.substring(with: match.range))
+            end = match.range.location + match.range.length
         }
-        return result as String
+        return result + source.substring(from: end)
     }
 
     /// The text of an OpenDocument content.xml: spans join, spacing elements
@@ -889,7 +903,9 @@ nonisolated enum DocumentImporter {
     /// Footnotes, which sit in the middle of the sentence they belong to and
     /// cut it in two, are marked there, "[1]", and listed at the end.
     static func openDocumentText(_ xml: String) -> String? {
-        var text = xml.replacingOccurrences(
+        // The styles before the body say nothing, and can be most of the file.
+        let start = xml.range(of: "<office:body")?.lowerBound ?? xml.startIndex
+        var text = xml[start...].replacingOccurrences(
             of: #"(?s)<(office:annotation|text:tracked-changes)\b[^>]*(?<!/)>.*?</\1>"#, with: "", options: .regularExpression
         )
         // Not "<text:note-body": \b also ends at the hyphen.
@@ -903,10 +919,9 @@ nonisolated enum DocumentImporter {
             notes.append((openDocumentText(String(match[body.lowerBound...])) ?? "").replacingOccurrences(of: "\n", with: " "))
         }
         if !notes.isEmpty {
-            // Replaced from the last one back.
-            var number = notes.count
+            var number = 0
             text = replacingMatches(of: note, in: text) { _ in
-                defer { number -= 1 }
+                number += 1
                 return "[\(number)]"
             }
             guard let body = openDocumentText(text) else { return nil }
@@ -914,6 +929,14 @@ nonisolated enum DocumentImporter {
             return body + "\n\nNotes:\n" + listed.joined(separator: "\n")
         }
         text = text.replacingOccurrences(of: #"<text:(s|tab|line-break)\b[^>]*/>"#, with: " ", options: .regularExpression)
+        // A deck's footer, said once before the slides, ran into the first
+        // title; a text box inside a paragraph, into the words around it; and
+        // so did the description of a picture or a formula.
+        text = text.replacingOccurrences(
+            of: #"(?s)<presentation:(footer|header|date-time)-decl\b[^>]*(?<!/)>.*?</presentation:\1-decl>"#, with: "", options: .regularExpression
+        )
+        text = text.replacingOccurrences(of: #"<text:[ph](?=[\s/>])"#, with: "\n$0", options: .regularExpression)
+        text = text.replacingOccurrences(of: #"</?svg:(title|desc)>"#, with: " ", options: .regularExpression)
         text = flatteningTableRows(
             text,
             row: #"(?s)<table:table-row\b[^>]*?(?:/>|>.*?</table:table-row>)"#,
@@ -998,7 +1021,10 @@ nonisolated enum DocumentImporter {
         // Comments, scripts and styles are noise, not content.
         text = text.replacingOccurrences(of: "(?s)<!--.*?-->", with: " ", options: .regularExpression)
         text = text.replacingOccurrences(
-            of: "(?is)<(script|style|noscript|template)\\b[^>]*>.*?</\\1>",
+            // Not \b after the name, which takes OpenDocument's "<style:style"
+            // for one and looks for its end through the rest of the file: a
+            // long document took hours.
+            of: "(?is)<(script|style|noscript|template)(?:\\s[^>]*)?>.*?</\\1>",
             with: " ",
             options: .regularExpression
         )
