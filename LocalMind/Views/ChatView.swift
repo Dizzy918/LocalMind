@@ -35,9 +35,9 @@ struct ChatView: View {
 
     
     // Vision / Drop states
-    @State private var attachedImageData: Data?
+    @State private var attachedImages: [Data] = []
     /// Whether the attached picture took another's place in this message.
-    @State private var pictureReplacedAnother = false
+    @State private var hasTooManyPictures = false
     /// Files' text waiting to go with the next message, shown as chips.
     @State private var pendingAttachments: [ComposerAttachment] = []
     @State private var tokenCounter = ConversationTokenCounter()
@@ -310,14 +310,14 @@ struct ChatView: View {
                 UserDefaults.standard.set(data, forKey: key)
             }
         }
-        .onChange(of: attachedImageData) { _, newValue in
+        .onChange(of: attachedImages) { _, newValue in
             // As the text and files are: a picture was gone after a look at
             // another chat.
             let key = DataStore.draftImageKey(for: conversation.id)
-            if let newValue {
-                UserDefaults.standard.set(newValue, forKey: key)
-            } else {
+            if newValue.isEmpty {
                 UserDefaults.standard.removeObject(forKey: key)
+            } else {
+                UserDefaults.standard.set(newValue, forKey: key)
             }
         }
         .onChange(of: inputText) { _, newValue in
@@ -1360,49 +1360,8 @@ struct ChatView: View {
                     }
                     .padding(.horizontal, AppTheme.Spacing.md)
                     .padding(.top, AppTheme.Spacing.md)
-                } else if let data = attachedImageData,
-                          // Decoded once, not on every keystroke in the field.
-                          let nsImage = DecodedImageCache.shared.image(forKey: "composer-" + DecodedImageCache.fingerprint(of: data), make: { NSImage(data: data) }) {
-                    HStack(spacing: AppTheme.Spacing.md) {
-                        Image(nsImage: nsImage)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: 48, height: 48)
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Image attached")
-                                .font(AppTheme.Typography.caption)
-                                .foregroundStyle(AppTheme.Colors.textPrimary)
-
-                            if pictureReplacedAnother {
-                                Text("A message takes one picture, so this replaced the one before it.")
-                                    .font(AppTheme.Typography.captionSecondary)
-                                    .foregroundStyle(AppTheme.Colors.textSecondary)
-                            }
-                            if !isVisionCompatible {
-                                Text("This model may not read images. Try qwen3.5 or gemma4.")
-                                    .font(AppTheme.Typography.captionSecondary)
-                                    .foregroundStyle(AppTheme.Colors.accentOrange)
-                            }
-                        }
-
-                        Spacer()
-
-                        Button {
-                            attachedImageData = nil
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 16))
-                                .foregroundStyle(AppTheme.Colors.textTertiary)
-                        }
-                        .buttonStyle(.plain)
-                        .help("Remove image")
-                        .accessibilityLabel("Remove image")
-                    }
-                    .padding(.horizontal, AppTheme.Spacing.md)
-                    .padding(.top, AppTheme.Spacing.md)
                 }
+                if !attachedImages.isEmpty { attachedPictures }
                 if !pendingAttachments.isEmpty {
                     attachmentChips
                 }
@@ -1730,7 +1689,7 @@ struct ChatView: View {
     
     private var canSend: Bool {
         let hasText = !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let hasImage = attachedImageData != nil
+        let hasImage = !attachedImages.isEmpty
         
         return (hasText || hasImage || !pendingAttachments.isEmpty)
         && !isStreaming
@@ -1744,9 +1703,11 @@ struct ChatView: View {
         voiceManager.stopRecording()
         
         let content = ComposerAttachment.message(text: inputText, attachments: pendingAttachments)
-        let finalContent = (content.isEmpty && attachedImageData != nil) ? "Please describe this image." : content
+        let finalContent = content.isEmpty && !attachedImages.isEmpty
+            ? "Please describe \(attachedImages.count == 1 ? "this image" : "these images")." : content
         
-        let userMessage = ChatMessage(role: .user, content: finalContent, imageData: attachedImageData)
+        var userMessage = ChatMessage(role: .user, content: finalContent)
+        userMessage.images = attachedImages
         conversation.messages.append(userMessage)
         conversation.updateTitleIfNeeded()
         conversation.updatedAt = Date()
@@ -1754,7 +1715,8 @@ struct ChatView: View {
         conversation.isArchived = false
         
         inputText = ""
-        attachedImageData = nil
+        attachedImages = []
+        hasTooManyPictures = false
         pendingAttachments = []
         historyOffset = 0
         clearDraft()
@@ -2204,10 +2166,10 @@ struct ChatView: View {
             for url in files { attachFile(at: url) }
         } else if pasteboard.string(forType: .string) == nil,
                   let images = pasteboard.readObjects(forClasses: [NSImage.self], options: nil) as? [NSImage],
-                  let image = images.first {
+                  !images.isEmpty {
             isProcessingImage = true
             Task { @MainActor in
-                attachPicture(image)
+                images.forEach(attachPicture)
                 self.isProcessingImage = false
             }
         } else if isInputFocused, let string = pasteboard.string(forType: .string),
@@ -2375,8 +2337,10 @@ struct ChatView: View {
            let saved = try? JSONDecoder().decode([ComposerAttachment].self, from: data) {
             pendingAttachments = saved
         }
-        if let picture = UserDefaults.standard.data(forKey: DataStore.draftImageKey(for: conversation.id)) {
-            attachedImageData = picture
+        switch UserDefaults.standard.object(forKey: DataStore.draftImageKey(for: conversation.id)) {
+        case let pictures as [Data]: attachedImages = pictures
+        case let picture as Data: attachedImages = [picture] // saved when there could be one
+        default: break
         }
     }
 
@@ -2500,13 +2464,64 @@ struct ChatView: View {
         return true
     }
 
-    /// Puts a picture with the message, saying so when that takes the place
-    /// of one already there. Picking or dropping several used to keep the
-    /// last without a word, and the answer was about that one alone.
+    /// Puts a picture with the message, beside any already there. Another
+    /// used to take the place of the first.
     private func attachPicture(_ image: NSImage) {
-        guard let picture = optimizeImageForAI(image) else { return }
-        pictureReplacedAnother = attachedImageData != nil && attachedImageData != picture
-        attachedImageData = picture
+        guard let picture = optimizeImageForAI(image), !attachedImages.contains(picture) else { return }
+        guard attachedImages.count < ChatMessage.maximumImages else {
+            hasTooManyPictures = true
+            return
+        }
+        attachedImages.append(picture)
+    }
+
+    /// The pictures going with the message, each with a button to take it off.
+    private var attachedPictures: some View {
+        VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
+            HStack(spacing: AppTheme.Spacing.sm) {
+                ForEach(Array(attachedImages.enumerated()), id: \.offset) { index, data in
+                    // Decoded once, not on every keystroke in the field.
+                    if let image = DecodedImageCache.shared.image(forKey: "composer-" + DecodedImageCache.fingerprint(of: data), make: { NSImage(data: data) }) {
+                        Image(nsImage: image)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 48, height: 48)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .accessibilityLabel(attachedImages.count == 1 ? "Attached image" : "Attached image \(index + 1)")
+                            .overlay(alignment: .topTrailing) {
+                                Button { removePicture(data) } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .font(.system(size: 14))
+                                        .symbolRenderingMode(.palette)
+                                        .foregroundStyle(AppTheme.Colors.backgroundPrimary, AppTheme.Colors.textSecondary)
+                                }
+                                .buttonStyle(.plain)
+                                .help("Remove image")
+                                .accessibilityLabel(attachedImages.count == 1 ? "Remove image" : "Remove image \(index + 1)")
+                                .offset(x: 5, y: -5)
+                            }
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            if hasTooManyPictures {
+                Text("A message takes up to \(ChatMessage.maximumImages) pictures; the rest weren't added.")
+                    .font(AppTheme.Typography.captionSecondary)
+                    .foregroundStyle(AppTheme.Colors.textSecondary)
+            }
+            if !isVisionCompatible {
+                Text("This model may not read images. Try qwen3.5 or gemma4.")
+                    .font(AppTheme.Typography.captionSecondary)
+                    .foregroundStyle(AppTheme.Colors.accentOrange)
+            }
+        }
+        .padding(.horizontal, AppTheme.Spacing.md)
+        .padding(.top, AppTheme.Spacing.md)
+    }
+
+    private func removePicture(_ picture: Data) {
+        attachedImages.removeAll { $0 == picture }
+        hasTooManyPictures = false
     }
 
     /// Attaches a picked or dropped file. Images go to the model's vision

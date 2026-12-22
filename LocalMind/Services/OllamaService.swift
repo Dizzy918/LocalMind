@@ -220,9 +220,9 @@ actor OllamaService: AIServiceProtocol {
                                 ]
                             }
                         }
-                        // If there's an image attached, convert it to Base64 for Ollama
-                        if let imgData = msg.imageData {
-                            msgDict["images"] = [imgData.base64EncodedString()]
+                        // Ollama takes pictures as Base64.
+                        if !msg.images.isEmpty {
+                            msgDict["images"] = msg.images.map { $0.base64EncodedString() }
                         }
                         ollamaMessages.append(msgDict)
                     }

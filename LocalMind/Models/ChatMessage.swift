@@ -104,6 +104,9 @@ nonisolated struct ChatMessage: Identifiable, Codable, Sendable {
     let role: MessageRole
     var content: String
     var imageData: Data? // Added to support Vision models
+    /// The pictures after the first, for a message with several. Apart from
+    /// it so chats saved before there could be more read as they did.
+    var moreImages: [Data]?
     var attachedFileName: String? // e.g. "report.pdf"
     var attachedFileContent: String? // The extracted text from the file, sent to the AI
     let timestamp: Date
@@ -296,6 +299,18 @@ nonisolated struct ChatMessage: Identifiable, Codable, Sendable {
         guard variants != nil, let index = activeVariantIndex, kept.indices.contains(index) else { return nil }
         kept.remove(at: index)
         return kept.isEmpty ? nil : kept
+    }
+
+    /// How many pictures one message takes.
+    static let maximumImages = 6
+
+    /// All the message's pictures, in the order they were added.
+    var images: [Data] {
+        get { (imageData.map { [$0] } ?? []) + (moreImages ?? []) }
+        set {
+            imageData = newValue.first
+            moreImages = newValue.count > 1 ? Array(newValue.dropFirst()) : nil
+        }
     }
 
     /// The message as it's sent to the model again: a stopped answer without

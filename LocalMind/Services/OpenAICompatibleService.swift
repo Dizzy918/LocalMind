@@ -373,16 +373,16 @@ actor OpenAICompatibleService: AIServiceProtocol {
                                 ] as [String: Any]
                             }
                         }
-                        // If there's an image attached, encode as a multi-part content array
-                        if let imgData = msg.imageData {
-                            let base64 = imgData.base64EncodedString()
-                            msgDict["content"] = [
-                                ["type": "text", "text": msg.content],
+                        // With pictures, the content is an array of parts.
+                        if !msg.images.isEmpty {
+                            let pictures = msg.images.map { picture -> [String: Any] in
                                 [
                                     "type": "image_url",
-                                    "image_url": ["url": "data:\(ModelImage.mimeType(of: imgData));base64,\(base64)"],
-                                ],
-                            ] as [[String: Any]]
+                                    "image_url": ["url": "data:\(ModelImage.mimeType(of: picture));base64,\(picture.base64EncodedString())"],
+                                ]
+                            }
+                            let words: [[String: Any]] = [["type": "text", "text": msg.content]]
+                            msgDict["content"] = words + pictures
                         }
                         apiMessages.append(msgDict)
                     }

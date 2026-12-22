@@ -132,6 +132,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- A message takes up to six pictures, so two can be compared. A second one used to replace the first, and pasting several kept only one.
 - Find in a chat scrolls to the words themselves. In an answer longer than the window it showed the middle of the answer, with the words out of sight.
 - The sign-in screen has one “Create a Profile” button in place of Continue with Google and Continue with Email. Neither signed in to anything: both made a profile on this Mac. The email is optional now.
 - Dictation and Voice Mode listen in the language your Mac is set to; they always listened in English on a Mac set to German or French. Another can be chosen in Settings → General → Voice.
@@ -295,7 +296,6 @@ Notable changes to LocalMind. Dates are release dates.
 - Personal Context edits are kept when Settings moves to another tab before Save is clicked
 - Dates in spreadsheets made with Chinese, Japanese and Korean Excel read as dates, not day counts, and a CSV file's `sep=;` line isn't taken for its column names
 - Web addresses in CSS no longer turn the rest of their line into a comment; Dockerfiles, PowerShell, R, Terraform and a few more are coloured too
-- Attaching a second picture says it replaced the first, since a message takes one
 - Setting up a tool server that needs a key or an address asks for it first, instead of starting without it and failing
 - GitHub and Todoist in the tool server catalog are the services' own hosted servers, and Slack is a maintained one, in place of packages their authors have retired; servers already installed stay as they are
 - The AppleScript server's project page is that of the package it installs, not another project of the same name

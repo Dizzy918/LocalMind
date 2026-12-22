@@ -359,7 +359,7 @@ final class ChatGenerationServiceTests: XCTestCase {
         let turns = ChatGenerationService.takingTurns([user("One", picture), user("Two"), assistant(" "), user("Three"), assistant("Four"), user("Five")])
         XCTAssertEqual(turns.map(\.content), ["One\n\nTwo\n\nThree", "Four", "Five"])
         XCTAssertEqual(turns.map(\.imageData), [picture, nil, nil])
-        XCTAssertEqual(ChatGenerationService.takingTurns([user("One", picture), user("Two", picture)]).count, 2)
+        XCTAssertEqual(ChatGenerationService.takingTurns([user("One", picture), user("Two", Data([2]))]).map(\.images), [[picture, Data([2])]])
 
         // Cut to what fits, the chat still opens with a question; one that
         // began with an answer keeps it.

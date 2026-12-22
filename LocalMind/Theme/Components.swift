@@ -396,25 +396,7 @@ struct MessageBubble: View {
 
                 // Message content
                 VStack(alignment: isUser ? .trailing : .leading, spacing: AppTheme.Spacing.sm) {
-                    #if canImport(AppKit)
-                    if let imageData = message.imageData,
-                       let nsImage = DecodedImageCache.shared.image(for: imageData, messageID: message.id) {
-                        Image(nsImage: nsImage)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(maxWidth: 300, maxHeight: 300)
-                            .clipShape(RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusSmall))
-                            .accessibilityLabel("Attached image")
-                    }
-                    #elseif canImport(UIKit)
-                    if let imageData = message.imageData, let uiImage = UIImage(data: imageData) {
-                        Image(uiImage: uiImage)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(maxWidth: 300, maxHeight: 300)
-                            .clipShape(RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusSmall))
-                    }
-                    #endif
+                    if !message.images.isEmpty { pictures }
 
                     if let fileName = message.attachedFileName {
                         HStack(spacing: AppTheme.Spacing.sm) {
@@ -732,6 +714,26 @@ struct MessageBubble: View {
         .font(.system(size: 9, weight: .semibold))
         .foregroundStyle(AppTheme.Colors.textTertiary)
         .help("Switch between regenerated versions")
+    }
+
+    /// The message's pictures: one large, several smaller and side by side.
+    private var pictures: some View {
+        let images = message.images
+        let side: CGFloat = images.count == 1 ? 300 : 160
+        return WrappingRow(spacing: AppTheme.Spacing.sm) {
+            ForEach(Array(images.enumerated()), id: \.offset) { index, data in
+                if let image = DecodedImageCache.shared.image(for: data, messageID: message.id, index: index) {
+                    // Sized here: the row gives each its own size, and a
+                    // picture's own is that of the file.
+                    let scale = min(side / max(image.size.width, 1), side / max(image.size.height, 1), 1)
+                    Image(nsImage: image)
+                        .resizable()
+                        .frame(width: image.size.width * scale, height: image.size.height * scale)
+                        .clipShape(RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusSmall))
+                        .accessibilityLabel(images.count == 1 ? "Attached image" : "Attached image \(index + 1) of \(images.count)")
+                }
+            }
+        }
     }
 
     /// Chips naming the documents this answer was grounded in; hover shows the

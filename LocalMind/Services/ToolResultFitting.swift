@@ -119,7 +119,7 @@ nonisolated enum ToolResultFitting {
     private static func cost(of message: ChatMessage) -> Int {
         TokenEstimator.estimate(message.content)
             + (message.toolCalls ?? []).reduce(0) { $0 + TokenEstimator.estimate($1.arguments) + 10 }
-            + (message.imageData == nil ? 0 : ChatGenerationService.imageTokenCost)
+            + message.images.count * ChatGenerationService.imageTokenCost
     }
 
     /// The estimate, taken from the first part of a very long text: counting

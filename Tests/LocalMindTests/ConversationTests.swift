@@ -385,6 +385,24 @@ final class AppAppearanceTests: XCTestCase {
         XCTAssertNil(MessageMarkdownView.marked("Anything", term: nil))
     }
 
+    func testAMessageHoldsSeveralPictures() throws {
+        var message = ChatMessage(role: .user, content: "Which is newer?")
+        XCTAssertEqual(message.images, [])
+        message.images = [Data([1]), Data([2]), Data([3])]
+        XCTAssertEqual(message.imageData, Data([1]), "older versions still show the first")
+        let read = try JSONDecoder().decode(ChatMessage.self, from: JSONEncoder().encode(message))
+        XCTAssertEqual(read.images, message.images)
+
+        message.images.remove(at: 0)
+        XCTAssertEqual(message.images, [Data([2]), Data([3])])
+        message.images = [Data([4])]
+        XCTAssertNil(message.moreImages)
+        XCTAssertTrue(ConversationExport.markdown(title: "T", messages: [message]).contains("🖼️ Picture attached"))
+        message.images = [Data([4]), Data([5])]
+        XCTAssertTrue(ConversationExport.markdown(title: "T", messages: [message]).contains("🖼️ 2 pictures attached"))
+        XCTAssertTrue(ConversationExport.plainText(title: "T", messages: [message]).contains("Attached: 2 pictures"))
+    }
+
     func testAnAnswerReadyNoticeShowsTheStartOfTheAnswer() {
         XCTAssertEqual(AnswerNotifier.preview(of: "<think>planning</think>\n\nLisbon,\n in May."), "Lisbon, in May.")
         let long = String(repeating: "word ", count: 100)

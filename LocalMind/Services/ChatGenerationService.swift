@@ -996,7 +996,7 @@ final class ChatGenerationService {
         var included: [ChatMessage] = []
         var usedTokens = 0
         for message in messages.suffix(maxMessages).reversed() {
-            let cost = TokenEstimator.estimate(message.content) + (message.imageData == nil ? 0 : imageTokenCost)
+            let cost = TokenEstimator.estimate(message.content) + message.images.count * imageTokenCost
             if !included.isEmpty && usedTokens + cost > tokenBudget { break }
             included.insert(message, at: 0)
             usedTokens += cost
@@ -1045,22 +1045,20 @@ final class ChatGenerationService {
     /// and without turns that say nothing. The same templates want questions
     /// and answers to take turns: after an answer that failed, or was stopped
     /// before it began, the next question followed the last one, and it and
-    /// everything after it failed too. Two questions with a picture each stay
-    /// apart, as a message holds one.
+    /// everything after it failed too.
     nonisolated static func takingTurns(_ messages: [ChatMessage]) -> [ChatMessage] {
         var turns: [ChatMessage] = []
         for message in messages {
             let saysNothing = message.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             if message.role == .assistant, saysNothing { continue }
             guard let last = turns.last, last.role == message.role,
-                  message.role == .user || message.role == .assistant,
-                  last.imageData == nil || message.imageData == nil else {
+                  message.role == .user || message.role == .assistant else {
                 turns.append(message)
                 continue
             }
             var joined = message
             joined.content = last.content + "\n\n" + message.content
-            joined.imageData = message.imageData ?? last.imageData
+            joined.images = last.images + message.images
             turns[turns.count - 1] = joined
         }
         return turns
@@ -1073,10 +1071,11 @@ final class ChatGenerationService {
     nonisolated static func withoutEarlierPictures(_ messages: [ChatMessage]) -> [ChatMessage] {
         let question = messages.lastIndex { $0.role == .user }
         return messages.enumerated().map { index, message in
-            guard message.imageData != nil, index != question else { return message }
+            let count = message.images.count
+            guard count > 0, index != question else { return message }
             var message = message
-            message.imageData = nil
-            message.content = "[A picture was attached here, which you can't see.]\n" + message.content
+            message.images = []
+            message.content = "[\(count == 1 ? "A picture was" : "\(count) pictures were") attached here, which you can't see.]\n" + message.content
             return message
         }
     }

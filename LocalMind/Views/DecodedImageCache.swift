@@ -43,9 +43,10 @@ nonisolated final class DecodedImageCache: @unchecked Sendable {
         return "\(data.count)-\(hasher.finalize())"
     }
 
-    /// A message's image: keyed by the message and the data's size, so a
-    /// message whose image changes doesn't show the old one.
-    func image(for data: Data, messageID: UUID) -> NSImage? {
-        image(forKey: "\(messageID.uuidString)-\(data.count)") { NSImage(data: data) }
+    /// One of a message's images: keyed by the message, its place in it and
+    /// the data's size, so a message whose image changes doesn't show the
+    /// old one.
+    func image(for data: Data, messageID: UUID, index: Int = 0) -> NSImage? {
+        image(forKey: "\(messageID.uuidString)-\(index)-\(data.count)") { NSImage(data: data) }
     }
 }

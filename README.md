@@ -41,7 +41,7 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **Token Counter** — approximate token count shown per conversation, in orange once the chat outgrows the context window
 - **Voice Input** — speech-to-text with live waveform visualization and auto-punctuation
 - **Text-to-Speech** — read AI responses aloud
-- **Vision** — drag & drop or paste images for analysis (requires a model that reads them, like Gemma 3)
+- **Vision** — drag & drop or paste images for analysis, up to six to a message (requires a model that reads them, like Gemma 3)
 - **File Attachments** — drop PDFs, Office and OpenDocument files, spreadsheets, emails, subtitles, notebooks and text files directly into the chat, or a link from your browser to attach the page. They wait as chips above the message box and show folded in the chat; a file longer than the model reads at once can go into the knowledge base with one click
 - **Chat with Your Documents** — add PDFs, Word, PowerPoint, Excel, OpenDocument, EPUB, HTML, RTF, emails, subtitles, Jupyter notebooks, source code, images and web pages to a local knowledge base; relevant passages are retrieved, **cited**, and grounded into answers. Scanned PDFs and images are read with on-device OCR (Vision). Embeds on-device via Apple's NaturalLanguage by default, or via Ollama's `nomic-embed-text` for higher-quality retrieval — nothing is uploaded
 - **Agents** — create reusable AI personas, each with its own instructions, pinned backend & model, creativity level, and tool/knowledge-base access; assign one per conversation. Ships with starter agents (Researcher, Coder, Writer, Critic)

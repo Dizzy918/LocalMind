@@ -83,7 +83,7 @@ nonisolated enum ConversationExport {
             output += "### \(speaker(for: message))\n\n"
             // Noted, not inlined: a picture's base64 would bury the text
             // (and Copy as Markdown would put megabytes on the clipboard).
-            if hasPicture(message) { output += "🖼️ Picture attached\n\n" }
+            if let pictures = pictures(in: message) { output += "🖼️ \(pictures == 1 ? "Picture" : "\(pictures) pictures") attached\n\n" }
             if let file = message.attachedFileName { output += "📎 \(file)\n\n" }
             output += "\(visibleText(of: message))\n\n"
             let cited = citedSources(of: message).map { source -> String in
@@ -101,7 +101,7 @@ nonisolated enum ConversationExport {
         var output = "\(title)\n\(String(repeating: "=", count: title.count))\n\n"
         for message in visibleMessages(messages) {
             output += "[\(speaker(for: message).uppercased())]\n"
-            if hasPicture(message) { output += "Attached: a picture\n" }
+            if let pictures = pictures(in: message) { output += "Attached: \(pictures == 1 ? "a picture" : "\(pictures) pictures")\n" }
             if let file = message.attachedFileName { output += "Attached: \(file)\n" }
             // Answers without their Markdown, as they read on screen; what
             // you typed stays as you typed it.
@@ -131,8 +131,10 @@ nonisolated enum ConversationExport {
         return address
     }
 
-    private static func hasPicture(_ message: ChatMessage) -> Bool {
-        message.imageData.map { !$0.isEmpty } ?? false
+    /// How many pictures the message has; nil for none.
+    private static func pictures(in message: ChatMessage) -> Int? {
+        let count = message.images.filter { !$0.isEmpty }.count
+        return count == 0 ? nil : count
     }
 
     /// The messages as HTML, one block each; the page around them is the
@@ -142,7 +144,7 @@ nonisolated enum ConversationExport {
         for message in visibleMessages(messages) {
             let role = message.role == .user ? "user" : "assistant"
             var content = ""
-            if let image = message.imageData, let source = imageDataURL(image) {
+            for source in message.images.compactMap(imageDataURL) {
                 content += "<p><img src=\"\(source)\" alt=\"\"></p>\n"
             }
             if let file = message.attachedFileName {
