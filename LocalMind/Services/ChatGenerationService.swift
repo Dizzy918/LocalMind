@@ -1070,16 +1070,19 @@ final class ChatGenerationService {
 
         // Summarize incrementally: fold only the newly excluded messages
         // into the previous summary instead of re-reading everything.
+        // Measured in tokens: 8,000 characters are half of a 4K window in
+        // English, and in Chinese or Hindi more than all of it, so Ollama cut
+        // off the start, with what the model was asked to do.
         var source = ""
         if let previous = conversation.contextSummary, !previous.isEmpty {
-            source += "Summary so far:\n\(previous.prefix(3000))\n\nNewer messages to fold in:\n"
+            source += "Summary so far:\n\(ToolResultFitting.clipped(previous, toTokens: 700, note: "…"))\n\nNewer messages to fold in:\n"
         }
         // Any inline thinking is left out so it can't crowd out the answer;
         // so are failure notices, stop notes and tool output, which the
         // summary used to report as things the assistant had said.
         let batch = Self.summaryBatch(
             Array(conversation.messages[conversation.summarizedMessageCount..<excludedCount]),
-            limit: 8000 - source.count
+            limit: 2_000 - TokenEstimator.estimate(source)
         )
         let covered = conversation.summarizedMessageCount + batch.count
         guard !batch.source.isEmpty else {
@@ -1125,16 +1128,17 @@ final class ChatGenerationService {
     /// doesn't keep a local model busy for minutes.
     nonisolated static let summaryBatchesPerAnswer = 4
 
-    /// As many of `messages`, from the first, as fit in `limit` characters
+    /// As many of `messages`, from the first, as fit in `limit` tokens
     /// (at least one), and their text.
     nonisolated static func summaryBatch(_ messages: [ChatMessage], limit: Int) -> (source: String, count: Int) {
         var source = ""
         var count = 0
+        var tokens = 0
         for message in messages {
             let line = summarySource([message])
-            let joined = source.isEmpty ? line : line.isEmpty ? source : source + "\n" + line
-            if count > 0, joined.count > limit { break }
-            source = joined
+            tokens += TokenEstimator.estimate(line)
+            if count > 0, tokens > limit { break }
+            source = source.isEmpty ? line : line.isEmpty ? source : source + "\n" + line
             count += 1
         }
         return (source, count)

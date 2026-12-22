@@ -507,11 +507,19 @@ final class ChatGenerationServiceTests: XCTestCase {
     }
 
     func testASummaryBatchTakesWhatFitsAndAtLeastOne() {
-        let messages = (0..<3).map { _ in ChatMessage(role: .user, content: String(repeating: "a", count: 100)) }
-        XCTAssertEqual(ChatGenerationService.summaryBatch(messages, limit: 220).count, 2)
-        XCTAssertEqual(ChatGenerationService.summaryBatch(messages, limit: 10).count, 1)
-        XCTAssertEqual(ChatGenerationService.summaryBatch(messages, limit: 10_000).count, 3)
+        func messages(_ text: String, count: Int = 3) -> [ChatMessage] {
+            (0..<count).map { _ in ChatMessage(role: .user, content: text) }
+        }
+        let line = "We leave for Porto on Friday."
+        let each = TokenEstimator.estimate("User: " + line)
+        XCTAssertEqual(ChatGenerationService.summaryBatch(messages(line), limit: each * 2).count, 2)
+        XCTAssertEqual(ChatGenerationService.summaryBatch(messages(line), limit: 1).count, 1)
+        XCTAssertEqual(ChatGenerationService.summaryBatch(messages(line), limit: 10_000).count, 3)
         XCTAssertEqual(ChatGenerationService.summaryBatch([], limit: 10).count, 0)
+        // By characters, as many as in English went in: more than a 4K
+        // window holds.
+        let chinese = ChatGenerationService.summaryBatch(messages(String(repeating: "旅行计划", count: 100), count: 40), limit: 2_000)
+        XCTAssertLessThanOrEqual(TokenEstimator.estimate(chinese.source), 2_050)
     }
 
     func testAStoppedAnswerGoesBackWithoutTheStopNote() async {

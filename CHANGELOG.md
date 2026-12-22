@@ -132,6 +132,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- The running summary of a long chat works in Chinese, Japanese, Korean, Hindi and Thai with a 4K context window. What it was asked to condense was measured in characters and overran the window, which cut off the instructions.
 - With a server that passes a model's own reasoning marks on as text (Mistral's `[THINK]`, Gemma's and gpt-oss's channels), the reasoning goes into the "Thinking" section instead of filling the answer, titles and summaries.
 - The count of what fits in the context window is close to what models really read: within about a tenth for 18 languages, code, tables and tool descriptions, checked against the tokenizers of Qwen, Gemma, Mistral, DeepSeek and Llama. English was counted a third too high, so long chats lost their oldest messages with room to spare; Greek, Arabic, Turkish, Vietnamese and numbers were counted too low and could overrun the window.
 - Follow-up questions about your documents ("And how much is it?") find the right passage far more often: they are searched together with the last answer and the questions before, in one ranking. On a public set of real conversations about 488 help pages, the right passage came first for 36% of follow-ups instead of 21%, and questions that change the subject do better too.
