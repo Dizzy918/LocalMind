@@ -132,6 +132,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- With Remember Past Chats on and years of chats, each question waited seconds while every one of them was read again. Only what is new is read now.
 - File → Export As is in the menu. It was meant to be, and never appeared.
 - ↑ and ↓ choose among the saved prompts offered for “/”; only the first could be taken without the mouse.
 - Ollama can be on another computer or port: Settings → Providers → Ollama Settings has its address. Its model manager, context window and embeddings work there too.

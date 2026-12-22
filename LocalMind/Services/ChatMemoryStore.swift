@@ -143,10 +143,17 @@ final class ChatMemoryStore {
             if titleChanged || signatureChanged { save() }
             return
         }
-        entries += exchanges[alreadyIndexed...].map {
+        let new = exchanges[alreadyIndexed...].map {
             ChatMemoryEntry(id: UUID(), conversationID: conversation.id, title: conversation.title,
                             text: $0, updatedAt: conversation.updatedAt)
         }
+        // The words known so far still hold; only the new ones are added.
+        // Taken out first, so they're added in place rather than to a copy.
+        var known = wordIndex
+        wordIndex = nil
+        known?.add(new.map(Self.searchable))
+        entries += new
+        wordIndex = known
         indexedExchangeCounts[conversation.id] = exchanges.count
         contentSignatures[conversation.id] = Self.signature(of: exchanges[...])
         refreshTitle(conversation)
@@ -254,7 +261,7 @@ final class ChatMemoryStore {
         let known = wordIndex, version = entriesVersion
         // Off the main actor: years of chats are a lot of words.
         let (index, hits) = await Task.detached(priority: .userInitiated) { () -> (LexicalIndex, [ChatMemoryHit]) in
-            let index = known ?? LexicalIndex(documents: candidates.map { ($0.id, "\($0.title)\n\($0.text)") })
+            let index = known ?? LexicalIndex(documents: candidates.map(Self.searchable))
             let matches = index.closeMatches(for: query)
             var found: [(entry: ChatMemoryEntry, score: Double)] = []
             for entry in candidates where entry.conversationID != conversationID {
@@ -270,6 +277,11 @@ final class ChatMemoryStore {
         }.value
         if version == entriesVersion { wordIndex = index }
         return hits
+    }
+
+    /// An entry as the word index has it.
+    nonisolated private static func searchable(_ entry: ChatMemoryEntry) -> (id: UUID, text: String) {
+        (entry.id, "\(entry.title)\n\(entry.text)")
     }
 
     /// Whether `text` is clearly not English. A short question can be taken

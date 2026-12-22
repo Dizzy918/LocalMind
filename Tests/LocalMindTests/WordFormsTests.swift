@@ -125,4 +125,20 @@ final class WordFormsTests: XCTestCase {
         XCTAssertEqual(LexicalIndex.ranking(of: [far: 1, close: 5, best: 10]), [best, close])
         XCTAssertEqual(LexicalIndex.ranking(of: [:]), [])
     }
+
+    /// Adding to an index gives the one made from everything at once.
+    func testAnIndexAddedToIsTheSameAsOneMadeWhole() {
+        let documents = ["The boiler was figured out", "Figures for the boilers", "", "Kyoto in spring, figuring trains", "京都タワー"]
+            .map { (id: UUID(), text: $0) }
+        let whole = LexicalIndex(documents: documents)
+        var grown = LexicalIndex(documents: Array(documents.prefix(1)))
+        grown.add(Array(documents[1...2]))
+        grown.add(Array(documents[3...]))
+        XCTAssertEqual(grown.count, whole.count)
+        for question in ["figured boiler", "kyoto trains", "京都", "nothing"] {
+            let (a, b) = (whole.scores(for: question), grown.scores(for: question))
+            XCTAssertEqual(Set(a.keys), Set(b.keys))
+            for (id, score) in a { XCTAssertEqual(score, b[id] ?? 0, accuracy: 1e-9) }
+        }
+    }
 }

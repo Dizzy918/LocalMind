@@ -271,6 +271,14 @@ final class ChatMemoryStoreTests: XCTestCase {
         // The source conversation itself must never be recalled.
         let selfHits = await store.recall("sorting arrays in Swift code", excluding: swiftChat.id, topK: 5)
         XCTAssertFalse(selfHits.contains { $0.title == "Swift Sorting" })
+
+        // One added after a question was asked is found by the next.
+        await store.indexConversation(Conversation(title: "Garden", messages: [
+            ChatMessage(role: .user, content: "When do I prune the raspberries?"),
+            ChatMessage(role: .assistant, content: "Prune raspberries in late winter.")
+        ]))
+        let later = await store.recall("prune raspberries", excluding: asking, topK: 1)
+        XCTAssertEqual(later.first?.title, "Garden")
     }
 
     func testChatsInAnotherLanguageAreRecalledByTheirWords() async throws {

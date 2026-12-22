@@ -24,17 +24,18 @@ nonisolated struct LexicalIndex: Sendable {
         let frequency: Int
     }
 
-    private let ids: [UUID]
+    private var ids: [UUID] = []
     /// How many words each chunk has, in the order of `ids`.
-    private let lengths: [Int]
+    private var lengths: [Int] = []
     /// Each word and the chunks it's in. Going through every chunk for every
     /// question instead took longer the more documents there were.
-    private let postings: [String: [Posting]]
+    private var postings: [String: [Posting]] = [:]
     /// The words that may have other forms, by the four letters they start
     /// with. Looking for those among all the words made a question to a
     /// large knowledge base wait.
-    private let wordsByStart: [String: [String]]
-    private let averageLength: Double
+    private var wordsByStart: [String: [String]] = [:]
+    private var totalLength = 0
+    private var averageLength: Double { lengths.isEmpty ? 0 : Double(totalLength) / Double(lengths.count) }
 
     /// Standard BM25 constants: `k1` controls term-frequency saturation, `b`
     /// how much long chunks are penalised.
@@ -45,23 +46,28 @@ nonisolated struct LexicalIndex: Sendable {
     var count: Int { ids.count }
 
     init(documents: [(id: UUID, text: String)]) {
-        var lengths: [Int] = []
-        var postings: [String: [Posting]] = [:]
-        for (place, document) in documents.enumerated() {
+        add(documents)
+    }
+
+    /// Puts more chunks after the ones here. The words of every earlier
+    /// answer were gone through again for each new one, which years of chats
+    /// make a wait of seconds before the next answer.
+    mutating func add(_ documents: [(id: UUID, text: String)]) {
+        for document in documents {
+            let place = ids.count
             let tokens = Self.tokenize(document.text)
             var frequencies: [String: Int] = [:]
             for token in tokens { frequencies[token, default: 0] += 1 }
             for (term, frequency) in frequencies {
+                if postings[term] == nil, Self.canHaveForms(term) {
+                    wordsByStart[String(term.prefix(4)), default: []].append(term)
+                }
                 postings[term, default: []].append(Posting(document: place, frequency: frequency))
             }
+            ids.append(document.id)
             lengths.append(tokens.count)
+            totalLength += tokens.count
         }
-
-        self.ids = documents.map(\.id)
-        self.lengths = lengths
-        self.postings = postings
-        self.wordsByStart = Dictionary(grouping: postings.keys.filter(Self.canHaveForms)) { String($0.prefix(4)) }
-        self.averageLength = lengths.isEmpty ? 0 : Double(lengths.reduce(0, +)) / Double(lengths.count)
     }
 
     /// Lowercased, accent-folded alphanumeric tokens. Deliberately simple: no
