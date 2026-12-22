@@ -250,6 +250,10 @@ final class PipelinePersistenceTests: XCTestCase {
 
     func testPipelineStepDurationsReadNaturally() {
         XCTAssertEqual(AgentPipeline.durationLabel(0.84), "0.8 s")
+        // Carrying on from the third step keeps the two before it.
+        XCTAssertEqual(AgentPipeline.keeping(2, of: ["a", "b", "half"], count: 4, empty: ""), ["a", "b", "", ""])
+        XCTAssertEqual(AgentPipeline.keeping(0, of: ["a", "b"], count: 2, empty: ""), ["", ""])
+        XCTAssertEqual(AgentPipeline.keeping(0, of: [], count: 1, empty: ""), [""])
         XCTAssertEqual(AgentPipeline.durationLabel(9.94), "9.9 s")
         XCTAssertEqual(AgentPipeline.durationLabel(12.4), "12 s")
         XCTAssertEqual(AgentPipeline.durationLabel(59.4), "59 s")

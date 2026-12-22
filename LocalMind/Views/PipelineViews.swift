@@ -239,6 +239,9 @@ struct PipelineRunnerView: View {
     /// finished and append its last words to the new step outputs.
     @State private var activeRunID: UUID?
     @State private var runError: String?
+    /// The step a stopped or failed run got to. It can carry on from there:
+    /// running it all again repeated minutes of finished steps.
+    @State private var unfinishedStep: Int?
     @State private var runTask: Task<Void, Never>?
     @State private var confirmingClose = false
     @FocusState private var inputFocused: Bool
@@ -291,6 +294,7 @@ struct PipelineRunnerView: View {
                 if isRunning {
                     Button {
                         runTask?.cancel()
+                        unfinishedStep = currentStep
                         isRunning = false
                         currentStep = -1
                     } label: {
@@ -333,6 +337,15 @@ struct PipelineRunnerView: View {
 
             if hasOutput {
                 HStack {
+                    if let step = unfinishedStep, step > 0 {
+                        Button {
+                            run(from: step)
+                        } label: {
+                            Label("Carry on from step \(step + 1)", systemImage: "arrow.clockwise")
+                        }
+                        .disabled(aiManager.currentService == nil)
+                        .help("Keeps the steps before it and runs the rest")
+                    }
                     Spacer()
                     if finishedSuccessfully {
                         Button {
@@ -455,26 +468,30 @@ struct PipelineRunnerView: View {
         }
     }
 
-    private func run() {
+    /// Runs the steps from `start` on. Past the first, the ones before keep
+    /// what they wrote, and the request stays the one they worked on.
+    private func run(from start: Int = 0) {
         runTask?.cancel()
         runError = nil
-        stepOutputs = Array(repeating: "", count: pipeline.steps.count)
-        stepToolRuns = Array(repeating: [], count: pipeline.steps.count)
-        stepSources = Array(repeating: [], count: pipeline.steps.count)
-        stepInputs = Array(repeating: "", count: pipeline.steps.count)
-        stepStats = Array(repeating: nil, count: pipeline.steps.count)
-        stepReasoning = Array(repeating: nil, count: pipeline.steps.count)
+        unfinishedStep = nil
+        let count = pipeline.steps.count
+        stepOutputs = AgentPipeline.keeping(start, of: stepOutputs, count: count, empty: "")
+        stepToolRuns = AgentPipeline.keeping(start, of: stepToolRuns, count: count, empty: [])
+        stepSources = AgentPipeline.keeping(start, of: stepSources, count: count, empty: [])
+        stepInputs = AgentPipeline.keeping(start, of: stepInputs, count: count, empty: "")
+        stepStats = AgentPipeline.keeping(start, of: stepStats, count: count, empty: nil)
+        stepReasoning = AgentPipeline.keeping(start, of: stepReasoning, count: count, empty: nil)
         expandedInputs = []
         isRunning = true
-        let request = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        let request = start > 0 ? askedRequest : input.trimmingCharacters(in: .whitespacesAndNewlines)
         askedRequest = request
         let runID = UUID()
         activeRunID = runID
         let personalContext = ProfileStore.currentPersonalContext()
 
         runTask = Task {
-            var previousOutput = request
-            for (index, step) in pipeline.steps.enumerated() {
+            var previousOutput = start > 0 ? stepOutputs[start - 1] : request
+            for (index, step) in pipeline.steps.enumerated() where index >= start {
                 if Task.isCancelled || activeRunID != runID { break }
                 currentStep = index
 
@@ -585,6 +602,7 @@ struct PipelineRunnerView: View {
             // A step that failed part-way still has its thinking and the
             // "🔧 name" lines in it, which were copied and saved as output.
             stepOutputs = stepOutputs.map { ChatGenerationService.withoutToolMarkers($0.strippingThinkBlocks) }
+            if runError != nil { unfinishedStep = currentStep }
             currentStep = -1
             isRunning = false
         }

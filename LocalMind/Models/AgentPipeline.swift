@@ -73,6 +73,12 @@ extension AgentPipeline {
         return task.isEmpty ? query : String("\(task)\n\n\(query)".prefix(2_000))
     }
 
+    /// What the steps before `start` produced, with the ones from there on
+    /// blank: where a run that stopped part-way carries on.
+    nonisolated static func keeping<Value>(_ start: Int, of values: [Value], count: Int, empty: Value) -> [Value] {
+        (0..<count).map { $0 < start && $0 < values.count ? values[$0] : empty }
+    }
+
     /// "0.8 s", "12 s", "2 m 05 s": how long a step took.
     nonisolated static func durationLabel(_ seconds: TimeInterval) -> String {
         if seconds < 10 { return String(format: "%.1f s", max(0, seconds)) }

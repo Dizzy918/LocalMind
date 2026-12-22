@@ -125,6 +125,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- A pipeline that stopped or failed part-way can carry on from that step, instead of running every step again
 - The menu bar panel lets you choose the model with LM Studio and other servers too, not only with Ollama
 - Agent teams: Synthesize can be run again, and a verdict or synthesis that comes back empty says so. Long tool results in teams and pipelines are cut to what a model in LM Studio can read, as in chats.
 - Exporting a chat with a long title full of emoji no longer fails
