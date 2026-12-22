@@ -332,7 +332,7 @@ struct MemoryImporterSheet: View {
             }
         }
         .padding(AppTheme.Spacing.xl)
-        .frame(width: 640, height: 720)
+        .frame(width: 640, height: 600)
     }
 
     // MARK: Step 1 — Copy prompt
