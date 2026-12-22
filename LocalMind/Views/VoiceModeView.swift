@@ -321,11 +321,43 @@ struct ReadsAlong: View {
     let isOn: Bool
 
     var body: some View {
-        if isOn, generationService.isStreaming(conversationID) {
+        // Always something: an empty view's own modifiers don't run.
+        ZStack {
             Color.clear
-                .onChange(of: generationService.streamingText(conversationID), initial: true) { _, text in
-                    voiceManager.follow(text, isWhole: false)
-                }
+            if isOn, generationService.isStreaming(conversationID) {
+                Color.clear
+                    .onChange(of: generationService.streamingText(conversationID), initial: true) { _, text in
+                        voiceManager.follow(text, isWhole: false)
+                    }
+            }
         }
+    }
+}
+
+/// Reads the chat's answers as they come in, with Auto-read on. Its own
+/// view, as the chat's has all the modifiers the type checker takes.
+struct AutoReader: View {
+    let generationService: ChatGenerationService
+    let conversationID: UUID
+    let voiceManager: VoiceManager
+    let isOn: Bool
+
+    var body: some View {
+        ReadsAlong(generationService: generationService, conversationID: conversationID,
+                   voiceManager: voiceManager, isOn: isOn)
+            .onChange(of: generationService.isStreaming(conversationID)) { _, isStreaming in
+                guard !isStreaming else {
+                    voiceManager.startFollowing()
+                    return
+                }
+                // An answer that failed or was stopped has nothing more to
+                // read. A finished one is handed over first.
+                Task {
+                    try? await Task.sleep(for: .milliseconds(400))
+                    if !generationService.isStreaming(conversationID), voiceManager.isFollowing {
+                        voiceManager.stopFollowing()
+                    }
+                }
+            }
     }
 }

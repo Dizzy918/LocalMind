@@ -307,23 +307,6 @@ struct ChatView: View {
                 voiceManager.follow(last.content, isWhole: true)
             }
         }
-        .background {
-            ReadsAlong(generationService: generationService, conversationID: conversation.id,
-                       voiceManager: voiceManager, isOn: readsAnswersAloud && !showingVoiceMode)
-        }
-        .onChange(of: isStreaming) { _, streaming in
-            guard !showingVoiceMode else { return }
-            if streaming {
-                voiceManager.startFollowing()
-            } else {
-                // An answer that failed or was stopped has nothing more to
-                // read. A finished one is handed over first.
-                Task {
-                    try? await Task.sleep(for: .milliseconds(400))
-                    if !isStreaming, !showingVoiceMode, voiceManager.isFollowing { voiceManager.stopFollowing() }
-                }
-            }
-        }
         .onChange(of: pendingAttachments) { _, newValue in
             let key = DataStore.draftAttachmentsKey(for: conversation.id)
             if newValue.isEmpty || conversation.isTemporary {
@@ -1108,6 +1091,16 @@ struct ChatView: View {
     // MARK: - Messages Area
 
     private var messagesArea: some View {
+        messagesList
+            .background {
+                if !showingVoiceMode {
+                    AutoReader(generationService: generationService, conversationID: conversation.id,
+                               voiceManager: voiceManager, isOn: readsAnswersAloud)
+                }
+            }
+    }
+
+    private var messagesList: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: AppTheme.Spacing.xl) {
