@@ -28,6 +28,10 @@ struct KnowledgeBaseView: View {
     /// it. Reading a long scan takes minutes before any indexing begins, and
     /// nothing showed that anything was happening.
     @State private var importProgress: (file: Int, of: Int)?
+    /// The import ends after the file being added: a folder of thousands of
+    /// files dropped by mistake had to run to its end. Asked, not cancelled,
+    /// or that last file would be indexed only in part.
+    @State private var isStoppingImport = false
     @State private var isDropTargeted = false
     /// Outcome of the last rebuild, shown inline so a partial result is stated
     /// rather than looking like a clean success.
@@ -335,7 +339,14 @@ struct KnowledgeBaseView: View {
                 } else if let importProgress {
                     HStack(spacing: 6) {
                         ProgressView().controlSize(.small)
-                        Text(importProgress.of == 1 ? "Adding…" : "Adding \(importProgress.file) of \(importProgress.of)…")
+                        Text(importProgress.of == 0 ? "Looking…"
+                             : importProgress.of == 1 ? "Adding…" : "Adding \(importProgress.file) of \(importProgress.of)…")
+                            .monospacedDigit()
+                    }
+                } else if let rebuilding = store.rebuildProgress {
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        Text("Rebuilding \(rebuilding.document) of \(rebuilding.of)…")
                             .monospacedDigit()
                     }
                 } else if store.isIndexing {
@@ -349,6 +360,13 @@ struct KnowledgeBaseView: View {
             .fixedSize()
             .help("Add files or a folder; the arrow adds a web page")
             .disabled(store.isIndexing || isFetchingWebPage || importProgress != nil || !store.isAvailable)
+
+            if importProgress != nil {
+                Button("Stop") { isStoppingImport = true }
+                    .controlSize(.small)
+                    .disabled(isStoppingImport)
+                    .help("Stop after the file being added; the ones already in stay")
+            }
         }
     }
 
@@ -687,27 +705,24 @@ struct KnowledgeBaseView: View {
             return
         }
         importError = nil
-        // A folder's files are named by their path in it ("notes/2024/plan.md"):
-        // by file name alone, a second README.md replaced the first.
-        var files: [(url: URL, name: String)] = []
-        for url in urls {
-            let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
-            for file in DocumentImporter.collectSupportedFiles(from: [url]) {
-                let name = isFolder
-                    ? url.lastPathComponent + "/" + ComposerAttachment.relativePath(of: file, in: url)
-                    : file.lastPathComponent
-                files.append((file, name))
-            }
-        }
-        guard !files.isEmpty else {
-            importError = "Nothing LocalMind can read in that selection — it takes documents (PDF, Word, PowerPoint, Excel, EPUB, web pages, emails, subtitles, notebooks, text), images and code."
-            return
-        }
+        importProgress = (0, 0)
+        isStoppingImport = false
         Task {
+            KeepAwake.shared.jobStarted()
+            defer {
+                KeepAwake.shared.jobEnded()
+                importProgress = nil
+            }
+            // In the background: looking through a big folder froze the window.
+            let files = await Task.detached(priority: .userInitiated) { Self.namedFiles(in: urls) }.value
+            guard !files.isEmpty else {
+                importError = "Nothing LocalMind can read in that selection — it takes documents (PDF, Word, PowerPoint, Excel, EPUB, web pages, emails, subtitles, notebooks, text), images and code."
+                return
+            }
             var failures: [String] = []
             var anyAdded = false
-            defer { importProgress = nil }
             for (index, (url, name)) in files.enumerated() {
+                if isStoppingImport { break }
                 importProgress = (index + 1, files.count)
                 guard let text = await DocumentImporter.extractTextInBackground(from: url),
                       !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -726,6 +741,23 @@ struct KnowledgeBaseView: View {
                 importError = "Couldn't index \(failures.count) file\(failures.count == 1 ? "" : "s"): \(shown)\(failures.count > 3 ? "…" : "")"
             }
         }
+    }
+
+    /// The files to import from a selection, with the names they get. A
+    /// folder's are named by their path in it ("notes/2024/plan.md"): by file
+    /// name alone, a second README.md replaced the first.
+    nonisolated static func namedFiles(in urls: [URL]) -> [(url: URL, name: String)] {
+        var files: [(url: URL, name: String)] = []
+        for url in urls {
+            let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+            for file in DocumentImporter.collectSupportedFiles(from: [url]) {
+                let name = isFolder
+                    ? url.lastPathComponent + "/" + ComposerAttachment.relativePath(of: file, in: url)
+                    : file.lastPathComponent
+                files.append((file, name))
+            }
+        }
+        return files
     }
 
     private func handleDrop(_ providers: [NSItemProvider]) -> Bool {

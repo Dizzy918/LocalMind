@@ -380,6 +380,16 @@ final class DocumentCollectionTests: XCTestCase {
             .sorted()
         XCTAssertEqual(found, ["Notes/Sub/b.txt", "Notes/a.md", "Project/src/main.swift"])
     }
+
+    func testAFoldersFilesAreNamedByTheirPathAndAFileByItsName() {
+        let base: URL = root.resolvingSymlinksInPath()
+        let notes = base.appendingPathComponent("Notes")
+        let main = base.appendingPathComponent("Project/src/main.swift")
+        XCTAssertEqual(
+            KnowledgeBaseView.namedFiles(in: [notes, main]).map(\.name).sorted(),
+            ["Notes/Sub/b.txt", "Notes/a.md", "main.swift"]
+        )
+    }
 }
 
 final class TextDecodingTests: XCTestCase {

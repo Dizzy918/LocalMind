@@ -1021,6 +1021,9 @@ final class KnowledgeBaseStore {
     /// rebuild), so this counts them: a flag set by each and cleared by
     /// whichever finished first re-enabled the buttons mid-rebuild.
     private var indexingJobs = 0
+    /// How far a rebuild is. With a big library it takes many minutes, and
+    /// only said "Indexing…".
+    private(set) var rebuildProgress: (document: Int, of: Int)?
     /// True while a watched-folder sync pass is running.
     private(set) var isSyncing = false
     /// Folders whose supported files are auto-indexed and kept in sync.
@@ -1168,7 +1171,8 @@ final class KnowledgeBaseStore {
         }
 
         let documentID = UUID()
-        let pieces = EmbeddingService.chunk(text)
+        // In the background: splitting up a long book held up the window.
+        let pieces = await Task.detached(priority: .userInitiated) { EmbeddingService.chunk(text) }.value
         var provider: EmbeddingProvider?
         var produced: [KnowledgeChunk] = []
         // Embedding awaits, and meanwhile a rebuild can switch the store to
@@ -1434,6 +1438,7 @@ final class KnowledgeBaseStore {
         KeepAwake.shared.jobStarted()
         defer {
             indexingJobs -= 1
+            rebuildProgress = nil
             KeepAwake.shared.jobEnded()
         }
 
@@ -1449,12 +1454,14 @@ final class KnowledgeBaseStore {
         while !queue.isEmpty {
             for document in queue {
                 visited.insert(document.id)
+                rebuildProgress = (visited.count, max(documents.count, visited.count))
                 guard documents.contains(where: { $0.id == document.id }) else { continue } // deleted meanwhile
                 guard let text = await sourceText(for: document) else {
                     summary.failed += 1
                     continue
                 }
-                let produced = await target.embedPieces(EmbeddingService.chunk(text)).map {
+                let pieces = await Task.detached(priority: .userInitiated) { EmbeddingService.chunk(text) }.value
+                let produced = await target.embedPieces(pieces).map {
                     KnowledgeChunk(id: UUID(), documentID: document.id, text: $0.text, embedding: $0.vector)
                 }
                 guard !produced.isEmpty else {
@@ -1689,7 +1696,9 @@ final class KnowledgeBaseStore {
         }
         isSyncing = true
         savesDeferred = true
+        KeepAwake.shared.jobStarted()
         defer {
+            KeepAwake.shared.jobEnded()
             savesDeferred = false
             if hasUnsavedChanges { save() }
             isSyncing = false
