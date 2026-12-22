@@ -53,6 +53,26 @@ final class BackendDetectionTests: XCTestCase {
         XCTAssertFalse(manager.isCheckingAvailability)
     }
 
+    func testSettingsSaysWhyTheConfiguredServerDidNotConnect() async throws {
+        let locked = try ScriptedHTTPServer { _ in ScriptedHTTPServer.json(#"{"error":"unauthorized"}"#, status: 401) }
+        try locked.start()
+        servers.append(locked)
+        // Nothing listens on this port.
+        defaults.set("http://127.0.0.1:9", forKey: "openAIServerURL")
+        let manager = AIServiceManager(defaults: defaults)
+        await manager.detectAndConnect()
+        XCTAssertTrue(manager.configuredServerProblem?.contains("127.0.0.1:9") == true, manager.configuredServerProblem ?? "nil")
+
+        manager.openAIServerURL = locked.baseURL.absoluteString
+        await manager.detectAndConnect()
+        XCTAssertTrue(manager.configuredServerProblem?.contains("API token") == true, manager.configuredServerProblem ?? "nil")
+
+        manager.openAIServerURL = try address(model: "m1")
+        await manager.detectAndConnect()
+        XCTAssertNil(manager.configuredServerProblem)
+        XCTAssertEqual(manager.currentBackend, .openAICompatible)
+    }
+
     func testAnAgentsModelIsAskedForOnlyWhereItCanBe() async throws {
         defaults.set(try address(model: "m1"), forKey: "openAIServerURL")
         let manager = AIServiceManager(defaults: defaults)

@@ -899,6 +899,7 @@ final class AIServiceManager {
         // made while another backend was active.
         openAIService = nil
         otherBackendModels = [:]
+        if preferredBackend != .openAICompatible { configuredServerProblem = nil }
 
         // 1. Honour the user's explicit preference if the backend is reachable.
         if let preferred = preferredBackend {
@@ -926,7 +927,7 @@ final class AIServiceManager {
                 }
             case .openAICompatible:
                 if let service = createOpenAIService(),
-                   await probeConfigured(service) {
+                   await probeConfigured(service, isCurrent: isCurrent) {
                     await service.setModel(selectedOpenAIModel)
                     guard isCurrent() else { return }
                     openAIService = service
@@ -1025,8 +1026,10 @@ final class AIServiceManager {
     }
     
     /// Probes the user's configured server, noting when it wants a token.
-    private func probeConfigured(_ service: OpenAICompatibleService) async -> Bool {
+    private func probeConfigured(_ service: OpenAICompatibleService, isCurrent: () -> Bool) async -> Bool {
         let result = await service.probe()
+        // Entered since: what the old address answered says nothing now.
+        guard isCurrent() else { return false }
         configuredServerProblem = OpenAICompatibleService.baseURL(from: openAIServerURL).flatMap {
             OpenAICompatibleService.problem(result, backendName: openAIServerName, baseURL: $0, sentToken: service.sendsToken)
         }
