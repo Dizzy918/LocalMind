@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- The floating bubble has a copy button for its answer
 - Agent Team: **Open all as chat** keeps every answer, the verdict and the synthesis in one conversation
 - When nothing is connected but Ollama or LM Studio is installed, the status dot and Settings → Providers have a button that opens it, and first-run setup offers to open Ollama instead of downloading it again
 - Formulas a model writes in LaTeX read as formulas: `\(x^2 \leq \frac{a}{b}\)` shows as x² ≤ a/b, in the chat, exports, plain-text copies and read aloud. Copying an answer as Markdown keeps the LaTeX

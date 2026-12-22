@@ -23,6 +23,8 @@ struct BubbleView: View {
     /// Why the message wasn't sent, shown above the field until it can be.
     @State private var sendNotice: String?
     @State private var pickedConversationID: UUID?
+    /// The answer just copied, whose button says so for a moment.
+    @State private var copiedAnswerID: UUID?
 
     /// The chat picked, while it's the signed-in profile's. After switching
     /// profiles the bubble used to keep showing, and sending into, the last
@@ -65,6 +67,13 @@ struct BubbleView: View {
     /// once streaming finishes so the bubble is useful on its own.
     private var latestAnswer: String? {
         activeConversation?.messages.last(where: { $0.role == .assistant })?.content
+    }
+
+    /// The answer on show, once it's all there, for the copy button.
+    private var finishedAnswer: ChatMessage? {
+        guard !isStreaming, let last = activeConversation?.messages.last(where: { $0.role == .assistant }),
+              !last.isFailureNotice else { return nil }
+        return last
     }
 
     /// Conversations offered in the picker: the active profile's 20 most
@@ -113,6 +122,16 @@ struct BubbleView: View {
                 .frame(maxWidth: 200)
 
                 Spacer()
+
+                if let answer = finishedAnswer {
+                    HoverIconButton(
+                        systemName: copiedAnswerID == answer.id ? "checkmark" : "doc.on.doc",
+                        baseColor: copiedAnswerID == answer.id ? AppTheme.Colors.accentGreen : AppTheme.Colors.textSecondary,
+                        hoverColor: AppTheme.Colors.accentPrimary,
+                        helpText: copiedAnswerID == answer.id ? "Copied" : "Copy the answer",
+                        action: { copy(answer) }
+                    )
+                }
 
                 if selectedConversationID != nil {
                     HoverIconButton(
@@ -376,6 +395,18 @@ struct BubbleView: View {
         // context management, and tools for free, and the answer survives the
         // bubble being hidden (unlike the old inline stream that died on close).
         generationService.start(conversationID: targetConversation.id)
+    }
+
+    /// As the menu bar panel does: without the thinking, or a stopped
+    /// answer's note.
+    private func copy(_ answer: ChatMessage) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(ConversationExport.copiedText(of: answer).strippingThinkBlocks, forType: .string)
+        copiedAnswerID = answer.id
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            if copiedAnswerID == answer.id { copiedAnswerID = nil }
+        }
     }
 
     private func stopStreaming() {
