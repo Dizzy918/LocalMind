@@ -312,6 +312,7 @@ private struct ChatTabItem: View {
         .accessibilityAction { onSelect() }
         .accessibilityAction(named: "Close Tab") { onClose() }
         .accessibilityAction(named: "Close Other Tabs") { onCloseOthers?() }
+        .accessibilityAction(named: "Close Tabs to the Right") { onCloseToRight?() }
         .animation(AppTheme.Animations.tabHighlight, value: isActive)
         .help(tab.title)
         .onHover { hovering in

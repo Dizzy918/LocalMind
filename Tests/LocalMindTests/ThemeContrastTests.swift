@@ -35,7 +35,7 @@ final class ThemeContrastTests: XCTestCase {
         let texts: [(String, Color)] = [
             ("primary", Colors.textPrimary), ("secondary", Colors.textSecondary), ("tertiary", Colors.textTertiary),
             ("red", Colors.accentRed), ("orange", Colors.accentOrange), ("green", Colors.accentGreen),
-            ("online", Colors.statusOnline), ("offline", Colors.statusOffline)
+            ("online", Colors.statusOnline), ("offline", Colors.statusOffline), ("warning", Colors.statusWarning)
         ]
         let backgrounds: [(String, Color)] = [
             ("primary", Colors.backgroundPrimary), ("secondary", Colors.backgroundSecondary),

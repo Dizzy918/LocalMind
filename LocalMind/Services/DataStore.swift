@@ -651,8 +651,28 @@ final class DataStore {
         merged.messages = (target.messages + source.messages).sorted { $0.timestamp < $1.timestamp }
         merged.updatedAt = Date()
         saveConversation(merged)
+        // What was typed in the source but not sent goes along, unless the
+        // target has something waiting of its own. It used to be lost.
+        let movesDraft = !hasDraft(target.id) && hasDraft(source.id)
+        if movesDraft { moveDraft(from: source.id, to: target.id) }
         deleteConversation(source)
-        return MergeUndo(source: source, target: target, mergedMessageIDs: merged.messages.map(\.id))
+        return MergeUndo(source: source, target: target, mergedMessageIDs: merged.messages.map(\.id), movedDraft: movesDraft)
+    }
+
+    private static func draftKeys(for id: UUID) -> [String] {
+        [draftKey(for: id), draftAttachmentsKey(for: id), draftImageKey(for: id)]
+    }
+
+    private func hasDraft(_ id: UUID) -> Bool {
+        Self.draftKeys(for: id).contains { defaults.object(forKey: $0) != nil }
+    }
+
+    private func moveDraft(from source: UUID, to target: UUID) {
+        for (old, new) in zip(Self.draftKeys(for: source), Self.draftKeys(for: target)) {
+            guard let value = defaults.object(forKey: old) else { continue }
+            defaults.set(value, forKey: new)
+            defaults.removeObject(forKey: old)
+        }
     }
 
     /// The two chats as they were before a merge.
@@ -660,6 +680,8 @@ final class DataStore {
         let source: Conversation
         let target: Conversation
         let mergedMessageIDs: [UUID]
+        /// Whether the source's unsent message went to the target.
+        var movedDraft = false
     }
 
     /// Splits a merge back into its two chats — unless the merged chat has
@@ -672,6 +694,7 @@ final class DataStore {
               !conversations.contains(where: { $0.id == undo.source.id }) else { return false }
         restore(undo.target)
         restore(undo.source)
+        if undo.movedDraft { moveDraft(from: undo.target.id, to: undo.source.id) }
         return true
     }
 

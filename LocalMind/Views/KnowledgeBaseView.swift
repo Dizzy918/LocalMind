@@ -83,7 +83,7 @@ struct KnowledgeBaseView: View {
             if let importError {
                 Label(importError, systemImage: "exclamationmark.triangle")
                     .font(AppTheme.Typography.captionSecondary)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(AppTheme.Colors.statusOffline)
             }
         }
         .padding(AppTheme.Spacing.lg)

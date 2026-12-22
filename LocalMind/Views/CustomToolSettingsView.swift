@@ -132,7 +132,7 @@ struct AddCustomToolView: View {
                 if nameIsTaken {
                     Label("There's already a tool called \(trimmedName).", systemImage: "exclamationmark.triangle.fill")
                         .font(.caption)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(AppTheme.Colors.statusWarning)
                 }
                 
                 HStack {

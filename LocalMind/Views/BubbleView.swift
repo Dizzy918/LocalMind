@@ -258,7 +258,7 @@ struct BubbleView: View {
     private func screenshotNoticeView(_ notice: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: AppTheme.Spacing.sm) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
+                .foregroundStyle(AppTheme.Colors.statusWarning)
                 .accessibilityHidden(true)
             Text(notice)
                 .font(AppTheme.Typography.caption)

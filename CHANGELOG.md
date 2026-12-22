@@ -125,6 +125,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Merging a chat into another brings along what you'd typed in it but not sent
+- Warnings and errors in orange, red and green are readable in light mode
 - Code in a web page, e-book or HTML email keeps its indentation when it's added
 - Closing Agent Team or a pipeline (Esc does it) asks first when there are answers that would be lost
 - A pipeline that failed or was stopped part-way can be opened as a chat, with the steps that finished

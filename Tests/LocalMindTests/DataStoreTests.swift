@@ -74,6 +74,30 @@ final class DataStoreTests: XCTestCase {
         XCTAssertFalse(dataStore.undoMerge(undo), "already split")
     }
 
+    func testMergingBringsAlongWhatWasntSent() throws {
+        let suite = "LocalMindTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = DataStore(baseDirectoryOverride: testDir, defaults: defaults)
+        let source = Conversation(title: "Source", messages: [ChatMessage(role: .user, content: "a")])
+        let target = Conversation(title: "Target", messages: [ChatMessage(role: .user, content: "b")])
+        store.saveConversation(source)
+        store.saveConversation(target)
+        let sourceKey = DataStore.draftKey(for: source.id), targetKey = DataStore.draftKey(for: target.id)
+        defaults.set("half a thought", forKey: sourceKey)
+
+        let undo = try XCTUnwrap(store.mergeConversation(source, into: target))
+        XCTAssertEqual(defaults.string(forKey: targetKey), "half a thought")
+        XCTAssertTrue(store.undoMerge(undo))
+        XCTAssertEqual(defaults.string(forKey: sourceKey), "half a thought")
+        XCTAssertNil(defaults.string(forKey: targetKey))
+
+        // A draft of the target's own stays.
+        defaults.set("mine", forKey: targetKey)
+        XCTAssertNotNil(store.mergeConversation(source, into: target))
+        XCTAssertEqual(defaults.string(forKey: targetKey), "mine")
+    }
+
     func testAMergeIsntUndoneOnceTheMergedChatHasMoved() throws {
         let source = Conversation(title: "Source", messages: [ChatMessage(role: .user, content: "a")])
         let target = Conversation(title: "Target", messages: [ChatMessage(role: .user, content: "b")])

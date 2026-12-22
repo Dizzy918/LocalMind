@@ -892,7 +892,7 @@ struct HotkeyRecorderRow: View {
             if refused {
                 Label("\(currentDescription) is taken by macOS or another app. Pick another shortcut.", systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(AppTheme.Colors.statusWarning)
             }
         }
     }

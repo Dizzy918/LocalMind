@@ -552,12 +552,12 @@ struct ChatView: View {
                 )
                 Text(tokenCountLabel)
                     .font(AppTheme.Typography.captionSecondary)
-                    .foregroundStyle(contextNote == nil ? AppTheme.Colors.textTertiary : Color.orange)
+                    .foregroundStyle(contextNote == nil ? AppTheme.Colors.textTertiary : AppTheme.Colors.statusWarning)
                     .padding(.horizontal, AppTheme.Spacing.sm)
                     .padding(.vertical, 2)
                     .background {
                         Capsule()
-                            .fill(contextNote == nil ? AppTheme.Colors.backgroundTertiary.opacity(0.6) : Color.orange.opacity(0.12))
+                            .fill(contextNote == nil ? AppTheme.Colors.backgroundTertiary.opacity(0.6) : AppTheme.Colors.statusWarning.opacity(0.12))
                     }
                     .help(contextNote ?? "Approximate token count for this conversation")
             }

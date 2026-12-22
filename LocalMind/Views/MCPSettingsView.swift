@@ -259,7 +259,7 @@ struct CatalogEntryRow: View {
                 if let hint = entry.setupHint {
                     Label(hint, systemImage: "info.circle")
                         .font(.system(size: 10))
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(AppTheme.Colors.statusWarning)
                         .padding(.top, 2)
                 }
                 // Setup notes send people to the server's own instructions.
@@ -276,7 +276,7 @@ struct CatalogEntryRow: View {
             if isInstalled {
                 Label("Installed", systemImage: "checkmark.circle.fill")
                     .font(AppTheme.Typography.caption)
-                    .foregroundStyle(.green)
+                    .foregroundStyle(AppTheme.Colors.statusOnline)
             } else {
                 Button(entry.needsSetup ? "Set Up…" : "Install", action: onInstall)
                     .buttonStyle(.borderedProminent)
@@ -337,13 +337,13 @@ struct MCPServerRowView: View {
                 if case .failed(let message) = state {
                     Text(message)
                         .font(.system(size: 11))
-                        .foregroundStyle(.red)
+                        .foregroundStyle(AppTheme.Colors.statusOffline)
                         .lineLimit(2)
                 }
                 if let oauthError {
                     Text(oauthError)
                         .font(.system(size: 11))
-                        .foregroundStyle(.red)
+                        .foregroundStyle(AppTheme.Colors.statusOffline)
                         .lineLimit(2)
                 }
             }

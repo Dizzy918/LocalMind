@@ -249,7 +249,7 @@ struct OnboardingView: View {
             if let pullError = pull.errorMessage {
                 Text(pullError)
                     .font(.system(size: 11))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(AppTheme.Colors.statusOffline)
             }
         }
     }

@@ -102,6 +102,10 @@ enum AppTheme {
             light: NSColor(srgbRed: 0.78, green: 0.13, blue: 0.13, alpha: 1),
             dark: NSColor(srgbRed: 0.95, green: 0.35, blue: 0.35, alpha: 1)
         )
+        static let statusWarning = adaptiveColor(
+            light: NSColor(srgbRed: 0.65, green: 0.3, blue: 0, alpha: 1),
+            dark: NSColor(srgbRed: 1, green: 0.62, blue: 0.2, alpha: 1)
+        )
         static let statusChecking = adaptiveColor(light: NSColor(white: 0.4, alpha: 1.0), dark: NSColor(white: 0.6, alpha: 1.0))
     }
     
