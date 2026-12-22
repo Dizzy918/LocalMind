@@ -102,15 +102,17 @@ nonisolated enum ToolResultFitting {
 
     /// A note for the servers' settings when describing the tools takes more
     /// than a third of what the model reads at once. nil while it doesn't, or
-    /// for a server whose window LocalMind can't know.
-    static func toolsNote(count: Int, tokens: Int, window: Int, backend: AIBackend) -> String? {
+    /// for a server that doesn't say how much its model reads.
+    static func toolsNote(count: Int, tokens: Int, window: Int, backend: AIBackend, isWindowKnown: Bool = true) -> String? {
         let window = backend == .appleFoundationModels ? min(window, AppleIntelligence.contextWindow) : window
-        guard backend == .ollama || backend == .appleFoundationModels, count > 0, tokens > window / 3 else { return nil }
+        guard backend != .none, isWindowKnown, count > 0, tokens > window / 3 else { return nil }
         let size = ComposerAttachment.roundedThousands(tokens)
         let whole = ComposerAttachment.roundedThousands(window)
-        let advice = backend == .ollama
-            ? "Turn off the ones you don't use, or raise the context window in Settings → Chat."
-            : "Turn off the ones you don't use."
+        let advice = switch backend {
+        case .ollama: "Turn off the ones you don't use, or raise the context window in Settings → Chat."
+        case .openAICompatible: "Turn off the ones you don't use, or load the model with a longer context in its server."
+        default: "Turn off the ones you don't use."
+        }
         return "Describing \(count == 1 ? "this tool" : "these \(count) tools") to the model takes about \(size) of the \(whole) tokens it reads at once, which leaves less for your chat. \(advice)"
     }
 

@@ -37,7 +37,8 @@ struct MCPSettingsView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 } else if let note = ToolResultFitting.toolsNote(
                     count: mcpService.availableTools.count, tokens: toolTokens,
-                    window: aiManager.contextWindow, backend: aiManager.currentBackend
+                    window: aiManager.contextWindow, backend: aiManager.currentBackend,
+                    isWindowKnown: aiManager.knownWindow(of: nil) != nil
                 ) {
                     Label(note, systemImage: "exclamationmark.triangle")
                         .font(AppTheme.Typography.captionSecondary)
