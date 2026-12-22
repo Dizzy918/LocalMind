@@ -139,6 +139,9 @@ struct AgentTeamView: View {
                 isRunning ? "Stop the agents and close?" : "Close without keeping these answers?",
                 isPresented: $confirmingClose
             ) {
+                if !isRunning, !isJudging, !isSynthesizing {
+                    Button("Open All as Chat") { openAllAsChat() }
+                }
                 Button(isRunning ? "Stop and Close" : "Close", role: .destructive) { onClose() }
                 Button("Cancel", role: .cancel) {}
             } message: {
@@ -431,6 +434,13 @@ struct AgentTeamView: View {
                     .help("Combine all answers into one, resolving disagreements")
                 }
                 Spacer()
+                Button {
+                    openAllAsChat()
+                } label: {
+                    Label("Open all as chat", systemImage: "bubble.left.and.text.bubble.right")
+                }
+                .disabled(isJudging || isSynthesizing)
+                .help("Save the question, every answer, the verdict and the synthesis as one conversation")
             }
 
             if !verdictText.isEmpty || isJudging {
@@ -827,6 +837,48 @@ struct AgentTeamView: View {
         dataStore.saveConversation(conversation)
         NotificationCenter.default.post(name: .openConversation, object: conversation.id)
         onClose()
+    }
+
+    /// Everything on screen as one conversation. A synthesis or a verdict
+    /// could only be copied, and opening one answer closed the others.
+    private func openAllAsChat() {
+        let answers = runAgents.compactMap { agent -> (agent: Agent, text: String, details: AnswerDetails)? in
+            guard let run = runs[agent.id], !run.text.isEmpty else { return nil }
+            return (agent, run.text, run.details)
+        }
+        guard !answers.isEmpty else { return }
+        let conversation = Self.conversation(
+            question: askedQuestion, answers: answers, verdict: verdictText, synthesis: synthesisText
+        )
+        dataStore.saveConversation(conversation)
+        NotificationCenter.default.post(name: .openConversation, object: conversation.id)
+        onClose()
+    }
+
+    static func conversation(
+        question: String,
+        answers: [(agent: Agent, text: String, details: AnswerDetails)],
+        verdict: String,
+        synthesis: String
+    ) -> Conversation {
+        var messages = [ChatMessage(role: .user, content: question)]
+        for answer in answers {
+            var reply = ChatMessage(role: .assistant, content: answer.text)
+            reply.details = answer.details
+            reply.agentName = answer.agent.name
+            reply.agentEmoji = answer.agent.emoji
+            messages.append(reply)
+        }
+        for (name, text) in [("Moderator", verdict), ("Synthesis", synthesis)] where !text.isEmpty {
+            var reply = ChatMessage(role: .assistant, content: text)
+            reply.agentName = name
+            messages.append(reply)
+        }
+        return Conversation(
+            title: Conversation.provisionalTitle(from: question) ?? "Agent Team",
+            messages: messages,
+            toolType: .chat
+        )
     }
 
     private func copyToPasteboard(_ text: String) {

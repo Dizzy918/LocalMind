@@ -11,6 +11,24 @@ import XCTest
 
 final class AgentTests: XCTestCase {
 
+    @MainActor
+    func testATeamsWholeRunOpensAsOneChat() {
+        var details = AnswerDetails()
+        details.modelUsed = "qwen3:8b"
+        let writer = Agent(name: "Writer", emoji: "✍️", systemPrompt: "Write.")
+        let critic = Agent(name: "Critic", emoji: "🧐", systemPrompt: "Judge.")
+        let conversation = AgentTeamView.conversation(
+            question: "Is tea better than coffee?",
+            answers: [(writer, "Tea.", details), (critic, "Coffee.", AnswerDetails())],
+            verdict: "",
+            synthesis: "Both."
+        )
+        XCTAssertEqual(conversation.messages.map(\.content), ["Is tea better than coffee?", "Tea.", "Coffee.", "Both."])
+        XCTAssertEqual(conversation.messages.map(\.agentName), [nil, "Writer", "Critic", "Synthesis"])
+        XCTAssertEqual(conversation.messages[1].modelUsed, "qwen3:8b")
+        XCTAssertEqual(conversation.title, Conversation.provisionalTitle(from: "Is tea better than coffee?"))
+    }
+
     func testDuplicateNamesAreSpottedIgnoringCaseAndSpaces() {
         let others = ["Researcher", " Writer "]
         XCTAssertTrue(Agent.isName("researcher", takenAmong: others))
