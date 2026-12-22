@@ -132,6 +132,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Worked maths reads as it should when a model writes it in `align` with no `$$` around it, puts `\boxed{…}` straight into a sentence, or leaves a space inside the dollar signs. Matrices in a sentence stay on its line: (1, 2; 3, 4).
 - The first question to a large knowledge base after opening the app no longer waits seconds while its words are listed.
 - Asking about code finds it by the words in its names: "calendar feed" finds `parseCalendarFeed`.
 - Searching your documents finds the right passage more often: a question that names a document ("the 2024 lease") favours that one, "invoices" finds "invoice", and Arabic words are found with or without their "the". Questions to a large knowledge base are answered sooner as well.

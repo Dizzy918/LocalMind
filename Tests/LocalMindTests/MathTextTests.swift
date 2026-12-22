@@ -119,4 +119,50 @@ final class MathTextTests: XCTestCase {
         XCTAssertEqual(MathText.plain(in: #"$a \nmid b, A \not\subset B, \sum_{\substack{i<n \\ j>0}} \acute{e}$"#),
                        "a ∤ b, A ⊄ B, ∑_(i<n, j>0) é")
     }
+
+    /// Worked maths often has its steps in "align" with no "$$" around it.
+    func testSteppedWorkingNeedsNoDollars() {
+        let text = #"""
+        We get \begin{align*}
+        2x + 3 &= 7 \\
+        x &= \boxed{2}.
+        \end{align*}Now check it.
+        """#
+        XCTAssertEqual(MathText.plain(in: text), "We get \n2x + 3 = 7\nx = 2.\nNow check it.")
+        XCTAssertEqual(MathText.plain(in: #"So \begin{align}x &= 1.\end{align}Then"#), "So x = 1. Then")
+        XCTAssertEqual(MathText.plain(in: #"\begin{array}{c|c} a & b \\ \hline 1 & 2 \end{array}"#), "a \u{2003} b\n1 \u{2003} 2")
+        for other in [#"\begin{itemize} \item x \end{itemize}"#, #"\begin{align} never closed"#, #"\begin"#, #"\begin{"#, #"`\begin{align}x\end{align}`"#] {
+            XCTAssertEqual(MathText.plain(in: other), other)
+        }
+    }
+
+    func testTheFinalAnswerIsReadWithoutDollars() {
+        XCTAssertEqual(MathText.plain(in: #"The answer is \boxed{\frac{1}{2}}."#), "The answer is 1/2.")
+        XCTAssertEqual(MathText.plain(in: #"\boxed{never closed"#), #"\boxed{never closed"#)
+        XCTAssertEqual(MathText.plain(in: #"\boxed{\"#), #"\boxed{\"#)
+    }
+
+    func testMatricesInASentenceStayOnItsLine() {
+        XCTAssertEqual(MathText.plain(in: #"Take $\begin{pmatrix} 1 \\ 2 \end{pmatrix}$ and $\begin{pmatrix} a & b \\ c & d \\ \end{pmatrix}$."#),
+                       "Take (1; 2) and (a, b; c, d).")
+        XCTAssertEqual(MathText.plain(in: #"\[\begin{bmatrix} 1 & 2 \end{bmatrix} \begin{bmatrix} 3 \\ 4 \end{bmatrix} = 11\]"#), "[1, 2] [3; 4] = 11")
+        XCTAssertEqual(MathText.plain(in: #"\[A = \begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}.\]"#), "A = (1 \u{2003} 2\n3 \u{2003} 4).")
+    }
+
+    func testDollarsWithSpacesOrWordsBesideThem() {
+        let written = [
+            #"Compute $ \frac{1}{31} \div 2 $."#: "Compute 1/31 ÷ 2.",
+            "so $\\angle\nC=40^\\circ$ here": "so ∠C=40° here",
+            #"90$\%$ of 5$\pi$"#: "90% of 5π",
+            #"had $\$ 9$ left, or $\$20$"#: "had $9 left, or $20",
+            #"less than $111,\! 111$ and $(0,0)\,$"#: "less than 111, 111 and (0,0)",
+            #"cards ($\spadesuit$ or $\heartsuit$s)"#: "cards (♠ or ♥s)",
+            #"${5 \choose 2} = {a+b \over 2}$"#: "(5 choose 2) = (a+b)/2",
+            #"\[-6<3x<-2\]"#: "-6<3x<-2",
+        ]
+        for (source, expected) in written { XCTAssertEqual(MathText.plain(in: source), expected, source) }
+        for price in ["$5 and 10$ more", "costs $ 5 or 6 $ today", "US$ and A$\nor $x", "from $HOME to $PATH", #"\[x\] and \[some text\]"#, "a $\n\n\\pi$"] {
+            XCTAssertEqual(MathText.plain(in: price), price)
+        }
+    }
 }

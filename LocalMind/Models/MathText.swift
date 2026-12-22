@@ -33,7 +33,7 @@ nonisolated enum MathText {
     }
 
     private static func mayHoldMath(_ text: String) -> Bool {
-        text.contains("$") || text.contains("\\(") || text.contains("\\[")
+        text.contains("$") || text.contains("\\(") || text.contains("\\[") || text.contains("\\begin{") || text.contains("\\boxed{")
     }
 
     // MARK: - Finding formulas
@@ -45,6 +45,8 @@ nonisolated enum MathText {
         case parenthesis
         /// `\[…\]` and `$$…$$`, on lines of their own as a rule.
         case display
+        /// `\begin{align}…\end{align}` or `\boxed{…}`, with nothing around it.
+        case environment
     }
 
     /// The most characters one formula runs to, so an opening mark that's
@@ -80,6 +82,11 @@ nonisolated enum MathText {
                         take(formula, upTo: end + 2)
                         continue
                     }
+                }
+                if opening == "b", let end = endOfEnvironment(in: characters, from: index),
+                   let formula = written(characters, index..<end, delimiter: .environment, openedAt: index) {
+                    take(formula, upTo: end)
+                    continue
                 }
                 // Any other escape, such as "\$", is Markdown's.
                 prose.append(character)
@@ -139,23 +146,90 @@ nonisolated enum MathText {
         return nil
     }
 
+    /// Where the formula that `\begin{…}` at `start` opens ends, or nil when
+    /// it opens something else. LaTeX needs no `$$` around these, and models
+    /// that write steps under one another often leave them out: the whole
+    /// working used to show as it was written.
+    /// The same goes for the box around a final answer.
+    private static func endOfEnvironment(in characters: [Character], from start: Int) -> Int? {
+        if characters[start...].starts(with: "\\boxed{") {
+            var open = 0
+            var index = start + 6
+            while index < min(characters.count, start + longestFormula) {
+                if characters[index] == "\\" { index += 1 } else if characters[index] == "{" { open += 1 } else if characters[index] == "}" { open -= 1 }
+                index += 1
+                if open == 0 { return min(index, characters.count) }
+            }
+            return nil
+        }
+        func name(after command: String, at position: Int) -> (name: String, end: Int)? {
+            let opening = Array(command + "{")
+            guard characters[position...].starts(with: opening) else { return nil }
+            let first = position + opening.count
+            guard let close = characters[first...].prefix(20).firstIndex(of: "}") else { return nil }
+            return (String(characters[first..<close]), close + 1)
+        }
+        guard let opened = name(after: "\\begin", at: start), environments.contains(opened.name) else { return nil }
+        var depth = 1
+        var index = opened.end
+        let limit = min(characters.count, start + longestFormula)
+        while index < limit {
+            guard characters[index] == "\\" else {
+                index += 1
+                continue
+            }
+            if let inner = name(after: "\\begin", at: index), inner.name == opened.name {
+                depth += 1
+                index = inner.end
+            } else if let inner = name(after: "\\end", at: index), inner.name == opened.name {
+                depth -= 1
+                index = inner.end
+                if depth == 0 { return index }
+            } else {
+                index += 2
+            }
+        }
+        return nil
+    }
+
+    /// What holds a formula by itself, starred or not.
+    private static let environments = Set([
+        "align", "aligned", "alignat", "alignedat", "flalign", "equation", "gather", "gathered", "multline", "eqnarray",
+        "split", "cases", "dcases", "rcases", "array", "tabular", "matrix", "pmatrix", "bmatrix", "Bmatrix", "vmatrix", "Vmatrix",
+    ].flatMap { [$0, $0 + "*"] })
+
     /// The `$` that closes the one at `start`, or nil when that's money, a
-    /// shell variable, or just a `$`: a formula has no space inside its marks
-    /// and touches no word or number outside them.
+    /// shell variable, or just a `$`. Only a formula with a LaTeX command in
+    /// it has a space inside its marks or goes on to the next line, or, as in
+    /// "20$\%$ of 5$\pi$", touches a word or number outside them.
     private static func closingDollar(in characters: [Character], from start: Int) -> Int? {
         func isWord(_ position: Int) -> Bool {
             guard characters.indices.contains(position) else { return false }
             return characters[position].isLetter || characters[position].isNumber || characters[position] == "$"
         }
-        guard !isWord(start - 1), start + 1 < characters.count, !characters[start + 1].isWhitespace else { return nil }
+        guard start + 1 < characters.count else { return nil }
+        var hasCommand = false
+        var isLoose = characters[start + 1].isWhitespace
+        let touchesWord = isWord(start - 1)
+        if isLoose, touchesWord { return nil }
         var index = start + 1
-        while index < characters.count, !characters[index].isNewline, index - start < 300 {
+        while index < characters.count, index - start < 300 {
             if characters[index] == "\\" {
+                if index + 1 < characters.count, (characters[index + 1].isASCII && characters[index + 1].isLetter) || characters[index + 1] == "%" { hasCommand = true }
                 index += 2
                 continue
             }
+            if characters[index].isNewline {
+                // A blank line ends the paragraph, and the formula with it.
+                guard index + 1 < characters.count, !characters[index + 1].isNewline else { return nil }
+                isLoose = true
+            }
             if characters[index] == "$" {
-                return characters[index - 1].isWhitespace || isWord(index + 1) || index == start + 1 ? nil : index
+                if characters[index - 1].isWhitespace { isLoose = true }
+                guard index > start + 1, characters.count == index + 1 || characters[index + 1] != "$" else { return nil }
+                let touches = touchesWord || isWord(index + 1)
+                if hasCommand { return isLoose && touches ? nil : index }
+                return isLoose || touches ? nil : index
             }
             index += 1
         }
@@ -177,44 +251,81 @@ nonisolated enum MathText {
             source = source.replacingOccurrences(of: #"\n[ \t]*(>[ \t]?)+"#, with: "\n", options: .regularExpression)
         }
 
-        var reader = Reader(source)
+        // The rows of a matrix go under one another only where nothing
+        // follows them. In a sentence, or a product of two, each matrix used
+        // to begin on the last one's last line.
+        let isInline = delimiter == .dollar || delimiter == .parenthesis
+        let isMatrixLast = source.components(separatedBy: "\\begin{").count == 2
+            && source.range(of: #"matrix\}[\s.,;}]*$"#, options: .regularExpression) != nil
+        var reader = Reader(source, flatMatrices: isInline || !isMatrixLast)
         let converted = tidied(reader.sequence())
         // An inline one it can't read might not be a formula: "\(\d+\)".
-        if reader.metUnknown, delimiter != .display { return nil }
+        if reader.metUnknown, isInline { return nil }
         guard !converted.isEmpty else { return nil }
-        return converted.replacingOccurrences(of: "\n", with: "\n" + margin)
+        let formula = converted.replacingOccurrences(of: "\n", with: "\n" + margin)
+        let closing = delimiter == .environment ? 0 : delimiter == .dollar ? 1 : 2
+        let after = characters[(range.upperBound + closing)...].prefix { !$0.isNewline }
+        guard converted.contains("\n") else {
+            // "…= 9.\end{align}Now", with the line between them gone.
+            return formula + (!isInline && (after.first?.isLetter == true || after.first?.isNumber == true) ? " " : "")
+        }
+        // One of several lines stands apart from the sentence it's in. Its
+        // first line used to follow on from the words before it.
+        let before = String(characters[lineStart..<start])
+        let isInSentence = before.range(of: #"^[\s>]*([-*+]|\d+[.)])?\s*$"#, options: .regularExpression) == nil
+        let goesOn = after.first { !$0.isWhitespace }.map { !".,;:!?)".contains($0) } ?? false
+        return (isInSentence ? "\n" + margin : "") + formula + (goesOn ? "\n" + margin : "")
     }
 
     private static func looksLikeMath(_ source: String, delimiter: Delimiter) -> Bool {
         let content = source.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !content.isEmpty else { return false }
         if delimiter == .dollar, content.contains(where: { "€£¥".contains($0) }) { return false }
-        if content.range(of: #"\\[A-Za-z{|]"#, options: .regularExpression) != nil { return true }
+        if content.range(of: #"\\[A-Za-z{}|]"#, options: .regularExpression) != nil { return true }
         // Words make it a sentence between two prices: "$5 now or 10$".
         if delimiter != .display,
            content.range(of: #"[A-Za-z]{4,}|\b(or|and|to|for|the|is|of|per|vs|now|but)\b"#, options: .regularExpression) != nil { return false }
         if content.contains(where: { "^_=".contains($0) }) { return true }
         // "\[x\]" is a box someone didn't want ticked.
-        guard delimiter != .display else { return false }
+        guard delimiter != .display else {
+            return content.range(of: #"[A-Za-z]{3}"#, options: .regularExpression) == nil
+                && content.range(of: #"[0-9A-Za-z)] ?[<>+/-] ?[0-9A-Za-z(-]"#, options: .regularExpression) != nil
+        }
         // "n", "x + 1", "f(x)", but not "\(optional\)".
         // "100\%", with the escape a formula needs, and "1{,}000", with its
         // comma kept from being a list's.
-        let bare = content.replacingOccurrences(of: "\\%", with: "").replacingOccurrences(of: "{,}", with: ",")
+        // "\$20" is a price written as a formula, and "\," a thin space.
+        let bare = content.replacingOccurrences(of: #"\\[%$#&,;:! ]"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: "{,}", with: ",")
         return content.count <= 40
             && bare.allSatisfy { ($0.isASCII && ($0.isLetter || $0.isNumber)) || " +-*/<>|,.'()!:".contains($0) }
     }
 
     // MARK: - Writing them out
 
+    /// Made once: a page of working has hundreds of lines to go over.
+    private static let extraSpaces: [(pattern: NSRegularExpression, replacement: String)] = [
+        (" {2,}", " "),
+        (#"(?<=[(\[⟨⌊⌈]) |(?<=[∂∇∀∃∄¬∠]) (?![×·])| (?=[)\],;⟩⌋⌉])"#, ""),
+        // The row after a matrix's last "\\".
+        (#"; *(?=[)\]}|‖])"#, ""),
+        // "$20", from "\$ 20".
+        (#"(?<=\$) (?=\d)"#, ""),
+        // A sign in front of a number, not between two.
+        (#"(^\s*|[(=,]\s*)([±∓]) "#, "$1$2"),
+    ].compactMap { pattern, replacement in
+        (try? NSRegularExpression(pattern: pattern)).map { ($0, replacement) }
+    }
+
     /// Runs of spaces as one, none just inside brackets, and no blank lines.
     private static func tidied(_ text: String) -> String {
         text.components(separatedBy: "\n")
             .map { line in
-                line.replacingOccurrences(of: " {2,}", with: " ", options: .regularExpression)
-                    .replacingOccurrences(of: #"(?<=[(\[⟨⌊⌈]) |(?<=[∂∇∀∃∄¬∠]) (?![×·])| (?=[)\],⟩⌋⌉])"#, with: "", options: .regularExpression)
-                    // A sign in front of a number, not between two.
-                    .replacingOccurrences(of: #"(^\s*|[(=,]\s*)([±∓]) "#, with: "$1$2", options: .regularExpression)
-                    .trimmingCharacters(in: .whitespaces)
+                extraSpaces.reduce(line) { line, rule in
+                    rule.pattern.stringByReplacingMatches(
+                        in: line, range: NSRange(line.startIndex..., in: line), withTemplate: rule.replacement)
+                }
+                .trimmingCharacters(in: .whitespaces)
             }
             .filter { !$0.isEmpty }
             .joined(separator: "\n")
@@ -250,7 +361,15 @@ nonisolated enum MathText {
         /// Whether the command just read was the name of a function.
         private var wroteName = false
 
-        init(_ text: String) { source = Array(text) }
+        /// Whether the rows of a matrix go on one line: "(a, b; c, d)".
+        private let flatMatrices: Bool
+
+        init(_ text: String, flatMatrices: Bool = false) {
+            source = Array(text)
+            self.flatMatrices = flatMatrices
+        }
+
+        private var isInFlatMatrix: Bool { flatMatrices && environments.last?.hasSuffix("matrix") == true }
 
         private var next: Character? { index < source.count ? source[index] : nil }
 
@@ -264,6 +383,14 @@ nonisolated enum MathText {
                 }
                 switch character {
                 case "\\":
+                    if let sign = infix(), depth < 30 {
+                        depth += 1
+                        defer { depth -= 1 }
+                        index += sign.count + 1
+                        let top = result.trimmingCharacters(in: .whitespaces)
+                        let bottom = sequence(until: closing).trimmingCharacters(in: .whitespaces)
+                        return sign == "over" ? MathText.fraction(top, bottom) : "(\(top) choose \(bottom))"
+                    }
                     wroteName = false
                     let written = command()
                     // "n log n", not "nlog n".
@@ -282,10 +409,12 @@ nonisolated enum MathText {
                 case "&":
                     index += 1
                     // Columns of a matrix, or where lines are to line up.
-                    if let environment = environments.last, MathText.tabular.contains(environment) { result += "\u{2003}" }
+                    if isInFlatMatrix { result += ", " } else if let environment = environments.last, MathText.tabular.contains(environment) { result += "\u{2003}" }
                 case "'":
                     index += 1
                     result += "′"
+                case "$" where environments.last == "tabular":
+                    index += 1
                 case "~", "\n", "\r\n", "\t":
                     index += 1
                     result += " "
@@ -295,6 +424,16 @@ nonisolated enum MathText {
                 }
             }
             return result
+        }
+
+        /// "over" or "choose" when that's the command next, which stands
+        /// between what it's about: "{a \over b}".
+        private func infix() -> String? {
+            ["over", "choose"].first { name in
+                let end = index + 1 + name.count
+                return source[(index + 1)...].starts(with: name)
+                    && (end >= source.count || !(source[end].isASCII && source[end].isLetter))
+            }
         }
 
         /// The next argument: a group in braces, a command or one character.
@@ -354,7 +493,7 @@ nonisolated enum MathText {
                 case "\\":
                     // "\\[4pt]": the space after a line.
                     if next == "[", let end = source[index...].prefix(12).firstIndex(of: "]") { index = end + 1 }
-                    return "\n"
+                    return isInFlatMatrix ? "; " : "\n"
                 case ",", ";", ":", " ", "\n", ">": return " "
                 case "!", "/", "(", ")", "[", "]": return ""
                 case "|": return "‖"
@@ -384,10 +523,10 @@ nonisolated enum MathText {
                 }
                 let content = argument().trimmingCharacters(in: .whitespaces)
                 return root + (MathText.isSingleTerm(content) ? content : "(\(content))")
-            case "text", "textbf", "textit", "textrm", "textsf", "texttt", "mbox":
+            case "text", "textnormal", "emph", "textbf", "textit", "textrm", "textsf", "texttt", "mbox":
                 return rawArgument()
             case "mathrm", "mathbf", "mathit", "mathsf", "mathtt", "mathcal", "mathscr", "mathfrak",
-                 "boldsymbol", "bm", "boxed", "underline", "fbox", "phantom",
+                 "boldsymbol", "bm", "pmb", "bold", "boxed", "overleftrightarrow", "overleftarrow", "underline", "fbox", "overparen",
                  "cancel", "bcancel", "xcancel", "mathop", "mathrel", "mathbin", "mathord":
                 return argument()
             case "underbrace", "overbrace":
@@ -397,6 +536,42 @@ nonisolated enum MathText {
                 guard next == "_" || next == "^" else { return content }
                 index += 1
                 return "\(content) (\(argument().trimmingCharacters(in: .whitespaces))) "
+            case "phantom", "hphantom", "vphantom":
+                // Room for something, not the thing itself.
+                _ = argument()
+                return ""
+            case "cr":
+                return "\n"
+            case "root":
+                // "\root 3 \of x"
+                let degree = argument().trimmingCharacters(in: .whitespaces)
+                while next == " " { index += 1 }
+                if source[index...].starts(with: "\\of") { index += 3 }
+                let content = argument().trimmingCharacters(in: .whitespaces)
+                let root = degree == "3" ? "∛" : degree == "4" ? "∜" : String(degree.compactMap { MathText.superscripts[$0] }) + "√"
+                return root + (MathText.isSingleTerm(content) ? content : "(\(content))")
+            case "rule":
+                _ = rawArgument()
+                _ = rawArgument()
+                return ""
+            case "cancelto":
+                _ = argument()
+                return argument()
+            case "rm", "bf", "it", "sf", "tt", "cal":
+                // The old way: "{\rm cis}".
+                while next == " " { index += 1 }
+                return ""
+            case "cline":
+                _ = rawArgument()
+                return ""
+            case "multicolumn":
+                _ = rawArgument()
+                _ = rawArgument()
+                return argument()
+            case "renewcommand":
+                _ = argument()
+                _ = argument()
+                return ""
             case "substack":
                 return argument().components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: ", ")
             case "operatorname":
@@ -416,7 +591,8 @@ nonisolated enum MathText {
                 if next == "." { index += 1 }
                 return ""
             case "big", "Big", "bigg", "Bigg", "bigl", "bigr", "Bigl", "Bigr", "biggl", "biggr", "Biggl", "Biggr",
-                 "displaystyle", "textstyle", "scriptstyle", "limits", "nolimits", "nonumber", "notag", "hline":
+                 "displaystyle", "textstyle", "scriptstyle", "limits", "nolimits", "nonumber", "notag", "hline",
+                 "allowbreak", "arraystretch", "tiny", "scriptsize", "footnotesize", "small", "normalsize", "large", "Large", "LARGE", "huge", "centering", "toprule", "midrule", "bottomrule":
                 return ""
             case "color", "textcolor":
                 _ = rawArgument()
@@ -460,7 +636,7 @@ nonisolated enum MathText {
             case "begin":
                 let environment = rawArgument()
                 environments.append(environment)
-                if environment == "array" { _ = rawArgument() }
+                if ["array", "tabular", "alignat", "alignat*", "alignedat"].contains(environment) { _ = rawArgument() }
                 return MathText.brackets[environment]?.open ?? ""
             case "end":
                 let environment = rawArgument()
@@ -569,11 +745,11 @@ nonisolated enum MathText {
     ]
 
     private static let tabular: Set<String> = [
-        "matrix", "pmatrix", "bmatrix", "Bmatrix", "vmatrix", "Vmatrix", "smallmatrix", "array", "cases",
+        "matrix", "pmatrix", "bmatrix", "Bmatrix", "vmatrix", "Vmatrix", "smallmatrix", "array", "tabular", "cases", "dcases", "rcases",
     ]
     private static let brackets: [String: (open: String, close: String)] = [
         "pmatrix": ("(", ")"), "bmatrix": ("[", "]"), "Bmatrix": ("{", "}"),
-        "vmatrix": ("|", "|"), "Vmatrix": ("‖", "‖"), "cases": ("{ ", ""),
+        "vmatrix": ("|", "|"), "Vmatrix": ("‖", "‖"), "cases": ("{ ", ""), "dcases": ("{ ", ""), "rcases": ("", " }"),
     ]
 
     private static let functions: Set<String> = [
@@ -598,7 +774,7 @@ nonisolated enum MathText {
         "nRightarrow": "⇏", "nmid": "∤", "nparallel": "∦", "nsubseteq": "⊈", "subsetneq": "⊊", "supsetneq": "⊋",
         "prec": "≺", "succ": "≻", "preceq": "⪯", "succeq": "⪰", "lesssim": "≲", "gtrsim": "≳", "asymp": "≍",
         "doteq": "≐", "triangleq": "≜", "odot": "⊙", "ominus": "⊖", "uplus": "⊎", "sqcup": "⊔", "sqcap": "⊓",
-        "trianglelefteq": "⊴", "vDash": "⊨", "smallsetminus": "∖",
+        "trianglelefteq": "⊴", "Join": "⋈", "bowtie": "⋈", "vDash": "⊨", "smallsetminus": "∖",
     ]
 
     private static let symbols: [String: String] = [
@@ -613,7 +789,9 @@ nonisolated enum MathText {
         "bullet": "•", "prime": "′", "degree": "°", "angle": "∠", "triangle": "△", "square": "□", "blacksquare": "■",
         "forall": "∀", "exists": "∃", "nexists": "∄", "neg": "¬", "lnot": "¬", "emptyset": "∅", "varnothing": "∅",
         "therefore": "∴", "because": "∵", "top": "⊤", "bot": "⊥", "dagger": "†", "checkmark": "✓",
-        "hbar": "ℏ", "ell": "ℓ", "Re": "ℜ", "Im": "ℑ", "aleph": "ℵ", "wp": "℘",
+        "hbar": "ℏ", "AA": "Å", "bigcup": "⋃", "bigcap": "⋂", "bigoplus": "⨁", "bigotimes": "⨂", "bigvee": "⋁", "bigwedge": "⋀", "bigsqcup": "⨆",
+        "clubsuit": "♣", "diamondsuit": "♦", "heartsuit": "♥", "spadesuit": "♠", "bigcirc": "◯", "bigtriangleup": "△",
+        "mho": "℧", "swarrow": "↙", "nwarrow": "↖", "thinspace": " ", "enspace": " ", "imath": "ı", "jmath": "ȷ", "pounds": "£", "euro": "€", "S": "§", "ell": "ℓ", "Re": "ℜ", "Im": "ℑ", "aleph": "ℵ", "wp": "℘",
         "ldots": "…", "dots": "…", "cdots": "⋯", "vdots": "⋮", "ddots": "⋱", "dotsc": "…", "dotsb": "⋯",
         "langle": "⟨", "rangle": "⟩", "lfloor": "⌊", "rfloor": "⌋", "lceil": "⌈", "rceil": "⌉",
         "lvert": "|", "rvert": "|", "vert": "|", "lVert": "‖", "rVert": "‖", "Vert": "‖",
