@@ -1838,11 +1838,8 @@ struct ChatView: View {
 
         let isFirstMessage = conversation.messages.filter({ $0.role == .user }).count == 1
         generationService.start(conversationID: conversation.id)
+        generationService.nameWhenAnswered(conversation.id)
 
-        // Name the chat once the first answer is in. Sent first, the title
-        // and emoji requests queued ahead of the answer on servers that run
-        // one request at a time (Ollama's default), so the first reply waited
-        // for two extra generations — long ones with a reasoning model.
         if isFirstMessage {
             // The message box moves from the middle to the bottom, which is
             // another field to SwiftUI: what was typed next went nowhere
@@ -1850,12 +1847,6 @@ struct ChatView: View {
             Task {
                 try? await Task.sleep(for: .milliseconds(100))
                 isInputFocused = true
-            }
-            let conversationID = conversation.id
-            Task {
-                await generationService.waitUntilFinished(conversationID)
-                generateEmojiIfNeeded()
-                generateTitleIfNeeded()
             }
         }
     }
@@ -1888,133 +1879,6 @@ struct ChatView: View {
         generationService.start(conversationID: conversation.id)
     }
 
-    /// The title in a model's reply, or nil if there isn't a usable one.
-    /// A reasoning model's reply starts with its thinking, whose first line
-    /// ("<think>") used to become the chat's title.
-    nonisolated static func cleanedTitle(from response: String) -> String? {
-        var title = response.strippingThinkBlocks
-            .components(separatedBy: .newlines)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .first { !$0.isEmpty } ?? ""
-        for prefix in ["Title: ", "title: ", "Title - ", "**Title:** "] where title.hasPrefix(prefix) {
-            title = String(title.dropFirst(prefix.count))
-        }
-        // Quotes and markdown emphasis the prompt asked the model to leave
-        // out, around the title or inside it ("Planning a **Kyoto** Trip").
-        title = MarkdownPlainText.inline(title)
-        title = title.trimmingCharacters(in: CharacterSet(charactersIn: "\"'“”‘’*_#`").union(.whitespaces))
-        if title.hasSuffix(".") { title.removeLast() }
-        guard !title.isEmpty, title.count <= 60 else { return nil }
-        return title
-    }
-
-    /// Asks the AI to generate a title for the conversation
-    private func generateTitleIfNeeded() {
-        guard let firstMessage = conversation.messages.first(where: { $0.role == .user }),
-              let service = aiManager.currentService else { return }
-        // A name the user gave the chat (renamed before or while it was
-        // answered) stays; only the stand-in title is replaced.
-        let titleAtStart = conversation.title
-        let conversationID = conversation.id
-        let model = aiManager.housekeepingModel(for: conversation)
-        guard Conversation.isStandInTitle(titleAtStart, firstMessage: firstMessage.content) else { return }
-
-        Task { @MainActor in
-            // The question, then the start of any attached file: a message
-            // opens with its files, and the title is about the question.
-            let truncated = ChatGenerationService.retrievalQuery(from: firstMessage.content, limit: 300)
-            let prompt = """
-            Generate a short, specific title (3-6 words) for a conversation that starts with this message:
-
-            "\(truncated)"
-
-            Rules:
-            - Be specific to the topic, not generic (e.g. "Python Sorting Algorithm Help" not "Coding Question")
-            - Use title case
-            - No quotes, no punctuation at the end, no preamble
-            - If the message asks about a specific thing, name that thing
-            - Reply with ONLY the title
-            """
-
-            aiManager.beginRequest()
-            defer { aiManager.endRequest() }
-            do {
-                let response = try await service.generateOnce(
-                    prompt: prompt,
-                    systemPrompt: "You are a concise title generator. Output only the title, nothing else. No quotes, no explanation.",
-                    modelOverride: model,
-                    parameters: aiManager.parameters(temperature: 0.3),
-                    tools: nil
-                )
-
-                let title = Self.cleanedTitle(from: response)
-                    ?? Conversation.provisionalTitle(from: firstMessage.content)
-                    ?? titleAtStart
-                updateStored(conversationID) { if $0.title == titleAtStart { $0.title = title } }
-            } catch {
-                guard let fallback = Conversation.provisionalTitle(from: firstMessage.content) else { return }
-                updateStored(conversationID) { if $0.title == titleAtStart { $0.title = fallback } }
-            }
-        }
-    }
-    
-    /// Changes the stored chat, if it's still there. The name and the emoji
-    /// arrive seconds after they were asked for: with the chat deleted
-    /// meanwhile, saving them put an empty "New Conversation" in the sidebar.
-    private func updateStored(_ id: UUID, _ change: (inout Conversation) -> Void) {
-        guard var stored = dataStore.conversations.first(where: { $0.id == id }) else { return }
-        change(&stored)
-        dataStore.saveConversation(stored)
-    }
-
-    /// Asks the AI to pick a relevant emoji for the conversation topic
-    private func generateEmojiIfNeeded() {
-        guard conversation.emoji == nil,
-              let firstMessage = conversation.messages.first(where: { $0.role == .user }),
-              let service = aiManager.currentService else { return }
-        let conversationID = conversation.id
-        let fallback = conversation.toolType.emoji
-        let model = aiManager.housekeepingModel(for: conversation)
-
-        Task { @MainActor in
-            // The topic is in the opening lines; a pasted document needn't be
-            // sent again in full just to pick an icon.
-            let prompt = """
-            Pick ONE emoji that best represents this topic: "\(ChatGenerationService.retrievalQuery(from: firstMessage.content, limit: 300))"
-            Reply with EXACTLY one emoji character. Nothing else.
-            """
-            
-            aiManager.beginRequest()
-            defer { aiManager.endRequest() }
-            do {
-                let response = try await service.generateOnce(
-                    prompt: prompt,
-                    systemPrompt: "You output exactly one emoji. No words, no punctuation, just one emoji.",
-                    modelOverride: model,
-                    parameters: aiManager.parameters(temperature: 0.3),
-                    tools: nil
-                )
-                
-                // Extract the first emoji from the answer — not from a
-                // reasoning model's thinking, which can mention several.
-                let emoji = extractFirstEmoji(from: response.strippingThinkBlocks).map { String($0) } ?? fallback
-                updateStored(conversationID) { $0.emoji = emoji }
-            } catch {
-                updateStored(conversationID) { $0.emoji = fallback }
-            }
-        }
-    }
-    
-    /// Scans a string and returns the first emoji character found
-    private func extractFirstEmoji(from string: String) -> Character? {
-        for char in string {
-            if char.unicodeScalars.first?.properties.isEmoji == true && char.unicodeScalars.first?.value ?? 0 > 0x23F {
-                return char
-            }
-        }
-        return nil
-    }
-    
     // MARK: - Message Actions
 
     /// Delete a single message from the conversation.

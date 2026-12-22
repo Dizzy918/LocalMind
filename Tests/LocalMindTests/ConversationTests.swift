@@ -163,20 +163,34 @@ final class GeneratedTitleTests: XCTestCase {
 
     func testThinkingIsNotTheTitle() {
         let reply = "<think>\nThe user asks about sorting.\n</think>\n\nPython Sorting Algorithm Help"
-        XCTAssertEqual(ChatView.cleanedTitle(from: reply), "Python Sorting Algorithm Help")
+        XCTAssertEqual(ConversationName.title(in: reply), "Python Sorting Algorithm Help")
     }
 
     func testPreambleQuotesAndEmphasisAreRemoved() {
-        XCTAssertEqual(ChatView.cleanedTitle(from: "Title: \"Trip Planning for Kyoto\""), "Trip Planning for Kyoto")
-        XCTAssertEqual(ChatView.cleanedTitle(from: "**Budget Spreadsheet Formulas**"), "Budget Spreadsheet Formulas")
-        XCTAssertEqual(ChatView.cleanedTitle(from: "Planning a **Kyoto** Trip"), "Planning a Kyoto Trip")
-        XCTAssertEqual(ChatView.cleanedTitle(from: "Using `git rebase` Safely"), "Using git rebase Safely")
-        XCTAssertEqual(ChatView.cleanedTitle(from: "Fixing a Leaky Faucet."), "Fixing a Leaky Faucet")
+        XCTAssertEqual(ConversationName.title(in: "Title: \"Trip Planning for Kyoto\""), "Trip Planning for Kyoto")
+        XCTAssertEqual(ConversationName.title(in: "**Budget Spreadsheet Formulas**"), "Budget Spreadsheet Formulas")
+        XCTAssertEqual(ConversationName.title(in: "Planning a **Kyoto** Trip"), "Planning a Kyoto Trip")
+        XCTAssertEqual(ConversationName.title(in: "Using `git rebase` Safely"), "Using git rebase Safely")
+        XCTAssertEqual(ConversationName.title(in: "Fixing a Leaky Faucet."), "Fixing a Leaky Faucet")
+    }
+
+    func testTheIconAndTheTitleComeInOneReply() {
+        for reply in ["🐍 Python Sorting Help", "🐍\nPython Sorting Help", "<think>🎉?</think>\n🐍 **Python Sorting Help**", "🐍 Title: Python Sorting Help"] {
+            let name = ConversationName(reply: reply)
+            XCTAssertEqual(name.emoji, "🐍", reply)
+            XCTAssertEqual(name.title, "Python Sorting Help", reply)
+        }
+        XCTAssertEqual(ConversationName(reply: "👩‍💻 7 Tips for Interviews").title, "7 Tips for Interviews")
+        XCTAssertEqual(ConversationName(reply: "✈️ Полет до София").emoji, "✈️")
+        XCTAssertEqual(ConversationName(reply: "✈️ Полет до София").title, "Полет до София")
+        XCTAssertNil(ConversationName(reply: "Python Sorting Help").emoji)
+        XCTAssertNil(ConversationName(reply: "🐍").title)
+        XCTAssertNil(ConversationName(reply: "7 Tips").emoji, "a digit isn't an icon")
     }
 
     func testEmptyOrRamblingReplyGivesNoTitle() {
-        XCTAssertNil(ChatView.cleanedTitle(from: "<think>only thinking</think>"))
-        XCTAssertNil(ChatView.cleanedTitle(from: String(repeating: "word ", count: 30)))
+        XCTAssertNil(ConversationName.title(in: "<think>only thinking</think>"))
+        XCTAssertNil(ConversationName.title(in: String(repeating: "word ", count: 30)))
     }
 }
 

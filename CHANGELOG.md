@@ -139,6 +139,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- A new chat’s icon and title come from one request instead of two, in the language of the message, so a quick second question waits less. Chats started in the Bubble get them too, and a chat whose first answer failed gets them after the next.
 - The menu bar panel no longer cuts off the ends of lines in a longer question.
 - After attaching a file or saving an edited message, the cursor is in the message box, ready for the question about it.
 - After a chat’s first message you can type on at once; the message box moved to the bottom of the window and had to be clicked first.

@@ -230,6 +230,35 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertTrue(generationService.waiting.isEmpty)
     }
 
+    // MARK: Naming
+
+    func testAChatIsNamedOnceAfterItsAnswer() async {
+        mock.generateOnceReply = "🐍 Python Sorting Help"
+        var conversation = makeConversation(question: "How do I sort a list?")
+        conversation.title = "New Conversation"
+        dataStore.saveConversation(conversation)
+        await generationService.name(conversation.id)
+        XCTAssertTrue(mock.onceCalls.isEmpty, "not before there's an answer")
+
+        generationService.start(conversationID: conversation.id)
+        await generationService.waitUntilFinished(conversation.id)
+        await generationService.name(conversation.id)
+        await generationService.name(conversation.id)
+        XCTAssertEqual(mock.onceCalls.count, 1, "the icon and the title in one request")
+        XCTAssertEqual(storedConversation(conversation.id)?.title, "Python Sorting Help")
+        XCTAssertEqual(storedConversation(conversation.id)?.emoji, "🐍")
+    }
+
+    func testAChatsOwnNameStays() async {
+        mock.generateOnceReply = "🐍 Python Sorting Help"
+        let conversation = makeConversation() // titled "Test"
+        generationService.start(conversationID: conversation.id)
+        await generationService.waitUntilFinished(conversation.id)
+        await generationService.name(conversation.id)
+        XCTAssertEqual(storedConversation(conversation.id)?.title, "Test")
+        XCTAssertEqual(storedConversation(conversation.id)?.emoji, "🐍")
+    }
+
     // MARK: Getting the model ready
 
     private func waitForWarmUps(_ count: Int) async {

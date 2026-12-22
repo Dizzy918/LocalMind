@@ -446,6 +446,7 @@ struct BubbleView: View {
         // context management, and tools for free, and the answer survives the
         // bubble being hidden (unlike the old inline stream that died on close).
         generationService.start(conversationID: targetConversation.id)
+        generationService.nameWhenAnswered(targetConversation.id)
     }
 
     /// As the menu bar panel does: without the thinking, or a stopped

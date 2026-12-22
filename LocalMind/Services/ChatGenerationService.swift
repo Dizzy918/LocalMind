@@ -444,6 +444,62 @@ final class ChatGenerationService {
         returnWaiting(in: conversationID)
     }
 
+    // MARK: - Naming
+
+    /// Chats named since launch, so one whose name didn't come out isn't
+    /// asked about with every message.
+    private var named: Set<UUID> = []
+
+    /// Gives a new chat its icon and title once its answer is in. Asked for
+    /// first, they came ahead of the answer on servers that run one request
+    /// at a time (Ollama's default), which then waited for them.
+    func nameWhenAnswered(_ conversationID: UUID) {
+        Task {
+            await waitUntilFinished(conversationID)
+            await name(conversationID)
+        }
+    }
+
+    func name(_ conversationID: UUID) async {
+        guard !named.contains(conversationID),
+              let conversation = dataStore.conversations.first(where: { $0.id == conversationID }),
+              let question = conversation.messages.first(where: { $0.role == .user })?.content,
+              // A server that just failed to answer won't name it either; the
+              // next answer will.
+              conversation.messages.last?.role == .assistant, conversation.messages.last?.isFailureNotice == false,
+              let service = aiManager.currentService else { return }
+        // A name the user gave the chat (renamed before or while it was
+        // answered) stays; only the stand-in title is replaced.
+        let titleAtStart = conversation.title
+        let needsTitle = Conversation.isStandInTitle(titleAtStart, firstMessage: question)
+        guard needsTitle || conversation.emoji == nil else { return }
+        named.insert(conversationID)
+
+        aiManager.beginRequest()
+        defer { aiManager.endRequest() }
+        // The question, then the start of any attached file: a message opens
+        // with its files, and the title is about the question.
+        guard let reply = try? await service.generateOnce(
+            prompt: ConversationName.prompt(for: Self.retrievalQuery(from: question, limit: 300)),
+            systemPrompt: ConversationName.instructions,
+            modelOverride: aiManager.housekeepingModel(for: conversation),
+            parameters: aiManager.parameters(temperature: 0.3),
+            tools: nil
+        ) else {
+            named.remove(conversationID)
+            return
+        }
+        let name = ConversationName(reply: reply)
+        // The name arrives seconds after it was asked for: with the chat
+        // deleted meanwhile, saving it put an empty one in the sidebar.
+        guard var stored = dataStore.conversations.first(where: { $0.id == conversationID }) else { return }
+        if stored.emoji == nil { stored.emoji = name.emoji ?? stored.toolType.emoji }
+        if needsTitle, stored.title == titleAtStart {
+            stored.title = name.title ?? Conversation.provisionalTitle(from: question) ?? titleAtStart
+        }
+        dataStore.saveConversation(stored)
+    }
+
     // MARK: - Automation
 
     enum AutomationError: Error, LocalizedError {
