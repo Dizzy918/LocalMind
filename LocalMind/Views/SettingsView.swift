@@ -20,6 +20,7 @@ struct SettingsView: View {
 
     @State private var selectedTab: SettingsTab = .general
     @State private var importStatus: String = ""
+    @State private var isImporting = false
     /// What the data folder takes on disk; nil until it's been measured.
     @State private var dataFolderSize: Int64?
     @State private var confirmingClearHistory = false
@@ -666,12 +667,13 @@ struct SettingsView: View {
                 Button("Import Conversations…") {
                     importConversations()
                 }
+                .disabled(isImporting)
                 if !importStatus.isEmpty {
                     Text(importStatus)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                Text("Adds conversations from a previously-exported JSON file to this profile. Existing conversations are kept; updates merge by most recent timestamp.")
+                Text("Adds chats to this profile from a LocalMind export, or from ChatGPT or Claude: ask for your data in their settings, then pick the zip they send you. Chats already here are kept, and the newer version of each wins.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -752,29 +754,30 @@ struct SettingsView: View {
         profileStore.currentProfile.map { dataStore.conversationCount(ownedBy: $0.id) } ?? 0
     }
 
+    /// Reads off the main thread: years of chats run to hundreds of megabytes.
     private func importConversations() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [UTType(filenameExtension: "json") ?? .data]
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
+        panel.allowedContentTypes = [.json, .zip]
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = true
         panel.begin { response in
-            guard response == .OK, let url = panel.url else { return }
-            let data: Data
-            do {
-                data = try Data(contentsOf: url)
-            } catch {
-                // Said nothing before, as if the import hadn't been asked for.
-                importStatus = "Couldn't open the file: \(error.localizedDescription)"
-                return
+            guard response == .OK, !panel.urls.isEmpty else { return }
+            let picked = panel.urls
+            isImporting = true
+            importStatus = "Reading your chats…"
+            Task { @MainActor in
+                let found = await Task.detached(priority: .userInitiated) { ChatHistoryImport.read(picked) }.value
+                isImporting = false
+                if let failure = found.failure {
+                    importStatus = failure
+                    return
+                }
+                let count = dataStore.importConversations(found.chats)
+                importStatus = (count == 0
+                    ? "Nothing new. Every conversation in there is already here."
+                    : "Imported \(count.formatted()) conversation\(count == 1 ? "" : "s").")
+                    + (found.unreadable == 0 ? "" : " \(found.unreadable) couldn't be read.")
             }
-            guard let file = ExportedList<Conversation>(data) else {
-                importStatus = "Could not parse the file — is it a LocalMind export?"
-                return
-            }
-            let count = dataStore.importConversations(file.items)
-            importStatus = (count == 0
-                ? "Nothing new — every conversation in this file is already here."
-                : "Imported \(count) conversation\(count == 1 ? "" : "s").") + file.leftOut
         }
     }
 

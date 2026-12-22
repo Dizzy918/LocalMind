@@ -520,6 +520,11 @@ nonisolated enum DocumentImporter {
         unzippedEntries(of: url, matching: predicate)?.map(\.text)
     }
 
+    /// The files in an archive whose own name passes `named`, in order.
+    static func zippedFiles(in url: URL, named: (String) -> Bool) -> [Data] {
+        (unzippedEntries(of: url) { named(($0 as NSString).lastPathComponent) } ?? []).map { Data($0.text.utf8) }
+    }
+
     /// `unzippedContents` with each entry's path, lowercased and without the
     /// leading slash ("xl/worksheets/sheet1.xml").
     private static func unzippedEntries(of url: URL, matching predicate: (String) -> Bool) -> [(path: String, text: String)]? {
