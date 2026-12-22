@@ -128,12 +128,20 @@ actor OpenAICompatibleService: AIServiceProtocol {
         // Fail fast: detection probes several ports in a row.
         request.timeoutInterval = 10
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (bytes, response) = try await URLSession.shared.bytes(for: request)
+            // The start is enough. A hosted service lists hundreds of models,
+            // and the whole list was downloaded again for every check.
+            var data = Data()
+            for try await byte in bytes {
+                data.append(byte)
+                if data.count == Self.probedBytes { break }
+            }
+            bytes.task.cancel()
             switch (response as? HTTPURLResponse)?.statusCode {
             // Web servers in development answer any address with their page,
             // and share port 8080 with llama.cpp: LocalMind connected to
             // them, with no models to choose from.
-            case 200: return (try? JSONSerialization.jsonObject(with: data)) == nil ? .unavailable : .available
+            case 200: return Self.looksLikeAListing(data) ? .available : .unavailable
             case 503 where Self.isLoading(String(decoding: data.prefix(4096), as: UTF8.self)): return .loading
             case 401, 403: return .needsAuthentication
             default: return .unavailable
@@ -143,6 +151,14 @@ actor OpenAICompatibleService: AIServiceProtocol {
         } catch {
             return .unavailable
         }
+    }
+
+    private static let probedBytes = 16_384
+
+    /// Whether what a probe read is JSON, or the start of it.
+    nonisolated static func looksLikeAListing(_ data: Data) -> Bool {
+        if data.count < probedBytes { return (try? JSONSerialization.jsonObject(with: data)) != nil }
+        return data.first { !" \t\r\n".utf8.contains($0) } == UInt8(ascii: "{")
     }
 
     /// Whether a refusal says the model isn't in memory yet.

@@ -299,6 +299,15 @@ final class BackendDetectionTests: XCTestCase {
         XCTAssertEqual(ready, .available)
     }
 
+    func testTheStartOfALongListingIsEnough() {
+        let long = "\n{\"data\":[" + String(repeating: #"{"id":"a-model"},"#, count: 2000)
+        XCTAssertTrue(OpenAICompatibleService.looksLikeAListing(Data(long.utf8)))
+        XCTAssertTrue(OpenAICompatibleService.looksLikeAListing(Data(#"{"data":[]}"#.utf8)))
+        XCTAssertFalse(OpenAICompatibleService.looksLikeAListing(Data(#"{"data":["#.utf8)), "cut short")
+        XCTAssertFalse(OpenAICompatibleService.looksLikeAListing(Data(("<html>" + long).utf8)))
+        XCTAssertFalse(OpenAICompatibleService.looksLikeAListing(Data()))
+    }
+
     /// One on llama.cpp's port was taken for llama.cpp.
     func testAWebPageIsNotAModelServer() async throws {
         let server = try ScriptedHTTPServer { _ in ScriptedHTTPServer.json("<!doctype html><title>My site</title>") }
