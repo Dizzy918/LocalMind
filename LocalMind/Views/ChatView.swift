@@ -303,7 +303,7 @@ struct ChatView: View {
             // Voice Mode reads its own answers; speaking here too would
             // restart the same utterance and could reopen its mic mid-answer.
             if newCount > oldCount, !showingVoiceMode,
-               let last = conversation.messages.last, last.isNewAnswer(), readsAnswersAloud {
+               let last = conversation.messages.last, last.isNewAnswer(), readsAnswersAloud || voiceManager.isReadingAlong {
                 voiceManager.follow(last.content, isWhole: true)
             }
         }
@@ -3288,11 +3288,12 @@ private struct StreamingAnswerView: View {
                 MessageBubble(
                     message: preview(of: text),
                     isStreaming: true,
-                    onPlay: { voiceManager.speak(text: text) }
+                    onPlay: { voiceManager.readAlong(text) }
                 )
             }
         }
-        .onChange(of: text) { _, _ in
+        .onChange(of: text) { _, text in
+            if voiceManager.isReadingAlong { voiceManager.follow(text, isWhole: false) }
             guard isFollowingLatest else { return }
             proxy.scrollTo(Self.scrollID, anchor: .bottom)
         }

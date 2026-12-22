@@ -380,6 +380,8 @@ struct QuickActionPanel: View {
             .background(AppTheme.Colors.backgroundTertiary)
         }
         .frame(width: 450)
+        // Its own height, for the window to follow as a question wraps.
+        .fixedSize(horizontal: false, vertical: true)
         .background(AppTheme.Colors.backgroundPrimary)
         .onAppear {
             isInputFocused = true

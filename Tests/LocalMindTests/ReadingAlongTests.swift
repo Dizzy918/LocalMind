@@ -70,6 +70,16 @@ final class ReadingAlongTests: XCTestCase {
         XCTAssertFalse(voice.isSpeaking)
     }
 
+    func testReadAloudOnAnAnswerComingInGoesOnToItsEnd() {
+        let voice = makeVoice()
+        voice.readAlong("Paris is the capital of France. It ha")
+        XCTAssertEqual(words, ["Paris is the capital of France."])
+        XCTAssertTrue(voice.isReadingAlong)
+        voice.follow("Paris is the capital of France. It has people.", isWhole: true)
+        XCTAssertEqual(words.last, "It has people.")
+        XCTAssertFalse(voice.isReadingAlong)
+    }
+
     func testAMessageReadAloudIsOneThatCanBeStopped() {
         let voice = makeVoice()
         voice.speak(text: "One thing. Another.")

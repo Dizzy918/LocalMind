@@ -14,7 +14,8 @@ class BubbleWindowController: NSWindowController {
     init() {
         let window = NSPanel(
             contentRect: NSRect(x: 0, y: 0, width: 600, height: 400),
-            styleMask: [.nonactivatingPanel, .hudWindow, .resizable, .titled, .closable],
+            // Not a HUD window: that is dark whatever the app is set to.
+            styleMask: [.nonactivatingPanel, .resizable, .titled, .closable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
@@ -31,6 +32,10 @@ class BubbleWindowController: NSWindowController {
         window.isOpaque = false
         window.backgroundColor = .clear
         window.hasShadow = true
+        // The bubble has a Close button of its own, beside the others. The
+        // title bar over it held only a second one.
+        window.isMovableByWindowBackground = true
+        window.standardWindowButton(.closeButton)?.isHidden = true
         window.standardWindowButton(.miniaturizeButton)?.isHidden = true
         window.standardWindowButton(.zoomButton)?.isHidden = true
 
@@ -76,11 +81,11 @@ class BubbleWindowController: NSWindowController {
     /// it is, so the field doesn't move while an answer grows above it.
     func fit(height: CGFloat) {
         guard let window, height > 0 else { return }
+        // As it is before the limits below move it.
+        var frame = window.frame
         window.contentMinSize = NSSize(width: 420, height: height)
         window.contentMaxSize = NSSize(width: 900, height: height)
-        let content = NSRect(x: 0, y: 0, width: window.contentLayoutRect.width, height: height)
-        var frame = window.frame
-        frame.size.height = window.frameRect(forContentRect: content).height
+        frame.size.height = window.frameRect(forContentRect: NSRect(x: 0, y: 0, width: frame.width, height: height)).height
         // Moved near the top by hand: it grows down from there.
         if let screen = window.screen?.visibleFrame, window.isVisible {
             frame.origin.y = max(screen.minY, min(frame.origin.y, screen.maxY - frame.height))

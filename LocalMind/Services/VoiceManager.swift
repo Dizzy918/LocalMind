@@ -183,6 +183,18 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
         settle()
     }
 
+    /// Read aloud, pressed on an answer still coming in: from its start, and
+    /// on to its end. It read what there was and stopped.
+    func readAlong(_ answer: String) {
+        stopSpeaking()
+        startFollowing()
+        following = SpokenAnswer()
+        follow(answer, isWhole: false)
+    }
+
+    /// Whether the rest of the answer coming in is to be read.
+    var isReadingAlong: Bool { following != nil }
+
     /// Whether an answer still coming in is being read.
     var isFollowing: Bool { following?.hasStarted == true }
 

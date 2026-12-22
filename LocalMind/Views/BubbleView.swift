@@ -243,7 +243,7 @@ struct BubbleView: View {
             .padding(AppTheme.Spacing.md)
             .background(AppTheme.Colors.backgroundSecondary.opacity(0.8))
         }
-        .background(AppTheme.Colors.backgroundPrimary.opacity(0.6))
+        .background(AppTheme.Colors.backgroundPrimary)
         .background {
             Button("") { paste() }
                 .keyboardShortcut("v", modifiers: .command)
@@ -283,6 +283,7 @@ struct BubbleView: View {
         .fixedSize(horizontal: false, vertical: true)
         .onGeometryChange(for: CGFloat.self, of: \.size.height) { BubbleWindowController.shared.fit(height: $0) }
         .frame(maxHeight: .infinity, alignment: .bottom)
+        .ignoresSafeArea()
     }
 
     /// ⌘V. A copied picture goes with the question, as a screenshot taken

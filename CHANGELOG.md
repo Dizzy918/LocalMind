@@ -135,6 +135,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- The floating bubble follows the light or dark setting; it was always dark.
 - The floating bubble grows with its answer instead of showing a few lines at a time, and ⌘V puts a copied picture in it.
 - A temporary chat’s notification no longer shows its title and answer, which macOS keeps after the chat is gone.
 - An answer being read aloud can be stopped: a button by the message box, or Esc. Asking the next question or dictating stops it too.
