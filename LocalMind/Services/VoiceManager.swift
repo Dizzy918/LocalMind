@@ -180,8 +180,12 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
         let address = "\\([^()]*(?:\\([^()]*\\)[^()]*)*\\)"
         replace("!\\[([^\\]]{0,2000})\\]" + address, with: "$1")                    // images → alt text
         replace("\\[([^\\]]{1,2000})\\]" + address, with: "$1")                     // links → their text
+        // The numbers of an answer's sources: "Paris [1]." was read "Paris
+        // one". A range such as "in [0, 1]" and an index in code are words.
+        replace("(`[^`\\n]*`)|(?<=[^\\s\\[(])(?: ?\\\\?\\[\\^?[1-9]\\d{0,2}\\\\?\\]|\\\\?\\[\\^?[1-9]\\d{0,2}(?:, ?\\^?[1-9]\\d{0,2})+\\\\?\\])", with: "$1")
         replace("`([^`\\n]*)`", with: "$1")                                    // inline code
         replace("^[ \\t]*\\|?[ \\t]*:?-{3,}[-:| \\t]*(\\n|$)", with: "", lines: true) // rules, table separators
+        replace("^[ \\t]*={3,}[ \\t]*(\\n|$)", with: "", lines: true)               // a title's underline
         replace("^[ \\t]*(\\*[ \\t]*){3,}(\\n|$)", with: "", lines: true)            // *** rules
         replace("^[ \\t]{0,3}#{1,6}[ \\t]+(.*?)([ \\t]+#+)?[ \\t]*$", with: "$1", lines: true) // headings
         replace("^[ \\t]*>[ \\t]?", with: "", lines: true)                           // quotes

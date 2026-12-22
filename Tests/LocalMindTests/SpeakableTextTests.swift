@@ -15,6 +15,18 @@ final class SpeakableTextTests: XCTestCase {
         VoiceManager.speakableText(from: markdown)
     }
 
+    /// The numbers that point to an answer's sources aren't words of it.
+    func testSourceNumbersAreNotRead() {
+        XCTAssertEqual(spoken("Paris [1]. Lyon[2][3], Nice[1, 2] and Metz [^4]."), "Paris. Lyon, Nice and Metz.")
+        XCTAssertEqual(spoken("Between [0, 1] and [1, 2], as in `list[1]`.\n\n[1] The atlas"),
+                       "Between [0, 1] and [1, 2], as in list[1].\n\n[1] The atlas")
+        XCTAssertEqual(spoken("Paris[1].\n\n[1]: https://example.com/atlas"), "Paris.")
+    }
+
+    func testATitlesUnderlineIsNotRead() {
+        XCTAssertEqual(spoken("Results\n=======\nAll good."), "Results\nAll good.")
+    }
+
     func testEmojiAreNotReadByName() {
         XCTAssertEqual(spoken("✅ Done. Nice work 🎉!"), "Done. Nice work!")
         XCTAssertEqual(spoken("- 1️⃣ Mix\n- ❤️ Bake 5 minutes"), "1 Mix\nBake 5 minutes")
