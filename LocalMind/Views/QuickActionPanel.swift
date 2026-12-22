@@ -150,7 +150,11 @@ struct QuickActionPanel: View {
                         processInput()
                     }
                 
-                if !inputText.isEmpty || chatID != nil || notice != nil {
+                // Its place is kept while there's nothing to clear: coming in
+                // with the first letter, it narrowed the field, which went on
+                // breaking lines at its old width, their ends cut off.
+                let canClear = !inputText.isEmpty || chatID != nil || notice != nil
+                Group {
                     Button {
                         // Keeps what has arrived in the saved chat, as Stop
                         // does; it was left with a question and no answer.
@@ -166,6 +170,9 @@ struct QuickActionPanel: View {
                     .help("Clear")
                     .accessibilityLabel("Clear")
                 }
+                .opacity(canClear ? 1 : 0)
+                .disabled(!canClear)
+                .accessibilityHidden(!canClear)
 
                 if isGenerating {
                     Button {

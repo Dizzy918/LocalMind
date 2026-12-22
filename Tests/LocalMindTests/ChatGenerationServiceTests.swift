@@ -680,6 +680,18 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertEqual(window.frame.height - small.height, 250, accuracy: 0.5)
         XCTAssertEqual(window.frame.minY, 120, accuracy: 0.5)
         XCTAssertEqual(window.frame.width, small.width, accuracy: 0.5)
+
+        // On screen, and again and again, as while an answer comes in.
+        let wasVisible = window.isVisible
+        window.orderFrontRegardless()
+        defer { if !wasVisible { window.orderOut(nil) } }
+        let bottom = window.frame.minY
+        for height in stride(from: CGFloat(120), through: 360, by: 40) {
+            controller.fit(height: height)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        XCTAssertEqual(window.frame.minY, bottom, accuracy: 0.5)
+        XCTAssertEqual(window.frame.height, 360, accuracy: 0.5)
     }
 
     func testAPreparedRequestIsWhatTheChatIsAnsweredWith() async throws {

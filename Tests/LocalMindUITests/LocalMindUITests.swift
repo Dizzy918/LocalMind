@@ -347,6 +347,37 @@ final class LocalMindUITests: XCTestCase {
         }
     }
 
+    /// The bubble's field stays where it is while an answer grows above it.
+    /// The window crept down with each line, until the field was behind the
+    /// Dock.
+    @MainActor
+    func testTheBubblesFieldStaysPutUnderALongAnswer() throws {
+        guard ProcessInfo.processInfo.environment["LOCALMIND_FAKE_MODEL"] == "1" else {
+            throw XCTSkip("Needs scripts/fake-model-server.py running; CI starts it")
+        }
+        let app = launchApp(settings: [
+            "-preferredBackend", "OpenAI Compatible",
+            "-openAIServerURL", "http://localhost:1234",
+            "-enableGlobalShortcut", "YES",
+            "-bubbleWindowAlwaysOnTop", "YES",
+        ])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        Thread.sleep(forTimeInterval: 4) // for the server to be found
+        app.typeKey(.space, modifierFlags: .option)
+        let field = app.textFields["Ask LocalMind..."].firstMatch
+        guard field.waitForExistence(timeout: 5) else {
+            print("UI tree without the bubble:\n\(app.debugDescription)")
+            return XCTFail("the shortcut should open the bubble")
+        }
+        let before = field.frame
+        app.typeText("Give me a long answer\r")
+        let end = NSPredicate(format: "value CONTAINS 'everything' OR label CONTAINS 'everything'")
+        XCTAssertTrue(app.staticTexts.matching(end).firstMatch.waitForExistence(timeout: 30), "the answer should appear")
+        XCTAssertEqual(field.frame.midY, before.midY, accuracy: 3)
+    }
+
     /// Return while an answer is being written keeps the message until it's
     /// done, then sends it.
     @MainActor

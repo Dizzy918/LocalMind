@@ -137,6 +137,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- The menu bar panel no longer cuts off the ends of lines in a longer question.
 - After attaching a file or saving an edited message, the cursor is in the message box, ready for the question about it.
 - After a chat’s first message you can type on at once; the message box moved to the bottom of the window and had to be clicked first.
 - A localmind:// link, and signing in to an MCP server, no longer open a second window when one is open.

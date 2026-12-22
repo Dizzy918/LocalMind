@@ -83,9 +83,12 @@ class BubbleWindowController: NSWindowController {
         guard let window, height > 0 else { return }
         // As it is before the limits below move it.
         var frame = window.frame
-        window.contentMinSize = NSSize(width: 420, height: height)
-        window.contentMaxSize = NSSize(width: 900, height: height)
-        frame.size.height = window.frameRect(forContentRect: NSRect(x: 0, y: 0, width: frame.width, height: height)).height
+        // The window's own limits, not its content's: those leave room for a
+        // title bar this window doesn't show, so it was made taller again
+        // each time, downwards, until the field was behind the Dock.
+        window.minSize = NSSize(width: 420, height: height)
+        window.maxSize = NSSize(width: 900, height: height)
+        frame.size.height = height
         // Moved near the top by hand: it grows down from there.
         if let screen = window.screen?.visibleFrame, window.isVisible {
             frame.origin.y = max(screen.minY, min(frame.origin.y, screen.maxY - frame.height))
