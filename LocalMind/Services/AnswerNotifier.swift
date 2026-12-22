@@ -9,6 +9,7 @@
 //  the chat and opens it when clicked.
 //
 
+import Accessibility
 import AppKit
 import Foundation
 import UserNotifications
@@ -35,7 +36,11 @@ final class AnswerNotifier {
 
     func answerFinished(in conversation: Conversation, answer: String) {
         // Under test the runner is never the active app.
-        guard !NSApplication.shared.isActive, NSClassFromString("XCTestCase") == nil else { return }
+        guard NSClassFromString("XCTestCase") == nil else { return }
+        guard !NSApplication.shared.isActive else {
+            Self.announce(answer, in: conversation.title)
+            return
+        }
         // An answer that finished after its profile signed out isn't shown
         // to whoever is signed in now: the notification would give away the
         // chat's title and the answer's first line.
@@ -57,6 +62,18 @@ final class AnswerNotifier {
         )
         // Permission was asked for when the answer started (ChatGenerationService.start).
         UNUserNotificationCenter.current().add(request)
+    }
+
+    /// Tells VoiceOver that an answer is there, and how it starts. Sending a
+    /// message was followed by silence, however long the answer took. Not
+    /// when answers are read aloud anyway.
+    static func announce(_ answer: String, in title: String) {
+        guard NSWorkspace.shared.isVoiceOverEnabled, !UserDefaults.standard.bool(forKey: "autoReadResponses") else { return }
+        AccessibilityNotification.Announcement(announcement(of: answer, in: title)).post()
+    }
+
+    nonisolated static func announcement(of answer: String, in title: String) -> String {
+        "\(title) answered: \(preview(of: answer, limit: 300))"
     }
 
     /// Takes a chat's notice out of Notification Center once the chat has

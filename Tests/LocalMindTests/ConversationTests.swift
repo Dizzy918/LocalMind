@@ -392,6 +392,7 @@ final class AppAppearanceTests: XCTestCase {
         XCTAssertEqual(preview, "word word word word…")
         XCTAssertEqual(AnswerNotifier.preview(of: "## Plan\n- **Pack** light\n- See [the map](https://m.org)"),
                        "Plan • Pack light • See the map (https://m.org)", "no Markdown symbols")
+        XCTAssertEqual(AnswerNotifier.announcement(of: "**Lisbon**, in May.", in: "Trips"), "Trips answered: Lisbon, in May.")
     }
 
     func testExportedFileNamesNeverClash() {

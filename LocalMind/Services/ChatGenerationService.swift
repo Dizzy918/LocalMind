@@ -680,6 +680,12 @@ final class ChatGenerationService {
             conversation.messages.append(failure)
             conversation.updatedAt = Date()
             dataStore.saveConversation(conversation)
+            // Said like an answer: someone who had switched to another chat
+            // or app was left waiting for one that wasn't coming.
+            if !quietConversations.contains(conversationID) {
+                unseenFinished.insert(conversationID)
+                onAnswerFinished?(conversation, text)
+            }
             endLive(conversationID)
             pendingVariants[conversationID] = nil
         }

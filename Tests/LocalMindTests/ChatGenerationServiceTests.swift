@@ -414,6 +414,8 @@ final class ChatGenerationServiceTests: XCTestCase {
 
     func testStreamErrorAppendsReadableErrorMessage() async {
         mock.errorToThrow = AIServiceError.serverError("boom")
+        var announced: [String] = []
+        generationService.onAnswerFinished = { announced.append($1) }
 
         let conversation = makeConversation()
         generationService.start(conversationID: conversation.id)
@@ -424,6 +426,8 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertTrue(last?.content.contains("⚠️") ?? false)
         XCTAssertTrue(last?.content.contains("boom") ?? false)
         XCTAssertFalse(generationService.isStreaming(conversation.id))
+        XCTAssertEqual(announced, [last?.content], "someone in another app hears that it failed")
+        XCTAssertTrue(generationService.hasUnseenReply(conversation.id))
     }
 
     func testAFailureNoticeIsntSentBackAsAnAnswer() async {

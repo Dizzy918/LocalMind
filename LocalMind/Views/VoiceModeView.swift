@@ -25,6 +25,7 @@ struct VoiceModeView: View {
         case speaking
     }
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var phase: Phase = .idle
     @State private var silenceTask: Task<Void, Never>?
     @State private var statusText = "Starting…"
@@ -188,8 +189,10 @@ struct VoiceModeView: View {
     }
 
     /// Listening: swells with your voice. Other phases: gentle steady size.
+    /// With Reduce Motion on it keeps its size; its colour and the words
+    /// below say the same.
     private var orbPulse: CGFloat {
-        phase == .listening ? 1 + CGFloat(voiceManager.audioLevel) * 0.5 : 1
+        phase == .listening && !reduceMotion ? 1 + CGFloat(voiceManager.audioLevel) * 0.5 : 1
     }
 
     private var phaseLabel: String {

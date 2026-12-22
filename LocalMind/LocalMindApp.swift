@@ -758,6 +758,9 @@ struct LocalMindApp: App {
                 .preferredColorScheme(appearance.colorScheme)
         }
         .defaultSize(width: 460, height: 640)
+        // The Window menu listed it twice: once by itself, and once from
+        // NewWindowCommand, which has the shortcut.
+        .commandsRemoved()
 
         Settings {
             SettingsView(

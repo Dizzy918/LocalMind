@@ -386,6 +386,12 @@ struct QuickActionPanel: View {
         }
         .background(TakesTypingAtOnce())
         // What one person was asking isn't left there for the next.
+        .onChange(of: isGenerating) { wasGenerating, generating in
+            // Quiet answers aren't announced for the panel; it does so itself.
+            if wasGenerating, !generating, !displayedResult.isEmpty {
+                AnswerNotifier.announce(displayedResult, in: "LocalMind")
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .profileSignedOut)) { _ in
             inputText = ""
             notice = nil
