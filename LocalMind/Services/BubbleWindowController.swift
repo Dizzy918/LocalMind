@@ -71,10 +71,17 @@ class BubbleWindowController: NSWindowController {
             }
         )
         let content = NSHostingView(rootView: rootView)
-        // The height is set by `fit`; left to SwiftUI, the window grows
-        // downwards, off the bottom of the screen.
+        // The height is set by `fit`. SwiftUI sizes a window whose content
+        // view is its own, whatever its options say: a title bar's height too
+        // tall, and downwards, so with each line of an answer the bubble
+        // sank further behind the Dock. Inside a plain view it leaves the
+        // window alone.
         content.sizingOptions = []
-        window?.contentView = content
+        let container = NSView(frame: NSRect(origin: .zero, size: window?.frame.size ?? .zero))
+        content.frame = container.bounds
+        content.autoresizingMask = [.width, .height]
+        container.addSubview(content)
+        window?.contentView = container
     }
 
     /// Makes the window as tall as what's in it. Its bottom edge stays where
@@ -83,9 +90,6 @@ class BubbleWindowController: NSWindowController {
         guard let window, height > 0 else { return }
         // As it is before the limits below move it.
         var frame = window.frame
-        // The window's own limits, not its content's: those leave room for a
-        // title bar this window doesn't show, so it was made taller again
-        // each time, downwards, until the field was behind the Dock.
         window.minSize = NSSize(width: 420, height: height)
         window.maxSize = NSSize(width: 900, height: height)
         frame.size.height = height
