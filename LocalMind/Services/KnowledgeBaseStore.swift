@@ -462,6 +462,8 @@ nonisolated enum DocumentImporter {
                     text = read
                 }
             }
+            let filledIn = PDFFilledIn.lines(on: page)
+            if !filledIn.isEmpty { text += (text.isEmpty ? "" : "\n") + filledIn.joined(separator: "\n") }
             if !text.isEmpty { pages.append(text) }
         }
         return pages.isEmpty ? nil : PDFTextCleanup.clean(pages.joined(separator: "\n"))

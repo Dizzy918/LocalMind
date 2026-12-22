@@ -125,6 +125,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- A filled-in PDF form is read with what was filled in, along with text and comments added to the page; it was read as an empty form
 - OpenDocument files: text deleted with tracked changes is no longer read as part of the document, and a footnote no longer cuts its sentence in two
 - Word documents: footnotes and endnotes are read too, marked where they belong
 - PDFs: words split over two lines, or drawn with joined letters ("ﬁ"), are found by a search and read whole by the model
