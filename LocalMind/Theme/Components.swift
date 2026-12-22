@@ -1129,6 +1129,8 @@ struct StatusBadge: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+
+            if !isConnected { OpenModelAppButtons() }
         }
         .padding(AppTheme.Spacing.md)
         .frame(width: 240, alignment: .leading)

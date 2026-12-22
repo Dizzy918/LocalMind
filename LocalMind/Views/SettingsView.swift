@@ -284,6 +284,8 @@ struct SettingsView: View {
                             .disabled(aiManager.isCheckingAvailability)
                         }
 
+                        if aiManager.currentBackend == .none { OpenModelAppButtons() }
+
                         if aiManager.currentBackend != .none {
                             Divider()
                             Grid(alignment: .leading, horizontalSpacing: AppTheme.Spacing.xl, verticalSpacing: 6) {

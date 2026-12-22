@@ -33,6 +33,8 @@ struct OnboardingView: View {
     @State private var isRechecking = false
 
     private var isPulling: Bool { pull.isPulling }
+    /// Installed but not running: opening it is all that's needed.
+    @State private var ollamaApp: InstalledModelApp?
 
     private let recommendation = ModelRecommender.recommendationForThisMac()
 
@@ -48,6 +50,7 @@ struct OnboardingView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(width: 520, height: 480)
+        .onAppear { findOllama() }
         .background(AppTheme.Colors.backgroundPrimary)
     }
 
@@ -165,14 +168,20 @@ struct OnboardingView: View {
     private var noBackendCard: some View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.md) {
             setupCard(icon: "arrow.down.circle.fill", iconColor: AppTheme.Colors.accentPrimary) {
-                Text("Get Ollama (recommended)")
+                Text(ollamaApp == nil ? "Get Ollama (recommended)" : "Ollama is installed, but not running")
                     .font(.system(size: 15, weight: .semibold))
-                Text("Free, open source, and the easiest way to run AI models locally. Install it, then come back here.")
+                Text(ollamaApp == nil
+                     ? "Free, open source, and the easiest way to run AI models locally. Install it, then come back here."
+                     : "Open it and LocalMind connects by itself in a few seconds.")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                 HStack(spacing: AppTheme.Spacing.sm) {
-                    Button("Download Ollama") {
-                        openURL("https://ollama.com/download/mac")
+                    Button(ollamaApp == nil ? "Download Ollama" : "Open Ollama") {
+                        if let ollamaApp {
+                            ollamaApp.open()
+                        } else {
+                            openURL("https://ollama.com/download/mac")
+                        }
                     }
                     .buttonStyle(.borderedProminent)
                     Button {
@@ -328,7 +337,12 @@ struct OnboardingView: View {
 
     // MARK: - Actions
 
+    private func findOllama() {
+        ollamaApp = InstalledModelApp.find().first { $0.name == "Ollama" }
+    }
+
     private func recheckBackends() {
+        findOllama()
         isRechecking = true
         Task {
             await aiManager.detectAndConnect()
