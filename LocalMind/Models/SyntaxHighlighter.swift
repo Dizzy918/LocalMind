@@ -16,6 +16,9 @@ nonisolated enum SyntaxHighlighter {
         case string
         case comment
         case number
+        /// A line a diff puts in, or takes out.
+        case added
+        case removed
     }
 
     /// A highlighted stretch, in `Character` offsets into the code.
@@ -38,6 +41,18 @@ nonisolated enum SyntaxHighlighter {
         var directivePrefixes: Set<Character> = []
         /// HTML and XML: a tag's name counts as a keyword.
         var markup = false
+        /// Quotes inside which a backslash is only a backslash: a shell's
+        /// single ones, or "C:\Temp\" in PowerShell.
+        var rawQuotes: Set<Character> = []
+        /// Quotes that may run across lines. One that never closes still
+        /// stops at the end of its line.
+        var multilineQuotes: Set<Character> = []
+        /// Rust's 'a' and '"', beside lifetimes such as 'static.
+        var characterLiterals = false
+        /// JavaScript's `/["']/`, whose quotes open no string.
+        var regexLiterals = false
+        /// Added and removed lines, instead of words.
+        var diff = false
     }
 
     /// Colour spans for `code`, or none when the language isn't one this
@@ -50,6 +65,7 @@ nonisolated enum SyntaxHighlighter {
     // MARK: - Scanning
 
     static func tokens(in chars: [Character], grammar: Grammar) -> [Token] {
+        if grammar.diff { return diffTokens(in: chars) }
         var tokens: [Token] = []
         let count = chars.count
         var index = 0
@@ -68,6 +84,49 @@ nonisolated enum SyntaxHighlighter {
             var offset = position
             while offset < count {
                 if chars[offset] == first, starts(text, at: offset) { return offset }
+                offset += 1
+            }
+            return nil
+        }
+
+        /// Where the string opened at `start` ends, or nil when nothing
+        /// closes it.
+        func endOfString(from start: Int, acrossLines: Bool) -> Int? {
+            let quote = chars[start], isRaw = grammar.rawQuotes.contains(quote)
+            var offset = start + 1
+            while offset < count {
+                let next = chars[offset]
+                if next == "\\", !isRaw { offset += 2; continue }
+                if next == quote { return offset + 1 }
+                if next == "\n", !acrossLines { return nil }
+                offset += 1
+            }
+            return nil
+        }
+
+        /// Where the regular expression opened at `start` ends; nil when the
+        /// slash divides instead: that one comes after a value.
+        func endOfRegex(from start: Int) -> Int? {
+            var before = start - 1
+            while before >= 0, chars[before] == " " { before -= 1 }
+            if before >= 0, !"(,=:[!&|?{};+\n".contains(chars[before]) {
+                var word = before
+                while word >= 0, isWordCharacter(chars[word]) { word -= 1 }
+                guard ["return", "typeof", "case"].contains(String(chars[word + 1..<before + 1])) else { return nil }
+            }
+            var offset = start + 1
+            var inClass = false
+            while offset < count, chars[offset] != "\n" {
+                switch chars[offset] {
+                case "\\": offset += 1
+                case "[": inClass = true
+                case "]": inClass = false
+                case "/" where !inClass:
+                    offset += 1
+                    while offset < count, isWordCharacter(chars[offset]) { offset += 1 }
+                    return offset
+                default: break
+                }
                 offset += 1
             }
             return nil
@@ -111,17 +170,26 @@ nonisolated enum SyntaxHighlighter {
                     index += 1
                     continue scan
                 }
-                var end = index + 1
-                while end < count {
-                    let next = chars[end]
-                    if next == "\\" { end += 2; continue }
-                    if next == character { end += 1; break }
-                    // Only template literals run across lines; an unclosed
-                    // quote stops at the end of its line.
-                    if next == "\n", character != "`" { break }
-                    end += 1
-                }
-                end = min(end, count)
+                // An unclosed quote stops at the end of its line, unless it's
+                // a template literal, still being written.
+                let end = endOfString(from: index, acrossLines: character == "`" || grammar.multilineQuotes.contains(character))
+                    ?? (character == "`" ? count : find("\n", from: index) ?? count)
+                tokens.append(Token(kind: .string, range: index..<end))
+                index = end
+                continue scan
+            }
+
+            if grammar.characterLiterals, character == "'" {
+                let isEscape = index + 1 < count && chars[index + 1] == "\\"
+                let close = isEscape
+                    ? (index + 3..<max(index + 3, min(index + 13, count))).first { chars[$0] == "'" }
+                    : (index + 2 < count && chars[index + 2] == "'" ? index + 2 : nil)
+                if let close { tokens.append(Token(kind: .string, range: index..<close + 1)) }
+                index = close.map { $0 + 1 } ?? index + 1
+                continue scan
+            }
+
+            if grammar.regexLiterals, character == "/", let end = endOfRegex(from: index) {
                 tokens.append(Token(kind: .string, range: index..<end))
                 index = end
                 continue scan
@@ -177,6 +245,24 @@ nonisolated enum SyntaxHighlighter {
         return tokens
     }
 
+    /// A diff's lines: what it adds, what it takes out, and where.
+    private static func diffTokens(in chars: [Character]) -> [Token] {
+        var tokens: [Token] = []
+        var start = 0
+        while start < chars.count {
+            let end = chars[start...].firstIndex(where: \.isNewline) ?? chars.count
+            let line = String(chars[start..<min(end, start + 8)])
+            let kind: Kind? = if ["+++ ", "--- ", "diff ", "index "].contains(where: line.hasPrefix) { .comment }
+                else if line.hasPrefix("@@") { .keyword }
+                else if line.hasPrefix("+") { .added }
+                else if line.hasPrefix("-") { .removed }
+                else { nil }
+            if let kind { tokens.append(Token(kind: kind, range: start..<end)) }
+            start = end + 1
+        }
+        return tokens
+    }
+
     private static func isWordStart(_ character: Character) -> Bool {
         character == "_" || character.isLetter
     }
@@ -194,33 +280,38 @@ nonisolated enum SyntaxHighlighter {
                            tripleQuotes: true, keywords: swiftKeywords, directivePrefixes: ["@", "#"])
         case "js", "javascript", "jsx", "mjs", "cjs", "ts", "typescript", "tsx", "node":
             return Grammar(lineComments: ["//"], blockComments: [("/*", "*/")], quotes: ["\"", "'", "`"],
-                           keywords: scriptKeywords, directivePrefixes: ["@"])
+                           keywords: scriptKeywords, directivePrefixes: ["@"], regexLiterals: true)
         case "py", "python", "python3":
             return Grammar(lineComments: ["#"], quotes: ["\"", "'"], tripleQuotes: true,
                            keywords: pythonKeywords, directivePrefixes: ["@"])
         case "rb", "ruby":
             return Grammar(lineComments: ["#"], quotes: ["\"", "'"], keywords: rubyKeywords)
         case "sh", "bash", "zsh", "shell", "console", "terminal", "fish":
-            return Grammar(lineComments: ["#"], quotes: ["\"", "'"], keywords: shellKeywords)
+            return Grammar(lineComments: ["#"], quotes: ["\"", "'"], keywords: shellKeywords,
+                           rawQuotes: ["'"], multilineQuotes: ["\"", "'"])
         case "go", "golang":
             return Grammar(lineComments: ["//"], blockComments: [("/*", "*/")], quotes: ["\"", "'", "`"],
-                           keywords: goKeywords)
+                           keywords: goKeywords, rawQuotes: ["`"])
         case "rs", "rust":
             return Grammar(lineComments: ["//"], blockComments: [("/*", "*/")], quotes: ["\""],
-                           keywords: rustKeywords, directivePrefixes: ["#"])
+                           keywords: rustKeywords, directivePrefixes: ["#"], characterLiterals: true)
         case "c", "h", "cpp", "c++", "cc", "cxx", "hpp", "objc", "objective-c", "java", "kotlin", "kt",
-             "cs", "csharp", "c#", "dart", "scala", "groovy", "gradle", "php":
+             "cs", "csharp", "c#", "dart", "scala", "groovy", "gradle", "php",
+             "zig", "solidity", "sol", "proto", "protobuf", "arduino", "ino", "glsl", "hlsl", "metal":
+            // Java, Kotlin and most of the rest have """ strings by now.
             return Grammar(lineComments: ["//"], blockComments: [("/*", "*/")], quotes: ["\"", "'"],
-                           keywords: cFamilyKeywords, directivePrefixes: ["@", "#"])
+                           tripleQuotes: true, keywords: cFamilyKeywords, directivePrefixes: ["@", "#"])
         case "sql", "mysql", "postgresql", "postgres", "sqlite", "plsql":
             return Grammar(lineComments: ["--"], blockComments: [("/*", "*/")], quotes: ["'", "\""],
-                           keywords: sqlKeywords, caseInsensitiveKeywords: true)
+                           keywords: sqlKeywords, caseInsensitiveKeywords: true, multilineQuotes: ["'"])
         case "json", "jsonc", "json5":
             return Grammar(lineComments: ["//"], blockComments: [("/*", "*/")], quotes: ["\""],
                            keywords: ["true", "false", "null"])
+        case "diff", "patch", "udiff":
+            return Grammar(diff: true)
         case "yaml", "yml", "toml", "ini":
             return Grammar(lineComments: ["#"], quotes: ["\"", "'"],
-                           keywords: ["true", "false", "null", "yes", "no", "on", "off"])
+                           keywords: ["true", "false", "null", "yes", "no", "on", "off"], rawQuotes: ["'"])
         case "html", "xml", "svg", "plist", "xhtml", "vue":
             return Grammar(blockComments: [("<!--", "-->")], quotes: ["\"", "'"], markup: true)
         case "css":
@@ -231,12 +322,12 @@ nonisolated enum SyntaxHighlighter {
             return Grammar(lineComments: ["//"], blockComments: [("/*", "*/")], quotes: ["\"", "'"],
                            keywords: ["important"], directivePrefixes: ["@"])
         case "lua":
-            return Grammar(lineComments: ["--"], quotes: ["\"", "'"], keywords: luaKeywords)
+            return Grammar(lineComments: ["--"], blockComments: [("--[[", "]]")], quotes: ["\"", "'"], keywords: luaKeywords)
         case "dockerfile", "docker", "containerfile":
             return Grammar(lineComments: ["#"], quotes: ["\"", "'"], keywords: dockerKeywords, caseInsensitiveKeywords: true)
         case "powershell", "ps1", "pwsh":
             return Grammar(lineComments: ["#"], blockComments: [("<#", "#>")], quotes: ["\"", "'"],
-                           keywords: powerShellKeywords, caseInsensitiveKeywords: true)
+                           keywords: powerShellKeywords, caseInsensitiveKeywords: true, rawQuotes: ["\"", "'"])
         case "r":
             return Grammar(lineComments: ["#"], quotes: ["\"", "'"], keywords: rKeywords)
         case "make", "makefile", "perl", "pl", "elixir", "ex", "exs", "julia", "jl", "nix", "hcl", "terraform", "tf":

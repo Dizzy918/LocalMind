@@ -34,6 +34,30 @@ final class SyntaxHighlighterTests: XCTestCase {
                        ["keyword:def", "string:\"\"\"Doc\n    string\"\"\"", "keyword:return", "number:1", "comment:# one"])
     }
 
+    /// Each of these had one quote taken for the start of a string, and the
+    /// rest of the line, or of the block, coloured as one.
+    func testQuotesThatOpenNoString() {
+        XCTAssertEqual(spans(#"s.replace(/["']/g, "") / 2 / n"#, "js"), [#"string:/["']/g"#, #"string:"""#, "number:2"])
+        XCTAssertEqual(spans("return /[/]'/.test(a)", "ts"), ["keyword:return", "string:/[/]'/"])
+        XCTAssertEqual(spans(##"match c { '"' => 1, '\'' => 2, _ => f::<'a>() }"##, "rust"),
+                       ["keyword:match", #"string:'"'"#, "number:1", #"string:'\''"#, "number:2"])
+        XCTAssertEqual(spans(#"cd "C:\Temp\" # go"#, "powershell"), [#"string:"C:\Temp\""#, "comment:# go"])
+        XCTAssertEqual(spans(#"tr '\' / # swap"#, "bash"), [#"string:'\'"#, "comment:# swap"])
+        XCTAssertEqual(spans("--[[ don't\nprint ]] local x", "lua"), ["comment:--[[ don't\nprint ]]", "keyword:local"])
+    }
+
+    func testStringsThatRunAcrossLines() {
+        XCTAssertEqual(spans("awk '\n  { print }\n' file | if", "bash"), ["string:'\n  { print }\n'", "keyword:if"])
+        XCTAssertEqual(spans("var s = \"\"\"\n  it's\n  \"\"\";", "java"), ["keyword:var", "string:\"\"\"\n  it's\n  \"\"\""])
+        // One that never closes doesn't take what follows.
+        XCTAssertEqual(spans("echo 'oops\nif", "bash"), ["string:'oops", "keyword:if"])
+    }
+
+    func testADiffColoursItsLines() {
+        XCTAssertEqual(spans("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n same\n+", "diff"),
+                       ["comment:--- a/x", "comment:+++ b/x", "keyword:@@ -1 +1 @@", "removed:-old", "added:+new", "added:+"])
+    }
+
     func testAnUnclosedQuoteStopsAtTheEndOfItsLine() {
         XCTAssertEqual(spans("const s = \"abc\nlet t = 1", "js"),
                        ["keyword:const", "string:\"abc", "keyword:let", "number:1"])

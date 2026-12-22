@@ -2318,6 +2318,8 @@ struct ChatView: View {
             .hl-s { color: #c41a16; }
             .hl-c { color: #6e6e73; }
             .hl-n { color: #1c00cf; }
+            .hl-a { color: #1a7f37; }
+            .hl-r { color: #c41a16; }
             table { border-collapse: collapse; margin: 0 0 10px; }
             th, td { border: 1px solid #d2d2d7; padding: 6px 10px; vertical-align: top; }
             th { background: #f5f5f7; }

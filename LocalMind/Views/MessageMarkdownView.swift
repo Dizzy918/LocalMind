@@ -985,6 +985,8 @@ struct CodeBlockView: View {
         case .string: return Color(nsColor: .systemRed)
         case .comment: return Color(nsColor: .secondaryLabelColor)
         case .number: return Color(nsColor: .systemBlue)
+        case .added: return Color(nsColor: .systemGreen)
+        case .removed: return Color(nsColor: .systemRed)
         }
     }
 

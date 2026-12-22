@@ -97,6 +97,8 @@ nonisolated enum MarkdownHTML {
             case .string: kind = "s"
             case .comment: kind = "c"
             case .number: kind = "n"
+            case .added: kind = "a"
+            case .removed: kind = "r"
             }
             html += "<span class=\"hl-\(kind)\">\(escape(String(characters[token.range])))</span>"
             position = token.range.upperBound

@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Diffs in answers show added lines in green and removed ones in red.
 - Suggested models are current ones: Qwen 3.5, Gemma 4 and Qwen 3.6 in place of Qwen 3 and Llama 3.2. The chat models all read pictures and use tools.
 - Ollama cloud models are marked wherever a model is picked, and a chat set to one says that what you send leaves this Mac
 - Settings → MCP Servers → Custom… → **Fill In from Clipboard** reads a server from the JSON, command or address copied from its instructions
@@ -131,6 +132,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Code colours: a quotation mark in a JavaScript regular expression, a Rust character or a Windows path no longer colours the rest of the line as text, and shell strings that run across lines are coloured whole.
 - An answer in which a model gets stuck repeating "[" no longer freezes the chat.
 - CSV files with a stray quotation mark keep all their rows, one with a title above the table finds its separator, and Jupyter notebooks from before 2015 can be read.
 - Long OpenDocument files (from LibreOffice, for one) are read in seconds; a book-length one could take hours. Text boxes, footers and picture descriptions no longer run into the words beside them.
