@@ -48,6 +48,11 @@ nonisolated struct JSONRPCError: Codable, Sendable, Error {
     let data: AnyCodable?
 }
 
+/// An error reply, whether or not it says which request it's for.
+nonisolated struct JSONRPCErrorBody: Decodable, Sendable {
+    let error: JSONRPCError
+}
+
 nonisolated enum JSONRPCID: Codable, Sendable, Hashable {
     case string(String)
     case number(Int)

@@ -130,6 +130,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Tool servers that only speak the newest version of MCP (2026-07-28), which has no `initialize`, can be connected and used
 - Photos and scans saved sideways with a note to turn them are turned before a model or text recognition reads them
 - LocalMind no longer picks an Ollama cloud model by itself when the chosen model is missing, which sent chats to Ollama's servers without a word
 - With current versions of Ollama, what a model can do is read from its list: thinking models no longer think over chat titles, and models without tools are not sent any

@@ -167,6 +167,15 @@ actor MCPClient: Sendable {
         httpExtraHeaders.keys.contains { $0.caseInsensitiveCompare("Authorization") == .orderedSame }
     }
     private var httpSessionID: String?
+    /// Set once a server turned `initialize` down and answered the newer way
+    /// of asking: MCP since 2026-07-28 has no handshake and no session.
+    private var isStateless = false
+    /// The HTTP status `initialize` was turned down with.
+    private var refusedStatus: Int?
+    /// The arguments each tool of a stateless remote server wants in headers.
+    private var headerParameters: [String: [MCPStateless.HeaderParameter]] = [:]
+    /// Which POST carries a request, so stopping it can close the connection.
+    private var httpRequestTasks: [JSONRPCID: UUID] = [:]
     /// A fresh initialize in progress after the server forgot our session;
     /// requests that hit the same 404 meanwhile wait for it.
     private var sessionRecovery: Task<Bool, Never>?
@@ -249,14 +258,64 @@ actor MCPClient: Sendable {
                 try await connectHTTP(url: url, headers: headers)
             }
 
-            let initResponse = try await sendInitialize()
-            try await sendInitializedNotification()
-            state = .connected(serverInfo: initResponse.serverInfo, capabilities: initResponse.capabilities)
+            let server = try await openConversation()
+            state = .connected(serverInfo: server.info, capabilities: server.capabilities)
         } catch {
             state = .disconnected
             await teardownProcess()
             throw error
         }
+    }
+
+    /// Introduces LocalMind to the server and learns what it is: with
+    /// `initialize`, which every version up to 2025-11-25 begins with, or
+    /// without when the server refuses it because it only speaks the
+    /// versions since. Those servers couldn't be connected at all.
+    private func openConversation() async throws -> (info: MCPImplementation, capabilities: MCPServerCapabilities) {
+        isStateless = false
+        refusedStatus = nil
+        headerParameters = [:]
+        let answer: MCPInitializeResponse
+        do {
+            answer = try await sendInitialize()
+        } catch let refusal as MCPError {
+            guard mayBeStateless(refusal), let found = try await discover() else { throw refusal }
+            return (
+                found.serverInfo ?? MCPImplementation(name: config.name, version: ""),
+                found.capabilities ?? MCPServerCapabilities(tools: nil, resources: nil, prompts: nil, logging: nil)
+            )
+        }
+        try await sendInitializedNotification()
+        return (answer.serverInfo, answer.capabilities)
+    }
+
+    /// Whether the server answered `initialize` with a refusal, rather than
+    /// being out of reach, busy or waiting for a sign-in.
+    private func mayBeStateless(_ refusal: MCPError) -> Bool {
+        if let refusedStatus { return [400, 404, 405, 406, 501].contains(refusedStatus) }
+        if case .serverError = refusal { return true }
+        return false
+    }
+
+    /// Asks the server about itself the way MCP does since 2026-07-28. nil,
+    /// and back to the older way, when it doesn't know the question.
+    private func discover() async throws -> MCPDiscoverResponse? {
+        isStateless = true
+        let response = try? await sendRequest(method: "server/discover", params: nil, timeout: min(requestTimeout, 20))
+        var versions: [String]?
+        if let result = response?.result, let data = try? encoder.encode(result),
+           let found = try? decoder.decode(MCPDiscoverResponse.self, from: data) {
+            if found.supportedVersions.contains(MCPStateless.version) { return found }
+            versions = found.supportedVersions
+        } else if let error = response?.error, error.code == MCPStateless.unsupportedVersionCode {
+            versions = (error.data?.jsonValue as? [String: Any])?["supported"] as? [String] ?? []
+        }
+        isStateless = false
+        guard let versions else { return nil }
+        throw MCPError.serverError(
+            "This server speaks a version of MCP that LocalMind doesn't know yet"
+                + (versions.isEmpty ? "." : " (\(versions.joined(separator: ", "))).")
+        )
     }
 
     private func teardownProcess() async {
@@ -351,12 +410,25 @@ actor MCPClient: Sendable {
             let response = try await sendRequest(method: "tools/list", params: params)
             let data = try encoder.encode(Self.result(of: response, method: "tools/list"))
             let page = try decoder.decode(MCPListToolsResponse.self, from: data)
-            tools += page.tools
+            tools += page.tools.filter { takesHeaders(of: $0) }
             cursor = page.nextCursor
             // A server that hands back a cursor it already gave would loop forever.
             if let next = cursor, !seenCursors.insert(next).inserted { break }
         } while cursor != nil && seenCursors.count < 50
         return tools
+    }
+
+    /// Notes which of a tool's arguments go into headers. False for a tool
+    /// whose marks break the rules, which the spec says not to offer.
+    private func takesHeaders(of tool: MCPTool) -> Bool {
+        guard isStateless, case .http = transport else { return true }
+        guard let parameters = MCPStateless.headerParameters(inSchema: tool.inputSchema.jsonValue) else {
+            appendLog(.init(timestamp: Date(), source: .transport,
+                            text: "Tool \(tool.name) left out: its x-mcp-header marks aren't valid."))
+            return false
+        }
+        headerParameters[tool.name] = parameters
+        return true
     }
 
     func callTool(name: String, arguments: [String: Any]) async throws -> [MCPToolContent] {
@@ -366,7 +438,9 @@ actor MCPClient: Sendable {
         }
 
         let response = try await sendRequest(method: "tools/call", params: params, timeout: toolTimeout)
-        let data = try encoder.encode(Self.result(of: response, method: "tools/call"))
+        let result = try Self.result(of: response, method: "tools/call")
+        if let question = MCPStateless.unansweredQuestion(in: result.jsonValue) { throw MCPError.serverError(question) }
+        let data = try encoder.encode(result)
         let callResponse = try decoder.decode(MCPCallToolResponse.self, from: data)
         // The tool ran and failed. Its text says why; throwing marks the call
         // as failed in the transcript and the audit log, where it used to
@@ -747,11 +821,18 @@ actor MCPClient: Sendable {
     private func sendRequest(method: String, params: [String: AnyCodable]?, timeout: Double? = nil) async throws -> JSONRPCResponse {
         let timeout = timeout ?? requestTimeout
         let id = nextRequestID()
+        var params = params
+        var headers: [String: String] = [:]
+        if isStateless {
+            headers = statelessHeaders(method: method, params: params ?? [:])
+            params = params ?? [:]
+            params?["_meta"] = AnyCodable(MCPStateless.meta(clientVersion: "1.0.0"))
+        }
         let request = JSONRPCRequest(id: id, method: method, params: params)
         let data = try encoder.encode(request)
         let jsonString = String(data: data, encoding: .utf8)! + "\n"
 
-        try await writeToTransport(jsonString, requestID: id)
+        try await writeToTransport(jsonString, requestID: id, headers: headers)
 
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
@@ -770,6 +851,14 @@ actor MCPClient: Sendable {
         }
     }
 
+    private func statelessHeaders(method: String, params: [String: AnyCodable]) -> [String: String] {
+        let name = method == "tools/call" ? params["name"]?.jsonValue as? String : nil
+        return MCPStateless.headers(
+            method: method, name: name, parameters: name.flatMap { headerParameters[$0] } ?? [],
+            arguments: params["arguments"]?.jsonValue as? [String: Any] ?? [:]
+        )
+    }
+
     /// Gives up on a request whose answer was stopped, and tells the server.
     /// A long search or command used to carry on there regardless, holding up
     /// the next one, and was waited for until it finished.
@@ -782,6 +871,11 @@ actor MCPClient: Sendable {
 
     /// Tells the server nobody is waiting for this request any more.
     private func tellServerToStop(_ id: JSONRPCID, reason: String) async {
+        if isStateless, case .http = transport {
+            // There, closing the connection is what says so.
+            if let post = httpRequestTasks[id] { httpInFlight[post]?.cancel() }
+            return
+        }
         let requestID: AnyCodable
         switch id {
         case .number(let number): requestID = AnyCodable(number)
@@ -823,7 +917,7 @@ actor MCPClient: Sendable {
 
     /// `requestID` is the request being sent, if it is one: over HTTP a
     /// failed POST fails that request and no other.
-    private func writeToTransport(_ string: String, requestID: JSONRPCID? = nil) async throws {
+    private func writeToTransport(_ string: String, requestID: JSONRPCID? = nil, headers: [String: String] = [:]) async throws {
         guard let data = string.data(using: .utf8) else { return }
 
         switch transport {
@@ -834,9 +928,11 @@ actor MCPClient: Sendable {
             // returns immediately and waits on its pendingRequests
             // continuation, matching the stdio model.
             let id = UUID()
+            if let requestID { httpRequestTasks[requestID] = id }
             httpInFlight[id] = Task {
-                await self.performHTTPPost(body: data, requestID: requestID)
+                await self.performHTTPPost(body: data, requestID: requestID, headers: headers)
                 self.httpInFlight[id] = nil
+                if let requestID { self.httpRequestTasks[requestID] = nil }
             }
         }
     }
@@ -847,7 +943,8 @@ actor MCPClient: Sendable {
     /// and SSE streams (which a Streamable-HTTP server can return when it
     /// wants to push multiple events for a single request).
     private func performHTTPPost(
-        body: Data, requestID: JSONRPCID? = nil, isRetry: Bool = false, refusedToken: String? = nil
+        body: Data, requestID: JSONRPCID? = nil, headers: [String: String] = [:],
+        isRetry: Bool = false, refusedToken: String? = nil
     ) async {
         guard let url = httpURL else { return }
         let sentSessionID = httpSessionID
@@ -861,6 +958,7 @@ actor MCPClient: Sendable {
         // A user-supplied Authorization header still wins, so an API key typed
         // in by hand keeps working.
         if let httpProtocolVersion { req.setValue(httpProtocolVersion, forHTTPHeaderField: "MCP-Protocol-Version") }
+        for (name, value) in headers { req.setValue(value, forHTTPHeaderField: name) }
         var sentToken: String?
         if !hasOwnAuthorization {
             let serverName = config.name
@@ -875,7 +973,7 @@ actor MCPClient: Sendable {
             let (bytes, response) = try await httpSession.bytes(for: req)
             guard let http = response as? HTTPURLResponse else { return }
 
-            if let sid = http.value(forHTTPHeaderField: "Mcp-Session-Id") {
+            if !isStateless, let sid = http.value(forHTTPHeaderField: "Mcp-Session-Id") {
                 httpSessionID = sid
             }
 
@@ -888,7 +986,7 @@ actor MCPClient: Sendable {
             // call failed until the server was reconnected by hand.
             if http.statusCode == 404, let sentSessionID, !isRetry, case .connected = state {
                 if await reestablishSession(replacing: sentSessionID) {
-                    await performHTTPPost(body: body, requestID: requestID, isRetry: true)
+                    await performHTTPPost(body: body, requestID: requestID, headers: headers, isRetry: true)
                 } else {
                     failRequest(requestID, with: MCPError.transportError(
                         "The server ended the session and a new one couldn't be started. Use Reconnect on this server in Settings → MCP."
@@ -903,7 +1001,7 @@ actor MCPClient: Sendable {
             if http.statusCode == 401, let sentToken, refusedToken == nil,
                let renewed = await MCPOAuthService.shared.validToken(for: config.name, serverURL: url, refused: sentToken),
                renewed.accessToken != sentToken {
-                await performHTTPPost(body: body, requestID: requestID, isRetry: isRetry, refusedToken: sentToken)
+                await performHTTPPost(body: body, requestID: requestID, headers: headers, isRetry: isRetry, refusedToken: sentToken)
                 return
             }
 
@@ -911,7 +1009,14 @@ actor MCPClient: Sendable {
                 var errorBody = ""
                 for try await line in bytes.serverLines {
                     errorBody += line
-                    if errorBody.count > 2000 { break }
+                    if errorBody.count > 20_000 { break }
+                }
+                refusedStatus = http.statusCode
+                // A stateless server's own errors come with a 400 or 404.
+                if isStateless, let requestID,
+                   let answer = try? decoder.decode(JSONRPCErrorBody.self, from: Data(errorBody.utf8)) {
+                    await handleResponse(JSONRPCResponse(jsonrpc: "2.0", id: requestID, result: nil, error: answer.error))
+                    return
                 }
                 failRequest(requestID, with: MCPError.transportError(
                     Self.httpFailureMessage(status: http.statusCode, body: errorBody)

@@ -61,6 +61,30 @@ final class MCPStdioProtocolTests: XCTestCase {
                     "content": [{"type": "text", "text": "ok"}]}})
     """#
 
+    /// One that only speaks MCP 2026-07-28: `initialize` is unknown to it, and
+    /// every request says which version it's in.
+    private static let statelessScript = #"""
+    import sys, json
+
+    for line in sys.stdin:
+        msg = json.loads(line)
+        rid = msg.get("id")
+        if rid is None:
+            continue
+        meta = (msg.get("params") or {}).get("_meta") or {}
+        if meta.get("io.modelcontextprotocol/protocolVersion") != "2026-07-28":
+            out = {"error": {"code": -32602, "message": "This server needs MCP 2026-07-28"}}
+        elif msg["method"] == "server/discover":
+            out = {"result": {"resultType": "complete", "supportedVersions": ["2026-07-28"], "capabilities": {"tools": {}}}}
+        elif msg["method"] == "tools/list":
+            out = {"result": {"resultType": "complete", "tools": [{"name": "only", "inputSchema": {"type": "object"}}]}}
+        else:
+            out = {"result": {"resultType": "input_required", "inputRequests": {
+                "a": {"method": "elicitation/create", "params": {"message": "Which folder?"}}}}}
+        sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": rid, **out}) + "\n")
+        sys.stdout.flush()
+    """#
+
     override func setUpWithError() throws {
         try super.setUpWithError()
         let python = "/usr/bin/python3"
@@ -124,6 +148,20 @@ final class MCPStdioProtocolTests: XCTestCase {
             XCTFail("expected the server's error")
         } catch {
             XCTAssertTrue(error.localizedDescription.contains("Unknown tool: missing"), error.localizedDescription)
+        }
+        await client.disconnect()
+    }
+
+    func testAServerWithoutInitializeIsConnected() async throws {
+        try Self.statelessScript.write(to: scriptDir.appendingPathComponent("server.py"), atomically: true, encoding: .utf8)
+        let client = try await connect()
+        let tools = try await client.listTools()
+        XCTAssertEqual(tools.map(\.name), ["only"])
+        do {
+            _ = try await client.callTool(name: "only", arguments: [:])
+            XCTFail("The question went unnoticed")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("Which folder?"), error.localizedDescription)
         }
         await client.disconnect()
     }
