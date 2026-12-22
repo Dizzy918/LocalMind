@@ -412,7 +412,7 @@ enum MCPCatalog {
                 ),
                 enabled: true
             ),
-            setupHint: "Requires a Google Maps API key — fill GOOGLE_MAPS_API_KEY after install."
+            setupHint: "Reference server (archived upstream, still functional). Requires a Google Maps API key with the Places, Directions, Geocoding and Distance Matrix APIs turned on, which Google Cloud lists as legacy — fill GOOGLE_MAPS_API_KEY after install."
         ),
 
         // MARK: Apple apps
@@ -490,7 +490,7 @@ enum MCPCatalog {
                 ),
                 enabled: true
             ),
-            setupHint: "Notion's official server. Create an internal integration at notion.so/profile/integrations, share your pages with it, and fill NOTION_TOKEN."
+            setupHint: "Notion's own local server, which it no longer develops. Create an internal integration at notion.so/profile/integrations, share your pages with it, and fill NOTION_TOKEN. Notion recommends its hosted server instead: add https://mcp.notion.com/mcp as an HTTP server and choose Sign In…."
         ),
         MCPCatalogEntry(
             id: "slack",
