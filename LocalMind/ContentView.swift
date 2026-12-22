@@ -98,9 +98,9 @@ enum FrontWindow {
         static let shared = OpenedFiles()
 
         @objc func open(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
-            guard let list = event.paramDescriptor(forKeyword: keyDirectObject), list.numberOfItems > 0 else { return }
+            guard let list = event.paramDescriptor(forKeyword: AEKeyword(keyDirectObject)), list.numberOfItems > 0 else { return }
             for index in 1...list.numberOfItems {
-                if let data = list.atIndex(index)?.coerce(toDescriptorType: typeFileURL)?.data,
+                if let data = list.atIndex(index)?.coerce(toDescriptorType: DescType(typeFileURL))?.data,
                    let file = URL(dataRepresentation: data, relativeTo: nil) {
                     FrontWindow.open(file)
                 }
