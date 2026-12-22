@@ -217,8 +217,19 @@ final class MCPService {
     }
 
     private func loadConfigs() {
-        if let data = defaults.data(forKey: "mcpServerConfigs"),
-           let configs = try? JSONDecoder().decode([MCPServerConfig].self, from: data) {
+        guard let data = defaults.data(forKey: "mcpServerConfigs") else {
+            serverConfigs = []
+            return
+        }
+        let list = ExportedList<MCPServerConfig>(data)
+        if list == nil || list?.unreadable != 0 {
+            // Kept under another key, so the next save doesn't erase what
+            // this version couldn't read. One such server used to take the
+            // rest of the list with it.
+            defaults.set(data, forKey: "mcpServerConfigs.unreadable")
+            Self.logger.error("Some saved MCP servers couldn't be read; kept a copy under mcpServerConfigs.unreadable")
+        }
+        if let configs = list?.items {
             let loaded: MCPSecretStore.Loaded = usesKeychain ? MCPSecretStore.load() : MCPSecretStore.Loaded.none
             if case .unreadable = loaded { secretsUnreadable = true }
             let secrets: [String: MCPSecrets]
@@ -228,12 +239,6 @@ final class MCPService {
             // the Keychain.
             saveConfigs()
         } else {
-            // Kept under another key, so adding a server doesn't erase a
-            // list this version couldn't read.
-            if let data = defaults.data(forKey: "mcpServerConfigs") {
-                defaults.set(data, forKey: "mcpServerConfigs.unreadable")
-                Self.logger.error("Saved MCP servers couldn't be read; kept a copy under mcpServerConfigs.unreadable")
-            }
             serverConfigs = []
         }
     }

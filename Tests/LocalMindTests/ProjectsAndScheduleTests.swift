@@ -571,6 +571,24 @@ final class ScheduleServiceLifecycleTests: XCTestCase {
         XCTAssertTrue(ScheduleService.isDue(run, now: monday(hour: 9, minute: 1), calendar: calendar))
     }
 
+    /// One damaged automation used to stop every other one.
+    func testOneDamagedAutomationLeavesTheOthersRunning() throws {
+        let url = testDir.appendingPathComponent("damaged.json")
+        let good = ScheduledRun(name: "Morning", prompt: "hi", lastRunDate: monday(hour: 9), armedAt: monday(hour: 8))
+        let entry = try XCTUnwrap(String(data: JSONEncoder().encode(good), encoding: .utf8))
+        try Data("[\(entry), {\"name\": \"Half\"}]".utf8).write(to: url)
+
+        func load() -> [ScheduledRun] {
+            ScheduleService(dataStore: dataStore, generationService: generationService,
+                            fileURLOverride: url, startTicking: false).runs
+        }
+        XCTAssertEqual(load(), [good])
+        XCTAssertEqual(load(), [good], "still there at the next launch")
+        let copies = try FileManager.default.contentsOfDirectory(atPath: testDir.path)
+            .filter { $0.hasPrefix("damaged.json.unreadable-") }
+        XCTAssertEqual(copies.count, 1, "the file as it was is kept")
+    }
+
     func testARunMovedToLaterTodayFiresAgainToday() throws {
         service.save(ScheduledRun(name: "Morning", prompt: "hi", hour: 9), now: monday(hour: 8))
         var run = try XCTUnwrap(service.runs.first)

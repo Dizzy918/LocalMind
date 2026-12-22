@@ -2,7 +2,8 @@
 //  ExportedList.swift
 //  LocalMind
 //
-//  What an exported chats, agents or pipelines file holds.
+//  What an exported chats, agents or pipelines file holds. Lists the app
+//  saves for itself are read this way too when a part of one is damaged.
 //
 
 import Foundation

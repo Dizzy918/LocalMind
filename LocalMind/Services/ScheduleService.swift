@@ -318,7 +318,11 @@ final class ScheduleService {
         do {
             runs = try JSONDecoder().decode([ScheduledRun].self, from: data)
         } catch {
+            // The file is kept aside, and what can be read of it carries on:
+            // one damaged automation used to stop all the others.
             UnreadableFile.setAside(fileURL, error: error)
+            runs = ExportedList<ScheduledRun>(data)?.items ?? []
+            if !runs.isEmpty { persist() }
         }
     }
 

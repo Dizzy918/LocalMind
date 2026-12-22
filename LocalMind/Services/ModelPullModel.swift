@@ -73,7 +73,7 @@ final class ModelPullModel {
                     if let value = progress.fraction {
                         fraction = value
                         if let total = progress.total, let done = progress.completed {
-                            status = "\(progress.status) — \(Self.gigabytes(done)) of \(Self.gigabytes(total))"
+                            status = "\(progress.status) — \(OllamaModel.sizeText(done)) of \(OllamaModel.sizeText(total))"
                         }
                     }
                 }
@@ -121,9 +121,5 @@ final class ModelPullModel {
         default:
             return name
         }
-    }
-
-    nonisolated static func gigabytes(_ bytes: Int64) -> String {
-        String(format: "%.1f GB", Double(bytes) / 1_073_741_824)
     }
 }

@@ -45,6 +45,16 @@ final class MCPServiceTests: XCTestCase {
         return service
     }
 
+    /// One saved server this version can't read used to lose all of them.
+    func testOneDamagedServerLeavesTheOthersListed() throws {
+        let good = MCPServerConfig(name: "Notes", transport: .http(url: "http://127.0.0.1:1/mcp", headers: nil), enabled: false)
+        let entry = try XCTUnwrap(String(data: JSONEncoder().encode(good), encoding: .utf8))
+        let saved = Data("[{\"name\": \"Odd\", \"enabled\": true, \"transport\": {\"type\": \"carrier-pigeon\"}}, \(entry)]".utf8)
+        defaults.set(saved, forKey: "mcpServerConfigs")
+        XCTAssertEqual(makeService().allConfigs, [good])
+        XCTAssertEqual(defaults.data(forKey: "mcpServerConfigs.unreadable"), saved)
+    }
+
     /// A server offering `tools`, each answering "<label>:<tool>".
     private func config(_ name: String, tools: [String], label: String? = nil) throws -> MCPServerConfig {
         let label = label ?? name

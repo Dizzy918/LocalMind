@@ -661,8 +661,17 @@ nonisolated struct OllamaModel: Identifiable, Decodable, Sendable {
 
     var formattedSize: String {
         guard let size else { return "Unknown" }
-        let gb = Double(size) / 1_073_741_824
-        return String(format: "%.1f GB", gb)
+        return Self.sizeText(size)
+    }
+
+    /// A size as Ollama and Finder give it, in thousands: "5.2 GB",
+    /// "274 MB". Counting in 1024s, the model recommended as a 5.2 GB
+    /// download was then fetched as 4.9 GB, and a small one as 0.0 GB.
+    static func sizeText(_ bytes: Int64) -> String {
+        let megabytes = Double(bytes) / 1_000_000
+        if megabytes >= 999.5 { return String(format: "%.1f GB", megabytes / 1_000) }
+        if megabytes >= 1 { return String(format: "%.0f MB", megabytes) }
+        return String(format: "%.0f KB", max(Double(bytes) / 1_000, 0))
     }
 }
 

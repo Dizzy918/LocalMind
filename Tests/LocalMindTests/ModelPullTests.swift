@@ -28,16 +28,25 @@ final class ModelPullTests: XCTestCase {
         XCTAssertEqual(model.modelName, "tiny")
         XCTAssertFalse(model.start("other", pull: { _ in stream }, refresh: {}, onFinished: {}), "one at a time")
 
-        feed.yield(OllamaPullProgress(status: "pulling", completed: 1_073_741_824, total: 2_147_483_648))
+        feed.yield(OllamaPullProgress(status: "pulling", completed: 2_612_688_023, total: 5_225_376_046))
         await waitUntil { model.fraction != nil }
         XCTAssertEqual(model.fraction ?? 0, 0.5, accuracy: 0.001)
-        XCTAssertEqual(model.status, "pulling — 1.0 GB of 2.0 GB")
+        XCTAssertEqual(model.status, "pulling — 2.6 GB of 5.2 GB")
 
         feed.finish()
         await waitUntil { !model.isPulling }
         XCTAssertTrue(refreshed)
         XCTAssertTrue(finished)
         XCTAssertNil(model.errorMessage)
+    }
+
+    /// The sizes ollama.com and Finder show.
+    func testSizesAreCountedInThousands() {
+        XCTAssertEqual(OllamaModel.sizeText(5_225_376_047), "5.2 GB")
+        XCTAssertEqual(OllamaModel.sizeText(274_302_450), "274 MB")
+        XCTAssertEqual(OllamaModel.sizeText(999_700_000), "1.0 GB")
+        XCTAssertEqual(OllamaModel.sizeText(1_490), "1 KB")
+        XCTAssertEqual(OllamaModel.sizeText(0), "0 KB")
     }
 
     func testAFailedPullSaysWhy() async {
