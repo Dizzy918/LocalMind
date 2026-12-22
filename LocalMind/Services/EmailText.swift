@@ -110,6 +110,8 @@ nonisolated enum EmailText {
     private static func attachmentNames(in part: Part, depth: Int) -> [String] {
         guard depth < 8 else { return [] }
         let (type, parameters) = part.contentType
+        // A signed message's signature isn't a file anyone attached.
+        if type.hasSuffix("-signature") { return [] }
         if part.isAttachment || type.hasPrefix("application/") {
             return [fileName(of: part)].compactMap { $0 }
         }
