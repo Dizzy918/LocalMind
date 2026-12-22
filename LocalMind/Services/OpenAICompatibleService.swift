@@ -30,6 +30,9 @@ actor OpenAICompatibleService: AIServiceProtocol {
         /// A server answered but refused us: it wants an API token, or the
         /// one we sent is wrong.
         case needsAuthentication
+        /// macOS wouldn't let the request out: plain http, to an address
+        /// outside the local network.
+        case needsHTTPS
         case unavailable
     }
 
@@ -74,7 +77,11 @@ actor OpenAICompatibleService: AIServiceProtocol {
     nonisolated static func baseURL(from text: String) -> URL? {
         var trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
-        if !trimmed.contains("://") { trimmed = "http://" + trimmed }
+        // http only where macOS allows it: "api.example.com" got http, was
+        // refused, and looked offline.
+        if !trimmed.contains("://") {
+            trimmed = (WebPageImporter.isOnLocalNetwork(trimmed) ? "http://" : "https://") + trimmed
+        }
         while trimmed.hasSuffix("/") { trimmed.removeLast() }
         if trimmed.lowercased().hasSuffix("/v1") { trimmed.removeLast(3) }
         guard let url = URL(string: trimmed), url.host != nil else { return nil }
@@ -114,8 +121,21 @@ actor OpenAICompatibleService: AIServiceProtocol {
             case 401, 403: return .needsAuthentication
             default: return .unavailable
             }
+        } catch let error as URLError where error.code == .appTransportSecurityRequiresSecureConnection {
+            return .needsHTTPS
         } catch {
             return .unavailable
+        }
+    }
+
+    /// What to tell the user about the server they entered, or nil when it
+    /// works.
+    nonisolated static func problem(_ result: ProbeResult, backendName: String, baseURL: URL, sentToken: Bool) -> String? {
+        switch result {
+        case .available: return nil
+        case .needsAuthentication: return authFailureMessage(backendName: backendName, sentToken: sentToken)
+        case .needsHTTPS: return "macOS only connects to servers outside your network over https. Use an address that starts with https://."
+        case .unavailable: return "No answer from \(baseURL.absoluteString). Check that the server is running and the address is right."
         }
     }
 

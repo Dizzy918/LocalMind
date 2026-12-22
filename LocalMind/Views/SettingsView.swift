@@ -400,6 +400,7 @@ struct SettingsView: View {
                                 ))
                                 .textFieldStyle(.roundedBorder)
                                 .font(.caption)
+                                .onSubmit { Task { await aiManager.refresh() } }
                                 
                                 Button("Connect") {
                                     Task { await aiManager.refresh() }
@@ -417,6 +418,13 @@ struct SettingsView: View {
                                 .textFieldStyle(.roundedBorder)
                                 .font(.caption)
                                 .onSubmit { Task { await aiManager.refresh() } }
+                            }
+
+                            if let problem = aiManager.configuredServerProblem, !aiManager.isCheckingAvailability {
+                                Label(problem, systemImage: "exclamationmark.triangle")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
 
                             if aiManager.selectedPresetID == "lmstudio" {

@@ -1026,14 +1026,22 @@ final class AIServiceManager {
     
     /// Probes the user's configured server, noting when it wants a token.
     private func probeConfigured(_ service: OpenAICompatibleService) async -> Bool {
-        switch await service.probe() {
+        let result = await service.probe()
+        configuredServerProblem = OpenAICompatibleService.baseURL(from: openAIServerURL).flatMap {
+            OpenAICompatibleService.problem(result, backendName: openAIServerName, baseURL: $0, sentToken: service.sendsToken)
+        }
+        switch result {
         case .available: return true
         case .needsAuthentication:
             serverNeedingToken = (openAIServerName, service.sendsToken)
             return false
-        case .unavailable: return false
+        case .needsHTTPS, .unavailable: return false
         }
     }
+
+    /// Why the server entered in Settings didn't connect, or nil. When
+    /// another backend took over, the status only said what that one was.
+    private(set) var configuredServerProblem: String?
 
     /// Set during detection when a server answered but refused us for lack of
     /// a valid API token, so the status can say so instead of "unavailable".
@@ -1059,7 +1067,7 @@ final class AIServiceManager {
                 return (service, preset.name)
             case .needsAuthentication:
                 serverNeedingToken = (preset.name, service.sendsToken)
-            case .unavailable:
+            case .needsHTTPS, .unavailable:
                 break
             }
         }

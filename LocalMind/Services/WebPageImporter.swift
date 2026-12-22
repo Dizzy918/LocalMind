@@ -68,9 +68,10 @@ nonisolated enum WebPageImporter {
     /// Whether an address typed without its scheme is on this Mac or the
     /// network around it, where servers seldom have a certificate: https
     /// was tried for "localhost:3000", and failed.
-    private static func isOnLocalNetwork(_ address: String) -> Bool {
+    static func isOnLocalNetwork(_ address: String) -> Bool {
         let host = address.prefix { !":/?#".contains($0) }.lowercased()
-        if host == "localhost" || host.hasSuffix(".local") { return true }
+        // "mac-studio" on its own is a name only the local network knows.
+        if host.hasSuffix(".local") || !host.contains(".") { return true }
         let parts = host.split(separator: ".", omittingEmptySubsequences: false).map { UInt8($0) }
         guard parts.count == 4, let first = parts[0], let second = parts[1], parts[2] != nil, parts[3] != nil else { return false }
         return first == 127 || first == 10 || (first == 192 && second == 168) || (first == 172 && (16...31).contains(second))

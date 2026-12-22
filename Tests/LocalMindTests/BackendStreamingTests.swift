@@ -203,6 +203,24 @@ final class OpenAICompatibleStreamingTests: XCTestCase {
         XCTAssertEqual(root("https://box.local:8443/v1"), "https://box.local:8443")
         XCTAssertNil(root(""))
         XCTAssertNil(root("   "))
+        // http where the server is nearby, https where macOS insists on it.
+        XCTAssertEqual(root("mac-studio:1234"), "http://mac-studio:1234")
+        XCTAssertEqual(root("192.168.1.20:1234/v1"), "http://192.168.1.20:1234")
+        XCTAssertEqual(root("api.example.com/v1"), "https://api.example.com")
+    }
+
+    func testTheReasonAServerDidNotConnectIsGiven() async throws {
+        let url = try XCTUnwrap(URL(string: "http://example.com"))
+        let service = await MainActor.run { OpenAICompatibleService(baseURL: url, model: "m", displayName: "Box") }
+        let result = await service.probe()
+        XCTAssertEqual(result, .needsHTTPS)
+        func problem(_ result: OpenAICompatibleService.ProbeResult) -> String? {
+            OpenAICompatibleService.problem(result, backendName: "Box", baseURL: url, sentToken: false)
+        }
+        XCTAssertNil(problem(.available))
+        XCTAssertTrue(problem(.needsHTTPS)?.contains("https://") == true)
+        XCTAssertTrue(problem(.unavailable)?.contains("http://example.com") == true)
+        XCTAssertTrue(problem(.needsAuthentication)?.contains("token") == true)
     }
 
     func testAServerAddressEndingInV1StillConnects() async throws {
