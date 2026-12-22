@@ -132,6 +132,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Follow-up questions about your documents ("And how much is it?") find the right passage far more often: they are searched together with the last answer and the questions before, in one ranking. On a public set of real conversations about 488 help pages, the right passage came first for 36% of follow-ups instead of 21%, and questions that change the subject do better too.
+- With an Ollama embedding model, what words and meaning find is weighed by how good each match is and not only by its place in the list, which puts the right passage first more often.
 - Document search with Apple's built-in embeddings puts the right passage first far more often: the words you use now lead, and closeness in meaning decides between equals or helps when no words match. Before, both had an equal say, though on public test questions the embeddings alone were right only a third of the time.
 - "Remember past conversations" brings up chats that are about what you ask, in any language. For English it went by Apple's embeddings, which mostly brought up chats about something else.
 - Copying an answer with blanks to fill in ("I _____ a student") keeps the blanks; they were taken for bold.

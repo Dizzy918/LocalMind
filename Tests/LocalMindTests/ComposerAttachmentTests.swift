@@ -94,26 +94,23 @@ final class ComposerAttachmentTests: XCTestCase {
         XCTAssertEqual(ChatGenerationService.retrievalQuery(from: ""), "")
     }
 
-    func testAShortFollowUpIsSearchedWithTheQuestionBeforeIt() {
+    func testAFollowUpIsSearchedWithWhatCameBeforeIt() {
         let long = "What does my home insurance policy say about water damage from a burst pipe in the kitchen?"
-        func chat(_ questions: String...) -> [ChatMessage] {
-            questions.flatMap { [ChatMessage(role: .user, content: $0), ChatMessage(role: .assistant, content: "Answer.")] }
+        func chat(_ questions: String..., answer: String = "Answer.") -> [ChatMessage] {
+            questions.flatMap { [ChatMessage(role: .user, content: $0), ChatMessage(role: .assistant, content: answer)] }
         }
-        XCTAssertEqual(ChatGenerationService.followUpQuery(in: chat("Unrelated", long, "And mould?")), long + "\nAnd mould?")
-        XCTAssertEqual(ChatGenerationService.followUpQuery(in: chat(long, "And mould?", "Why?")), long + "\nAnd mould?\nWhy?")
-        XCTAssertNil(ChatGenerationService.followUpQuery(in: chat("And mould?")))
-        XCTAssertNil(ChatGenerationService.followUpQuery(in: chat("Hello", long)))
-        XCTAssertNil(ChatGenerationService.followUpQuery(in: []))
-    }
+        func query(_ messages: [ChatMessage]) -> String? { ChatGenerationService.followUpQuery(in: messages) }
+        XCTAssertEqual(query(chat("Unrelated", long, "And mould?")), long + "\nAnswer.\nAnd mould?")
+        XCTAssertEqual(query(chat(long, "And mould?", "Why?")), long + "\nAnd mould?\nAnswer.\nWhy?")
+        XCTAssertNil(query(chat("And mould?")))
+        XCTAssertNil(query(chat("Hello", String(repeating: long, count: 2))), "it says enough itself")
+        XCTAssertNil(query([]))
 
-    func testAFollowUpsOwnPassagesKeepHalfThePlaces() {
-        func hits(_ names: String...) -> [KnowledgeHit] {
-            names.map { KnowledgeHit(documentName: $0, text: "text", score: 1) }
-        }
-        let combined = KnowledgeHit.combining(hits("a", "b", "c", "d"), withContext: hits("b", "x", "y", "z"))
-        XCTAssertEqual(combined.map(\.documentName), ["a", "b", "x", "y"])
-        XCTAssertEqual(KnowledgeHit.combining([], withContext: hits("x")).map(\.documentName), ["x"])
-        XCTAssertEqual(KnowledgeHit.combining(hits("a", "b", "c"), withContext: hits("a")).map(\.documentName), ["a", "b", "c"])
+        let answer = "<think>Hm.</think>" + String(repeating: "Covered up to 5,000. ", count: 40)
+        let cut = query(chat(long, answer: answer) + [ChatMessage(role: .user, content: "And mould?")])
+        XCTAssertEqual(cut, long + "\n" + String(repeating: "Covered up to 5,000. ", count: 40).prefix(400) + "\nAnd mould?")
+        let failed = query(chat(long, answer: "⚠️ Can't reach Ollama.") + [ChatMessage(role: .user, content: "And mould?")])
+        XCTAssertEqual(failed, long + "\nAnd mould?", "an error says nothing about the subject")
     }
 
     func testFilesLongerThanTheContextSayHowToFitThem() {

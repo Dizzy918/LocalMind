@@ -234,8 +234,8 @@ nonisolated struct LexicalIndex: Sendable {
     ].map { $0.folding(options: .diacriticInsensitive, locale: nil) }) // as the tokens are: "той" is "тои"
 
     /// The ids in `scores` best first, without those that come nowhere near
-    /// the best. Fusing goes by rank alone, so a passage sharing one
-    /// everyday word counted for nearly as much as the one with them all.
+    /// the best: a passage sharing one everyday word isn't worth a place
+    /// beside the one with them all.
     static func ranking(of scores: [UUID: Double]) -> [UUID] {
         let floor = (scores.values.max() ?? 0) * 0.15
         return scores
@@ -346,47 +346,57 @@ nonisolated struct LexicalIndex: Sendable {
     }
 }
 
-/// Reciprocal-rank fusion of several rankings.
+/// Puts what a search by words and one by meaning found into one ranking.
 ///
-/// Fusing on *rank* rather than score is deliberate: cosine similarity lives in
-/// [-1, 1] while BM25 is unbounded and corpus-dependent, so any attempt to
-/// average them directly needs normalisation constants that quietly go wrong on
-/// a different corpus. RRF only asks each ranking what it put first.
+/// The two used to be merged by rank alone, as equals. Measured on public
+/// question sets (XQuAD, SciFact and Doc2Dial), adding how near the best each
+/// passage comes does better, with a small embedding model as with Apple's.
 nonisolated enum RankFusion {
-    /// Standard RRF damping constant — large enough that the top few ranks
-    /// don't overwhelm agreement further down.
-    static let defaultK = 60.0
+    /// How much the best match by meaning adds next to the best by words.
+    enum Meaning {
+        /// Apple's on-device embeddings. Asked the 1,190 questions of XQuAD,
+        /// they put the right passage first for a third of them, and words
+        /// for nineteen in twenty: they decide between passages the words
+        /// can't, and find what those don't.
+        case weak
+        /// An embedding model made for searching, such as Ollama's.
+        case strong
 
-    /// Fused score per id: the sum of `1 / (k + rank)` across every ranking
-    /// the id appears in, so items both rankings like beat items only one does.
-    static func reciprocalRank(_ rankings: [[UUID]], k: Double = defaultK) -> [UUID: Double] {
-        var fused: [UUID: Double] = [:]
-        for ranking in rankings {
-            for (index, id) in ranking.enumerated() {
-                fused[id, default: 0] += 1 / (k + Double(index + 1))
-            }
-        }
-        return fused
+        fileprivate var weight: Double { self == .weak ? 0.15 : 0.4 }
     }
 
-    /// How much the best match by meaning adds next to the best by words.
-    private static let meaningWeight = 0.15
+    /// What earlier questions and the last answer count for next to the
+    /// words of a follow-up itself. With more, a question that moves on to
+    /// another subject keeps getting passages about the last one.
+    static let contextWordWeight = 0.2
+    static let contextMeaningWeight = 0.5
 
-    /// Scores by words, with a nudge from a ranking by meaning that is much
-    /// less sure of itself, as Apple's on-device one is. Asked the 1,190
-    /// questions of XQuAD, it put the right passage first for a third of
-    /// them, and words for nineteen in twenty; ranked as equals, the two
-    /// together did far worse than the words alone. It decides between
-    /// passages the words can't, and finds what they don't.
-    static func wordsFirst(_ words: [UUID: Double], meaning: [(id: UUID, score: Double)]) -> [UUID: Double] {
+    /// Scores by words out of the best one, plus closeness in meaning for
+    /// the nearest few. `meaning` is best first.
+    static func combined(words: [UUID: Double], meaning: [(id: UUID, score: Double)], trust: Meaning) -> [UUID: Double] {
         let best = words.values.max() ?? 1
         var fused = words.mapValues { $0 / best }
         let nearest = meaning.prefix(40)
         guard let highest = nearest.first?.score, let lowest = nearest.last?.score else { return fused }
         for (id, score) in nearest {
             let closeness = highest > lowest ? (score - lowest) / (highest - lowest) : 1
-            fused[id, default: 0] += meaningWeight * closeness
+            fused[id, default: 0] += trust.weight * closeness
         }
         return fused
+    }
+
+    /// The word scores of a follow-up: its own, and for less those of it
+    /// together with what came before.
+    static func words(_ own: [UUID: Double], inContext context: [UUID: Double]) -> [UUID: Double] {
+        own.merging(context.mapValues { $0 * contextWordWeight }, uniquingKeysWith: +)
+    }
+
+    /// The direction between a follow-up's own meaning and that of it
+    /// together with what came before, nearer to its own.
+    static func vector(_ own: [Double], inContext context: [Double]) -> [Double] {
+        func length(_ vector: [Double]) -> Double { vector.reduce(0) { $0 + $1 * $1 }.squareRoot() }
+        let ownLength = length(own), contextLength = length(context)
+        guard own.count == context.count, ownLength > 0, contextLength > 0 else { return own }
+        return zip(own, context).map { $0 / ownLength + contextMeaningWeight * $1 / contextLength }
     }
 }

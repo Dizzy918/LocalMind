@@ -137,6 +137,18 @@ final class WatchedFolderTests: XCTestCase {
         XCTAssertEqual(store.documents.map(KnowledgeBaseStore.searchableName).sorted(), ["Договор 2023", "Договор 2024"])
     }
 
+    /// "And for how long?" says nothing of what it's about: the chat does.
+    func testAFollowUpIsFoundByWhatItFollows() async throws {
+        await store.addDocument(name: "Котел.pdf", text: "Гаранцията на котела важи седем години. Ремонтите се правят от Топлотехника.")
+        await store.addDocument(name: "Договор.pdf", text: "Наемът се плаща до пето число. Договорът важи две години.")
+        let context = "Каква е гаранцията на котела?\nКотелът има гаранция.\nА колко години важи?"
+        let boiler = await store.retrieve("А колко години важи?", context: context)
+        XCTAssertEqual(boiler.first?.documentName, "Котел.pdf")
+        // One that names something else isn't held to the subject before.
+        let rent = await store.retrieve("А наемът кога се плаща?", context: context + "\nА наемът кога се плаща?")
+        XCTAssertEqual(rent.first?.documentName, "Договор.pdf")
+    }
+
     func testAFolderThatIsGoneKeepsItsDocuments() async throws {
         try write("bread.txt", "Knead the dough for ten minutes.")
         await store.addWatchedFolder(folder)

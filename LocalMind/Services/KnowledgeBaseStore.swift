@@ -103,17 +103,6 @@ nonisolated struct KnowledgeHit: Sendable {
         """
     }
 
-    /// The passages for a short follow-up question: the best two for its own
-    /// words, then those for it together with the question before, and what's
-    /// left of its own. It may have moved to another subject, so its own
-    /// words keep half the places.
-    static func combining(_ own: [KnowledgeHit], withContext context: [KnowledgeHit], limit: Int = 4) -> [KnowledgeHit] {
-        var seen = Set<String>()
-        let half = max(1, limit / 2)
-        let ordered = Array(own.prefix(half)) + context + Array(own.dropFirst(half))
-        return Array(ordered.filter { seen.insert("\($0.documentName)\n\($0.text)").inserted }.prefix(limit))
-    }
-
     /// This passage as the source shown under an answer.
     var source: MessageSource {
         MessageSource(documentName: documentName, snippet: String(text.prefix(180)), webAddress: webAddress)
@@ -1663,17 +1652,22 @@ final class KnowledgeBaseStore {
     /// document for citations. `collections` narrows retrieval to those named
     /// collections (nil = every document). Embeds the query with the store's
     /// locked provider so the vectors are comparable.
-    /// Hybrid retrieval: a semantic ranking (embeddings) and a keyword ranking
-    /// (BM25) are fused by reciprocal rank. Vector search alone misses exact
-    /// tokens — error codes, filenames, symbols, proper nouns — whose
+    /// Hybrid retrieval: what a search by meaning (embeddings) and one by
+    /// words (BM25) find is put into one ranking. Vector search alone misses
+    /// exact tokens — error codes, filenames, symbols, proper nouns — whose
     /// embeddings are weak but whose literal match is decisive; keyword search
-    /// alone misses paraphrase. Fusing on rank avoids inventing normalisation
-    /// constants between cosine and BM25, whose scales aren't comparable.
-    /// Apple's embeddings aren't up to being an equal: with those, words lead.
+    /// alone misses paraphrase.
+    ///
+    /// `context` is a follow-up question together with what came before it.
+    /// It used to be searched for separately and given half of the places:
+    /// the best passage for the two together was never first, and a question
+    /// about something new lost two of its four.
     ///
     /// Retrieval still works when embeddings are unavailable on the machine —
     /// it simply degrades to the keyword leg instead of returning nothing.
-    func retrieve(_ query: String, topK: Int = 4, threshold: Double = 0.15, collections: [String]? = nil) async -> [KnowledgeHit] {
+    func retrieve(
+        _ query: String, context: String? = nil, topK: Int = 4, threshold: Double = 0.15, collections: [String]? = nil
+    ) async -> [KnowledgeHit] {
         guard !chunks.isEmpty else { return [] }
 
         var searchable = chunks
@@ -1689,7 +1683,11 @@ final class KnowledgeBaseStore {
         // into the fused list on rank alone.
         var vectorRanking: [UUID] = []
         var vectorScores: [UUID: Double] = [:]
-        if let provider = await resolveProvider(), let queryVector = await provider.embed(query: query) {
+        if let provider = await resolveProvider(), let ownVector = await provider.embed(query: query) {
+            var queryVector = ownVector
+            if let context, let contextVector = await provider.embed(query: context) {
+                queryVector = RankFusion.vector(ownVector, inContext: contextVector)
+            }
             // Off the main actor: a large knowledge base is many thousands
             // of vectors to score, and the window shouldn't stall meanwhile.
             let candidates = searchable
@@ -1704,20 +1702,19 @@ final class KnowledgeBaseStore {
         }
 
         // Keyword leg.
-        let lexicalScores = await lexicalScores(of: query, in: searchable)
+        var lexicalScores = await lexicalScores(of: query, in: searchable)
+        if let context {
+            lexicalScores = RankFusion.words(lexicalScores, inContext: await self.lexicalScores(of: context, in: searchable))
+        }
         // Apple's on-device vectors only know English: for a question in any
         // other language they put passages at random beside the right ones.
         if embedderID == "apple", !lexicalScores.isEmpty, ChatMemoryStore.isInAnotherLanguage(query) { vectorRanking = [] }
-        let lexicalRanking = LexicalIndex.ranking(of: lexicalScores)
-
-        let fused: [UUID: Double]
-        if embedderID == "apple" {
-            let kept = Set(lexicalRanking)
-            fused = RankFusion.wordsFirst(lexicalScores.filter { kept.contains($0.key) },
-                                          meaning: vectorRanking.map { ($0, vectorScores[$0] ?? 0) })
-        } else {
-            fused = RankFusion.reciprocalRank([vectorRanking, lexicalRanking])
-        }
+        let matching = Set(LexicalIndex.ranking(of: lexicalScores))
+        let fused = RankFusion.combined(
+            words: lexicalScores.filter { matching.contains($0.key) },
+            meaning: vectorRanking.map { ($0, vectorScores[$0] ?? 0) },
+            trust: embedderID == "apple" ? .weak : .strong
+        )
         guard !fused.isEmpty else { return [] }
 
         let byID = Dictionary(searchable.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })

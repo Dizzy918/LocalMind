@@ -308,27 +308,33 @@ final class EmbeddingTests: XCTestCase {
 
     // MARK: - Rank fusion
 
-    func testAgreementBeatsASingleStrongRanking() {
-        let agreed = UUID(), vectorOnly = UUID(), lexicalOnly = UUID()
-        // `agreed` is second in both lists; the others are first in one list
-        // and absent from the other.
-        let fused = RankFusion.reciprocalRank([
-            [vectorOnly, agreed],
-            [lexicalOnly, agreed],
-        ])
-        XCTAssertGreaterThan(fused[agreed] ?? 0, fused[vectorOnly] ?? 0)
-        XCTAssertGreaterThan(fused[agreed] ?? 0, fused[lexicalOnly] ?? 0)
+    func testAgreementBeatsASingleStrongMatch() {
+        let agreed = UUID(), meaningOnly = UUID(), wordsOnly = UUID()
+        // `agreed` is a close second in both; the others are first in one and
+        // absent from the other.
+        let fused = RankFusion.combined(
+            words: [wordsOnly: 10, agreed: 9], meaning: [(meaningOnly, 0.9), (agreed, 0.85), (UUID(), 0.3)], trust: .strong
+        )
+        XCTAssertGreaterThan(fused[agreed] ?? 0, fused[meaningOnly] ?? 0)
+        XCTAssertGreaterThan(fused[agreed] ?? 0, fused[wordsOnly] ?? 0)
     }
 
-    func testFusionFallsBackToASingleRanking() {
+    func testFusionFallsBackToWordsAlone() {
         // Embeddings unavailable: the keyword leg alone must still rank.
         let a = UUID(), b = UUID()
-        let fused = RankFusion.reciprocalRank([[], [a, b]])
+        let fused = RankFusion.combined(words: [a: 3, b: 2], meaning: [], trust: .strong)
         XCTAssertGreaterThan(fused[a] ?? 0, fused[b] ?? 0)
     }
 
-    func testFusionOfNothingIsEmpty() {
-        XCTAssertTrue(RankFusion.reciprocalRank([[], []]).isEmpty)
+    func testAFollowUpIsMostlyAboutItsOwnWords() {
+        let own = UUID(), both = UUID(), before = UUID()
+        let words = RankFusion.words([own: 6, both: 5], inContext: [own: 6, both: 14, before: 9])
+        XCTAssertEqual(words.sorted { $0.value > $1.value }.map(\.key), [both, own, before])
+
+        let vector = RankFusion.vector([2, 0], inContext: [0, 8])
+        XCTAssertEqual(vector, [1, 0.5], "however long each is")
+        XCTAssertEqual(RankFusion.vector([2, 0], inContext: []), [2, 0])
+        XCTAssertEqual(RankFusion.vector([2, 0], inContext: [0, 0]), [2, 0])
     }
 
     func testEmbeddingsShareOneDimensionAcrossShortAndLongText() throws {

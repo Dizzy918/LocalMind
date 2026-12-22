@@ -111,13 +111,13 @@ final class WordFormsTests: XCTestCase {
         let named = UUID(), alike = UUID(), nearer = UUID(), unnamed = UUID()
         let words: [UUID: Double] = [named: 9, alike: 4, nearer: 4]
         let meaning: [(id: UUID, score: Double)] = [(unnamed, 0.9), (nearer, 0.7), (alike, 0.5), (named, 0.1)]
-        let fused = RankFusion.wordsFirst(words, meaning: meaning)
+        let fused = RankFusion.combined(words: words, meaning: meaning, trust: .weak)
         XCTAssertEqual(fused.sorted { $0.value > $1.value }.map(\.key), [named, nearer, alike, unnamed])
 
-        let onlyMeaning = RankFusion.wordsFirst([:], meaning: meaning)
+        let onlyMeaning = RankFusion.combined(words: [:], meaning: meaning, trust: .weak)
         XCTAssertEqual(onlyMeaning.sorted { $0.value > $1.value }.map(\.key), [unnamed, nearer, alike, named])
-        XCTAssertEqual(RankFusion.wordsFirst(words, meaning: []).max { $0.value < $1.value }?.key, named)
-        XCTAssertTrue(RankFusion.wordsFirst([:], meaning: []).isEmpty)
+        XCTAssertEqual(RankFusion.combined(words: words, meaning: [], trust: .weak).max { $0.value < $1.value }?.key, named)
+        XCTAssertTrue(RankFusion.combined(words: [:], meaning: [], trust: .weak).isEmpty)
     }
 
     func testPassagesNearTheBestAreKept() {

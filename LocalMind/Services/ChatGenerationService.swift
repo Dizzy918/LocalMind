@@ -565,11 +565,9 @@ final class ChatGenerationService {
         let searchQuery = Self.retrievalQuery(from: lastUserMessage)
         if knowledgeEnabled, !searchQuery.isEmpty {
             let collections = agent?.knowledgeCollections ?? project?.knowledgeCollections
-            var hits = await KnowledgeBaseStore.shared.retrieve(searchQuery, collections: collections)
-            if let inContext = Self.followUpQuery(in: conversation.messages) {
-                let related = await KnowledgeBaseStore.shared.retrieve(inContext, collections: collections)
-                hits = KnowledgeHit.combining(hits, withContext: related)
-            }
+            let hits = await KnowledgeBaseStore.shared.retrieve(
+                searchQuery, context: Self.followUpQuery(in: conversation.messages), collections: collections
+            )
             systemPrompt = KnowledgeHit.grounding(systemPrompt, in: hits)
             retrievedSources = hits.map(\.source)
         }
@@ -925,28 +923,31 @@ final class ChatGenerationService {
         return String(pieces.filter { !$0.isEmpty }.joined(separator: "\n\n").prefix(limit))
     }
 
-    /// What a short follow-up ("And how much is it?") is searched with as
-    /// well: itself after the questions it follows, back to one that says
-    /// more. By its own words it found nothing about the subject, and the
-    /// answer lost the document the one before it had read. nil for a
-    /// question that stands on its own, or the chat's first.
+    /// What a follow-up ("And how much is it?") is searched with as well:
+    /// itself after the last answer and the questions it follows, back to one
+    /// that says more. By its own words it found nothing about the subject,
+    /// and the answer lost the document the one before it had read. nil for a
+    /// question long enough to stand on its own, or the chat's first.
     nonisolated static func followUpQuery(in messages: [ChatMessage]) -> String? {
-        var questions = messages.filter { $0.role == .user }.suffix(4).map(\.content)
-        guard let last = questions.popLast(), last.count <= shortQuestion else { return nil }
-        var query = retrievalQuery(from: last)
-        guard !query.isEmpty else { return nil }
-        var isLonger = false
-        while let earlier = questions.popLast() {
-            let text = retrievalQuery(from: earlier, limit: 500)
-            guard !text.isEmpty else { continue }
-            query = text + "\n" + query
-            isLonger = true
-            if text.count > shortQuestion { break }
-        }
-        return isLonger ? query : nil
-    }
+        guard let asked = messages.lastIndex(where: { $0.role == .user }), messages[asked].content.count <= 140 else { return nil }
+        let question = retrievalQuery(from: messages[asked].content)
+        guard !question.isEmpty else { return nil }
+        let before = messages[..<asked]
 
-    private nonisolated static let shortQuestion = 80
+        var parts = [question]
+        // The start of the answer, which names what this is about.
+        if let answer = before.last(where: { $0.role == .assistant && !$0.isFailureNotice }) {
+            let text = answer.forModel.content.strippingThinkBlocks.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !text.isEmpty { parts.insert(String(text.prefix(400)), at: 0) }
+        }
+        for earlier in before.filter({ $0.role == .user }).suffix(3).reversed() {
+            let text = retrievalQuery(from: earlier.content, limit: 500)
+            guard !text.isEmpty else { continue }
+            parts.insert(text, at: 0)
+            if text.count > 80 { break }
+        }
+        return parts.count > 1 ? parts.joined(separator: "\n") : nil
+    }
 
     /// What a picture costs a vision model, roughly: 256 to about 1,600
     /// tokens depending on the model. Counted as nothing, a few pictures in a
