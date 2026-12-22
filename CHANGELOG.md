@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Downloading a model shows about how long is left, and says what it is doing in plain words instead of file checksums
 - The floating bubble has a copy button for its answer
 - Agent Team: **Open all as chat** keeps every answer, the verdict and the synthesis in one conversation
 - When nothing is connected but Ollama or LM Studio is installed, the status dot and Settings → Providers have a button that opens it, and first-run setup offers to open Ollama instead of downloading it again

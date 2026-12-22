@@ -66,14 +66,18 @@ final class ModelPullModel {
                     pullID = nil
                 }
             }
+            var pace = DownloadPace()
             do {
                 for try await progress in pull(name) {
                     if Task.isCancelled { break }
-                    status = progress.status
+                    status = Self.readable(progress.status)
                     if let value = progress.fraction {
                         fraction = value
                         if let total = progress.total, let done = progress.completed {
-                            status = "\(progress.status) — \(OllamaModel.sizeText(done)) of \(OllamaModel.sizeText(total))"
+                            status += " — \(OllamaModel.sizeText(done)) of \(OllamaModel.sizeText(total))"
+                            if let left = pace.timeLeft(done: done, total: total, at: Date()) {
+                                status += ", \(left)"
+                            }
                         }
                     }
                 }
@@ -96,6 +100,16 @@ final class ModelPullModel {
         pullID = nil
         isPulling = false
         status = ""
+    }
+
+    /// Ollama's own progress lines in plain words. They were shown as sent:
+    /// "pulling a3de86cd1c13", "verifying sha256 digest".
+    nonisolated static func readable(_ status: String) -> String {
+        if status.hasPrefix("pulling manifest") { return "Looking up the model" }
+        if status.hasPrefix("pulling") { return "Downloading" }
+        if status.hasPrefix("verifying") { return "Checking the download" }
+        if status.hasPrefix("writing") || status.hasPrefix("removing") || status == "success" { return "Finishing up" }
+        return status
     }
 
     /// The model named by what was pasted: its name, the command a web page
@@ -121,5 +135,37 @@ final class ModelPullModel {
         default:
             return name
         }
+    }
+}
+
+/// How long the file being downloaded still takes, from its pace so far.
+nonisolated struct DownloadPace {
+    private var total: Int64 = 0
+    private var firstBytes: Int64 = 0
+    private var startedAt = Date.distantPast
+    private var latest: Int64 = 0
+
+    /// "about 4 min left", or nil until there's enough to go by. A model is
+    /// several files, and a resumed one starts partway: the pace is that of
+    /// the file under way, from where this download took it up.
+    mutating func timeLeft(done: Int64, total: Int64, at now: Date) -> String? {
+        if total != self.total || done < latest {
+            self.total = total
+            firstBytes = done
+            startedAt = now
+        }
+        latest = done
+        let elapsed = now.timeIntervalSince(startedAt)
+        guard elapsed >= 5, done > firstBytes, done < total else { return nil }
+        return Self.text(seconds: Double(total - done) * elapsed / Double(done - firstBytes))
+    }
+
+    static func text(seconds: Double) -> String? {
+        // A stalled download would promise days.
+        guard seconds.isFinite, seconds < 24 * 3600 else { return nil }
+        let minutes = Int((seconds / 60).rounded(.up))
+        if minutes <= 1 { return "less than a minute left" }
+        if minutes < 60 { return "about \(minutes) min left" }
+        return minutes % 60 == 0 ? "about \(minutes / 60) h left" : "about \(minutes / 60) h \(minutes % 60) min left"
     }
 }

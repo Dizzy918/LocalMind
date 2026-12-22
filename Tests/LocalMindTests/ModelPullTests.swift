@@ -31,7 +31,7 @@ final class ModelPullTests: XCTestCase {
         feed.yield(OllamaPullProgress(status: "pulling", completed: 2_612_688_023, total: 5_225_376_046))
         await waitUntil { model.fraction != nil }
         XCTAssertEqual(model.fraction ?? 0, 0.5, accuracy: 0.001)
-        XCTAssertEqual(model.status, "pulling — 2.6 GB of 5.2 GB")
+        XCTAssertEqual(model.status, "Downloading — 2.6 GB of 5.2 GB")
 
         feed.finish()
         await waitUntil { !model.isPulling }
@@ -47,6 +47,30 @@ final class ModelPullTests: XCTestCase {
         XCTAssertEqual(OllamaModel.sizeText(999_700_000), "1.0 GB")
         XCTAssertEqual(OllamaModel.sizeText(1_490), "1 KB")
         XCTAssertEqual(OllamaModel.sizeText(0), "0 KB")
+    }
+
+    func testProgressIsInPlainWords() {
+        XCTAssertEqual(ModelPullModel.readable("pulling manifest"), "Looking up the model")
+        XCTAssertEqual(ModelPullModel.readable("pulling a3de86cd1c13"), "Downloading")
+        XCTAssertEqual(ModelPullModel.readable("verifying sha256 digest"), "Checking the download")
+        XCTAssertEqual(ModelPullModel.readable("writing manifest"), "Finishing up")
+        XCTAssertEqual(ModelPullModel.readable("something new"), "something new")
+    }
+
+    func testTimeLeftFollowsTheFileBeingDownloaded() {
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        var pace = DownloadPace()
+        // Resumed at 1000 of 5000, then 100 a second.
+        XCTAssertNil(pace.timeLeft(done: 1_000, total: 5_000, at: start))
+        XCTAssertNil(pace.timeLeft(done: 1_100, total: 5_000, at: start.addingTimeInterval(1)), "too soon to say")
+        XCTAssertEqual(pace.timeLeft(done: 2_000, total: 5_000, at: start.addingTimeInterval(10)), "less than a minute left")
+        XCTAssertNil(pace.timeLeft(done: 0, total: 90, at: start.addingTimeInterval(50)), "the next file starts afresh")
+        XCTAssertNil(pace.timeLeft(done: 90, total: 90, at: start.addingTimeInterval(60)))
+
+        XCTAssertEqual(DownloadPace.text(seconds: 200), "about 4 min left")
+        XCTAssertEqual(DownloadPace.text(seconds: 7_200), "about 2 h left")
+        XCTAssertEqual(DownloadPace.text(seconds: 7_800), "about 2 h 10 min left")
+        XCTAssertNil(DownloadPace.text(seconds: 1_000_000))
     }
 
     func testAFailedPullSaysWhy() async {
