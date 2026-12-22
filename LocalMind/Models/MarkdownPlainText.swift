@@ -87,23 +87,52 @@ nonisolated enum MarkdownPlainText {
         // An item written as a heading ("- ### Setup").
         body = body.replacingOccurrences(of: #"^(•|[0-9]{1,9}[.)])\s+#{1,6}\s+"#, with: "$1 ", options: .regularExpression)
 
+        // A backslash at the end of a line only breaks it there.
+        if body.hasSuffix("\\"), !body.hasSuffix("\\\\") { body.removeLast() }
         return indent + inline(body)
     }
 
-    /// Inline Markdown: code spans first, so nothing inside them is touched.
+    /// Inline Markdown. Code is set aside while the marks around it go:
+    /// "**Run `make` first**" is bold from end to end, and with the text on
+    /// each side of the code read by itself it kept its asterisks.
     static func inline(_ text: String) -> String {
-        var pieces: [String] = []
-        var rest = Substring(MathText.plain(in: text))
+        let source = MathText.plain(in: text)
+        guard source.contains("`") else { return spans(source) }
+        var code: [String] = []
+        var prose = ""
+        var rest = Substring(source)
         while let open = rest.firstIndex(of: "`") {
             let run = rest[open...].prefix(while: { $0 == "`" })
-            let afterRun = rest[run.endIndex...]
-            guard let close = afterRun.range(of: String(run)) else { break }
-            pieces.append(spans(String(rest[..<open])))
-            pieces.append(String(afterRun[..<close.lowerBound]).trimmingCharacters(in: .whitespaces))
-            rest = afterRun[close.upperBound...]
+            prose += rest[..<open]
+            rest = rest[run.endIndex...]
+            // Closed by as many backticks as opened it, not by more or fewer:
+            // "`` a`b ``" is a`b.
+            guard let close = closing(run.count, in: rest) else {
+                prose += run
+                continue
+            }
+            code.append(rest[..<close.lowerBound].trimmingCharacters(in: .whitespaces))
+            prose.append(codePlace)
+            rest = rest[close.upperBound...]
         }
-        pieces.append(spans(String(rest)))
-        return pieces.joined()
+        prose += rest
+        let parts = spans(prose).components(separatedBy: String(codePlace))
+        guard parts.count == code.count + 1 else { return text }
+        return zip(parts, code + [""]).map { $0 + $1 }.joined()
+    }
+
+    /// Stands in for a code span; for private use, so no text has it.
+    private static let codePlace: Character = "\u{F6FF}"
+
+    /// The first run of exactly `length` backticks.
+    private static func closing(_ length: Int, in text: Substring) -> Range<Substring.Index>? {
+        var rest = text
+        while let start = rest.firstIndex(of: "`") {
+            let run = rest[start...].prefix(while: { $0 == "`" })
+            if run.count == length { return run.startIndex..<run.endIndex }
+            rest = rest[run.endIndex...]
+        }
+        return nil
     }
 
     private static let replacements: [(pattern: String, template: String)] = [
@@ -112,17 +141,20 @@ nonisolated enum MarkdownPlainText {
         // A link whose text is its address is just the address.
         (#"\[(https?://[^\]\s]+)\]\(\1\)"#, "$1"),
         (#"\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)"#, "$1 ($2)"),
-        (#"<(https?://[^>\s]+)>"#, "$1"),
+        (#"\[([^\]]+)\]\(<([^<>]+)>(?:\s+"[^"]*")?\)"#, "$1 ($2)"),
+        (#"<(https?://[^>\s]+|[^<>@\s]+@[^<>@\s]+\.[^<>@\s]+)>"#, "$1"),
     ] + emphasis
 
     /// Bold, italic and struck-through text.
     private static let emphasis: [(pattern: String, template: String)] = [
-        (#"\*\*\*(.+?)\*\*\*"#, "$1"),
-        (#"\*\*(.+?)\*\*"#, "$1"),
+        // Asterisks alone are no emphasis: "Password: ********".
+        (#"\*\*\*(?!\*)(.+?)\*\*\*"#, "$1"),
+        (#"\*\*(?!\*)(.+?)\*\*"#, "$1"),
         (#"(?<![\w])__(.+?)__(?![\w])"#, "$1"),
         (#"~~(.+?)~~"#, "$1"),
-        // Single asterisks only around words, so "2 * 3 * 4" stays.
-        (#"(?<![\w*])\*(?!\s)([^*\n]+?)(?<!\s)\*(?![\w*])"#, "$1"),
+        // Single asterisks only around words, so "2 * 3 * 4" stays. Chinese
+        // and Japanese have no spaces around the ones they stress.
+        (#"(?<![A-Za-z0-9_*])\*(?!\s)([^*\n]+?)(?<!\s)\*(?![A-Za-z0-9_*])"#, "$1"),
         // Single underscores only at word edges, so snake_case stays.
         (#"(?<![\w_])_(?!\s)([^_\n]+?)(?<!\s)_(?![\w_])"#, "$1"),
     ]

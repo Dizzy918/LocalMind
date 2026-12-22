@@ -131,6 +131,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Copied as plain text, bold and italic words with `code` among them no longer keep their asterisks.
 - Code that starts right after a list number or bullet shows as code. The rest of the answer used to turn into code instead.
 - Links whose address is listed at the end of an answer, like "[the docs][1]", open.
 - In lists: a quote or table right under an item shows as one, a title written as an item has no # signs, and a line break stays where it was put.

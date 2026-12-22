@@ -37,6 +37,18 @@ final class MarkdownPlainTextTests: XCTestCase {
         XCTAssertEqual(MarkdownPlainText.inline("call snake_case_name"), "call snake_case_name")
     }
 
+    func testEmphasisAroundCode() {
+        XCTAssertEqual(MarkdownPlainText.inline("**Run `make` first**, then *see `a*b*c`*"), "Run make first, then see a*b*c")
+        XCTAssertEqual(MarkdownPlainText.inline("`` a`b `` and `c"), "a`b and `c")
+    }
+
+    func testMarksThatAreNotEmphasis() {
+        XCTAssertEqual(MarkdownPlainText.inline("Password: ********"), "Password: ********")
+        XCTAssertEqual(MarkdownPlainText.inline("这是*重点*内容"), "这是重点内容")
+        XCTAssertEqual(MarkdownPlainText.convert("one\\\ntwo"), "one\ntwo")
+        XCTAssertEqual(MarkdownPlainText.inline("[a](<https://a.org/x y>) or <bo@example.com>"), "a (https://a.org/x y) or bo@example.com")
+    }
+
     func testLinksKeepTheirWordsAndAddress() {
         XCTAssertEqual(MarkdownPlainText.inline("See [the docs](https://a.com/x)."), "See the docs (https://a.com/x).")
         XCTAssertEqual(MarkdownPlainText.inline("<https://b.com> and [https://c.com](https://c.com)"),
