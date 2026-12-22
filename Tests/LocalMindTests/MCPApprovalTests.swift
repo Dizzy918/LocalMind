@@ -59,6 +59,24 @@ final class MCPApprovalTests: XCTestCase {
         XCTAssertNil(service.pendingApproval)
     }
 
+    func testAlwaysAllowAnswersTheSameToolsWaitingCalls() async {
+        let tool = toolName()
+        let first = Task { await service.requestApproval(toolName: tool, serverName: "s", arguments: [:]) }
+        await waitForPrompt()
+        let second = Task { await service.requestApproval(toolName: tool, serverName: "s", arguments: [:]) }
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        service.pendingApproval?.respond(.allowAlways)
+        let answers = await [first.value, second.value]
+        XCTAssertEqual(answers, [true, true])
+        XCTAssertNil(service.pendingApproval)
+    }
+
+    func testAPreviewSaysHowMuchItLeavesOut() {
+        XCTAssertEqual(MCPService.previewArguments(["path": "/tmp/a"]), #"{"path":"/tmp/a"}"#)
+        let long = MCPService.previewArguments(["c": String(repeating: "x", count: 600)])
+        XCTAssertTrue(long.hasSuffix("x… (108 more characters)"), long)
+    }
+
     func testAlwaysAllowHoldsOnlyForTheProfileThatChoseIt() async {
         let savedProfile = UserDefaults.standard.string(forKey: "activeProfileID")
         defer {

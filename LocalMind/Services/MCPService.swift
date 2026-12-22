@@ -619,7 +619,9 @@ final class MCPService {
         // would run the tool for a request nobody is waiting on any more.
         if Task.isCancelled { return false }
 
-        let preview = Self.previewArguments(arguments)
+        // More of them than the log keeps, and how much is left out: a long
+        // command was cut at 500 characters with only "…" to say so.
+        let preview = Self.previewArguments(arguments, limit: 1_200)
         let requestID = UUID()
         return await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
@@ -675,11 +677,16 @@ final class MCPService {
     /// the next one.
     private func retireApproval(_ id: UUID) {
         if pendingApproval?.id == id {
+            // "Always allow" answers for the calls of that tool already
+            // waiting too, which used to be asked about one by one.
+            let allowed = approvalQueue.filter { autoApprovedTools.contains($0.toolName) }
+            approvalQueue.removeAll { autoApprovedTools.contains($0.toolName) }
             if approvalQueue.isEmpty {
                 pendingApproval = nil
             } else {
                 show(approvalQueue.removeFirst())
             }
+            for request in allowed { request.respond(.allowOnce) }
         } else {
             approvalQueue.removeAll { $0.id == id }
         }
@@ -763,16 +770,17 @@ final class MCPService {
 
     /// Compact, bounded JSON preview of tool arguments for the approval prompt
     /// and the audit log.
-    nonisolated static func previewArguments(_ arguments: [String: Any]) -> String {
+    nonisolated static func previewArguments(_ arguments: [String: Any], limit: Int = 500) -> String {
         guard !arguments.isEmpty else { return "No arguments." }
         // Checked before serialising, not with `try?`: an unexpected value type
         // makes JSONSerialization raise an Objective-C exception that `try`
         // can't catch, and this formats arguments that came from a model and a
         // third-party server. Falling back to key names beats terminating.
         if JSONSerialization.isValidJSONObject(arguments),
-           let data = try? JSONSerialization.data(withJSONObject: arguments, options: [.sortedKeys]),
+           let data = try? JSONSerialization.data(withJSONObject: arguments, options: [.sortedKeys, .withoutEscapingSlashes]),
            let str = String(data: data, encoding: .utf8) {
-            return str.count > 500 ? String(str.prefix(500)) + "…" : str
+            let hidden = str.count - limit
+            return hidden > 0 ? String(str.prefix(limit)) + "… (\(hidden) more characters)" : str
         }
         return arguments.keys.sorted().joined(separator: ", ")
     }
