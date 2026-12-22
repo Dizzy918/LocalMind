@@ -130,6 +130,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- macOS is asked to allow the count of new answers on the Dock icon, which it can leave out for an app that notifies without asking.
 - Models that refuse a temperature or the older name for a length limit, as OpenAI's newer ones do, are asked again without it instead of failing every message.
 - When a thinking model uses a tool, what it thought before goes back to it as thinking, not as part of its answer.
 - Apple Intelligence fills in a tool's optional numbers, switches and nested details as what they are. Many servers write "may be left out" in a way that had them asked for as text.

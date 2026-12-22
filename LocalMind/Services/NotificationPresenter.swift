@@ -36,9 +36,12 @@ nonisolated final class NotificationPresenter: NSObject, UNUserNotificationCente
 /// to be asked at launch, which put the system prompt on top of the
 /// first-run wizard before anything had happened to notify about. macOS only
 /// ever shows the prompt once; after that, asking returns at once.
+///
+/// Badges are asked for too: macOS keeps the count of new answers off the
+/// Dock icon of an app that notifies without having asked for them.
 enum NotificationPermission {
     static func ask() {
         guard NSClassFromString("XCTestCase") == nil else { return }
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
     }
 }
