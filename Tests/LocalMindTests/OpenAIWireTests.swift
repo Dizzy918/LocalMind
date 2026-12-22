@@ -480,6 +480,35 @@ final class OpenAIWireTests: XCTestCase {
         }
     }
 
+    /// OpenAI's own newer models, which refused every message.
+    func testASettingTheModelRefusesIsLeftOut() async throws {
+        server = try ScriptedHTTPServer(handler: { _, _, body in
+            for (field, code) in [("max_tokens", "unsupported_parameter"), ("temperature", "unsupported_value")] where body.contains("\"\(field)\"") {
+                return ScriptedHTTPServer.json(
+                    #"{"error":{"message":"'\#(field)' is not supported with this model.","type":"invalid_request_error","param":"\#(field)","code":"\#(code)"}}"#,
+                    status: 400
+                )
+            }
+            return ScriptedHTTPServer.sse([#"{"choices":[{"delta":{"content":"Hello"}}]}"#])
+        })
+        try server.start()
+        let service = OpenAICompatibleService(baseURL: server.baseURL, model: "m")
+        for expected in [4, 5] {
+            let result = try await collect(service.streamChat(
+                messages: [ChatMessage(role: .user, content: "hi")], systemPrompt: nil, modelOverride: nil,
+                parameters: AIParameters(temperature: 0.7, topP: nil, maxTokens: 200, contextLength: nil), tools: nil
+            ))
+            XCTAssertEqual(result.text, "Hello")
+            XCTAssertEqual(server.receivedBodies.count, expected, "the second message isn't refused first")
+        }
+        let last = try XCTUnwrap(server.receivedBodies.last)
+        XCTAssertTrue(last.contains(#""max_completion_tokens":200"#), last)
+
+        XCTAssertNil(OpenAICompatibleService.refusedField(in: #"{"error":{"param":"messages","code":"unsupported_value"}}"#))
+        XCTAssertNil(OpenAICompatibleService.refusedField(in: #"{"error":{"param":"temperature","code":"decimal_above_max_value","message":"Expected at most 2"}}"#))
+        XCTAssertNil(OpenAICompatibleService.refusedField(in: "nope"))
+    }
+
     func testOneShotGenerationReturnsTheAnswerOnly() async throws {
         // Titles are taken from the first line of a one-shot reply; with the
         // reasoning included that line was "<think>".

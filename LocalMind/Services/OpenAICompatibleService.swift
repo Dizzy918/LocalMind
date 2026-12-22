@@ -425,6 +425,8 @@ actor OpenAICompatibleService: AIServiceProtocol {
                         body["chat_template_kwargs"] = ["enable_thinking": false]
                     }
 
+                    for field in await self.fieldsRefused(by: actualModel) { Self.leaveOut(field, from: &body) }
+
                     let askedForUsage = await self.streamUsageEnabled()
                     if askedForUsage {
                         body["stream_options"] = ["include_usage": true]
@@ -459,6 +461,19 @@ actor OpenAICompatibleService: AIServiceProtocol {
                             status = (response as? HTTPURLResponse)?.statusCode ?? 0
                             errorBody = ""
                         }
+                    }
+
+                    // Some models take no temperature, or a length limit only
+                    // under its newer name (OpenAI's own do), and refuse the
+                    // message over it. The refusal names the field.
+                    while status == 400 || status == 422 {
+                        if errorBody.isEmpty { errorBody = try await Self.errorBody(of: bytes) }
+                        guard let field = Self.refusedField(in: errorBody), Self.leaveOut(field, from: &body) else { break }
+                        await self.noteRefusal(of: field, by: actualModel)
+                        request.httpBody = try encodeChatRequestBody(body)
+                        (bytes, response) = try await URLSession.shared.bytes(for: request)
+                        status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                        errorBody = ""
                     }
 
                     // One that can't use tools with this model refuses the
@@ -624,6 +639,32 @@ actor OpenAICompatibleService: AIServiceProtocol {
             if body.utf8.count > 4096 { break }
         }
         return body
+    }
+
+    /// The settings each model has refused to be sent.
+    private var refusedFields: [String: Set<String>] = [:]
+    private func fieldsRefused(by model: String) -> Set<String> { refusedFields[model] ?? [] }
+    private func noteRefusal(of field: String, by model: String) { refusedFields[model, default: []].insert(field) }
+
+    /// The setting a refusal is about: `{"error": {"param": "temperature",
+    /// "code": "unsupported_value"}}`. nil for one the message can't do
+    /// without, and for a value that's only out of range.
+    nonisolated static func refusedField(in errorBody: String) -> String? {
+        guard let object = try? JSONSerialization.jsonObject(with: Data(errorBody.utf8)) as? [String: Any],
+              let error = object["error"] as? [String: Any],
+              let field = error["param"] as? String, ["temperature", "top_p", "max_tokens"].contains(field) else { return nil }
+        let code = (error["code"] as? String ?? "").lowercased()
+        let message = (error["message"] as? String ?? "").lowercased()
+        return code.hasPrefix("unsupported") || message.contains("not support") || message.contains("unsupported") ? field : nil
+    }
+
+    /// Takes a setting out of a request, or gives it the name that's taken
+    /// now; false if it wasn't there.
+    @discardableResult
+    nonisolated static func leaveOut(_ field: String, from body: inout [String: Any]) -> Bool {
+        guard let value = body.removeValue(forKey: field) else { return false }
+        if field == "max_tokens" { body["max_completion_tokens"] = value }
+        return true
     }
 
     /// Whether a refusal is about streaming itself, rather than about asking
