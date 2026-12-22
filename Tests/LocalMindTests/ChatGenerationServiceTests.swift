@@ -587,6 +587,35 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertLessThanOrEqual(try XCTUnwrap(apple?.parameters.contextLength), 4096)
     }
 
+    func testAFollowUpIsAnsweredFromTheDocumentTheQuestionBeforeItRead() async throws {
+        try XCTSkipUnless(EmbeddingService.isAvailable, "no on-device embeddings")
+        let store = KnowledgeBaseStore.shared
+        let collection = "Follow-up \(UUID().uuidString)"
+        await store.addDocument(
+            name: "followup-boiler.txt", text: "The Nimbus boiler carries a seven year warranty. Repairs go through Halvorsen Heating.", collection: collection
+        )
+        for index in 0..<6 {
+            await store.addDocument(name: "followup-other-\(index).txt", text: "What about it? Note \(index): and what about the garden, the cat and the weather.", collection: collection)
+        }
+        defer { store.documents.filter { $0.name.hasPrefix("followup-") }.forEach(store.removeDocument) }
+        let agent = Agent(name: "Reader", systemPrompt: "Answer.", useKnowledgeBase: true, knowledgeCollections: [collection])
+
+        let question = "How long is the warranty on the Nimbus boiler, and who does the repairs when it breaks down in winter?"
+        let first = Conversation(messages: [ChatMessage(role: .user, content: question)])
+        let answered = await generationService.prepare(first, agent: agent, backend: .ollama)
+        XCTAssertTrue(try XCTUnwrap(answered).sources.contains { $0.documentName == "followup-boiler.txt" })
+
+        let followUp = Conversation(messages: first.messages + [
+            ChatMessage(role: .assistant, content: "Seven years; Halvorsen Heating."),
+            ChatMessage(role: .user, content: "What about it?")
+        ])
+        let request = await generationService.prepare(followUp, agent: agent, backend: .ollama)
+        let prepared = try XCTUnwrap(request)
+        XCTAssertTrue(prepared.sources.contains { $0.documentName == "followup-boiler.txt" })
+        XCTAssertTrue(prepared.systemPrompt.contains("seven year warranty"))
+        XCTAssertLessThanOrEqual(prepared.sources.count, 4)
+    }
+
     func testOnlyEarlierPicturesAreLeftOutForAModelThatCantSee() {
         let picture = Data([1, 2, 3])
         let messages = [
