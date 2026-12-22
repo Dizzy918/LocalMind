@@ -269,6 +269,19 @@ nonisolated enum WebPageImporter {
             )
         }
         body = body.replacingOccurrences(of: #"(?is)<footer\b[^>]*>.*?</footer\s*>"#, with: " ", options: .regularExpression)
+        body = joiningWrappedLines(body)
+        // A table's cells stay apart, as they do from a spreadsheet: "Basic
+        // Free 1 user" didn't say what belonged to what.
+        body = body.replacingOccurrences(of: #"(?i)</t[dh]\s*>\s*(?=<t[dh]\b)"#, with: " | ", options: .regularExpression)
+        // Formatting inside a line doesn't split words, as the space left by
+        // other tags would: "<b>H</b>2O" is H2O, and a link before a comma
+        // keeps the comma. Links side by side are separate, though.
+        body = body.replacingOccurrences(of: #"(?i)</a\s*>(?=\s*<a\b)"#, with: " ", options: .regularExpression)
+        body = body.replacingOccurrences(
+            of: #"(?i)</?(a|abbr|b|cite|code|em|i|kbd|mark|q|s|small|strong|sub|sup|u|var)(\s[^>]*)?>"#,
+            with: "",
+            options: .regularExpression
+        )
         // Block elements start and end lines; everything else is inline.
         // Both ends count: HTML lets a page leave out </p> and </li>.
         body = body.replacingOccurrences(of: #"(?i)<(br|hr)\b[^>]*>"#, with: "\n", options: .regularExpression)
@@ -278,6 +291,22 @@ nonisolated enum WebPageImporter {
             options: .regularExpression
         )
         return (title, DocumentImporter.strippingMarkup(body, paragraphBreaks: []))
+    }
+
+    /// A line break in a page's source is only a space, unless it's in
+    /// `<pre>`. Pages wrapped by hand came out cut mid-sentence.
+    private static func joiningWrappedLines(_ html: String) -> String {
+        guard let regex = try? NSRegularExpression(pattern: #"(?is)<pre\b[^>]*>.*?</pre\s*>|[\r\n]+"#) else { return html }
+        let source = html as NSString
+        var result = ""
+        var end = 0
+        for match in regex.matches(in: html, range: NSRange(location: 0, length: source.length)) {
+            result += source.substring(with: NSRange(location: end, length: match.range.location - end))
+            let found = source.substring(with: match.range)
+            result += found.hasPrefix("<") ? found : " "
+            end = match.range.location + match.range.length
+        }
+        return result + source.substring(from: end)
     }
 
     /// The content of `<meta property="…" content="…">` (or `name=`), with

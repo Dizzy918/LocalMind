@@ -56,6 +56,27 @@ final class WebPageImporterTests: XCTestCase {
         XCTAssertEqual(page.text, "One\nTwo\nThree\nFour")
     }
 
+    func testFormattingAndLinksDontSplitWords() {
+        let html = "<body><p>Drink <b>H</b><sub>2</sub>O, see <a href=\"/w\">water</a>, or call <code>drink()</code>.</p><p><a href=\"/a\">Swift</a><a href=\"/b\">macOS</a></p></body>"
+        XCTAssertEqual(WebPageImporter.pageText(html: html).text, "Drink H2O, see water, or call drink().\nSwift macOS")
+    }
+
+    func testTableCellsAreKeptApart() {
+        let html = """
+        <body><table>
+          <tr><th>Plan</th><th>Price</th></tr>
+          <tr><td>Basic</td>
+              <td>Free</td></tr>
+        </table></body>
+        """
+        XCTAssertEqual(WebPageImporter.pageText(html: html).text, "Plan | Price\nBasic | Free")
+    }
+
+    func testLinesWrappedInTheSourceAreJoinedButCodeKeepsItsLines() {
+        let html = "<body><p>One sentence\n    over two lines.</p>\n<pre>let a = 1\nlet b = 2</pre></body>"
+        XCTAssertEqual(WebPageImporter.pageText(html: html).text, "One sentence over two lines.\nlet a = 1\nlet b = 2")
+    }
+
     func testHTMLResponseIsNamedAfterItsTitleAndSite() throws {
         let url = URL(string: "https://www.example.com/recipes/bread")!
         let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "text/html; charset=windows-1252"])!
