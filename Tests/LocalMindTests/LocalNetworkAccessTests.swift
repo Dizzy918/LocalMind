@@ -40,4 +40,14 @@ final class LocalNetworkAccessTests: XCTestCase {
         let refused = try await isRefusedAsInsecure("http://example.com")
         XCTAssertTrue(refused)
     }
+
+    func testWhereOllamaIs() {
+        func address(_ typed: String) -> String? { OllamaAddress.url(from: typed)?.absoluteString }
+        XCTAssertEqual(address("192.168.1.20"), "http://192.168.1.20:11434")
+        XCTAssertEqual(address(" mac-studio.local:9000/ "), "http://mac-studio.local:9000")
+        XCTAssertEqual(address("http://localhost:11434/api"), "http://localhost:11434")
+        // Behind a proxy with a certificate: its port, not Ollama's.
+        XCTAssertEqual(address("ollama.example.com"), "https://ollama.example.com")
+        XCTAssertNil(address(""))
+    }
 }

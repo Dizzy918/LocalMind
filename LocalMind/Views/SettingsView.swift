@@ -40,6 +40,7 @@ struct SettingsView: View {
     @AppStorage(AppAppearance.darkModeKey) private var isDarkMode: Bool = true
     @AppStorage(AppAppearance.matchSystemKey) private var matchSystemAppearance: Bool = false
     @AppStorage(MessageTextSize.storageKey) private var messageTextSize = MessageTextSize.standard
+    @AppStorage(OllamaAddress.storageKey) private var ollamaAddress = ""
     @AppStorage(OllamaKeepAlive.storageKey) private var ollamaKeepAlive = OllamaKeepAlive.standard
     @AppStorage(AppLayout.storageKey) private var layoutRaw: String = AppLayout.classic.rawValue
     @AppStorage("bubbleWindowAlwaysOnTop") private var bubbleWindowAlwaysOnTop: Bool = false
@@ -249,7 +250,7 @@ struct SettingsView: View {
     /// Where the active backend lives.
     private var activeProviderServer: String? {
         switch aiManager.currentBackend {
-        case .ollama: return "http://localhost:11434"
+        case .ollama: return OllamaAddress.current.absoluteString
         case .openAICompatible: return "\(aiManager.openAIServerName) — \(aiManager.openAIServerURL)"
         case .appleFoundationModels: return "This Mac"
         case .none: return nil
@@ -378,6 +379,25 @@ struct SettingsView: View {
                                 }
                                 .disabled(true)
                             }
+
+                            HStack {
+                                Text("Address:")
+                                    .font(.caption)
+                                TextField(OllamaAddress.standard.absoluteString, text: $ollamaAddress)
+                                    .textFieldStyle(.roundedBorder)
+                                    .font(.caption)
+                                    .accessibilityLabel("Ollama address")
+                                    .onSubmit { Task { await aiManager.refresh() } }
+
+                                Button("Connect") {
+                                    Task { await aiManager.refresh() }
+                                }
+                                .controlSize(.small)
+                            }
+                            Text("Leave it empty for Ollama on this Mac. For one on another computer, type that computer's address, such as 192.168.1.20, and turn on “Expose Ollama to the network” in Ollama's settings there.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
 
                             Picker("Keep in memory:", selection: $ollamaKeepAlive) {
                                 ForEach(OllamaKeepAlive.options, id: \.value) { option in

@@ -7,12 +7,34 @@
 
 import Foundation
 
-/// Ollama REST API service — connects to a locally running Ollama instance.
+/// Where Ollama is. On this Mac at its usual port unless Settings says
+/// otherwise: people run it on a faster computer at home, or on another port,
+/// and could only reach it there as an "OpenAI-compatible" server, without
+/// its model manager, context window or keep-in-memory setting.
+nonisolated enum OllamaAddress {
+    static let storageKey = "ollamaAddress"
+    static let standard = URL(string: "http://localhost:11434")!
+
+    static var current: URL { url(from: UserDefaults.standard.string(forKey: storageKey) ?? "") ?? standard }
+
+    /// The root URL from what was typed; nil for nothing, or no address.
+    /// "192.168.1.20" is enough: without a port it's Ollama's own, unless
+    /// it's https, where something else stands in front of it.
+    static func url(from text: String) -> URL? {
+        guard var parts = OpenAICompatibleService.baseURL(from: text).flatMap({ URLComponents(url: $0, resolvingAgainstBaseURL: false) }) else { return nil }
+        if parts.port == nil, parts.scheme?.lowercased() == "http" { parts.port = 11434 }
+        if parts.path.hasSuffix("/api") { parts.path.removeLast(4) }
+        return parts.url
+    }
+}
+
+/// Ollama REST API service: Ollama on this Mac, or where Settings says.
 actor OllamaService: AIServiceProtocol {
     nonisolated let backendName = "Ollama"
     nonisolated let backend: AIBackend = .ollama
 
-    private let baseURL: URL
+    private let fixedURL: URL?
+    private nonisolated var baseURL: URL { fixedURL ?? OllamaAddress.current }
     private var selectedModel: String
     /// The models this app has asked for, which are the ones to free when
     /// memory runs out. Other apps' models are theirs to manage.
@@ -25,8 +47,8 @@ actor OllamaService: AIServiceProtocol {
     private func noteNoTools(_ model: String) { modelsWithoutTools.insert(model) }
     func offersTools(to model: String?) async -> Bool { canUseTools(model ?? selectedModel) }
 
-    init(baseURL: URL = URL(string: "http://localhost:11434")!, model: String = "qwen3.5:9b") {
-        self.baseURL = baseURL
+    init(baseURL: URL? = nil, model: String = "qwen3.5:9b") {
+        fixedURL = baseURL
         self.selectedModel = model
     }
 

@@ -159,6 +159,8 @@ ollama serve
 ollama pull qwen3.5:9b
 ```
 
+**Ollama on another computer?** Turn on *Expose Ollama to the network* in its settings there, then type that computer's address in Settings → Providers → Ollama Settings.
+
 **Recommended models by use case:**
 
 | Use case | Model | Size | Notes |

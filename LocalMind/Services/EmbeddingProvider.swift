@@ -111,7 +111,7 @@ struct OllamaEmbeddingProvider: EmbeddingProvider {
     let marksTask: Bool
     let baseURL: URL
 
-    init(model: String = "nomic-embed-text", marksTask: Bool = true, baseURL: URL = URL(string: "http://localhost:11434")!) {
+    init(model: String = "nomic-embed-text", marksTask: Bool = true, baseURL: URL = OllamaAddress.current) {
         self.model = model
         self.marksTask = marksTask
         self.baseURL = baseURL
