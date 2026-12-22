@@ -51,6 +51,31 @@ enum FrontWindow {
     /// The next new chat is a temporary one.
     static var nextChatIsTemporary = false
 
+    /// Files opened with LocalMind, for the new chat they're to go in.
+    private static var openedFiles: [URL] = []
+    private static var arriving: Task<Void, Never>?
+
+    /// A file opened with LocalMind, from the Finder's Open With or dropped
+    /// on the Dock icon. Several come one at a time; together they go in one
+    /// new chat.
+    static func open(_ file: URL) {
+        openedFiles.append(file)
+        arriving?.cancel()
+        arriving = Task {
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            arriving = nil
+            requestNewChat()
+        }
+    }
+
+    /// The files waiting for a new chat, handed to the one that asks first.
+    static func takeOpenedFiles() -> [URL] {
+        guard arriving == nil else { return [] }
+        defer { openedFiles = [] }
+        return openedFiles
+    }
+
     /// Starts a new chat in the front chat window, or in the next one to
     /// open. With none open nobody was listening, and the window that opened
     /// showed the last chat instead of a new one.

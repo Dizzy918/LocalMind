@@ -8,6 +8,7 @@
 //  buttons, the class of bug unit tests can't see.
 //
 
+import AppKit
 import XCTest
 
 final class LocalMindUITests: XCTestCase {
@@ -81,6 +82,50 @@ final class LocalMindUITests: XCTestCase {
             app.staticTexts["What can I help you with?"].waitForExistence(timeout: 5),
             "closing the sheet should return to the welcome screen"
         )
+    }
+
+    /// A file of this project, there wherever the tests run.
+    private var someFile: URL {
+        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("PRIVACY.md")
+    }
+
+    /// Open With → LocalMind while it isn't running: it comes up with a
+    /// window, and the file waits in the message box.
+    @MainActor
+    func testOpeningAFileStartsTheAppWithIt() throws {
+        let app = XCUIApplication()
+        // The path first: after the flag it would be read as its value.
+        app.launchArguments = [someFile.path, "-hasCompletedOnboarding", "YES", "--uitest-autosignin"]
+        app.launch()
+        let chip = app.staticTexts["PRIVACY.md"].firstMatch
+        if !chip.waitForExistence(timeout: 20) {
+            print("UI tree when the file didn't arrive:\n\(app.debugDescription)")
+            XCTFail("the file should wait with a new chat's message")
+        }
+    }
+
+    /// The same while it's running, and a chat open.
+    @MainActor
+    func testOpeningAFileWithTheRunningApp() throws {
+        let app = launchApp()
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: "RS.LocalAIHelper").first
+        guard let bundle = running?.bundleURL else { return XCTFail("the app should be running") }
+        let opened = expectation(description: "opened")
+        NSWorkspace.shared.open([someFile], withApplicationAt: bundle, configuration: .init()) { _, error in
+            if let error { print("Opening the file: \(error)") }
+            opened.fulfill()
+        }
+        wait(for: [opened], timeout: 10)
+        let chip = app.staticTexts["PRIVACY.md"].firstMatch
+        if !chip.waitForExistence(timeout: 10) {
+            print("UI tree when the file didn't arrive:\n\(app.debugDescription)")
+            XCTFail("the file should wait with a new chat's message")
+        }
+        XCTAssertEqual(app.windows.count, 1)
     }
 
     @MainActor

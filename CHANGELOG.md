@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Open files and folders with LocalMind from the Finder (right-click → Open With) or by dropping them on its Dock icon: they go in a new chat.
 - Voice Mode and Auto-read start with an answer’s first sentence, while the rest is still being written.
 - Diffs in answers show added lines in green and removed ones in red.
 - Suggested models are current ones: Qwen 3.5, Gemma 4 and Qwen 3.6 in place of Qwen 3 and Llama 3.2. The chat models all read pictures and use tools.

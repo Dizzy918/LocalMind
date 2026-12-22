@@ -346,6 +346,12 @@ struct LocalMindApp: App {
     ///   localmind://ask?prompt=…&agent=Coder     — ask (optionally via an agent)
     ///   localmind://open?id=…                    — show a chat (Copy Link)
     private func handleIncomingURL(_ url: URL) {
+        if url.isFileURL {
+            NSApp.activate(ignoringOtherApps: true)
+            // With nobody signed in, they wait for whoever does.
+            FrontWindow.open(url)
+            return
+        }
         guard url.scheme?.lowercased() == "localmind" else { return }
 
         // The OAuth redirect has to be handled before the sign-in check: it's

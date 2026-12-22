@@ -260,6 +260,9 @@ struct ChatView: View {
             // the MCP service shows them as standalone alerts.
             aiManager.mcpService?.approvalPresenters += 1
             restoreDraft()
+            if conversation.messages.isEmpty {
+                for file in FrontWindow.takeOpenedFiles() { attachFile(at: file) }
+            }
             startPendingFind()
             generationService.markSeen(conversation.id)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
