@@ -8,6 +8,21 @@ import XCTest
 
 final class WebPageImporterTests: XCTestCase {
 
+    func testCodeKeepsItsIndentation() {
+        let html = """
+        <p>Try this:</p><pre class="py"><code><span class="line"><span>def</span> <span>f</span><span>(</span>x<span>):</span></span>
+        <span class="line">    <span>if</span> x:</span>
+        <span class="line">        <span>return</span> 1</span></code></pre><p>Then  run it.</p>
+        """
+        XCTAssertEqual(WebPageImporter.readableText(ofBody: html), """
+        Try this:
+        def f(x):
+            if x:
+                return 1
+        Then run it.
+        """)
+    }
+
     func testSeveralAddressesAtOnce() {
         XCTAssertEqual(
             WebPageImporter.webAddresses(from: "example.com/a, https://example.org/b\nexample.com/a ")?.map(\.absoluteString),

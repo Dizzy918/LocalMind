@@ -299,7 +299,28 @@ nonisolated enum WebPageImporter {
             with: "\n",
             options: .regularExpression
         )
-        return DocumentImporter.strippingMarkup(body, paragraphBreaks: [])
+        return DocumentImporter.strippingMarkup(body, paragraphBreaks: [])?
+            .replacingOccurrences(of: "\u{E000}", with: " ")
+            .replacingOccurrences(of: "\u{E001}", with: "\t")
+    }
+
+    /// Code in `<pre>` with its indentation marked, so that it outlives the
+    /// tidying of spaces: Python came out with every line at the margin.
+    /// The colouring around each word goes too; it left "print ( x )".
+    private static func markingSpaces(in pre: String) -> String {
+        let code = pre.replacingOccurrences(of: #"(?i)</?span\b[^>]*>"#, with: "", options: .regularExpression)
+        guard let regex = try? NSRegularExpression(pattern: #"(?m)^[ \t]+|[ \t]{2,}"#) else { return code }
+        let source = code as NSString
+        var result = ""
+        var end = 0
+        for match in regex.matches(in: code, range: NSRange(location: 0, length: source.length)) {
+            result += source.substring(with: NSRange(location: end, length: match.range.location - end))
+            for character in source.substring(with: match.range) {
+                result += character == "\t" ? "\u{E001}" : "\u{E000}"
+            }
+            end = match.range.location + match.range.length
+        }
+        return result + source.substring(from: end)
     }
 
     /// A line break in a page's source is only a space, unless it's in
@@ -312,7 +333,7 @@ nonisolated enum WebPageImporter {
         for match in regex.matches(in: html, range: NSRange(location: 0, length: source.length)) {
             result += source.substring(with: NSRange(location: end, length: match.range.location - end))
             let found = source.substring(with: match.range)
-            result += found.hasPrefix("<") ? found : " "
+            result += found.hasPrefix("<") ? markingSpaces(in: found) : " "
             end = match.range.location + match.range.length
         }
         return result + source.substring(from: end)
