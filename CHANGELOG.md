@@ -123,6 +123,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- MCP tools that take longer than a minute (a build, a crawl, a big query) are waited for, up to five minutes; the server is told to stop when one is given up on
 - The question before a tool runs shows more of what it's given and says how much is left out; "Always allow" also answers that tool's other waiting calls
 - LM Studio: chats are fitted to the context size the model is loaded with, when LM Studio says; a model loaded with 32K was sent only 4K of the chat unless you changed a setting to match
 - Tables with many columns scroll sideways instead of squeezing their words apart, and a long list of pipelines in Settings → Agents scrolls

@@ -140,8 +140,15 @@ actor MCPClient: Sendable {
     /// Seconds before a request, and the initialize handshake, give up.
     /// Settable so tests against a scripted server run in seconds.
     private var requestTimeout: Double = 60
+    /// Tools get longer: a build, a crawl or a big query can well take more
+    /// than a minute, and was given up on while it was still running. Stop
+    /// ends one that's taking too long.
+    private var toolTimeout: Double = 300
     private var initializeTimeout: Double = 90
-    func setRequestTimeout(_ seconds: Double) { requestTimeout = seconds }
+    func setRequestTimeout(_ seconds: Double) {
+        requestTimeout = seconds
+        toolTimeout = seconds
+    }
     func setInitializeTimeout(_ seconds: Double) { initializeTimeout = seconds }
     private let decoder = JSONDecoder()
     private let encoder = JSONEncoder()
@@ -165,8 +172,10 @@ actor MCPClient: Sendable {
     private var sessionRecovery: Task<Bool, Never>?
     private nonisolated let httpSession: URLSession = {
         let cfg = URLSessionConfiguration.ephemeral
-        cfg.timeoutIntervalForRequest = 60
-        cfg.timeoutIntervalForResource = 300
+        // How long nothing may arrive. The timeouts above are the ones that
+        // count; these must only not be shorter.
+        cfg.timeoutIntervalForRequest = 310
+        cfg.timeoutIntervalForResource = 600
         return URLSession(configuration: cfg)
     }()
     /// POSTs being sent, each dropped once it's done.
@@ -356,7 +365,7 @@ actor MCPClient: Sendable {
             params["arguments"] = AnyCodable(arguments)
         }
 
-        let response = try await sendRequest(method: "tools/call", params: params)
+        let response = try await sendRequest(method: "tools/call", params: params, timeout: toolTimeout)
         let data = try encoder.encode(Self.result(of: response, method: "tools/call"))
         let callResponse = try decoder.decode(MCPCallToolResponse.self, from: data)
         // The tool ran and failed. Its text says why; throwing marks the call
@@ -768,7 +777,11 @@ actor MCPClient: Sendable {
         guard let continuation = pendingRequests.removeValue(forKey: id) else { return }
         pendingTimeouts.removeValue(forKey: id)?.cancel()
         continuation.resume(throwing: CancellationError())
+        await tellServerToStop(id, reason: "Stopped by the user")
+    }
 
+    /// Tells the server nobody is waiting for this request any more.
+    private func tellServerToStop(_ id: JSONRPCID, reason: String) async {
         let requestID: AnyCodable
         switch id {
         case .number(let number): requestID = AnyCodable(number)
@@ -777,7 +790,7 @@ actor MCPClient: Sendable {
         }
         let notification = JSONRPCNotification(
             jsonrpc: "2.0", method: "notifications/cancelled",
-            params: ["requestId": requestID, "reason": AnyCodable("Stopped by the user")]
+            params: ["requestId": requestID, "reason": AnyCodable(reason)]
         )
         guard let data = try? encoder.encode(notification) else { return }
         try? await writeToTransport(String(decoding: data, as: UTF8.self) + "\n")
@@ -785,7 +798,7 @@ actor MCPClient: Sendable {
 
     /// Fails a single in-flight request that outran its timeout, cleaning up
     /// both maps so nothing leaks. No-op if the response already arrived.
-    private func timeoutRequest(_ id: JSONRPCID, method: String, seconds: Double) {
+    private func timeoutRequest(_ id: JSONRPCID, method: String, seconds: Double) async {
         pendingTimeouts.removeValue(forKey: id)
         guard let continuation = pendingRequests.removeValue(forKey: id) else { return }
         // Deliberately doesn't assert *why*. The old wording blamed a missing
@@ -798,6 +811,9 @@ actor MCPClient: Sendable {
         continuation.resume(throwing: MCPError.transportError(
             "Timed out after \(Int(seconds))s waiting for '\(method)'. \(detail)"
         ))
+        // It would carry on otherwise, holding up the next call. The spec
+        // doesn't let initialize be cancelled.
+        if method != "initialize" { await tellServerToStop(id, reason: "Timed out") }
     }
 
     private func nextRequestID() -> JSONRPCID {
