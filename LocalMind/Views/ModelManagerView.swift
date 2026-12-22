@@ -74,6 +74,13 @@ struct ModelManagerView: View {
                         Text(model.formattedSize)
                             .font(AppTheme.Typography.captionSecondary)
                             .foregroundStyle(.secondary)
+                        ForEach(model.abilities, id: \.label) { ability in
+                            Image(systemName: ability.icon)
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
+                                .help(ability.label)
+                                .accessibilityLabel(ability.label)
+                        }
                         Spacer()
                         if model.name == aiManager.selectedOllamaModel {
                             Text("active")

@@ -467,6 +467,8 @@ final class ModelReconciliationTests: XCTestCase {
         models[1].capabilities = ["completion", "vision"]
         XCTAssertFalse(models[1].isForEmbeddings)
         XCTAssertTrue(models[1].supportsVision, "whatever it's called")
+        XCTAssertEqual(models[1].abilities.map(\.label), ["Reads pictures"])
+        XCTAssertTrue(models[0].abilities.isEmpty, "nothing said, nothing shown")
     }
 
     func testMissingSelectionFallsBackToAnInstalledModel() {
