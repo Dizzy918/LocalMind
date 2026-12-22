@@ -188,6 +188,42 @@ final class BackendDetectionTests: XCTestCase {
         XCTAssertNil(manager.knownWindow(of: nil, model: "idle"), "not loaded, so not known")
     }
 
+    /// LM Studio 0.4 moved its own listing, in another form.
+    func testLMStudiosCurrentListingIsRead() async throws {
+        let server = try ScriptedHTTPServer { path in
+            switch path {
+            case "/v1/models":
+                return ScriptedHTTPServer.json(#"{"data":[{"id":"embed"},{"id":"idle"},{"id":"gemma"},{"id":"gemma:2"},{"id":"judge"}]}"#)
+            case "/api/v1/models":
+                return ScriptedHTTPServer.json(#"""
+                {"models":[
+                  {"type":"embedding","key":"embed","loaded_instances":[{"id":"embed","config":{"context_length":2048}}],"max_context_length":2048},
+                  {"type":"llm","key":"idle","loaded_instances":[],"capabilities":{"vision":false,"trained_for_tool_use":true}},
+                  {"type":"llm","key":"gemma","loaded_instances":[
+                     {"id":"gemma","config":{"context_length":4096}},{"id":"gemma:2","config":{"context_length":8192}}],
+                   "capabilities":{"vision":true,"trained_for_tool_use":true,"reasoning":{"default":"on"}}},
+                  {"type":"decision","key":"judge","loaded_instances":[],"max_context_length":null}
+                ]}
+                """#)
+            default:
+                return ScriptedHTTPServer.json(#"{"error":"Unexpected endpoint or method."}"#)
+            }
+        }
+        try server.start()
+        servers.append(server)
+        defaults.set(server.baseURL.absoluteString, forKey: "openAIServerURL")
+        defaults.set("gone", forKey: "selectedOpenAIModel")
+        let manager = AIServiceManager(defaults: defaults)
+        await manager.detectAndConnect()
+
+        XCTAssertEqual(manager.selectedOpenAIModel, "gemma", "the one that's loaded")
+        XCTAssertEqual(manager.contextWindow, 4096)
+        XCTAssertEqual(manager.contextWindow(of: "gemma:2"), 8192)
+        XCTAssertEqual(manager.chatOpenAIModels.map(\.id), ["idle", "gemma", "gemma:2"])
+        XCTAssertTrue(manager.supportsVision(model: "gemma"))
+        XCTAssertFalse(manager.supportsVision(model: "idle"))
+    }
+
     func testTheOrderModelsAreListedInIsNotAChange() {
         XCTAssertFalse(AIServiceManager.hasChanged(from: ["a", "b"], to: ["b", "a"]))
         XCTAssertTrue(AIServiceManager.hasChanged(from: ["a", "b"], to: ["a"]))

@@ -170,19 +170,33 @@ actor OpenAICompatibleService: AIServiceProtocol {
         return Self.preferredChatModel(from: listing)
     }
 
-    /// LM Studio's native `/api/v0/models` listing: each downloaded model
-    /// with its type (llm, vlm, embeddings) and load state. nil on servers
-    /// that don't offer it.
+    /// LM Studio's native listing: each downloaded model with its type (llm,
+    /// vlm, embeddings) and load state. nil on servers that don't offer it.
+    ///
+    /// Asked for at the address LM Studio has it since 0.4, `/api/v1/models`,
+    /// and otherwise at the beta one from before, `/api/v0/models`, which its
+    /// documentation no longer mentions.
     func nativeModelListing() async -> [LMStudioModel]? {
         guard !lacksNativeListing else { return nil }
-        var request = Self.request("api/v0/models", baseURL: baseURL, apiKey: apiKey)
-        request.timeoutInterval = 3
-        guard let (data, response) = try? await URLSession.shared.data(for: request) else { return nil }
-        let status = (response as? HTTPURLResponse)?.statusCode
-        if status == 404 { lacksNativeListing = true }
-        guard status == 200, let listing = try? JSONDecoder().decode(LMStudioModelsResponse.self, from: data) else { return nil }
-        return listing.data
+        var missing = 0
+        for path in nativeListingPath.map({ [$0] }) ?? Self.nativeListingPaths {
+            var request = Self.request(path, baseURL: baseURL, apiKey: apiKey)
+            request.timeoutInterval = 3
+            guard let (data, response) = try? await URLSession.shared.data(for: request) else { return nil }
+            let status = (response as? HTTPURLResponse)?.statusCode
+            if status == 200, let models = LMStudioModel.listing(from: data) {
+                nativeListingPath = path
+                return models
+            }
+            if status == 404 { missing += 1 }
+        }
+        if missing == Self.nativeListingPaths.count { lacksNativeListing = true }
+        return nil
     }
+
+    private static let nativeListingPaths = ["api/v1/models", "api/v0/models"]
+    /// The one of those that answered.
+    private var nativeListingPath: String?
 
     /// Loaded chat models first, tool-capable ones before those (the app's
     /// tools only work with them). Never an embedding model.
@@ -684,7 +698,7 @@ nonisolated struct OpenAIModelsResponse: Decodable, Sendable {
     let data: [OpenAIModel]
 }
 
-/// One entry of LM Studio's native `/api/v0/models` listing.
+/// One entry of LM Studio's native listing, as `/api/v0/models` has it.
 nonisolated struct LMStudioModel: Decodable, Sendable {
     let id: String
     let type: String?
@@ -696,6 +710,16 @@ nonisolated struct LMStudioModel: Decodable, Sendable {
     enum CodingKeys: String, CodingKey {
         case id, type, state, capabilities
         case loadedContextLength = "loaded_context_length"
+    }
+
+    /// The models in either form of the listing; nil if it's something else,
+    /// as LM Studio answers 200 to addresses it doesn't have.
+    static func listing(from data: Data) -> [LMStudioModel]? {
+        let decoder = JSONDecoder()
+        if let current = try? decoder.decode(LMStudioCurrentListing.self, from: data) {
+            return current.models.flatMap(\.entries)
+        }
+        return (try? decoder.decode(LMStudioModelsResponse.self, from: data))?.data
     }
 
     /// Each loaded model's context size, by id.
@@ -710,6 +734,51 @@ nonisolated struct LMStudioModel: Decodable, Sendable {
 
 nonisolated struct LMStudioModelsResponse: Decodable, Sendable {
     let data: [LMStudioModel]
+}
+
+/// LM Studio's native listing since 0.4, `/api/v1/models`.
+nonisolated struct LMStudioCurrentListing: Decodable, Sendable {
+    let models: [Model]
+
+    struct Model: Decodable, Sendable {
+        let key: String
+        let type: String
+        let loadedInstances: [Instance]?
+        let capabilities: Capabilities?
+
+        enum CodingKeys: String, CodingKey {
+            case key, type, capabilities, loadedInstances = "loaded_instances"
+        }
+
+        /// The same as the older listing had it: an entry for each time it's
+        /// loaded, under the name it was loaded as, or one for the model.
+        var entries: [LMStudioModel] {
+            let kind = type == "embedding" ? "embeddings" : type == "llm" && capabilities?.vision == true ? "vlm" : type
+            let abilities = capabilities?.trainedForToolUse == true ? ["tool_use"] : []
+            let loaded = (loadedInstances ?? []).map {
+                LMStudioModel(id: $0.id, type: kind, state: "loaded", capabilities: abilities,
+                              loadedContextLength: $0.config?.contextLength)
+            }
+            guard !loaded.contains(where: { $0.id == key }) else { return loaded }
+            return loaded + [LMStudioModel(id: key, type: kind, state: "not-loaded", capabilities: abilities)]
+        }
+    }
+
+    struct Instance: Decodable, Sendable {
+        let id: String
+        let config: Config?
+    }
+
+    struct Config: Decodable, Sendable {
+        let contextLength: Int?
+        enum CodingKeys: String, CodingKey { case contextLength = "context_length" }
+    }
+
+    struct Capabilities: Decodable, Sendable {
+        let vision: Bool?
+        let trainedForToolUse: Bool?
+        enum CodingKeys: String, CodingKey { case vision, trainedForToolUse = "trained_for_tool_use" }
+    }
 }
 
 // MARK: - Local AI Server Presets

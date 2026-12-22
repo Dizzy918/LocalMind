@@ -1124,7 +1124,7 @@ final class AIServiceManager {
     /// Whether a server's model is one for embeddings: as LM Studio types it,
     /// or going by its name.
     nonisolated static func isEmbeddingModel(_ model: String, types: [String: String]?) -> Bool {
-        if let type = types?[model] { return type == "embeddings" }
+        if let type = types?[model] { return type == "embeddings" || type == "decision" }
         return modelLikelyEmbeds(model)
     }
 
