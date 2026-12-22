@@ -38,6 +38,8 @@ struct ChatView: View {
     @State private var attachedImages: [Data] = []
     /// Whether the attached picture took another's place in this message.
     @State private var hasTooManyPictures = false
+    /// Which of the prompts offered for a "/" Return takes.
+    @State private var slashChoice = 0
     /// Files' text waiting to go with the next message, shown as chips.
     @State private var pendingAttachments: [ComposerAttachment] = []
     @State private var tokenCounter = ConversationTokenCounter()
@@ -321,6 +323,7 @@ struct ChatView: View {
             }
         }
         .onChange(of: inputText) { _, newValue in
+            slashChoice = 0
             // Capture the conversation id NOW, not inside the task. If the
             // user switches chats within the 2s debounce window, the binding
             // will resolve to a different conversation by the time the task
@@ -1489,8 +1492,9 @@ struct ChatView: View {
                         dictatedInput = inputText
                     }
                     .onSubmit {
-                        if let snippet = slashSuggestions.first {
-                            takeSlashSuggestion(snippet)
+                        let offered = slashSuggestions
+                        if !offered.isEmpty {
+                            takeSlashSuggestion(offered[min(slashChoice, offered.count - 1)])
                         } else if canSend {
                             sendMessage()
                         }
@@ -1651,8 +1655,10 @@ struct ChatView: View {
         PromptSnippet.matching(slashCommand: inputText, in: dataStore.promptSnippets)
     }
 
+    /// ↑ and ↓ choose; only the first could be taken without the mouse.
     private var slashSuggestionList: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        let chosen = min(slashChoice, slashSuggestions.count - 1)
+        return VStack(alignment: .leading, spacing: 2) {
             ForEach(Array(slashSuggestions.enumerated()), id: \.element.id) { index, snippet in
                 Button {
                     takeSlashSuggestion(snippet)
@@ -1670,7 +1676,7 @@ struct ChatView: View {
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                         Spacer(minLength: 0)
-                        if index == 0 {
+                        if index == chosen {
                             Text("↩")
                                 .font(AppTheme.Typography.captionSecondary)
                                 .foregroundStyle(AppTheme.Colors.textTertiary)
@@ -1680,12 +1686,13 @@ struct ChatView: View {
                     .padding(.vertical, 4)
                     .background(
                         RoundedRectangle(cornerRadius: 6)
-                            .fill(index == 0 ? AppTheme.Colors.accentPrimary.opacity(0.1) : Color.clear)
+                            .fill(index == chosen ? AppTheme.Colors.accentPrimary.opacity(0.1) : Color.clear)
                     )
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help(snippet.text)
+                .accessibilityAddTraits(index == chosen ? .isSelected : [])
             }
         }
         .padding(.horizontal, AppTheme.Spacing.sm)
@@ -2153,6 +2160,11 @@ struct ChatView: View {
     /// fire everywhere in the chat, so ↑ in a multi-line draft replaced the
     /// whole draft with the last prompt instead of moving the cursor up.
     private func navigateHistory(up: Bool) {
+        let offered = slashSuggestions
+        if isInputFocused, !offered.isEmpty {
+            slashChoice = min(max(min(slashChoice, offered.count - 1) + (up ? -1 : 1), 0), offered.count - 1)
+            return
+        }
         let userMessages = conversation.messages.filter { $0.role == .user }
         let showingRecalled = historyOffset > 0
             && historyOffset <= userMessages.count
