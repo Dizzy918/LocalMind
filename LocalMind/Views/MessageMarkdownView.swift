@@ -669,6 +669,7 @@ struct MarkdownTableView: View {
             }
         }
         .textSelection(.enabled)
+        .fixedSize(horizontal: false, vertical: true)
         .clipShape(RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusSmall))
         .overlay(
             RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusSmall)
@@ -676,15 +677,19 @@ struct MarkdownTableView: View {
         )
     }
 
+    /// Only a header cell fills its row's height, for its background. With
+    /// every cell doing so the rows shared the table's height equally: a long
+    /// cell was cut to "The usual choice,…" and the short rows stood too tall.
     private func cell(_ text: String, column: Int, isHeader: Bool) -> some View {
         let alignment = column < table.alignments.count ? table.alignments[column] : .leading
         return MessageMarkdownView.inline(text, marking: revealedText)
             .font(.system(size: MessageTextSize.scaled(13, to: textSize), weight: isHeader ? .semibold : .regular))
             .foregroundStyle(AppTheme.Colors.textPrimary)
             .multilineTextAlignment(Self.textAlignment(alignment))
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, AppTheme.Spacing.sm)
             .padding(.vertical, 6)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: Self.frameAlignment(alignment))
+            .frame(maxWidth: .infinity, maxHeight: isHeader ? .infinity : nil, alignment: Self.frameAlignment(alignment))
             .background(isHeader ? AppTheme.Colors.codeHeader : Color.clear)
     }
 

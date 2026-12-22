@@ -406,8 +406,9 @@ struct SidebarView: View {
                         .font(AppTheme.Typography.captionSecondary)
                         .foregroundStyle(AppTheme.Colors.textTertiary)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
-                Spacer()
+                Spacer(minLength: 0)
             } else {
                 Spacer(minLength: 0)
             }
@@ -1450,6 +1451,8 @@ struct HoverIconLabel: View {
             }
             .scaleEffect(isHovering ? 1.05 : 1.0)
             .help(helpText)
+            // Without it VoiceOver read the symbol's name, "gearshape".
+            .accessibilityLabel(helpText)
             .onHover { hovering in
                 withAnimation(AppTheme.Animations.quick) {
                     isHovering = hovering

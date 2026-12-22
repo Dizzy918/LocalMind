@@ -99,7 +99,7 @@ struct ProfileSettingsView: View {
                     } label: {
                         Image(systemName: "camera.fill")
                             .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(AppTheme.Colors.onAccent)
                             .frame(width: 24, height: 24)
                             .background(Circle().fill(AppTheme.Colors.accentPrimary))
                             .overlay(Circle().stroke(AppTheme.Colors.backgroundSecondary, lineWidth: 2))

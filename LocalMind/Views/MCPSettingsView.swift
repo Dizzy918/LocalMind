@@ -117,9 +117,9 @@ struct MCPSettingsView: View {
                         .font(AppTheme.Typography.captionSecondary)
                         .foregroundStyle(.secondary)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .toggleStyle(.switch)
-            Spacer()
             if mcpService.approvedToolCount > 0 {
                 Button("Revoke \(mcpService.approvedToolCount) approved") {
                     mcpService.resetApprovedTools()

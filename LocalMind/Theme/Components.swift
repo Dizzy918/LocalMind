@@ -98,7 +98,7 @@ struct GradientButton: View {
                 Text(title)
                     .font(isCompact ? AppTheme.Typography.caption : AppTheme.Typography.headline)
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(AppTheme.Colors.onAccent)
             .padding(.horizontal, isCompact ? AppTheme.Spacing.md : AppTheme.Spacing.lg)
             .padding(.vertical, isCompact ? AppTheme.Spacing.sm : AppTheme.Spacing.md)
             .background {

@@ -96,7 +96,7 @@ struct UsageInsightsView: View {
     }
 
     private var summaryGrid: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: AppTheme.Spacing.sm)],
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: AppTheme.Spacing.sm, alignment: .top)],
                   spacing: AppTheme.Spacing.sm) {
             statTile("Conversations", value: "\(insights.totalConversations)")
             statTile("Answers", value: "\(insights.assistantMessages)")

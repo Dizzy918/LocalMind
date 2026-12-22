@@ -198,7 +198,7 @@ struct FocusTimerView: View {
                             Text("Stop")
                                 .font(AppTheme.Typography.headline)
                         }
-                        .foregroundStyle(.white)
+                        .foregroundStyle(AppTheme.Colors.onAccent)
                         .padding(.horizontal, AppTheme.Spacing.xl)
                         .padding(.vertical, AppTheme.Spacing.md)
                         .background {

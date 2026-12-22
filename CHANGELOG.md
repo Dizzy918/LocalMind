@@ -132,6 +132,10 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- In the light theme the selected Settings tab, switched-on switches and chosen options were white on white; they are black now.
+- In the dark theme "Start Focus" and the letter on your profile picture were white on white.
+- A long table cell in an answer was cut off with "…" while the rows around it stood too tall. Cells wrap now, and each row is as tall as its text.
+- VoiceOver read the Settings and Help buttons as "gearshape" and "questionmark.circle".
 - The running summary of a long chat works in Chinese, Japanese, Korean, Hindi and Thai with a 4K context window. What it was asked to condense was measured in characters and overran the window, which cut off the instructions.
 - With a server that passes a model's own reasoning marks on as text (Mistral's `[THINK]`, Gemma's and gpt-oss's channels), the reasoning goes into the "Thinking" section instead of filling the answer, titles and summaries.
 - The count of what fits in the context window is close to what models really read: within about a tenth for 18 languages, code, tables and tool descriptions, checked against the tokenizers of Qwen, Gemma, Mistral, DeepSeek and Llama. English was counted a third too high, so long chats lost their oldest messages with room to spare; Greek, Arabic, Turkish, Vietnamese and numbers were counted too low and could overrun the window.

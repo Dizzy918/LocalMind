@@ -445,7 +445,7 @@ struct AvatarCircle: View {
                     .fill(AppTheme.Colors.accentGradient)
                 Text(initials)
                     .font(.system(size: size * 0.45, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(AppTheme.Colors.onAccent)
             }
         }
         .frame(width: size, height: size)

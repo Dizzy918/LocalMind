@@ -54,6 +54,26 @@ final class ThemeContrastTests: XCTestCase {
         }
     }
 
+    /// The selected Settings tab, switches and links take the asset
+    /// catalog's accent, which was white in the light theme too.
+    func testTheAccentShowsInBothThemesAndCanBeWrittenOn() throws {
+        typealias Colors = AppTheme.Colors
+        let pairs: [(String, Color, Color)] = [
+            ("system accent on the window", Color("AccentColor"), Colors.backgroundPrimary),
+            ("text on the accent", Colors.onAccent, Colors.accentPrimary),
+            ("text on the stop button", Colors.onAccent, Colors.accentRed)
+        ]
+        for name in [NSAppearance.Name.aqua, .darkAqua] {
+            let appearance = try XCTUnwrap(NSAppearance(named: name))
+            for (what, front, back) in pairs {
+                let first = try luminance(front, in: appearance)
+                let second = try luminance(back, in: appearance)
+                let ratio = (max(first, second) + 0.05) / (min(first, second) + 0.05)
+                XCTAssertGreaterThanOrEqual(ratio, 4.5, "\(what) in \(name.rawValue)")
+            }
+        }
+    }
+
     func testTheWeekdayMenuStartsWithTheMacsOwnFirstDay() {
         var calendar = Calendar(identifier: .gregorian)
         calendar.locale = Locale(identifier: "en_GB")

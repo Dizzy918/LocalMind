@@ -40,6 +40,10 @@ enum AppTheme {
 
         // Accents
         static let accentPrimary = adaptiveColor(light: .black, dark: .white)
+        /// What is written on the accent colours above and below. It was
+        /// white in both themes, so in dark mode "Start Focus" and the
+        /// profile letter were white on white.
+        static let onAccent = adaptiveColor(light: .white, dark: .black)
         static let accentSecondary = adaptiveColor(light: NSColor(white: 0.3, alpha: 1.0), dark: NSColor(white: 0.7, alpha: 1.0))
         static let accentGreen = adaptiveColor(light: NSColor(white: 0.15, alpha: 1.0), dark: NSColor(white: 0.85, alpha: 1.0))
         static let accentOrange = adaptiveColor(light: NSColor(white: 0.4, alpha: 1.0), dark: NSColor(white: 0.6, alpha: 1.0))
