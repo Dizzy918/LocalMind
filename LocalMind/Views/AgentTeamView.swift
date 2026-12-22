@@ -60,7 +60,13 @@ struct AgentTeamView: View {
     @State private var isJudging = false
     @State private var judgeTask: Task<Void, Never>?
 
+    @State private var confirmingClose = false
     @FocusState private var promptFocused: Bool
+
+    /// Answers on screen, or on their way, that closing would lose.
+    private var hasAnswers: Bool {
+        isRunning || runs.values.contains { !$0.text.isEmpty }
+    }
 
     private var isRunning: Bool {
         runs.values.contains { $0.isStreaming }
@@ -124,8 +130,20 @@ struct AgentTeamView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            Button("Close", action: onClose)
-                .keyboardShortcut(.cancelAction)
+            Button("Close") {
+                // Esc threw every agent's answer away without a word.
+                if hasAnswers { confirmingClose = true } else { onClose() }
+            }
+            .keyboardShortcut(.cancelAction)
+            .confirmationDialog(
+                isRunning ? "Stop the agents and close?" : "Close without keeping these answers?",
+                isPresented: $confirmingClose
+            ) {
+                Button(isRunning ? "Stop and Close" : "Close", role: .destructive) { onClose() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("An answer is kept only if you open it as a chat.")
+            }
         }
     }
 

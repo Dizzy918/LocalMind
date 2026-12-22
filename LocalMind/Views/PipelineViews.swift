@@ -191,7 +191,8 @@ struct PipelineEditorView: View {
     private func save() {
         var pipeline = existing ?? AgentPipeline(name: name)
         pipeline.name = name.trimmingCharacters(in: .whitespaces)
-        pipeline.emoji = emoji.isEmpty ? "🔗" : String(emoji.prefix(2))
+        let trimmedEmoji = emoji.trimmingCharacters(in: .whitespacesAndNewlines)
+        pipeline.emoji = trimmedEmoji.isEmpty ? "🔗" : String(trimmedEmoji.prefix(2))
         pipeline.steps = steps
         onSave(pipeline)
     }
@@ -239,9 +240,13 @@ struct PipelineRunnerView: View {
     @State private var activeRunID: UUID?
     @State private var runError: String?
     @State private var runTask: Task<Void, Never>?
+    @State private var confirmingClose = false
     @FocusState private var inputFocused: Bool
 
     private var hasRun: Bool { !stepOutputs.isEmpty }
+    /// A run stopped or failed part-way still has the steps before that,
+    /// which could only be copied out one at a time.
+    private var hasOutput: Bool { !isRunning && stepOutputs.contains { !$0.isEmpty } }
     private var finishedSuccessfully: Bool {
         hasRun && !isRunning && runError == nil && !(stepOutputs.last ?? "").isEmpty
     }
@@ -258,10 +263,23 @@ struct PipelineRunnerView: View {
                 }
                 Spacer()
                 Button("Close") {
-                    runTask?.cancel()
-                    onClose()
+                    // Esc threw away minutes of work without a word.
+                    if isRunning || hasOutput { confirmingClose = true } else { onClose() }
                 }
                 .keyboardShortcut(.cancelAction)
+                .confirmationDialog(
+                    isRunning ? "Stop this pipeline and close it?" : "Close without keeping these results?",
+                    isPresented: $confirmingClose
+                ) {
+                    if hasOutput { Button("Open as Chat") { saveAsChat() } }
+                    Button(isRunning ? "Stop and Close" : "Close", role: .destructive) {
+                        runTask?.cancel()
+                        onClose()
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("What the steps wrote is kept only if you open it as a chat.")
+                }
             }
 
             HStack(spacing: AppTheme.Spacing.sm) {
@@ -313,13 +331,15 @@ struct PipelineRunnerView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            if finishedSuccessfully {
+            if hasOutput {
                 HStack {
                     Spacer()
-                    Button {
-                        copyFinalOutput()
-                    } label: {
-                        Label("Copy final output", systemImage: "doc.on.doc")
+                    if finishedSuccessfully {
+                        Button {
+                            copyFinalOutput()
+                        } label: {
+                            Label("Copy final output", systemImage: "doc.on.doc")
+                        }
                     }
                     Button {
                         saveAsChat()
