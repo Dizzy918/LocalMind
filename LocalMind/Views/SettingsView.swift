@@ -42,7 +42,7 @@ struct SettingsView: View {
     @AppStorage(UpdaterService.automaticChecksKey) private var automaticUpdateChecks: Bool = false
     @AppStorage("enableGlobalShortcut") private var enableGlobalShortcut: Bool = false
     @AppStorage("defaultSystemPrompt") private var defaultSystemPrompt: String = ChatGenerationService.standardRules
-    @AppStorage("contextMessageLimit") private var contextMessageLimit: Int = 10
+    @AppStorage("contextMessageLimit") private var contextMessageLimit = ChatGenerationService.defaultMessageLimit
     @AppStorage("rememberPastChats") private var rememberPastChats: Bool = false
     @State private var memoryEntryCount = 0
     @State private var confirmingForget = false
@@ -491,7 +491,7 @@ struct SettingsView: View {
                 }
             }
             
-            Section(header: Text("Context Limit"), footer: Text("Number of past messages included to provide context (also capped by the model's token budget). When older messages fall out, a rolling summary keeps their gist in context.")) {
+            Section(header: Text("Context Limit"), footer: Text("The most past messages sent along with a question; fewer when they don't fit the model's context window. When a chat outgrows this, its older half is replaced by a summary.")) {
                 Picker("Include past messages:", selection: $contextMessageLimit) {
                     Text("5 messages").tag(5)
                     Text("10 messages").tag(10)

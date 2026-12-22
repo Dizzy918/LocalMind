@@ -621,13 +621,14 @@ final class ChatGenerationService {
         // budget both apply, so a handful of huge messages can't overflow the
         // context window (which used to silently truncate mid-prompt).
         let contextLimit = UserDefaults.standard.integer(forKey: "contextMessageLimit")
-        let maxMessages = contextLimit > 0 ? contextLimit : 10
+        let maxMessages = contextLimit > 0 ? contextLimit : Self.defaultMessageLimit
         let tokenBudget = max(
             512,
             (effectiveParameters.contextLength ?? 4096) - TokenEstimator.estimate(systemPrompt) - toolTokens - 1024
         )
-        let selection = Self.startingAtAQuestion(Self.selectContext(
+        let selection = Self.startingAtAQuestion(Self.selectSteadyContext(
             messages: conversation.messages,
+            summarized: conversation.summarizedMessageCount,
             maxMessages: maxMessages,
             tokenBudget: tokenBudget
         ))
@@ -997,6 +998,31 @@ final class ChatGenerationService {
             usedTokens += cost
         }
         return (included, messages.count - included.count)
+    }
+
+    /// How many past messages are sent at most until it's changed in
+    /// Settings → Chat.
+    nonisolated static let defaultMessageLimit = 20
+
+    /// The same, starting at the same message for several questions in a row.
+    ///
+    /// A chat longer than what's sent used to lose its oldest messages one
+    /// question at a time. Each time the model was sent a chat that began
+    /// differently, so it read all of it again before its first word, and
+    /// the summary was written anew after every answer. Now a chat that
+    /// outgrows the limits is cut back further, to about half of them, and
+    /// goes on from there (where its summary ends) until it's full again.
+    nonisolated static func selectSteadyContext(
+        messages: [ChatMessage], summarized: Int, maxMessages: Int, tokenBudget: Int
+    ) -> (included: [ChatMessage], excludedCount: Int) {
+        let full = selectContext(messages: messages, maxMessages: maxMessages, tokenBudget: tokenBudget)
+        guard full.excludedCount > 0 else { return full }
+        let half = selectContext(messages: messages, maxMessages: max(1, maxMessages / 2), tokenBudget: tokenBudget * 6 / 10)
+        // The latest two exchanges stay whenever they fit, however long.
+        let kept = max(half.included.count, min(full.included.count, 5))
+        var start = messages.count - kept
+        if summarized >= full.excludedCount { start = min(start, summarized) }
+        return (Array(messages[start...]), start)
     }
 
     /// The selection without answers whose question didn't fit; they go to

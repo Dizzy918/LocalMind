@@ -69,6 +69,45 @@ final class ContextSelectionTests: XCTestCase {
         XCTAssertEqual(result.included.count, 4)
         XCTAssertEqual(result.excludedCount, 0)
     }
+
+    func testALongChatStartsAtTheSameMessageForSeveralQuestions() {
+        var messages: [ChatMessage] = []
+        var summarized = 0
+        var starts: [Int] = []
+        for index in 0..<40 {
+            messages.append(message(.user, "question \(index)"))
+            let sent = ChatGenerationService.startingAtAQuestion(ChatGenerationService.selectSteadyContext(
+                messages: messages, summarized: summarized, maxMessages: 20, tokenBudget: 100_000
+            ))
+            XCTAssertLessThanOrEqual(sent.included.count, 20)
+            XCTAssertEqual(sent.included.count, messages.count - sent.excludedCount)
+            XCTAssertEqual(sent.included.first?.role, .user)
+            if messages.count >= 10 { XCTAssertGreaterThanOrEqual(sent.included.count, 9) }
+            starts.append(sent.excludedCount)
+            // As after each answer.
+            summarized = max(summarized, sent.excludedCount)
+            messages.append(message(.assistant, "answer \(index)"))
+        }
+        XCTAssertEqual(starts, starts.sorted(), "it only moves forward")
+        XCTAssertLessThanOrEqual(Set(starts).count, 8, "and not with every question")
+    }
+
+    func testTheLastTwoExchangesStayWhenTheyFit() {
+        let long = String(repeating: "lorem ipsum dolor sit amet ", count: 30)
+        let messages = (0..<9).map { message($0 % 2 == 0 ? .user : .assistant, long) }
+        let budget = TokenEstimator.estimate(long) * 5 + 10
+        let sent = ChatGenerationService.selectSteadyContext(messages: messages, summarized: 0, maxMessages: 20, tokenBudget: budget)
+        XCTAssertEqual(sent.included.count, 5)
+        XCTAssertEqual(sent.excludedCount, 4)
+    }
+
+    func testARaisedLimitBringsMessagesBack() {
+        let messages = (0..<31).map { message($0 % 2 == 0 ? .user : .assistant, "message \($0)") }
+        let all = ChatGenerationService.selectSteadyContext(messages: messages, summarized: 26, maxMessages: 50, tokenBudget: 100_000)
+        XCTAssertEqual(all.excludedCount, 0)
+        let more = ChatGenerationService.selectSteadyContext(messages: messages, summarized: 26, maxMessages: 20, tokenBudget: 100_000)
+        XCTAssertEqual(more.included.count, 10)
+    }
 }
 
 // MARK: - Reasoning extraction
