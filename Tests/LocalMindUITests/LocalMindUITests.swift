@@ -139,6 +139,14 @@ final class LocalMindUITests: XCTestCase {
             app.buttons["New Agent"].firstMatch.waitForExistence(timeout: 5),
             "the Agents tab should show the New Agent button"
         )
+
+        // Asked for another tab while it's open, the window goes there.
+        app.menuBars.menuBarItems["File"].click()
+        app.menuBars.menuItems["Import Chats…"].firstMatch.click()
+        XCTAssertTrue(
+            app.buttons["Import Conversations…"].firstMatch.waitForExistence(timeout: 5),
+            "File → Import Chats… should open the Data tab"
+        )
     }
 
     /// Every Settings tab draws: a tab whose view traps on first show would

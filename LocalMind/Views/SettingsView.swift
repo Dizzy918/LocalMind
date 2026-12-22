@@ -19,6 +19,10 @@ struct SettingsView: View {
     let scheduleService: ScheduleService
 
     @State private var selectedTab: SettingsTab = .general
+    /// The tab something outside asks for. Watched, not read once on opening:
+    /// with Settings already open, "Manage agents…" brought it forward on
+    /// whatever tab it was on.
+    @AppStorage(SettingsView.deepLinkTabKey) private var requestedTab: String?
     @State private var importStatus: String = ""
     @State private var isImporting = false
     /// What the data folder takes on disk; nil until it's been measured.
@@ -136,7 +140,7 @@ struct SettingsView: View {
                 .tag(SettingsTab.about)
         }
         .frame(width: 720, height: 580)
-        .onAppear { consumeDeepLinkIfAny() }
+        .onChange(of: requestedTab, initial: true) { consumeDeepLinkIfAny() }
     }
 
     /// Reads the one-shot deep-link tab key set by callers like the

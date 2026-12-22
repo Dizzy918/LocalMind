@@ -71,6 +71,7 @@ struct ChatCommands: Commands {
     let dataStore: DataStore
     let generationService: ChatGenerationService
     @FocusedValue(\.selectedConversationID) private var selectedID
+    @Environment(\.openSettings) private var openSettings
 
     private func exportButton(_ title: String, format: String) -> some View {
         Button(title) {
@@ -92,6 +93,10 @@ struct ChatCommands: Commands {
     var body: some Commands {
         // File → Export As, the chat's export menu for the front window.
         CommandGroup(before: .printItem) {
+            Button("Import Chats…") {
+                UserDefaults.standard.set(SettingsView.SettingsTab.data.rawValue, forKey: SettingsView.deepLinkTabKey)
+                openSettings()
+            }
             Menu("Export As") {
                 exportButton("Markdown (.md)…", format: "markdown")
                 exportButton("Plain Text (.txt)…", format: "plainText")

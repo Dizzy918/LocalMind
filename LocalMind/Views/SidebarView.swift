@@ -742,6 +742,14 @@ struct SidebarView: View {
                                         Button("Show all") { activeTag = nil }
                                             .buttonStyle(.link)
                                             .font(AppTheme.Typography.captionSecondary)
+                                    } else if !hasSearchWords, dataStore.conversationsForActiveProfile(includeArchived: true).isEmpty {
+                                        Button("Import from ChatGPT or Claude…") {
+                                            UserDefaults.standard.set(SettingsView.SettingsTab.data.rawValue,
+                                                                      forKey: SettingsView.deepLinkTabKey)
+                                            openSettings()
+                                        }
+                                        .buttonStyle(.link)
+                                        .font(AppTheme.Typography.captionSecondary)
                                     }
                                 }
                                 .padding(.top, AppTheme.Spacing.xl)
