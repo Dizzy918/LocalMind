@@ -262,6 +262,7 @@ final class DataStore {
 
     /// Queues a conversation to be written; see `conversationWrites`.
     private func enqueueWrite(_ conversation: Conversation) {
+        guard !conversation.isTemporary else { return }
         let url = conversationURL(for: conversation.id)
         let ticket = Self.writeTickets.issue(for: url.path)
         Self.conversationWrites.async {
@@ -307,6 +308,9 @@ final class DataStore {
             stamped.profileID = uuid
         }
         if let index = conversations.firstIndex(where: { $0.id == stamped.id }) {
+            // Kept while an answer was coming in, it stays kept: the answer
+            // is saved with the copy it began from.
+            if !conversations[index].isTemporary { stamped.isTemporary = false }
             // The rolling summary stands in for the oldest messages. If an
             // edit, delete, merge or branch switch changed any of them, it
             // describes a conversation that no longer exists — drop it and
@@ -657,6 +661,9 @@ final class DataStore {
         var merged = target
         merged.messages = (target.messages + source.messages).sorted { $0.timestamp < $1.timestamp }
         merged.updatedAt = Date()
+        // Merging deletes the source, so a saved one mustn't end up in a
+        // chat that goes away.
+        merged.isTemporary = target.isTemporary && source.isTemporary
         saveConversation(merged)
         // What was typed in the source but not sent goes along, unless the
         // target has something waiting of its own. It used to be lost.
@@ -783,6 +790,13 @@ final class DataStore {
         var updated = stored(conversation)
         updated.title = name
         saveConversation(updated)
+    }
+
+    /// Saves a temporary chat after all, from here on like any other.
+    func keepConversation(_ conversation: Conversation) {
+        var updated = stored(conversation)
+        updated.isTemporary = false
+        restore(updated)
     }
 
     func togglePin(_ conversation: Conversation) {

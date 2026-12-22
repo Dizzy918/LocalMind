@@ -115,6 +115,10 @@ struct ChatCommands: Commands {
             }
             .disabled(conversation == nil)
 
+            if let conversation, conversation.isTemporary {
+                Button("Keep This Chat") { dataStore.keepConversation(conversation) }
+            }
+
             Button(conversation?.isPinned == true ? "Unpin" : "Pin") {
                 if let conversation { dataStore.togglePin(conversation) }
             }
@@ -631,6 +635,12 @@ struct LocalMindApp: App {
                     FrontWindow.startNewChat()
                 }
                 .keyboardShortcut("n", modifiers: .command)
+
+                Button("New Temporary Chat") {
+                    FrontWindow.nextChatIsTemporary = true
+                    FrontWindow.startNewChat()
+                }
+                .keyboardShortcut("n", modifiers: [.command, .option])
 
                 // Safari's tab shortcuts. In the sidebar layout ⌘W has to keep
                 // meaning "close the window" — this item sits above the system's

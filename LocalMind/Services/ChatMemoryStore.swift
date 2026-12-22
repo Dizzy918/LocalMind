@@ -107,7 +107,7 @@ final class ChatMemoryStore {
     /// Indexes any exchanges of this conversation that aren't in it yet.
     /// Cheap when nothing changed; call after every completed generation.
     func indexConversation(_ conversation: Conversation) async {
-        guard Self.isEnabled else { return }
+        guard Self.isEnabled, !conversation.isTemporary else { return }
         moment += 1
         indexedAt[conversation.id] = moment
         index(conversation)

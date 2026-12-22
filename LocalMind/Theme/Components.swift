@@ -1318,6 +1318,12 @@ struct ConversationRow: View {
                                     .foregroundStyle(AppTheme.Colors.accentPrimary)
                                     .rotationEffect(.degrees(45))
                             }
+                            if conversation.isTemporary {
+                                Image(systemName: "hourglass")
+                                    .font(.system(size: 9))
+                                    .foregroundStyle(AppTheme.Colors.textTertiary)
+                                    .help("Temporary: gone when you quit LocalMind")
+                            }
                             Text(isGenerating ? "Generating..." : conversation.title)
                                 .font(AppTheme.Typography.callout)
                                 .foregroundStyle(
@@ -1364,7 +1370,7 @@ struct ConversationRow: View {
         .buttonStyle(.plain)
         // VoiceOver read the emoji, the title and the date, and nothing of
         // the pin, the answer coming in or the unread dot.
-        .accessibilityLabel(conversation.title)
+        .accessibilityLabel(conversation.isTemporary ? "\(conversation.title), temporary" : conversation.title)
         .accessibilityValue(Self.accessibilityState(
             isPinned: conversation.isPinned,
             isAnswering: isGeneratingResponse,

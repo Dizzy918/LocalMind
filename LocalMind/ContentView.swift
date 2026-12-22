@@ -48,6 +48,9 @@ enum FrontWindow {
     /// starts it.
     static var wantsNewChat = false
 
+    /// The next new chat is a temporary one.
+    static var nextChatIsTemporary = false
+
     /// Starts a new chat in the front chat window, or in the next one to
     /// open. With none open nobody was listening, and the window that opened
     /// showed the last chat instead of a new one.
@@ -883,7 +886,7 @@ struct ContentView: View {
     /// In the tabbed layout this is also "new tab" — the selection change opens
     /// one via `select`.
     private func startNewConversation() {
-        let newConversation: Conversation
+        var newConversation: Conversation
         switch selectedSelection {
         case .chat:
             newConversation = Conversation(toolType: .chat)
@@ -894,6 +897,8 @@ struct ContentView: View {
             // collections, and context at generation time.
             newConversation = Conversation(toolType: .chat, projectID: id)
         }
+        newConversation.isTemporary = FrontWindow.nextChatIsTemporary
+        FrontWindow.nextChatIsTemporary = false
         // Draft first: `select` opens the tab, and `openTabs` can only resolve
         // the new id once `draftConversations` holds it.
         draftConversations[newConversation.id] = newConversation

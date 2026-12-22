@@ -71,6 +71,12 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       not `⚠️ …` returned as if it were the answer.
 - [ ] **Spotlight**: type "Ask LocalMind" — the action is offered.
 
+- [ ] ⌥⌘N, ask something, quit and open LocalMind again: the chat is gone.
+      Do it again and choose Temporary → Keep This Chat first: it's there.
+- [ ] File → Import Chats… with a zip from ChatGPT, then one from Claude: the
+      chats are listed by when they were last used, and importing the same zip
+      again adds nothing.
+
 ## 3. Knowledge base (5 min)
 
 - [ ] Import a folder. Documents appear with chunk counts.

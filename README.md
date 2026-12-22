@@ -37,6 +37,7 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **Regenerate Responses** — get a different answer with one click
 - **Pin & Archive** — pin important conversations to the top, archive old ones, from the sidebar or the Chat menu; the list is grouped by Today, Yesterday, Previous 7 Days and so on, a deleted chat (from the sidebar or Chat → Delete…) can be brought back with Undo, and archived chats can be cleared out together
 - **Multi-format Export** — Markdown, JSON, HTML, plain text, or PDF on pages of your paper size, or Share to Mail, Messages and Notes; every chat at once as JSON or as a folder of Markdown files; **Copy as Plain Text** takes one answer, or a whole chat, without its Markdown, for Mail or a web form
+- **Temporary Chats** — a chat that is never written to disk or remembered and is gone when you quit, unless you choose Keep This Chat
 - **Bring Your Chats Along** — import your history from ChatGPT or Claude: pick the zip they send when you ask for your data, with File → Import Chats…
 - **Profiles** — more than one person can use LocalMind on a Mac, each with their own chats, projects, tags, automations, focus sessions and Personal Context; a profile can be deleted with its chats, projects, automations and focus sessions from Settings → Profile or the sign-in screen
 - **Token Counter** — approximate token count shown per conversation, in orange once the chat outgrows the context window
@@ -332,6 +333,7 @@ Config/
 | `Cmd + L` | Put the cursor in the message box |
 | `Cmd + N` | New conversation (new tab in the tabbed layout) |
 | `Cmd + Shift + N` | New window |
+| `Cmd + Option + N` | New temporary chat |
 | `Cmd + T` | Open a conversation by name (in a tab, in the tabbed layout) |
 | `Cmd + Shift + T` | Reopen the closed tab (tabbed layout) |
 | `Cmd + W` | Close the tab (tabbed layout) or the window |

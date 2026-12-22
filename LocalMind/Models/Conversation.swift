@@ -74,6 +74,9 @@ nonisolated struct Conversation: Identifiable, Codable, Sendable {
     /// Free-form labels for organising loose chats without forcing them into a
     /// project. Stored lowercased and de-duplicated via `setTags`.
     var tags: [String] = []
+    /// A chat that's never written to disk nor remembered, and is gone when
+    /// the app quits. Not in the coding keys: one that is saved isn't this.
+    var isTemporary: Bool = false
     let createdAt: Date
     var updatedAt: Date
 
@@ -239,6 +242,7 @@ nonisolated struct Conversation: Identifiable, Codable, Sendable {
         )
         copy.autoRouteAgent = autoRouteAgent
         copy.tags = tags
+        copy.isTemporary = isTemporary
         if summarizedMessageCount > 0, summarizedMessageCount <= kept.count {
             copy.contextSummary = contextSummary
             copy.summarizedMessageCount = summarizedMessageCount

@@ -304,7 +304,7 @@ struct ChatView: View {
         }
         .onChange(of: pendingAttachments) { _, newValue in
             let key = DataStore.draftAttachmentsKey(for: conversation.id)
-            if newValue.isEmpty {
+            if newValue.isEmpty || conversation.isTemporary {
                 UserDefaults.standard.removeObject(forKey: key)
             } else if let data = try? JSONEncoder().encode(newValue) {
                 UserDefaults.standard.set(data, forKey: key)
@@ -314,7 +314,7 @@ struct ChatView: View {
             // As the text and files are: a picture was gone after a look at
             // another chat.
             let key = DataStore.draftImageKey(for: conversation.id)
-            if newValue.isEmpty {
+            if newValue.isEmpty || conversation.isTemporary {
                 UserDefaults.standard.removeObject(forKey: key)
             } else {
                 UserDefaults.standard.set(newValue, forKey: key)
@@ -327,6 +327,7 @@ struct ChatView: View {
             // fires — and we'd overwrite the wrong draft key.
             let conversationID = conversation.id
             draftSaveTask?.cancel()
+            guard !conversation.isTemporary else { return }
             draftSaveTask = Task {
                 try? await Task.sleep(for: .seconds(2))
                 guard !Task.isCancelled else { return }
@@ -547,6 +548,19 @@ struct ChatView: View {
                     Button("Rename") { rename(to: renameText) }
                     Button("Cancel", role: .cancel) {}
                 }
+
+            if conversation.isTemporary {
+                Menu {
+                    Text(Self.temporaryNote)
+                    Button("Keep This Chat") { dataStore.keepConversation(conversation) }
+                } label: {
+                    Label("Temporary", systemImage: "hourglass")
+                        .font(AppTheme.Typography.captionSecondary)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help(Self.temporaryNote)
+            }
 
             if !conversation.messages.isEmpty {
                 let contextNote = TokenEstimator.contextNote(
@@ -1169,6 +1183,28 @@ struct ChatView: View {
     
     // MARK: - Welcome Layout (centered input like ChatGPT/Claude)
 
+    private static let temporaryNote = "This chat won't be saved or remembered. It's gone when you quit LocalMind."
+
+    /// Makes a new chat a temporary one, before anything is sent.
+    private var temporaryToggle: some View {
+        Button {
+            conversation.isTemporary.toggle()
+            // Typed before the choice, it's on disk as a draft.
+            if conversation.isTemporary {
+                draftSaveTask?.cancel()
+                clearDraft()
+            }
+        } label: {
+            Label("Temporary", systemImage: "hourglass")
+                .font(AppTheme.Typography.caption)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(conversation.isTemporary ? AppTheme.Colors.accentPrimary : AppTheme.Colors.textTertiary)
+        .help("A chat that isn't saved or remembered (⌥⌘N)")
+        .accessibilityLabel("Temporary chat")
+        .accessibilityAddTraits(conversation.isTemporary ? .isSelected : [])
+    }
+
     private var welcomeLayout: some View {
         VStack(spacing: 0) {
             if !hasSeenWelcomeHint {
@@ -1195,6 +1231,7 @@ struct ChatView: View {
                 // normally hosts these, only appears once messages exist).
                 HStack(spacing: AppTheme.Spacing.md) {
                     agentPicker
+                    temporaryToggle
                     if !dataStore.agents.isEmpty {
                         Button {
                             showingAgentTeam = true
@@ -1206,6 +1243,12 @@ struct ChatView: View {
                         .foregroundStyle(AppTheme.Colors.textTertiary)
                         .help("Send one prompt to several agents in parallel")
                     }
+                }
+
+                if conversation.isTemporary {
+                    Text(Self.temporaryNote)
+                        .font(AppTheme.Typography.captionSecondary)
+                        .foregroundStyle(AppTheme.Colors.textSecondary)
                 }
             }
 
@@ -2349,7 +2392,7 @@ struct ChatView: View {
     private func saveDraftNow() {
         draftSaveTask?.cancel()
         // A deleted chat's draft went with it.
-        guard conversation.messages.isEmpty
+        guard !conversation.isTemporary, conversation.messages.isEmpty
                 || dataStore.conversations.contains(where: { $0.id == conversation.id }) else { return }
         let key = DataStore.draftKey(for: conversation.id)
         if inputText.isEmpty {

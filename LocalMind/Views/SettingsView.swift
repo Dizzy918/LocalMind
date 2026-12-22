@@ -788,7 +788,7 @@ struct SettingsView: View {
     /// The signed-in profile's chats, archived ones too. Every profile's on
     /// this Mac went into the file, so one person's export held another's.
     private func exportAllData() {
-        let conversations = dataStore.conversationsForActiveProfile(includeArchived: true)
+        let conversations = dataStore.conversationsForActiveProfile(includeArchived: true).filter { !$0.isTemporary }
         let savePanel = NSSavePanel()
         savePanel.allowedContentTypes = [UTType(filenameExtension: "json") ?? .data]
         // Dated, so a second export sits beside the first in the Finder.
@@ -830,7 +830,7 @@ struct SettingsView: View {
         panel.message = "Choose where to put a “LocalMind Chats” folder with a Markdown file for each chat."
         panel.begin { response in
             guard response == .OK, let parent = panel.url else { return }
-            let conversations = dataStore.conversationsForActiveProfile(includeArchived: true)
+            let conversations = dataStore.conversationsForActiveProfile(includeArchived: true).filter { !$0.isTemporary }
                 .filter { !$0.messages.isEmpty }
             // Thousands of files: written off the main thread, so the
             // window doesn't stall meanwhile.

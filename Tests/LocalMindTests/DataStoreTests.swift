@@ -34,6 +34,36 @@ final class DataStoreTests: XCTestCase {
 
     // MARK: - Merge
 
+    /// Nothing of a temporary chat reaches the disk until it's kept.
+    func testATemporaryChatIsOnDiskOnlyOnceKept() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("temporary-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "temporary-\(UUID().uuidString)"))
+        let store = DataStore(baseDirectoryOverride: folder, defaults: defaults)
+        func reloaded() -> [UUID] {
+            DataStore.waitForPendingSaves()
+            return DataStore(baseDirectoryOverride: folder, defaults: defaults).conversations.map(\.id)
+        }
+
+        var chat = Conversation(title: "Private", messages: [ChatMessage(role: .user, content: "Between us")])
+        chat.isTemporary = true
+        store.saveConversation(chat)
+        store.renameConversation(chat, to: "Still private")
+        let copy = store.duplicateConversation(chat)
+        XCTAssertTrue(copy.isTemporary)
+        XCTAssertEqual(store.conversations.count, 2)
+        XCTAssertEqual(reloaded(), [])
+
+        store.keepConversation(chat)
+        // An answer that began before it was kept saves its own copy.
+        store.saveConversation(chat)
+        XCTAssertEqual(reloaded(), [chat.id])
+
+        // Merging deletes the source, so what a saved one said stays saved.
+        store.mergeConversation(try XCTUnwrap(store.conversations.first { $0.id == chat.id }), into: copy)
+        XCTAssertEqual(reloaded(), [copy.id])
+    }
+
     func testMergeConversationOrdersMessagesByTimestamp() {
         // Source is the OLDER conversation — its messages must interleave
         // before the target's, not get appended after them.
