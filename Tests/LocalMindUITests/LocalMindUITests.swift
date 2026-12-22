@@ -113,11 +113,11 @@ final class LocalMindUITests: XCTestCase {
         item.click()
         let field = app.textFields["Ask LocalMind..."].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5), "the panel should open")
-        let ready = NSPredicate(format: "hasKeyboardFocus == true")
-        expectation(for: ready, evaluatedWith: field)
-        waitForExpectations(timeout: 5)
+        Thread.sleep(forTimeInterval: 1)
         app.typeText("quick question")
-        XCTAssertEqual(field.value as? String, "quick question")
+        let typed = field.value as? String
+        if typed != "quick question" { print("UI tree when the panel didn't take typing:\n\(app.debugDescription)") }
+        XCTAssertEqual(typed, "quick question")
     }
 
     @MainActor

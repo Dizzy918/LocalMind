@@ -385,16 +385,7 @@ struct QuickActionPanel: View {
                 }
             }
         }
-        // It appears before its window can take the keyboard, so the field
-        // wasn't the one being typed into until it was clicked. The state
-        // says true by then, and setting it to what it is does nothing.
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
-            isInputFocused = false
-            Task {
-                try? await Task.sleep(for: .milliseconds(50))
-                isInputFocused = true
-            }
-        }
+        .background(TakesTypingAtOnce())
         // What one person was asking isn't left there for the next.
         .onReceive(NotificationCenter.default.publisher(for: .profileSignedOut)) { _ in
             inputText = ""
@@ -495,5 +486,53 @@ struct QuickActionPanel: View {
         // Uses SwiftUI environment API to guarantee the window opens, even if it was closed
         openWindow(id: "main")
         #endif
+    }
+}
+
+/// Puts the cursor in the panel's field each time the panel opens. Its focus
+/// state can't: it's set before the window is up, says true from then on, and
+/// what was typed went nowhere until the field was clicked.
+private struct TakesTypingAtOnce: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { Probe() }
+    func updateNSView(_ view: NSView, context: Context) {}
+
+    private final class Probe: NSView {
+        private var observers: [NSObjectProtocol] = []
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            observers.forEach(NotificationCenter.default.removeObserver)
+            observers = []
+            guard let window else { return }
+            // The window is kept and shown again, so moving into it happens
+            // only the first time.
+            for name in [NSWindow.didBecomeKeyNotification, NSWindow.didChangeOcclusionStateNotification] {
+                observers.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.takeTyping() }
+                })
+            }
+            takeTyping()
+        }
+
+        private func takeTyping() {
+            // After whatever is showing the window has finished with it.
+            Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(50))
+                guard let window = self?.window, window.isVisible else { return }
+                if !window.isKeyWindow { window.makeKey() }
+                // Leaves alone a field, or an answer's text, already in use.
+                guard !(window.firstResponder is NSText), let root = window.contentView,
+                      let field = Self.field(in: root) else { return }
+                window.makeFirstResponder(field)
+            }
+        }
+
+        private static func field(in view: NSView) -> NSTextField? {
+            if let field = view as? NSTextField, field.isEditable { return field }
+            for child in view.subviews {
+                if let found = field(in: child) { return found }
+            }
+            return nil
+        }
     }
 }
