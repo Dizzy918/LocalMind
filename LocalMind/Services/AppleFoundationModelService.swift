@@ -55,7 +55,7 @@ final class MCPBridgeTool: FoundationModels.Tool, @unchecked Sendable {
             record(arguments: argumentText, result: result, isError: false, started: started)
             // A long page or file overran the window, and the whole answer
             // failed with "start a new chat". The transcript has all of it.
-            return ToolResultFitting.clipped(result, toTokens: AppleFoundationModelService.contextWindow / 4)
+            return ToolResultFitting.clipped(result, toTokens: AppleIntelligence.contextWindow / 4)
         } catch {
             let message = "Error — \(error.localizedDescription)"
             record(arguments: argumentText, result: message, isError: true, started: started)
@@ -180,9 +180,6 @@ final class AppleFoundationModelService: AIServiceProtocol, @unchecked Sendable 
 
     init() {}
 
-    /// The on-device model's context window, prompt and answer together.
-    nonisolated static let contextWindow = 4096
-
     // MARK: - Availability
 
     func checkAvailability() async -> Bool {
@@ -233,7 +230,7 @@ final class AppleFoundationModelService: AIServiceProtocol, @unchecked Sendable 
         switch generationError {
         case .exceededContextWindowSize:
             return AIServiceError.cannotAnswer(
-                "This conversation is longer than Apple Intelligence can read at once (about \(contextWindow) tokens).",
+                "This conversation is longer than Apple Intelligence can read at once (about \(AppleIntelligence.contextWindow) tokens).",
                 tip: "Start a new chat to continue."
             )
         case .guardrailViolation:

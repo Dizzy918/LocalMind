@@ -106,7 +106,7 @@ nonisolated struct ComposerAttachment: Identifiable, Equatable, Codable, Sendabl
         let window: Int
         switch backend {
         case .ollama: window = contextLength
-        case .appleFoundationModels: window = min(contextLength, 4096)
+        case .appleFoundationModels: window = min(contextLength, AppleIntelligence.contextWindow)
         case .openAICompatible:
             guard let serverWindow else { return nil }
             window = serverWindow

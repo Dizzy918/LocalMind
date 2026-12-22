@@ -76,8 +76,8 @@ final class ToolResultFittingTests: XCTestCase {
         XCTAssertTrue(note?.contains("40 tools") ?? false)
         XCTAssertTrue(note?.contains("8K of the 4K") ?? false)
         XCTAssertNotNil(
-            ToolResultFitting.toolsNote(count: 20, tokens: 3000, window: 32768, backend: .appleFoundationModels),
-            "Apple's model reads 4K whatever the setting"
+            ToolResultFitting.toolsNote(count: 20, tokens: AppleIntelligence.contextWindow * 2 / 3, window: 32_768_000, backend: .appleFoundationModels),
+            "Apple's model has a size of its own whatever the setting"
         )
     }
 

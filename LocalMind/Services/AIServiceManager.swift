@@ -157,8 +157,8 @@ final class AIServiceManager {
         }
     }
 
-    /// How many tokens the connected model reads at once. Apple's reads about
-    /// 4K whatever the setting says.
+    /// How many tokens the connected model reads at once. Apple's has a
+    /// size of its own whatever the setting says.
     var contextWindow: Int { contextWindow(of: nil) }
 
     /// The same for the chat model named, as a chat or its agent can have one
@@ -167,7 +167,7 @@ final class AIServiceManager {
         let setting = aiParameters.contextLength ?? 4096
         if currentBackend == .openAICompatible { return knownWindow(of: nil, model: model) ?? setting }
         if currentBackend == .ollama { return ollamaWindow(of: model) }
-        return currentBackend == .appleFoundationModels ? min(setting, 4096) : setting
+        return currentBackend == .appleFoundationModels ? min(setting, AppleIntelligence.contextWindow) : setting
     }
 
     /// How many tokens a model on `backend` reads at once, where LocalMind
@@ -175,7 +175,7 @@ final class AIServiceManager {
     func knownWindow(of backend: AIBackend?, model: String? = nil) -> Int? {
         switch backend ?? currentBackend {
         case .ollama: return ollamaWindow(of: model)
-        case .appleFoundationModels: return min(aiParameters.contextLength ?? 4096, 4096)
+        case .appleFoundationModels: return min(aiParameters.contextLength ?? 4096, AppleIntelligence.contextWindow)
         case .openAICompatible:
             // A model the server doesn't have is answered for by the default.
             let answering = model.flatMap { Self.offeredModel($0, in: availableOpenAIModels.map(\.id)) }

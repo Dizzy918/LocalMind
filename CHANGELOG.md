@@ -130,6 +130,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- With Apple Intelligence, chats and documents are fitted to the context size macOS reports instead of always 4,096 tokens
 - LM Studio is asked about its models where it lists them since version 0.4, so LocalMind keeps knowing which are loaded, how long a chat they take and which see pictures
 - A tool server that stops while starting says why: a Node.js too old for it, a package that does not exist, or the error it wrote, instead of always blaming the package name
 - Signing in to a tool server checks that the answer comes from the sign-in service it asked, and registers LocalMind as an app rather than a website

@@ -603,10 +603,12 @@ final class ChatGenerationService {
             effectiveParameters.temperature = temperature
         }
         if let serverWindow { effectiveParameters.contextLength = serverWindow }
-        // Apple's on-device model reads about 4K tokens whatever the setting
+        // Apple's on-device model reads what it reads whatever the setting
         // says; budgeting for more sent prompts it rejected outright.
         if backend == .appleFoundationModels {
-            effectiveParameters.contextLength = min(effectiveParameters.contextLength ?? 4096, 4096)
+            effectiveParameters.contextLength = min(
+                effectiveParameters.contextLength ?? 4096, AppleIntelligence.contextWindow
+            )
         }
 
         // Context selection: the user's message cap AND the model's token

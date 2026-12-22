@@ -104,7 +104,7 @@ nonisolated enum ToolResultFitting {
     /// than a third of what the model reads at once. nil while it doesn't, or
     /// for a server whose window LocalMind can't know.
     static func toolsNote(count: Int, tokens: Int, window: Int, backend: AIBackend) -> String? {
-        let window = backend == .appleFoundationModels ? min(window, 4096) : window
+        let window = backend == .appleFoundationModels ? min(window, AppleIntelligence.contextWindow) : window
         guard backend == .ollama || backend == .appleFoundationModels, count > 0, tokens > window / 3 else { return nil }
         let size = ComposerAttachment.roundedThousands(tokens)
         let whole = ComposerAttachment.roundedThousands(window)

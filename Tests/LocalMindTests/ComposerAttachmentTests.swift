@@ -121,11 +121,11 @@ final class ComposerAttachmentTests: XCTestCase {
         XCTAssertEqual(ollama, "These files come to about 25K tokens, more than the 4K the model reads at once, so only part of them will reach it. Raise the context window in Settings → Chat → Generation Parameters, or add them to the knowledge base, which sends only the passages a question needs.")
         XCTAssertNil(ComposerAttachment.contextWarning(attachmentTokens: 3_000, contextLength: 4096, backend: .ollama))
         XCTAssertNil(ComposerAttachment.contextWarning(attachmentTokens: 25_400, contextLength: 32_768, backend: .ollama))
-        // Apple's model reads about 4K whatever the setting says.
         let atLimit = ComposerAttachment.contextWarning(attachmentTokens: 25_400, contextLength: 8192, backend: .ollama, isModelsLimit: true)
         XCTAssertTrue(atLimit?.contains("Use a model that reads more") == true)
         XCTAssertFalse(atLimit?.contains("Raise the context window") == true)
-        let apple = ComposerAttachment.contextWarning(attachmentTokens: 5_000, contextLength: 32_768, backend: .appleFoundationModels)
+        // Apple's model has a size of its own whatever the setting says.
+        let apple = ComposerAttachment.contextWarning(attachmentTokens: AppleIntelligence.contextWindow + 900, contextLength: 32_768_000, backend: .appleFoundationModels)
         XCTAssertEqual(apple?.contains("use a model on Ollama"), true)
         // Another server's window is the one it loaded the model with.
         XCTAssertNil(ComposerAttachment.contextWarning(attachmentTokens: 90_000, contextLength: 4096, backend: .openAICompatible))
