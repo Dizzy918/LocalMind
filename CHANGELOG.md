@@ -121,6 +121,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Attaching a second picture says it replaced the first, since a message takes one
 - Setting up a tool server that needs a key or an address asks for it first, instead of starting without it and failing
 - GitHub and Todoist in the tool server catalog are the services' own hosted servers, and Slack is a maintained one, in place of packages their authors have retired; servers already installed stay as they are
 - The AppleScript server's project page is that of the package it installs, not another project of the same name

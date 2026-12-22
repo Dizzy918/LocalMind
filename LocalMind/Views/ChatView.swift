@@ -36,6 +36,8 @@ struct ChatView: View {
     
     // Vision / Drop states
     @State private var attachedImageData: Data?
+    /// Whether the attached picture took another's place in this message.
+    @State private var pictureReplacedAnother = false
     /// Files' text waiting to go with the next message, shown as chips.
     @State private var pendingAttachments: [ComposerAttachment] = []
     @State private var tokenCounter = ConversationTokenCounter()
@@ -212,7 +214,7 @@ struct ChatView: View {
                     provider.loadObject(ofClass: NSImage.self) { image, _ in
                         let nsImage = image as? NSImage
                         Task { @MainActor in
-                            if let nsImage { self.attachedImageData = optimizeImageForAI(nsImage) }
+                            if let nsImage { attachPicture(nsImage) }
                             self.isProcessingImage = false
                         }
                     }
@@ -1346,6 +1348,11 @@ struct ChatView: View {
                                 .font(AppTheme.Typography.caption)
                                 .foregroundStyle(AppTheme.Colors.textPrimary)
 
+                            if pictureReplacedAnother {
+                                Text("A message takes one picture, so this replaced the one before it.")
+                                    .font(AppTheme.Typography.captionSecondary)
+                                    .foregroundStyle(AppTheme.Colors.textSecondary)
+                            }
                             if !isVisionCompatible {
                                 Text("This model may not read images. Try gemma3, qwen2.5vl or llava.")
                                     .font(AppTheme.Typography.captionSecondary)
@@ -2162,8 +2169,7 @@ struct ChatView: View {
                   let image = images.first {
             isProcessingImage = true
             Task { @MainActor in
-                let optimizedData = optimizeImageForAI(image)
-                self.attachedImageData = optimizedData
+                attachPicture(image)
                 self.isProcessingImage = false
             }
         } else if isInputFocused, let string = pasteboard.string(forType: .string),
@@ -2451,6 +2457,15 @@ struct ChatView: View {
         return true
     }
 
+    /// Puts a picture with the message, saying so when that takes the place
+    /// of one already there. Picking or dropping several used to keep the
+    /// last without a word, and the answer was about that one alone.
+    private func attachPicture(_ image: NSImage) {
+        guard let picture = optimizeImageForAI(image) else { return }
+        pictureReplacedAnother = attachedImageData != nil && attachedImageData != picture
+        attachedImageData = picture
+    }
+
     /// Attaches a picked or dropped file. Images go to the model's vision
     /// input; anything else is read as the knowledge base reads it (PDF, with
     /// OCR for scans, Office and OpenDocument files, EPUB, HTML, RTF, code,
@@ -2460,7 +2475,7 @@ struct ChatView: View {
     private func attachFile(at url: URL) {
         let type = try? url.resourceValues(forKeys: [.contentTypeKey]).contentType
         if type?.conforms(to: .image) == true, let image = NSImage(contentsOf: url) {
-            attachedImageData = optimizeImageForAI(image)
+            attachPicture(image)
             return
         }
         if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true,
