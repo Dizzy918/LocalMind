@@ -29,6 +29,15 @@ final class AgentTests: XCTestCase {
         XCTAssertEqual(conversation.title, Conversation.provisionalTitle(from: "Is tea better than coffee?"))
     }
 
+    @MainActor
+    func testAnEmptyVerdictSaysSoAndIsNotSaved() {
+        XCTAssertEqual(AgentTeamView.finished("<think>Hm.</think>\nWinner: Tea"), "Winner: Tea")
+        let empty = AgentTeamView.finished("<think>Hm.</think>")
+        XCTAssertFalse(empty.isEmpty)
+        let conversation = AgentTeamView.conversation(question: "Q", answers: [], verdict: empty, synthesis: "Both.")
+        XCTAssertEqual(conversation.messages.map(\.content), ["Q", "Both."])
+    }
+
     func testDuplicateNamesAreSpottedIgnoringCaseAndSpaces() {
         let others = ["Researcher", " Writer "]
         XCTAssertTrue(Agent.isName("researcher", takenAmong: others))

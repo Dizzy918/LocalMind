@@ -486,6 +486,8 @@ final class ConversationExportTests: XCTestCase {
         XCTAssertEqual(ConversationExport.fileName(for: "  \n "), "Conversation")
         XCTAssertEqual(ConversationExport.fileName(for: "🔗 Draft\nand review"), "🔗_Draft-and_review")
         XCTAssertEqual(ConversationExport.fileName(for: String(repeating: "a", count: 200)).count, 80)
+        // Few letters to the eye, a thousand bytes to the disk.
+        XCTAssertLessThan(ConversationExport.fileName(for: String(repeating: "👩‍👩‍👧‍👦", count: 60)).utf8.count, 240)
     }
 
     func testOlderChatsKeepTheAttachedFileTextOut() {

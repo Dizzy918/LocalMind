@@ -425,14 +425,15 @@ struct AgentTeamView: View {
                 .disabled(isJudging)
                 .help("An impartial moderator declares the winning answer")
 
-                if synthesisText.isEmpty && !isSynthesizing {
-                    Button {
-                        synthesize()
-                    } label: {
-                        Label("Synthesize", systemImage: "arrow.triangle.merge")
-                    }
-                    .help("Combine all answers into one, resolving disagreements")
+                // Stays after a synthesis, as the verdict's does: one that
+                // failed couldn't be tried again.
+                Button {
+                    synthesize()
+                } label: {
+                    Label("Synthesize", systemImage: "arrow.triangle.merge")
                 }
+                .disabled(isSynthesizing)
+                .help("Combine all answers into one, resolving disagreements")
                 Spacer()
                 Button {
                     openAllAsChat()
@@ -651,6 +652,8 @@ struct AgentTeamView: View {
                     modelOverride: model,
                     parameters: parameters,
                     tools: tools,
+                    // What a tool returns is cut to fit, as in a chat.
+                    serverWindow: await aiManager.loadedWindow(of: model, on: service),
                     shouldContinue: { !Task.isCancelled },
                     onDelta: { delta in
                         if runs[agent.id]?.id == runID { runs[agent.id]?.text += delta }
@@ -750,10 +753,19 @@ struct AgentTeamView: View {
             // Cancelled: cancelAll has reset the state, and a new verdict may
             // already be streaming — this tail mustn't touch it.
             guard !Task.isCancelled else { return }
-            verdictText = verdictText.strippingThinkBlocks
+            verdictText = Self.finished(verdictText)
             isJudging = false
         }
     }
+
+    /// A verdict or synthesis as it's kept. One that came back empty, or was
+    /// all thinking, made its panel vanish without a word.
+    static func finished(_ text: String) -> String {
+        let answer = text.strippingThinkBlocks.trimmingCharacters(in: .whitespacesAndNewlines)
+        return answer.isEmpty ? nothingWritten : answer
+    }
+
+    private static let nothingWritten = "⚠️ The model didn't write an answer. Try again, or choose another model."
 
     private func cancelAll() {
         for task in runTasks.values { task.cancel() }
@@ -807,7 +819,7 @@ struct AgentTeamView: View {
                 }
             }
             guard !Task.isCancelled else { return }
-            synthesisText = synthesisText.strippingThinkBlocks
+            synthesisText = Self.finished(synthesisText)
             isSynthesizing = false
         }
     }
@@ -869,7 +881,7 @@ struct AgentTeamView: View {
             reply.agentEmoji = answer.agent.emoji
             messages.append(reply)
         }
-        for (name, text) in [("Moderator", verdict), ("Synthesis", synthesis)] where !text.isEmpty {
+        for (name, text) in [("Moderator", verdict), ("Synthesis", synthesis)] where !text.isEmpty && text != nothingWritten {
             var reply = ChatMessage(role: .assistant, content: text)
             reply.agentName = name
             messages.append(reply)

@@ -506,11 +506,13 @@ struct PipelineRunnerView: View {
                 }
                 // A long draft with the request before it and the task after
                 // could be more than the model reads, which lost the request.
+                let model = aiManager.model(for: agent, on: service)
+                let loadedWindow = await aiManager.loadedWindow(of: model, on: service)
                 let handedOn = index == 0 ? previousOutput : ToolResultFitting.sharing(
                     [previousOutput],
                     promptTokens: TokenEstimator.estimate(systemPrompt) + TokenEstimator.estimate(request)
                         + TokenEstimator.estimate(step.instruction) + 50,
-                    window: aiManager.knownWindow(of: service.backend)
+                    window: loadedWindow ?? aiManager.knownWindow(of: service.backend, model: model)
                 )[0]
                 let userContent = AgentPipeline.stepPrompt(
                     index: index,
@@ -521,7 +523,6 @@ struct PipelineRunnerView: View {
                 stepInputs[index] = userContent
                 let started = Date()
 
-                let model = aiManager.model(for: agent, on: service)
                 let parameters: AIParameters = {
                     var params = aiManager.aiParameters
                     if let temperature = agent?.temperature {
@@ -542,6 +543,7 @@ struct PipelineRunnerView: View {
                         modelOverride: model,
                         parameters: parameters,
                         tools: aiManager.tools(for: agent),
+                        serverWindow: loadedWindow,
                         shouldContinue: { !Task.isCancelled },
                         onDelta: { delta in
                             if activeRunID == runID { stepOutputs[index] += delta }

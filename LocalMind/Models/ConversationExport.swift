@@ -178,6 +178,9 @@ nonisolated enum ConversationExport {
             .joined(separator: "_")
         while name.hasPrefix(".") || name.hasPrefix("-") || name.hasPrefix("_") { name.removeFirst() }
         if name.count > maxLength { name = String(name.prefix(maxLength)) }
+        // The disk counts bytes, at most 255 with the extension and a number:
+        // eighty emoji are far more, and the file couldn't be written.
+        while name.utf8.count > 230 { name.removeLast() }
         return name.isEmpty ? "Conversation" : name
     }
 

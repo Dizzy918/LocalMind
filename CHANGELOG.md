@@ -125,6 +125,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Agent teams: Synthesize can be run again, and a verdict or synthesis that comes back empty says so. Long tool results in teams and pipelines are cut to what a model in LM Studio can read, as in chats.
+- Exporting a chat with a long title full of emoji no longer fails
 - Pictures in answers keep their description: it is shown while the picture is not loaded, read by VoiceOver, and written in exports. Addresses with brackets in them work, and a picture that is also a link no longer leaves stray markup.
 - When your OpenAI-compatible server does not connect, Settings says why (no answer, needs a token, needs https), also when another backend has taken over. Return in the address field connects, and an internet address typed without `https://` gets it.
 - Ollama, LM Studio or a web page on another Mac in your network, at a `.local` name or a private address, is no longer at risk of being refused by macOS for not using https. Addresses on the internet still need https.
