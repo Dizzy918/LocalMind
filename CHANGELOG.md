@@ -135,6 +135,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- A localmind:// link, and signing in to an MCP server, no longer open a second window when one is open.
 - The floating bubble follows the light or dark setting; it was always dark.
 - The floating bubble grows with its answer instead of showing a few lines at a time, and ⌘V puts a copied picture in it.
 - A temporary chat’s notification no longer shows its title and answer, which macOS keeps after the chat is gone.

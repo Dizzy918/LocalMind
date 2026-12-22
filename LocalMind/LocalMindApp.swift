@@ -293,6 +293,7 @@ struct LocalMindApp: App {
     init() {
         Self.handOffToRunningInstanceIfNeeded()
         TerminationSignal.install()
+        FrontWindow.receiveOpenedFiles()
 
         // Register the AppStorage default so a fresh install reads `true` here
         // instead of UserDefaults's bool fallback of `false`.
@@ -347,7 +348,6 @@ struct LocalMindApp: App {
     ///   localmind://open?id=…                    — show a chat (Copy Link)
     private func handleIncomingURL(_ url: URL) {
         if url.isFileURL {
-            NSApp.activate(ignoringOtherApps: true)
             // With nobody signed in, they wait for whoever does.
             FrontWindow.open(url)
             return
@@ -486,6 +486,9 @@ struct LocalMindApp: App {
                 .background(AppTheme.Colors.backgroundPrimary)
                 .preferredColorScheme(appearance.colorScheme)
                 .environment(\.messageTextSize, MessageTextSize.clamped(messageTextSize))
+                // A link goes to the window that's open, not to a new one
+                // beside it.
+                .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
                 .onOpenURL { url in
                     handleIncomingURL(url)
                 }

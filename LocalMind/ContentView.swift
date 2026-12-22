@@ -63,9 +63,48 @@ enum FrontWindow {
         arriving?.cancel()
         arriving = Task {
             try? await Task.sleep(for: .milliseconds(300))
+            // Opened with a file, the app comes up without a window of its
+            // own accord. Given a moment in case one is on its way.
+            for _ in 0..<12 where token == nil && !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
             guard !Task.isCancelled else { return }
             arriving = nil
-            requestNewChat()
+            NSApp.activate(ignoringOtherApps: true)
+            startNewChat()
+        }
+    }
+
+    private static var launchObserver: (any NSObjectProtocol)?
+
+    /// Takes over what the Finder sends for files. Left to SwiftUI, they
+    /// opened a second window beside the one there, and none at all when
+    /// they were what started the app.
+    static func receiveOpenedFiles() {
+        // Once AppKit has set up its own handling, before the first arrives.
+        launchObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.willFinishLaunchingNotification, object: nil, queue: nil
+        ) { _ in
+            MainActor.assumeIsolated {
+                NSAppleEventManager.shared().setEventHandler(
+                    OpenedFiles.shared, andSelector: #selector(OpenedFiles.open(_:reply:)),
+                    forEventClass: AEEventClass(kCoreEventClass), andEventID: AEEventID(kAEOpenDocuments)
+                )
+            }
+        }
+    }
+
+    private final class OpenedFiles: NSObject {
+        static let shared = OpenedFiles()
+
+        @objc func open(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
+            guard let list = event.paramDescriptor(forKeyword: keyDirectObject), list.numberOfItems > 0 else { return }
+            for index in 1...list.numberOfItems {
+                if let data = list.atIndex(index)?.coerce(toDescriptorType: typeFileURL)?.data,
+                   let file = URL(dataRepresentation: data, relativeTo: nil) {
+                    FrontWindow.open(file)
+                }
+            }
         }
     }
 

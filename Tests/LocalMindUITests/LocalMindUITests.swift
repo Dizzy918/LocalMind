@@ -90,41 +90,60 @@ final class LocalMindUITests: XCTestCase {
             .deletingLastPathComponent().appendingPathComponent("PRIVACY.md")
     }
 
-    /// Open With → LocalMind while it isn't running: it comes up with a
-    /// window, and the file waits in the message box.
+    /// Opens something with the app, as the Finder or a browser does.
     @MainActor
-    func testOpeningAFileStartsTheAppWithIt() throws {
-        let app = XCUIApplication()
-        // The path first: after the flag it would be read as its value.
-        app.launchArguments = [someFile.path, "-hasCompletedOnboarding", "YES", "--uitest-autosignin"]
-        app.launch()
-        let chip = app.staticTexts["PRIVACY.md"].firstMatch
-        if !chip.waitForExistence(timeout: 20) {
-            print("UI tree when the file didn't arrive:\n\(app.debugDescription)")
-            XCTFail("the file should wait with a new chat's message")
+    private func open(_ url: URL, with bundle: URL, arguments: [String] = []) {
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.arguments = arguments
+        let opened = expectation(description: "opened")
+        NSWorkspace.shared.open([url], withApplicationAt: bundle, configuration: configuration) { _, error in
+            if let error { print("Opening \(url): \(error)") }
+            opened.fulfill()
         }
+        wait(for: [opened], timeout: 20)
     }
 
-    /// The same while it's running, and a chat open.
+    private var appBundle: URL? {
+        NSRunningApplication.runningApplications(withBundleIdentifier: "RS.LocalAIHelper").first?.bundleURL
+    }
+
     @MainActor
-    func testOpeningAFileWithTheRunningApp() throws {
+    private func assertFileWaits(in app: XCUIApplication, line: UInt = #line) {
+        if !app.staticTexts[someFile.lastPathComponent].firstMatch.waitForExistence(timeout: 20) {
+            print("Windows when the file didn't arrive:\n\(app.windows.debugDescription)")
+            XCTFail("the file should wait with a new chat's message", line: line)
+        }
+        XCTAssertEqual(app.windows.count, 1, line: line)
+    }
+
+    /// Open With → LocalMind: the file waits with a new chat's message, in
+    /// the window that's open, or in one of its own when the file is what
+    /// starts the app.
+    @MainActor
+    func testFilesOpenWithTheApp() throws {
         let app = launchApp()
         guard reachWelcome(app) else {
             return XCTFail("app did not reach the welcome screen")
         }
-        let running = NSRunningApplication.runningApplications(withBundleIdentifier: "RS.LocalAIHelper").first
-        guard let bundle = running?.bundleURL else { return XCTFail("the app should be running") }
-        let opened = expectation(description: "opened")
-        NSWorkspace.shared.open([someFile], withApplicationAt: bundle, configuration: .init()) { _, error in
-            if let error { print("Opening the file: \(error)") }
-            opened.fulfill()
+        guard let bundle = appBundle else { return XCTFail("the app should be running") }
+        open(someFile, with: bundle)
+        assertFileWaits(in: app)
+
+        app.terminate()
+        open(someFile, with: bundle, arguments: ["-hasCompletedOnboarding", "YES", "--uitest-autosignin"])
+        assertFileWaits(in: app)
+        app.terminate()
+    }
+
+    @MainActor
+    func testALinkOpensInTheWindowThatIsOpen() throws {
+        let app = launchApp()
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
         }
-        wait(for: [opened], timeout: 10)
-        let chip = app.staticTexts["PRIVACY.md"].firstMatch
-        if !chip.waitForExistence(timeout: 10) {
-            print("UI tree when the file didn't arrive:\n\(app.debugDescription)")
-            XCTFail("the file should wait with a new chat's message")
-        }
+        guard let bundle = appBundle, let link = URL(string: "localmind://new") else { return XCTFail("the app should be running") }
+        open(link, with: bundle)
+        Thread.sleep(forTimeInterval: 2)
         XCTAssertEqual(app.windows.count, 1)
     }
 
