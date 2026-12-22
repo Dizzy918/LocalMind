@@ -227,6 +227,32 @@ struct KnowledgeBaseView: View {
                     .controlSize(.small)
                     .disabled(!store.isAvailable)
             }
+            // More than a few left no room for the documents.
+            if store.watchedFolders.count > 3 {
+                ScrollView { watchedFolderRows }
+                    .frame(height: 66)
+            } else {
+                watchedFolderRows
+            }
+        }
+        .confirmationDialog(
+            "Stop watching “\(folderPendingRemoval.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "")”?",
+            isPresented: Binding(
+                get: { folderPendingRemoval != nil },
+                set: { if !$0 { folderPendingRemoval = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: folderPendingRemoval
+        ) { folder in
+            Button("Stop Watching", role: .destructive) { store.removeWatchedFolder(folder) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Its documents are removed from the knowledge base; watching it again means indexing them again. The files on disk aren't touched.")
+        }
+    }
+
+    private var watchedFolderRows: some View {
+        VStack(alignment: .leading, spacing: 4) {
             ForEach(store.watchedFolders, id: \.self) { folder in
                 HStack(spacing: AppTheme.Spacing.sm) {
                     Image(systemName: "folder")
@@ -259,20 +285,6 @@ struct KnowledgeBaseView: View {
                 }
                 .padding(.leading, AppTheme.Spacing.lg)
             }
-        }
-        .confirmationDialog(
-            "Stop watching “\(folderPendingRemoval.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "")”?",
-            isPresented: Binding(
-                get: { folderPendingRemoval != nil },
-                set: { if !$0 { folderPendingRemoval = nil } }
-            ),
-            titleVisibility: .visible,
-            presenting: folderPendingRemoval
-        ) { folder in
-            Button("Stop Watching", role: .destructive) { store.removeWatchedFolder(folder) }
-            Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text("Its documents are removed from the knowledge base; watching it again means indexing them again. The files on disk aren't touched.")
         }
     }
 
@@ -316,7 +328,7 @@ struct KnowledgeBaseView: View {
                         .font(AppTheme.Typography.body)
                     Text(store.isEmpty
                          ? "Add a document to enable this."
-                         : "\(store.documents.count) document\(store.documents.count == 1 ? "" : "s") · \(store.totalChunks) chunks indexed")
+                         : "\(Self.count(store.documents.count, "document")) · \(Self.count(store.totalChunks, "chunk")) indexed")
                         .font(AppTheme.Typography.captionSecondary)
                         .foregroundStyle(.secondary)
                 }
@@ -383,6 +395,11 @@ struct KnowledgeBaseView: View {
         embeddingProvider == "ollama" ? EmbedderID.ollama("nomic-embed-text", marksTask: true) : "apple"
     }
 
+    /// "1 document", "3 documents".
+    nonisolated static func count(_ number: Int, _ noun: String) -> String {
+        "\(number) \(noun)\(number == 1 ? "" : "s")"
+    }
+
     private func rebuild() {
         rebuildSummary = nil
         Task {
@@ -390,13 +407,13 @@ struct KnowledgeBaseView: View {
             if summary.interrupted {
                 rebuildSummary = summary.rebuilt == 0
                     ? "The embedding model stopped answering, so your library is as it was."
-                    : "The embedding model stopped answering after \(summary.rebuilt) document(s). The others are as they were."
+                    : "The embedding model stopped answering after \(Self.count(summary.rebuilt, "document")). The others are as they were."
             } else if summary.rebuilt == 0 && summary.failed == 0 {
                 rebuildSummary = "Couldn't rebuild — the embedding model isn't available right now."
             } else if summary.failed > 0 {
-                rebuildSummary = "Rebuilt \(summary.rebuilt) document(s) into \(summary.chunks) chunks. \(summary.failed) couldn't be rebuilt."
+                rebuildSummary = "Rebuilt \(Self.count(summary.rebuilt, "document")) into \(Self.count(summary.chunks, "chunk")). \(summary.failed) couldn't be rebuilt."
             } else {
-                rebuildSummary = "Rebuilt \(summary.rebuilt) document(s) into \(summary.chunks) chunks."
+                rebuildSummary = "Rebuilt \(Self.count(summary.rebuilt, "document")) into \(Self.count(summary.chunks, "chunk"))."
             }
         }
     }
@@ -469,7 +486,7 @@ struct KnowledgeBaseView: View {
             }
 
             if embeddingProvider == "ollama" {
-                Text("Needs Ollama running with the model pulled: `ollama pull nomic-embed-text`. Falls back to on-device if it's unavailable.")
+                Text("Needs Ollama running with nomic-embed-text, which Settings → Providers → Models can download. Falls back to on-device if it's unavailable.")
                     .font(AppTheme.Typography.captionSecondary)
                     .foregroundStyle(AppTheme.Colors.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -561,6 +578,7 @@ struct KnowledgeBaseView: View {
                                     .lineLimit(1)
                                 if let collection = document.collection {
                                     Text(collection)
+                                        .lineLimit(1)
                                         .font(.system(size: 9, weight: .medium))
                                         .padding(.horizontal, 6)
                                         .padding(.vertical, 1)
@@ -574,7 +592,7 @@ struct KnowledgeBaseView: View {
                                         .help("Synced from a watched folder: \(path)")
                                 }
                             }
-                            Text("\(document.chunkCount) chunks · added \(document.addedAt.formatted(date: .abbreviated, time: .omitted))")
+                            Text("\(Self.count(document.chunkCount, "chunk")) · added \(document.addedAt.formatted(date: .abbreviated, time: .omitted))")
                                 .font(AppTheme.Typography.captionSecondary)
                                 .foregroundStyle(.secondary)
                         }
@@ -646,6 +664,8 @@ struct KnowledgeBaseView: View {
         } message: { document in
             Text(document.sourcePath != nil
                  ? "Answers stop drawing on it. It stays out while it's in the watched folder; the file on disk isn't touched."
+                 : document.webAddress != nil
+                 ? "Answers stop drawing on it. Adding it back means downloading the page again, as it is then."
                  : "Answers stop drawing on it, and adding it back means indexing it again. The file on disk isn't touched.")
         }
     }
