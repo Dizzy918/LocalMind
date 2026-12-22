@@ -130,6 +130,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Photos and scans saved sideways with a note to turn them are turned before a model or text recognition reads them
 - LocalMind no longer picks an Ollama cloud model by itself when the chosen model is missing, which sent chats to Ollama's servers without a word
 - With current versions of Ollama, what a model can do is read from its list: thinking models no longer think over chat titles, and models without tools are not sent any
 - With a context window set larger than an Ollama model can take, long chats and documents are fitted to what the model really reads. Ollama cut the rest off without saying so, instructions first

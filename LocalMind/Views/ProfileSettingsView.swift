@@ -182,7 +182,7 @@ struct ProfileSettingsView: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         avatarPickError = ""
 
-        guard let nsImage = NSImage(contentsOf: url) else {
+        guard let nsImage = ModelImage.picture(at: url) else {
             avatarPickError = "Couldn't read that image."
             return
         }

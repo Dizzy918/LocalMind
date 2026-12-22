@@ -7,6 +7,7 @@
 
 import XCTest
 import AppKit
+import ImageIO
 @testable import LocalMind
 
 final class ModelImageTests: XCTestCase {
@@ -53,6 +54,42 @@ final class ModelImageTests: XCTestCase {
         XCTAssertGreaterThan(color.redComponent, 0.95)
         XCTAssertGreaterThan(color.greenComponent, 0.95)
         XCTAssertGreaterThan(color.blueComponent, 0.95)
+    }
+
+    /// A phone photo held upright is stored lying down, with a note to turn it.
+    func testATurnedPhotoComesOutTheRightWayUp() throws {
+        // 60 × 20, red on the left; "turn clockwise" puts the red on top.
+        let context = try XCTUnwrap(CGContext(
+            data: nil, width: 60, height: 20, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        ))
+        context.setFillColor(CGColor(red: 0, green: 0, blue: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 60, height: 20))
+        context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 30, height: 20))
+        let stored = try XCTUnwrap(context.makeImage())
+
+        for type in ["public.jpeg", "public.tiff"] {
+            let data = NSMutableData()
+            let destination = try XCTUnwrap(CGImageDestinationCreateWithData(data, type as CFString, 1, nil))
+            CGImageDestinationAddImage(destination, stored, [
+                kCGImagePropertyOrientation: 6, kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFOrientation: 6]
+            ] as CFDictionary)
+            XCTAssertTrue(CGImageDestinationFinalize(destination))
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("turned-\(UUID().uuidString)")
+            try (data as Data).write(to: url)
+            defer { try? FileManager.default.removeItem(at: url) }
+
+            let picture = try XCTUnwrap(ModelImage.picture(at: url), type)
+            let sent = try XCTUnwrap(ModelImage.jpegData(from: picture), type)
+            let rep = try XCTUnwrap(NSBitmapImageRep(data: sent), type)
+            XCTAssertEqual([rep.pixelsWide, rep.pixelsHigh], [20, 60], type)
+            let top = try XCTUnwrap(rep.colorAt(x: 10, y: 8)?.usingColorSpace(.deviceRGB))
+            XCTAssertGreaterThan(top.redComponent, top.blueComponent, type)
+
+            let page = try XCTUnwrap(OlderDocuments.pages(ofImage: data as Data).first, type)
+            XCTAssertEqual([page.width, page.height], [20, 60], type)
+        }
     }
 
     func testMimeTypeComesFromTheBytes() throws {

@@ -54,7 +54,7 @@ nonisolated enum OlderDocuments {
     /// document in. Only its first page used to be read.
     static func pages(ofImage data: Data, limit: Int = 50) -> [CGImage] {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return [] }
-        return (0..<min(CGImageSourceGetCount(source), limit)).compactMap { CGImageSourceCreateImageAtIndex(source, $0, nil) }
+        return (0..<min(CGImageSourceGetCount(source), limit)).compactMap { ModelImage.upright(source, at: $0) }
     }
 }
 #endif

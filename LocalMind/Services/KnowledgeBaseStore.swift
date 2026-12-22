@@ -326,7 +326,7 @@ nonisolated enum DocumentImporter {
             return pages.isEmpty ? nil : pages.joined(separator: "\n")
 
         case "png", "jpg", "jpeg", "heic", "heif", "webp", "bmp", "gif":
-            guard let image = NSImage(contentsOf: url),
+            guard let image = ModelImage.picture(at: url),
                   let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
             return ocrText(from: cgImage)
 

@@ -16,6 +16,7 @@
 
 import AppKit
 import CoreGraphics
+import ImageIO
 
 nonisolated enum ModelImage {
     /// Longest side, in pixels: enough for text in a screenshot to stay
@@ -51,6 +52,39 @@ nonisolated enum ModelImage {
         context.draw(cgImage, in: bounds)
         guard let scaled = context.makeImage() else { return nil }
         return NSBitmapImageRep(cgImage: scaled).representation(using: .jpeg, properties: [.compressionFactor: 0.8])
+    }
+
+    /// The picture at `index` the right way up. Cameras and scanners store a
+    /// turned picture as the sensor saw it, with a note of how to turn it
+    /// that the pixels alone don't carry: a sideways page can't be read.
+    static func upright(_ source: CGImageSource, at index: Int = 0) -> CGImage? {
+        guard let longest = turnedLongestSide(source, at: index) else {
+            return CGImageSourceCreateImageAtIndex(source, index, nil)
+        }
+        return CGImageSourceCreateThumbnailAtIndex(source, index, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: longest
+        ] as CFDictionary)
+    }
+
+    /// The picture in a file, the right way up.
+    static func picture(at url: URL) -> NSImage? {
+        if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+           turnedLongestSide(source, at: 0) != nil, let image = upright(source) {
+            return NSImage(cgImage: image, size: .zero)
+        }
+        return NSImage(contentsOf: url)
+    }
+
+    /// The longest side in pixels of a picture that needs turning; nil for
+    /// one stored the right way up.
+    private static func turnedLongestSide(_ source: CGImageSource, at index: Int) -> Int? {
+        guard let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
+              let orientation = properties[kCGImagePropertyOrientation] as? Int, (2...8).contains(orientation),
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int else { return nil }
+        return max(width, height)
     }
 
     /// The media type of encoded image bytes, from their signature, for a

@@ -2497,7 +2497,7 @@ struct ChatView: View {
     /// went unreported.
     private func attachFile(at url: URL) {
         let type = try? url.resourceValues(forKeys: [.contentTypeKey]).contentType
-        if type?.conforms(to: .image) == true, let image = NSImage(contentsOf: url) {
+        if type?.conforms(to: .image) == true, let image = ModelImage.picture(at: url) {
             attachPicture(image)
             return
         }
