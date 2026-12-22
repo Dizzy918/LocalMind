@@ -89,22 +89,7 @@ struct ProjectEditorView: View {
                 if !collections.isEmpty {
                     Toggle("Limit knowledge to specific collections", isOn: $restrictCollections)
                     if restrictCollections {
-                        VStack(alignment: .leading, spacing: 4) {
-                            ForEach(collections, id: \.self) { collection in
-                                Toggle(collection, isOn: Binding(
-                                    get: { selectedCollections.contains(collection) },
-                                    set: { included in
-                                        if included {
-                                            selectedCollections.insert(collection)
-                                        } else {
-                                            selectedCollections.remove(collection)
-                                        }
-                                    }
-                                ))
-                                .font(AppTheme.Typography.caption)
-                            }
-                        }
-                        .padding(.leading, AppTheme.Spacing.xl)
+                        CollectionChoice(collections: collections, selected: $selectedCollections)
                     }
                 }
             }
