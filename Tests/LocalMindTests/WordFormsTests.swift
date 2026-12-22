@@ -49,6 +49,17 @@ final class WordFormsTests: XCTestCase {
         XCTAssertEqual(ranking.first, subject)
     }
 
+    func testNamesFromCodeAreFoundByTheirWords() {
+        XCTAssertEqual(LexicalIndex.tokenize("parseCalendarFeed()"), ["parsecalendarfeed", "parse", "calendar", "feed"])
+        XCTAssertEqual(LexicalIndex.tokenize("HTTPServer userID"), ["httpserver", "http", "server", "userid", "user", "id"])
+        for whole in ["iPhone", "eBay", "NASA", "Ivan", "E4021", "PDFs", "mRNAs", "HeLa"] {
+            XCTAssertEqual(LexicalIndex.tokenize(whole), [whole.lowercased()])
+        }
+        let feed = UUID()
+        let index = LexicalIndex(documents: [(feed, "func parseCalendarFeed(_ data: Data) {}"), (UUID(), "func openWindow() {}")])
+        XCTAssertEqual(LexicalIndex.ranking(of: index.scores(for: "Where is the calendar feed read?")), [feed])
+    }
+
     func testArabicArticleIsLookedPast() {
         XCTAssertEqual(LexicalIndex.tokenize("العقد والعقد بالعقد للعقد عقد"), ["عقد", "عقد", "عقد", "عقد", "عقد"])
         XCTAssertEqual(LexicalIndex.tokenize("الله"), ["الله"], "too short to be a word without it")

@@ -77,14 +77,19 @@ nonisolated struct LexicalIndex: Sendable {
     ///
     /// Arabic writes "the" as part of the word, at its start where nothing
     /// else looks past it: "عقد" (contract) didn't find "العقد".
+    ///
+    /// A name from code counts as its words too: "parseCalendarFeed" was one
+    /// word, which asking about the calendar feed didn't find.
     static func tokenize(_ text: String) -> [String] {
         var tokens: [String] = []
-        for word in text.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }) {
+        for written in text.split(whereSeparator: { !$0.isLetter && !$0.isNumber }) {
+            let word = written.lowercased()
             guard word.contains(where: isUnspacedScript) else {
                 // Accents folded here only: kana voicing marks count as
                 // diacritics too, and folding them would make が match か.
                 let folded = word.folding(options: .diacriticInsensitive, locale: nil)
                 if folded.count > 1 { tokens.append(withoutArabicArticle(folded)) }
+                tokens += words(inCodeName: written)
                 continue
             }
             var run: [Character] = []
@@ -114,6 +119,27 @@ nonisolated struct LexicalIndex: Sendable {
             flushOther()
         }
         return tokens
+    }
+
+    /// The words of a name like "parseCalendarFeed" or "HTTPServer", in
+    /// lowercase; none for anything else. "iPhone", "PDFs" and "mRNA" are left
+    /// whole, being words of their own.
+    private static func words(inCodeName name: Substring) -> [String] {
+        // Nearly every word stops here.
+        guard name.utf8.dropFirst(2).contains(where: { (65...90).contains($0) }),
+              name.contains(where: \.isLowercase) else { return [] }
+        let characters = Array(name)
+        var starts = [0]
+        for i in 1..<characters.count where characters[i].isUppercase {
+            // At "C" in "parseCalendar", and at "S" in "HTTPServer".
+            if !characters[i - 1].isUppercase || (i + 3 < characters.count && characters[i + 1...i + 3].allSatisfy(\.isLowercase)) {
+                starts.append(i)
+            }
+        }
+        guard starts.count > 1, starts[1] > 2 else { return [] }
+        return zip(starts, starts.dropFirst() + [characters.count]).compactMap { start, end in
+            end - start > 1 ? String(characters[start..<end]).lowercased() : nil
+        }
     }
 
     /// `word` without the Arabic "the" it starts with, alone or after "and",
