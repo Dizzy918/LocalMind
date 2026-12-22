@@ -743,7 +743,7 @@ struct SidebarView: View {
                                             .buttonStyle(.link)
                                             .font(AppTheme.Typography.captionSecondary)
                                     } else if !hasSearchWords, dataStore.conversationsForActiveProfile(includeArchived: true).isEmpty {
-                                        Button("Import from ChatGPT or Claude…") {
+                                        Button("Import chats from other apps…") {
                                             UserDefaults.standard.set(SettingsView.SettingsTab.data.rawValue,
                                                                       forKey: SettingsView.deepLinkTabKey)
                                             openSettings()
