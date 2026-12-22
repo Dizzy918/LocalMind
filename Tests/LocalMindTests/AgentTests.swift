@@ -19,6 +19,12 @@ final class AgentTests: XCTestCase {
         XCTAssertFalse(Agent.isName("   ", takenAmong: ["   "]))
     }
 
+    func testDuplicatesGetNamesOfTheirOwn() {
+        XCTAssertEqual(Agent.copyName(for: "Writer", among: ["Writer"]), "Writer copy")
+        XCTAssertEqual(Agent.copyName(for: "Writer", among: ["Writer", "writer copy"]), "Writer copy 2")
+        XCTAssertEqual(Agent.copyName(for: "Writer copy", among: ["Writer", "Writer copy", "Writer copy 2"]), "Writer copy 3")
+    }
+
     var dataStore: DataStore!
     var testDir: URL!
 

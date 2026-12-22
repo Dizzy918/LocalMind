@@ -114,6 +114,20 @@ extension Agent {
             $0.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(wanted) == .orderedSame
         }
     }
+
+    /// A free name for a duplicate: "Writer copy", then "Writer copy 2". Two
+    /// duplicates of one agent used to get the same name, and a duplicate of
+    /// a duplicate was "Writer copy copy".
+    nonisolated static func copyName(for name: String, among names: [String]) -> String {
+        let base = name.replacingOccurrences(of: #" copy( \d+)?$"#, with: "", options: .regularExpression) + " copy"
+        var candidate = base
+        var number = 2
+        while isName(candidate, takenAmong: names) {
+            candidate = "\(base) \(number)"
+            number += 1
+        }
+        return candidate
+    }
 }
 
 // MARK: - Starter Templates

@@ -307,7 +307,7 @@ struct AgentSettingsView: View {
 
             Button {
                 let duplicated = Agent(
-                    name: agent.name + " copy",
+                    name: Agent.copyName(for: agent.name, among: dataStore.agents.map(\.name)),
                     emoji: agent.emoji,
                     tagline: agent.tagline,
                     systemPrompt: agent.systemPrompt,
@@ -349,6 +349,17 @@ struct AgentSettingsView: View {
         }
     }
 
+    /// What's in a file picked for import, saying so when it can't be read:
+    /// choosing one did nothing at all.
+    private func contents(of url: URL) -> Data? {
+        do {
+            return try Data(contentsOf: url)
+        } catch {
+            showStatus("Couldn't open \(url.lastPathComponent): \(error.localizedDescription)")
+            return nil
+        }
+    }
+
     private func showStatus(_ message: String) {
         let id = UUID()
         statusID = id
@@ -375,8 +386,8 @@ struct AgentSettingsView: View {
         panel.allowedContentTypes = [.json]
         panel.allowsMultipleSelection = false
         panel.begin { response in
-            guard response == .OK, let url = panel.url,
-                  let data = try? Data(contentsOf: url) else { return }
+            guard response == .OK, let url = panel.url else { return }
+            guard let data = contents(of: url) else { return }
             let count = dataStore.importAgents(from: data)
             showStatus(count > 0
                 ? "Imported \(count) agent\(count == 1 ? "" : "s")."
@@ -400,8 +411,8 @@ struct AgentSettingsView: View {
         panel.allowedContentTypes = [.json]
         panel.allowsMultipleSelection = false
         panel.begin { response in
-            guard response == .OK, let url = panel.url,
-                  let data = try? Data(contentsOf: url) else { return }
+            guard response == .OK, let url = panel.url else { return }
+            guard let data = contents(of: url) else { return }
             let count = dataStore.importPipelines(from: data)
             showStatus(count > 0
                 ? "Imported \(count) pipeline\(count == 1 ? "" : "s")."
