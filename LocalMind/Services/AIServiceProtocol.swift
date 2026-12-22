@@ -56,6 +56,19 @@ struct ToolAugmentedAnswer: Sendable {
     /// Backend-reported token usage, summed across rounds. nil when no backend
     /// volunteered counts, in which case callers fall back to TokenEstimator.
     var usage: AIUsage?
+    /// How long the tools took, with any wait for a yes to them: time the
+    /// model wasn't writing, which the speed of an answer leaves out.
+    var toolSeconds: Double = 0
+}
+
+/// When a tool started, which is once it's allowed: the time someone took
+/// to answer the prompt was counted as the tool's own.
+@MainActor
+final class ToolClock {
+    private var started: Date?
+    func start() { started = Date() }
+    /// nil for one that never ran.
+    var seconds: Double? { started.map { Date().timeIntervalSince($0) } }
 }
  
  // MARK: - AI Backend

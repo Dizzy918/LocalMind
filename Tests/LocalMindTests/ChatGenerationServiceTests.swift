@@ -796,6 +796,32 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertTrue(mock.streamCalls.last?.messageRoles.contains("tool") ?? false)
     }
 
+    /// Seven seconds of someone reading the approval prompt showed as the
+    /// tool's own time, and made the model look slow.
+    func testAToolThatNeverRanHasNoTime() async throws {
+        mock.scriptedRounds = [
+            [.toolCalls([AIToolCall(id: "call_1", name: "get_time", arguments: "{}")])],
+            [.text("It is noon.")]
+        ]
+        let outcome = try await aiManager.streamChatWithTools(
+            service: mock,
+            messages: [ChatMessage(role: .user, content: "what time is it?")],
+            systemPrompt: "sys",
+            modelOverride: nil,
+            parameters: .default,
+            tools: [tool("get_time")],
+            onDelta: { _ in }
+        )
+        XCTAssertEqual(outcome.toolRuns.count, 1)
+        XCTAssertNil(outcome.toolRuns.first?.seconds)
+        XCTAssertGreaterThanOrEqual(outcome.toolSeconds, 0)
+
+        let clock = ToolClock()
+        XCTAssertNil(clock.seconds)
+        clock.start()
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(clock.seconds), 0)
+    }
+
     func testToolLoopStopsAtRoundCap() async throws {
         // A model that always asks for a tool must not loop forever.
         mock.scriptedRounds = Array(

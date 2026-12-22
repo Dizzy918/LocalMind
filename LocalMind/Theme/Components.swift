@@ -873,8 +873,8 @@ struct ToolRunTranscript: View {
 
             if let expandedID, let run = runs.first(where: { $0.id == expandedID }) {
                 VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
-                    detailSection("Sent", text: run.formattedArguments)
-                    detailSection(run.isError ? "Failed" : "Returned", text: run.result)
+                    ToolRunDetail(label: "Sent", text: run.formattedArguments)
+                    ToolRunDetail(label: run.isError ? "Failed" : "Returned", text: run.result)
                 }
                 .padding(AppTheme.Spacing.sm)
                 .background {
@@ -885,7 +885,18 @@ struct ToolRunTranscript: View {
         }
     }
 
-    private func detailSection(_ label: String, text: String) -> some View {
+}
+
+/// What went to a tool, or came back. As tall as its text up to a limit: the
+/// two shared their height equally, so the longer one's end was cut off
+/// beside empty space under the other.
+private struct ToolRunDetail: View {
+    let label: String
+    let text: String
+
+    @State private var textHeight: CGFloat = 0
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label.uppercased())
                 .font(.system(size: 9, weight: .semibold))
@@ -896,11 +907,12 @@ struct ToolRunTranscript: View {
                     .foregroundStyle(AppTheme.Colors.textSecondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { textHeight = $0 }
             }
-            .frame(maxHeight: 150)
+            .frame(height: min(textHeight, 150))
         }
     }
-
 }
 
 /// One tool's chip. Split out of `ToolRunTranscript` because the inline

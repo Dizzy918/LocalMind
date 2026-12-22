@@ -630,7 +630,7 @@ final class MCPService {
         await refreshTools()
     }
 
-    func callTool(name: String, arguments: [String: Any]) async throws -> [MCPToolContent] {
+    func callTool(name: String, arguments: [String: Any], clock: ToolClock? = nil) async throws -> [MCPToolContent] {
         guard let route = toolRoute[name], let client = clients[route.serverName] else {
             recordAudit(toolName: name, serverName: "—", arguments: arguments, status: .error, detail: "Server not connected")
             throw MCPError.notConnected
@@ -645,6 +645,7 @@ final class MCPService {
             throw MCPError.serverError(stopped ? "Tool call cancelled" : "Tool call denied by user")
         }
 
+        clock?.start()
         do {
             let content = try await client.callTool(name: route.originalName, arguments: arguments)
             let summary = content.compactMap { $0.text }.joined(separator: " ")

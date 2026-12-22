@@ -379,30 +379,29 @@ final class AIServiceManager {
         }
         var results: [AIToolResult] = []
         for call in calls {
-            let started = Date()
+            let clock = ToolClock()
             do {
                 guard let args = Self.toolArguments(from: call.arguments) else {
                     results.append(AIToolResult(
                         toolCallId: call.id,
                         content: "Error — the arguments weren't a valid JSON object, so the tool wasn't run. Call it again with valid JSON.",
-                        isError: true,
-                        seconds: Date().timeIntervalSince(started)
+                        isError: true
                     ))
                     continue
                 }
-                let content = try await mcpService.callTool(name: call.name, arguments: args)
+                let content = try await mcpService.callTool(name: call.name, arguments: args, clock: clock)
                 let textParts = content.compactMap { $0.text }.joined(separator: "\n")
                 results.append(AIToolResult(
                     toolCallId: call.id,
                     content: textParts.isEmpty ? "(empty result)" : textParts,
-                    seconds: Date().timeIntervalSince(started)
+                    seconds: clock.seconds
                 ))
             } catch {
                 results.append(AIToolResult(
                     toolCallId: call.id,
                     content: "Error — \(error.localizedDescription)",
                     isError: true,
-                    seconds: Date().timeIntervalSince(started)
+                    seconds: clock.seconds
                 ))
             }
         }
@@ -464,6 +463,7 @@ final class AIServiceManager {
         var answerSegments: [String] = []
         var displayText = ""
         var toolRuns: [ToolRun] = []
+        var toolSeconds = 0.0
         var round = 0
         /// Usage accumulates across tool rounds — each round is a separate
         /// backend call, and the answer's cost is all of them together.
@@ -486,7 +486,8 @@ final class AIServiceManager {
                     .joined(separator: "\n\n"),
                 displayText: displayText,
                 toolRuns: toolRuns,
-                usage: totalUsage
+                usage: totalUsage,
+                toolSeconds: toolSeconds
             )
         }
 
@@ -588,7 +589,9 @@ final class AIServiceManager {
 
             // Execute (each call is approval-gated inside MCPService.callTool)
             // and feed the results back as tool messages.
+            let toolsStarted = Date()
             let results = await runToolCalls(pending)
+            toolSeconds += Date().timeIntervalSince(toolsStarted)
             let earlierRuns = toolRuns.count
             for (call, result) in zip(pending, results) {
                 toolRuns.append(ToolRun(

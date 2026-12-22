@@ -804,7 +804,7 @@ final class ChatGenerationService {
                     }
 
                     assistantMessage.tokensPerSecond = Self.tokensPerSecond(
-                        usage: outcome.usage, wallSeconds: seconds, displayText: outcome.displayText
+                        usage: outcome.usage, wallSeconds: seconds - outcome.toolSeconds, displayText: outcome.displayText
                     )
 
                     assistantMessage.addEarlierVersions(pendingVariants[conversationID] ?? [])

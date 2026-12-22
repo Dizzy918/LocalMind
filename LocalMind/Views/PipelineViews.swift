@@ -584,7 +584,7 @@ struct PipelineRunnerView: View {
                         model: model ?? aiManager.defaultModelLabel(for: service.backend),
                         usage: outcome.usage,
                         tokensPerSecond: ChatGenerationService.tokensPerSecond(
-                            usage: outcome.usage, wallSeconds: seconds, displayText: outcome.displayText
+                            usage: outcome.usage, wallSeconds: seconds - outcome.toolSeconds, displayText: outcome.displayText
                         )
                     )
                 } catch {

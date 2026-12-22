@@ -668,7 +668,7 @@ struct AgentTeamView: View {
                     details.promptTokens = outcome.usage?.promptTokens
                     details.completionTokens = outcome.usage?.completionTokens
                     details.tokensPerSecond = ChatGenerationService.tokensPerSecond(
-                        usage: outcome.usage, wallSeconds: seconds, displayText: outcome.displayText
+                        usage: outcome.usage, wallSeconds: seconds - outcome.toolSeconds, displayText: outcome.displayText
                     )
                     if outcome.usage?.reachedLengthLimit == true { details.stoppedAtLengthLimit = true }
                     // Without the "🔧 name" lines: they were copied, saved

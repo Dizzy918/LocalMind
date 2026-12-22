@@ -42,23 +42,23 @@ final class MCPBridgeTool: FoundationModels.Tool, @unchecked Sendable {
 
     func call(arguments: GeneratedContent) async throws -> String {
         let argumentText = Self.jsonString(from: arguments)
-        let started = Date()
+        let clock = await ToolClock()
         do {
             // Unreadable arguments are the model's mistake to hear about. The
             // tool used to be run anyway, with none.
             guard let parsed = try? JSONSerialization.jsonObject(with: Data(argumentText.utf8)) as? [String: Any] else {
                 throw AIServiceError.generationFailed("The arguments weren't a JSON object, so the tool wasn't run.")
             }
-            let content = try await Self.execute(name: name, arguments: parsed)
+            let content = try await Self.execute(name: name, arguments: parsed, clock: clock)
             let text = content.compactMap(\.text).joined(separator: "\n")
             let result = text.isEmpty ? "(empty result)" : text
-            record(arguments: argumentText, result: result, isError: false, started: started)
+            record(arguments: argumentText, result: result, isError: false, seconds: await clock.seconds)
             // A long page or file overran the window, and the whole answer
             // failed with "start a new chat". The transcript has all of it.
             return ToolResultFitting.clipped(result, toTokens: AppleIntelligence.contextWindow / 4)
         } catch {
             let message = "Error — \(error.localizedDescription)"
-            record(arguments: argumentText, result: message, isError: true, started: started)
+            record(arguments: argumentText, result: message, isError: true, seconds: await clock.seconds)
             // Handed back as output rather than thrown: the model can say the
             // tool failed, which is more useful than aborting the whole turn.
             return message
@@ -68,21 +68,21 @@ final class MCPBridgeTool: FoundationModels.Tool, @unchecked Sendable {
     /// MCPService is main-actor isolated and injected rather than global, so
     /// the bridge reaches it the same way the App Intents do.
     @MainActor
-    private static func execute(name: String, arguments: [String: Any]) async throws -> [MCPToolContent] {
+    private static func execute(name: String, arguments: [String: Any], clock: ToolClock) async throws -> [MCPToolContent] {
         guard let service = AppServices.aiManager?.mcpService else {
             throw AIServiceError.backendUnavailable("No tool backend is connected.")
         }
-        return try await service.callTool(name: name, arguments: arguments)
+        return try await service.callTool(name: name, arguments: arguments, clock: clock)
     }
 
-    private func record(arguments: String, result: String, isError: Bool, started: Date) {
+    private func record(arguments: String, result: String, isError: Bool, seconds: Double?) {
         lock.lock(); defer { lock.unlock() }
         runs.append(ToolRun(
             name: name,
             arguments: arguments,
             result: result,
             isError: isError,
-            seconds: Date().timeIntervalSince(started)
+            seconds: seconds
         ))
     }
 
