@@ -204,6 +204,7 @@ struct KnowledgeBaseView: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: AppTheme.Spacing.sm) {
                 Image(systemName: "folder.badge.gearshape")
+                    .accessibilityHidden(true)
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                 Text(store.watchedFolders.isEmpty
@@ -256,6 +257,7 @@ struct KnowledgeBaseView: View {
             ForEach(store.watchedFolders, id: \.self) { folder in
                 HStack(spacing: AppTheme.Spacing.sm) {
                     Image(systemName: "folder")
+                        .accessibilityHidden(true)
                         .font(.system(size: 10))
                         .foregroundStyle(AppTheme.Colors.accentPrimary)
                     Text(URL(fileURLWithPath: folder).lastPathComponent)
@@ -425,6 +427,7 @@ struct KnowledgeBaseView: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: AppTheme.Spacing.sm) {
                 Image(systemName: "cpu")
+                    .accessibilityHidden(true)
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                 Text("Embedding")
@@ -497,6 +500,7 @@ struct KnowledgeBaseView: View {
     private var emptyState: some View {
         VStack(spacing: AppTheme.Spacing.sm) {
             Image(systemName: "books.vertical")
+                .accessibilityHidden(true)
                 .font(.system(size: 34))
                 .foregroundStyle(.secondary)
             Text(store.isAvailable ? "No documents yet." : "On-device embeddings aren't available on this Mac.")
@@ -528,6 +532,7 @@ struct KnowledgeBaseView: View {
             if store.documents.count > 5 || !documentFilter.isEmpty {
                 HStack(spacing: AppTheme.Spacing.sm) {
                     Image(systemName: "magnifyingglass")
+                        .accessibilityHidden(true)
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                     TextField("Filter by name or collection…", text: $documentFilter)
@@ -567,6 +572,7 @@ struct KnowledgeBaseView: View {
                 ForEach(visibleDocuments) { document in
                     HStack(spacing: AppTheme.Spacing.sm) {
                         Image(systemName: document.webAddress == nil ? "doc.text" : "globe")
+                            .accessibilityHidden(true)
                             .foregroundStyle(AppTheme.Colors.accentPrimary)
                             .frame(width: 20)
                             .help(document.webAddress ?? "")
@@ -587,6 +593,7 @@ struct KnowledgeBaseView: View {
                                 }
                                 if let path = document.sourcePath {
                                     Image(systemName: "folder.badge.gearshape")
+                                        .accessibilityLabel("From a watched folder")
                                         .font(.system(size: 9))
                                         .foregroundStyle(AppTheme.Colors.textTertiary)
                                         .help("Synced from a watched folder: \(path)")

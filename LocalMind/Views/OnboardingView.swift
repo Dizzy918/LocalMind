@@ -60,6 +60,7 @@ struct OnboardingView: View {
         VStack(spacing: AppTheme.Spacing.lg) {
             Spacer()
             Image(systemName: "brain.head.profile")
+                .accessibilityHidden(true)
                 .font(.system(size: 56))
                 .foregroundStyle(AppTheme.Colors.accentPrimary)
             Text("Welcome to LocalMind")
@@ -257,6 +258,7 @@ struct OnboardingView: View {
     private func setupCard(icon: String, iconColor: Color, @ViewBuilder content: () -> some View) -> some View {
         HStack(alignment: .top, spacing: AppTheme.Spacing.md) {
             Image(systemName: icon)
+                .accessibilityHidden(true)
                 .font(.system(size: 22))
                 .foregroundStyle(iconColor)
                 .frame(width: 30)
@@ -322,6 +324,7 @@ struct OnboardingView: View {
     private func featureRow(icon: String, title: String, detail: String) -> some View {
         HStack(alignment: .top, spacing: AppTheme.Spacing.md) {
             Image(systemName: icon)
+                .accessibilityHidden(true)
                 .font(.system(size: 16))
                 .foregroundStyle(AppTheme.Colors.accentPrimary)
                 .frame(width: 24)

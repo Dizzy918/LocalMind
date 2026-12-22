@@ -94,6 +94,7 @@ struct AgentTeamView: View {
             if round >= 2 {
                 HStack(spacing: 6) {
                     Image(systemName: "person.line.dotted.person")
+                        .accessibilityHidden(true)
                         .font(.system(size: 11))
                     Text("Debate — round \(round): revised answers")
                         .font(.system(size: 11, weight: .semibold))
@@ -257,6 +258,7 @@ struct AgentTeamView: View {
         if runAgents.isEmpty && selectedAgents.isEmpty {
             VStack(spacing: AppTheme.Spacing.md) {
                 Image(systemName: "person.3")
+                    .accessibilityHidden(true)
                     .font(.system(size: 36, weight: .light))
                     .foregroundStyle(AppTheme.Colors.textTertiary)
                 Text("Pick up to \(Self.maxAgents) agents, type a prompt, and run them side by side.")

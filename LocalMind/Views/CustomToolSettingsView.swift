@@ -36,6 +36,7 @@ struct CustomToolSettingsView: View {
                     ForEach(dataStore.customTools) { tool in
                         HStack {
                             Image(systemName: tool.icon)
+                                .accessibilityHidden(true)
                                 .frame(width: 24)
                             Text(tool.name)
                             Spacer()
@@ -139,6 +140,7 @@ struct AddCustomToolView: View {
                     TextField("SF Symbol Icon", text: $icon)
                         .help("Try 'hammer', 'brain', 'doc.text', etc.")
                     Image(systemName: iconExists ? trimmedIcon : "questionmark.square.dashed")
+                        .accessibilityHidden(true)
                         .foregroundStyle(iconExists ? AppTheme.Colors.accentPrimary : .secondary)
                         .frame(width: 20)
                         .help(iconExists ? "Preview" : "No SF Symbol has this name")

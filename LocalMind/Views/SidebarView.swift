@@ -392,6 +392,7 @@ struct SidebarView: View {
             if isCompact { Spacer(minLength: 0) }
             
             Image(systemName: "brain.head.profile")
+                .accessibilityHidden(true)
                 .font(.system(size: 22, weight: .medium))
                 .foregroundStyle(AppTheme.Colors.accentGradient)
             
@@ -650,6 +651,7 @@ struct SidebarView: View {
                     if isSearching {
                         HStack(spacing: AppTheme.Spacing.xs) {
                             Image(systemName: "magnifyingglass")
+                                .accessibilityHidden(true)
                                 .font(.system(size: 11))
                                 .foregroundStyle(AppTheme.Colors.textTertiary)
                             TextField("Search...", text: $searchQuery)
@@ -987,6 +989,7 @@ struct SidebarView: View {
             } else {
                 HStack(spacing: AppTheme.Spacing.sm) {
                     Image(systemName: "trash")
+                        .accessibilityHidden(true)
                         .font(.system(size: 11))
                         .foregroundStyle(AppTheme.Colors.textTertiary)
                     Text("Deleted \"\(deleted.conversation.title)\"")
@@ -1386,6 +1389,7 @@ struct SidebarView: View {
     private func tipRow(_ icon: String, _ label: String) -> some View {
         HStack(alignment: .top, spacing: AppTheme.Spacing.md) {
             Image(systemName: icon)
+                .accessibilityHidden(true)
                 .font(.system(size: 12))
                 .foregroundStyle(AppTheme.Colors.accentPrimary)
                 .frame(width: 18)

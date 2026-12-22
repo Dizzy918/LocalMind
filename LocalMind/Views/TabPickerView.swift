@@ -94,6 +94,7 @@ struct TabPickerView: View {
         VStack(spacing: AppTheme.Spacing.sm) {
             HStack(spacing: AppTheme.Spacing.sm) {
                 Image(systemName: "magnifyingglass")
+                    .accessibilityHidden(true)
                     .font(.system(size: 12))
                     .foregroundStyle(AppTheme.Colors.textTertiary)
 

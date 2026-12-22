@@ -128,6 +128,7 @@ struct QuickActionPanel: View {
             // Search / Input bar
             HStack(spacing: AppTheme.Spacing.md) {
                 Image(systemName: "sparkles")
+                    .accessibilityHidden(true)
                     .font(.system(size: 18))
                     .foregroundStyle(isGenerating ? AppTheme.Colors.textTertiary : AppTheme.Colors.accentPrimary)
                     .symbolEffect(.bounce, value: isGenerating)

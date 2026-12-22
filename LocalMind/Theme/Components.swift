@@ -325,6 +325,7 @@ struct MessageBubble: View {
 
             if !isUser {
                 Image(systemName: "sparkles")
+                    .accessibilityHidden(true)
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(AppTheme.Colors.accentPrimary)
                     .frame(width: 28, height: 28)
@@ -418,6 +419,7 @@ struct MessageBubble: View {
                     if let fileName = message.attachedFileName {
                         HStack(spacing: AppTheme.Spacing.sm) {
                             Image(systemName: "doc.richtext")
+                                .accessibilityHidden(true)
                                 .font(.system(size: 14))
                                 .foregroundStyle(AppTheme.Colors.accentPrimary)
                                 .frame(width: 28, height: 28)
@@ -739,6 +741,7 @@ struct MessageBubble: View {
         let unique = sources.filter { seen.insert($0.documentName).inserted }
         return WrappingRow(spacing: 6) {
             Image(systemName: "doc.text.magnifyingglass")
+                .accessibilityHidden(true)
                 .font(.system(size: 10))
                 .foregroundStyle(AppTheme.Colors.textTertiary)
             ForEach(unique) { source in
@@ -859,6 +862,7 @@ struct ToolRunTranscript: View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
             WrappingRow(spacing: 6) {
                 Image(systemName: "wrench.and.screwdriver")
+                    .accessibilityHidden(true)
                     .font(.system(size: 10))
                     .foregroundStyle(AppTheme.Colors.textTertiary)
 
@@ -1196,6 +1200,7 @@ struct StatusBadge: View {
     private func detailRow(icon: String, label: String, value: String) -> some View {
         HStack(spacing: AppTheme.Spacing.sm) {
             Image(systemName: icon)
+                .accessibilityHidden(true)
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .frame(width: 16)
@@ -1465,6 +1470,7 @@ struct EmptyStateView: View {
     var body: some View {
         VStack(spacing: AppTheme.Spacing.lg) {
             Image(systemName: icon)
+                .accessibilityHidden(true)
                 .font(.system(size: 48, weight: .light))
                 .foregroundStyle(AppTheme.Colors.textTertiary)
             

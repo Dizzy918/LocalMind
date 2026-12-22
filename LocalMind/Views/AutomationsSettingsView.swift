@@ -39,6 +39,7 @@ struct AutomationsSettingsView: View {
             if scheduleService.visibleRuns.isEmpty {
                 VStack(spacing: AppTheme.Spacing.sm) {
                     Image(systemName: "clock.badge")
+                        .accessibilityHidden(true)
                         .font(.system(size: 30))
                         .foregroundStyle(.secondary)
                     Text("Try: \"Summarize anything new in my documents\" every morning at 9.")

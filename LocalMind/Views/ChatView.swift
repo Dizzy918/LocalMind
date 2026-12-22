@@ -240,6 +240,7 @@ struct ChatView: View {
                         Color.black.opacity(0.8)
                         VStack(spacing: AppTheme.Spacing.md) {
                             Image(systemName: "doc.badge.plus")
+                                .accessibilityHidden(true)
                                 .font(.system(size: 64))
                                 .foregroundStyle(AppTheme.Colors.accentPrimary)
                             Text("Drop an image, document or web link")
@@ -511,6 +512,8 @@ struct ChatView: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
+        .accessibilityLabel("Agent")
+        .accessibilityValue(conversation.autoRouteAgent ? "Automatic" : currentAgent?.name ?? "None")
         .help(conversation.autoRouteAgent
               ? "Each message is routed to the best-fitting agent"
               : (currentAgent.map { "\($0.name) is answering this conversation — \(aiManager.resolvedModelDescription(for: $0))" }
@@ -955,6 +958,7 @@ struct ChatView: View {
         let matchCount = searchMatches.count
         return HStack(spacing: AppTheme.Spacing.sm) {
             Image(systemName: "magnifyingglass")
+                .accessibilityHidden(true)
                 .font(.system(size: 12))
                 .foregroundStyle(AppTheme.Colors.textTertiary)
 
@@ -1170,6 +1174,7 @@ struct ChatView: View {
             VStack(spacing: AppTheme.Spacing.xxl) {
                 VStack(spacing: AppTheme.Spacing.lg) {
                     Image(systemName: "brain.head.profile")
+                        .accessibilityHidden(true)
                         .font(.system(size: 44, weight: .light))
                         .foregroundStyle(AppTheme.Colors.accentGradient)
 
@@ -1237,6 +1242,7 @@ struct ChatView: View {
     private var welcomeHint: some View {
         HStack(spacing: AppTheme.Spacing.md) {
             Image(systemName: "hand.wave")
+                .accessibilityHidden(true)
                 .foregroundStyle(AppTheme.Colors.accentPrimary)
 
             Text("Welcome! Press ⌘N for a new chat, drop a file to analyze it, or click ? in the sidebar for shortcuts.")
@@ -1459,6 +1465,8 @@ struct ChatView: View {
                             .lineLimit(1...8)
                             .opacity(isDictating && voiceManager.isRecording ? 0 : 1)
                             .focused($isInputFocused)
+                            // The placeholder is its name only while it's empty.
+                            .accessibilityLabel("Message")
                             // Esc in the message box stops an answer coming in.
                             .onKeyPress(.escape) {
                                 guard isStreaming else { return .ignored }
@@ -2393,6 +2401,7 @@ struct ChatView: View {
             ForEach(pendingAttachments) { attachment in
                 HStack(spacing: AppTheme.Spacing.sm) {
                     Image(systemName: "doc.text")
+                        .accessibilityHidden(true)
                         .foregroundStyle(AppTheme.Colors.accentPrimary)
                     Text(attachment.name)
                         .font(AppTheme.Typography.caption)
@@ -3148,6 +3157,7 @@ private struct StreamingAnswerView: View {
             if text.isEmpty {
                 HStack(spacing: AppTheme.Spacing.md) {
                     Image(systemName: "sparkles")
+                        .accessibilityHidden(true)
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(AppTheme.Colors.accentPrimary)
                         .frame(width: 28, height: 28)

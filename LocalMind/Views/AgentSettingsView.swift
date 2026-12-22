@@ -292,6 +292,7 @@ struct AgentSettingsView: View {
                             .font(.system(size: 10))
                             .foregroundStyle(AppTheme.Colors.textTertiary)
                             .help("Uses the knowledge base")
+                            .accessibilityLabel("Uses the knowledge base")
                     }
                     if !agent.allowTools {
                         Image(systemName: "wrench.and.screwdriver")
@@ -299,10 +300,12 @@ struct AgentSettingsView: View {
                             .foregroundStyle(AppTheme.Colors.textTertiary)
                             .opacity(0.5)
                             .help("MCP tools disabled")
+                            .accessibilityLabel("MCP tools disabled")
                     } else if let allowed = agent.allowedToolIDs {
                         Image(systemName: "wrench.and.screwdriver")
                             .font(.system(size: 10))
                             .foregroundStyle(AppTheme.Colors.accentPrimary)
+                            .accessibilityLabel("Limited to \(allowed.count) tool\(allowed.count == 1 ? "" : "s")")
                             .help("Limited to \(allowed.count) tool\(allowed.count == 1 ? "" : "s"): \(allowed.joined(separator: ", "))")
                     }
                 }

@@ -57,6 +57,7 @@ struct SignInView: View {
     private var header: some View {
         VStack(spacing: AppTheme.Spacing.sm) {
             Image(systemName: "brain.head.profile")
+                .accessibilityHidden(true)
                 .font(.system(size: 56, weight: .light))
                 .foregroundStyle(AppTheme.Colors.accentGradient)
                 .padding(.top, AppTheme.Spacing.xl)
@@ -354,6 +355,7 @@ struct SignInView: View {
     private var footer: some View {
         HStack {
             Image(systemName: "lock.shield")
+                .accessibilityHidden(true)
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Text("Local-first. Your data stays on this Mac.")
@@ -399,6 +401,7 @@ struct SignInView: View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
             HStack(spacing: 6) {
                 Image(systemName: "info.circle.fill")
+                    .accessibilityHidden(true)
                     .foregroundStyle(AppTheme.Colors.accentPrimary)
                 Text(title).font(.caption).fontWeight(.semibold)
             }

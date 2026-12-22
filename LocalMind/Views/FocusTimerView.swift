@@ -77,6 +77,7 @@ struct FocusTimerView: View {
     private var header: some View {
         HStack {
             Image(systemName: "timer")
+                .accessibilityHidden(true)
                 .font(.system(size: 18, weight: .medium))
                 .foregroundStyle(AppTheme.Colors.accentGradient)
             

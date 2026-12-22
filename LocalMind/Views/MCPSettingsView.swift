@@ -107,6 +107,7 @@ struct MCPSettingsView: View {
     private var approvalControls: some View {
         HStack(spacing: AppTheme.Spacing.md) {
             Image(systemName: "lock.shield")
+                .accessibilityHidden(true)
                 .font(.system(size: 18))
                 .foregroundStyle(AppTheme.Colors.accentPrimary)
             Toggle(isOn: $requireApproval) {
@@ -161,6 +162,7 @@ struct MCPSettingsView: View {
     private var emptyState: some View {
         VStack(spacing: AppTheme.Spacing.md) {
             Image(systemName: "server.rack")
+                .accessibilityHidden(true)
                 .font(.system(size: 36))
                 .foregroundStyle(.secondary)
             Text("No servers installed yet.")
@@ -242,6 +244,7 @@ struct CatalogEntryRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: AppTheme.Spacing.md) {
             Image(systemName: entry.iconSystemName)
+                .accessibilityHidden(true)
                 .font(.system(size: 18))
                 .foregroundStyle(AppTheme.Colors.accentPrimary)
                 .frame(width: 28, height: 28)
@@ -770,6 +773,7 @@ struct MCPLogSheet: View {
             if lines.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "doc.text")
+                        .accessibilityHidden(true)
                         .font(.system(size: 32))
                         .foregroundStyle(.secondary)
                     Text("No log output yet.")
@@ -872,6 +876,7 @@ struct MCPToolsSheet: View {
             if tools.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "wrench.and.screwdriver")
+                        .accessibilityHidden(true)
                         .font(.system(size: 32))
                         .foregroundStyle(.secondary)
                     Text("No tools available — the server isn't connected.")
@@ -952,6 +957,7 @@ struct MCPAuditLogView: View {
             if mcpService.auditLog.isEmpty {
                 VStack(spacing: AppTheme.Spacing.sm) {
                     Image(systemName: "checklist")
+                        .accessibilityHidden(true)
                         .font(.system(size: 30))
                         .foregroundStyle(.secondary)
                     Text("No tool calls yet.")
@@ -975,6 +981,8 @@ struct MCPAuditLogView: View {
     private func auditRow(_ record: MCPToolCallRecord) -> some View {
         HStack(alignment: .top, spacing: AppTheme.Spacing.sm) {
             Image(systemName: record.status.systemImage)
+                // The status is written beside it.
+                .accessibilityHidden(true)
                 .foregroundStyle(color(for: record.status))
                 .frame(width: 18)
             VStack(alignment: .leading, spacing: 2) {

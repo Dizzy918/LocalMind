@@ -878,6 +878,7 @@ struct SettingsView: View {
         VStack(spacing: AppTheme.Spacing.xl) {
             Spacer()
             Image(systemName: "brain.head.profile")
+                .accessibilityHidden(true)
                 .font(.system(size: 64, weight: .light))
                 .foregroundStyle(AppTheme.Colors.accentGradient)
             VStack(spacing: AppTheme.Spacing.sm) {
