@@ -712,7 +712,8 @@ struct KnowledgeBaseView: View {
                 guard let text = await DocumentImporter.extractTextInBackground(from: url),
                       !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                       await store.addDocument(name: name, text: text) > 0 else {
-                    failures.append(DocumentImporter.isTooLargeToRead(url) ? "\(name) (over 50 MB)" : name)
+                    failures.append(DocumentImporter.isTooLargeToRead(url) ? "\(name) (over 50 MB)"
+                        : DocumentImporter.isPasswordProtected(url) ? "\(name) (needs a password)" : name)
                     continue
                 }
                 anyAdded = true

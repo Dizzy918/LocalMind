@@ -123,6 +123,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- A PDF, Word, Excel or PowerPoint file that needs a password says so when it's attached or added, and e-book chapters that aren't UTF-8 are read
 - E-books and HTML emails are read a heading, paragraph and list item to a line, with words and sentences whole
 - Web pages added to Your Documents or attached keep table columns apart, words with formatting inside whole (H2O, not "H 2 O"), and sentences in one piece when the page's source wraps them
 - With LM Studio, a chat or agent with a model of its own is measured against that model's context size, not the selected model's

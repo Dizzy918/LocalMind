@@ -241,6 +241,26 @@ nonisolated enum DocumentImporter {
         return size > maxTextFileBytes
     }
 
+    /// Whether `url` is a PDF or Office file that needs a password to open,
+    /// so an import that failed can say so. "Couldn't index" left people
+    /// trying the same file again.
+    static func isPasswordProtected(_ url: URL) -> Bool {
+        switch url.pathExtension.lowercased() {
+        #if os(macOS)
+        case "pdf":
+            return PDFDocument(url: url)?.isLocked ?? false
+        #endif
+        case "docx", "pptx", "xlsx", "xlsm":
+            // Encrypted, these stop being zips: Office wraps them in its old
+            // container format, which starts with these bytes.
+            guard let file = try? FileHandle(forReadingFrom: url) else { return false }
+            defer { try? file.close() }
+            return (try? file.read(upToCount: 8)) == Data([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1])
+        default:
+            return false
+        }
+    }
+
     /// A text file's contents in whatever encoding it uses. Plenty of older
     /// .txt and .csv files are Latin-1 or Windows-1252, or UTF-16 from
     /// Windows tools; reading them strictly as UTF-8 failed the import.
@@ -284,7 +304,8 @@ nonisolated enum DocumentImporter {
         #if os(macOS)
         switch ext {
         case "pdf":
-            guard let document = PDFDocument(url: url) else { return nil }
+            // Locked, its pages are blank: nothing to read, or to OCR.
+            guard let document = PDFDocument(url: url), !document.isLocked else { return nil }
             return pdfText(document)
 
         case "png", "jpg", "jpeg", "heic", "tiff", "webp", "bmp":
@@ -489,7 +510,8 @@ nonisolated enum DocumentImporter {
         matches.sort { $0.localizedStandardCompare($1) == .orderedAscending }
         let entries = matches.compactMap { relative -> (path: String, text: String)? in
             let file = workDir.appendingPathComponent(relative)
-            guard let text = try? String(contentsOf: file, encoding: .utf8) else { return nil }
+            // Not always UTF-8: a chapter in another encoding was left out.
+            guard let data = try? Data(contentsOf: file), let text = decodeText(data) else { return nil }
             return (relative.lowercased(), text)
         }
         return entries.isEmpty ? nil : entries

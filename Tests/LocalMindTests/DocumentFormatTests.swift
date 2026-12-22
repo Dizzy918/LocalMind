@@ -6,6 +6,8 @@
 //  spreadsheets come out as rows.
 //
 
+import AppKit
+import PDFKit
 import XCTest
 @testable import LocalMind
 
@@ -205,6 +207,35 @@ final class DocumentFormatTests: XCTestCase {
         ])
 
         XCTAssertEqual(DocumentImporter.extractText(from: url), "Chapter one\n\nThe end\nThey lived on H2O and bread.")
+    }
+
+    func testFilesThatNeedAPasswordAreRecognised() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("locked-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let image = NSImage(size: NSSize(width: 100, height: 100), flipped: false) { bounds in
+            NSColor.white.setFill()
+            bounds.fill()
+            return true
+        }
+        let document = PDFDocument()
+        document.insert(try XCTUnwrap(PDFPage(image: image)), at: 0)
+        let locked = folder.appendingPathComponent("locked.pdf")
+        XCTAssertTrue(document.write(to: locked, withOptions: [.userPasswordOption: "secret", .ownerPasswordOption: "secret"]))
+        XCTAssertTrue(DocumentImporter.isPasswordProtected(locked))
+        XCTAssertNil(DocumentImporter.extractText(from: locked))
+        let open = folder.appendingPathComponent("open.pdf")
+        XCTAssertTrue(document.write(to: open))
+        XCTAssertFalse(DocumentImporter.isPasswordProtected(open))
+
+        // What Word saves with a password isn't a zip any more.
+        let word = folder.appendingPathComponent("locked.docx")
+        try Data([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0, 0]).write(to: word)
+        XCTAssertTrue(DocumentImporter.isPasswordProtected(word))
+        let zip = folder.appendingPathComponent("open.docx")
+        try Data("PK\u{3}\u{4}rest".utf8).write(to: zip)
+        XCTAssertFalse(DocumentImporter.isPasswordProtected(zip))
     }
 
     func testPackagePathsResolveRelativeParts() {

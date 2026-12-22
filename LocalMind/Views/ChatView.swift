@@ -2503,7 +2503,9 @@ struct ChatView: View {
                     fileName: name,
                     reason: DocumentImporter.isTooLargeToRead(url)
                         ? "It’s over 50 MB, more than LocalMind reads as text. Attach part of it instead."
-                        : nil
+                        : DocumentImporter.isPasswordProtected(url)
+                            ? "It needs a password to open. Save a copy without one and attach that."
+                            : nil
                 )
                 return
             }
