@@ -570,3 +570,36 @@ final class JSONSchemaTypeTests: XCTestCase {
         XCTAssertNil(JSONSchemaType.name(in: [:]))
     }
 }
+
+final class MCPPastedConfigTests: XCTestCase {
+
+    func testReadsTheJSONOtherAppsUse() {
+        let github = MCPServerConfig(
+            name: "github",
+            transport: .stdio(command: "npx", args: ["-y", "server-github"], env: ["TOKEN": "abc", "PORT": "8080"]),
+            enabled: true
+        )
+        let entry = #""github": {"command": "npx", "args": ["-y", "server-github"], "env": {"TOKEN": "abc", "PORT": 8080}}"#
+        for text in ["{\"mcpServers\": {\(entry)}}", "{\"servers\": {\(entry)}}", "{\"mcp\": {\"servers\": {\(entry)}}}", "{\(entry)}", entry, entry + ","] {
+            XCTAssertEqual(MCPPastedConfig.servers(in: text), [github], text)
+        }
+        let two = #"{"mcpServers": {"b": {"url": "https://b.example/mcp", "headers": {"X-Key": "k"}}, "a": {"command": "uvx a-server"}, "odd": 3}}"#
+        XCTAssertEqual(MCPPastedConfig.servers(in: two), [
+            MCPServerConfig(name: "a", transport: .stdio(command: "uvx", args: ["a-server"], env: nil), enabled: true),
+            MCPServerConfig(name: "b", transport: .http(url: "https://b.example/mcp", headers: ["X-Key": "k"]), enabled: true)
+        ])
+    }
+
+    func testReadsACommandLineOrAnAddress() {
+        XCTAssertEqual(MCPPastedConfig.servers(in: "$ npx -y server-files \"~/My Notes\"\n").first?.transport,
+                       .stdio(command: "npx", args: ["-y", "server-files", "~/My Notes"], env: nil))
+        XCTAssertEqual(MCPPastedConfig.servers(in: " https://example.com/mcp ").first?.transport,
+                       .http(url: "https://example.com/mcp", headers: nil))
+    }
+
+    func testOtherTextIsNoServer() {
+        for text in ["", "Buy milk and bread", "{ not json", "{\"a\": 1}", "npx", "{\"command\": \"\"}"] {
+            XCTAssertTrue(MCPPastedConfig.servers(in: text).isEmpty, text)
+        }
+    }
+}

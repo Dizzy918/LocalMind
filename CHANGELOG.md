@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Settings → MCP Servers → Custom… → **Fill In from Clipboard** reads a server from the JSON, command or address copied from its instructions
 - Settings → Chat can put its rules and generation parameters back to their defaults; once moved, Top-P could not be handed back to the model
 - Downloading a model shows about how long is left, and says what it is doing in plain words instead of file checksums
 - The floating bubble has a copy button for its answer
@@ -128,6 +129,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Adding or editing a tool server closes the sheet at once and shows it connecting; it stayed up until connected, saying the name was already taken
+- The whole of a tool server's error can be read by pointing at it
 - Remembering past chats in Bulgarian and other languages goes by what a question is about; "what was that…" alone no longer brings back unrelated chats
 - Your Documents: more than a few watched folders scroll instead of pushing the documents out of the window, and counts read "1 document", not "1 document(s)"
 - Document search goes by the words that say what a question is about: passages that only share "what about" or "how is the" with it no longer push the right one out

@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import AppKit
 
 struct MCPSettingsView: View {
     let mcpService: MCPService
@@ -339,12 +340,14 @@ struct MCPServerRowView: View {
                         .font(.system(size: 11))
                         .foregroundStyle(AppTheme.Colors.statusOffline)
                         .lineLimit(2)
+                        .help(message)
                 }
                 if let oauthError {
                     Text(oauthError)
                         .font(.system(size: 11))
                         .foregroundStyle(AppTheme.Colors.statusOffline)
                         .lineLimit(2)
+                        .help(oauthError)
                 }
             }
 
@@ -501,9 +504,9 @@ struct MCPServerFields: View {
     var body: some View {
         switch kind {
         case .command:
-            TextField("Command", text: $command)
+            TextField("Command", text: $command, prompt: Text("npx"))
                 .help("npx, uvx, node, python, or an absolute path")
-            TextField("Arguments", text: $args)
+            TextField("Arguments", text: $args, prompt: Text("-y @modelcontextprotocol/server-filesystem ~/Documents"))
                 .help("Separated by spaces, as in Terminal. Quote an argument that contains spaces: \"~/My Notes\"")
             TextField("Environment (KEY=value, one per line)", text: $envVars, axis: .vertical)
                 .lineLimit(3...8)
@@ -538,12 +541,39 @@ struct AddCustomServerView: View {
 
     @State private var name = ""
     @State private var kind: MCPServerKind = .command
-    @State private var command = "npx"
-    @State private var args = "-y @modelcontextprotocol/server-filesystem ~/Documents"
+    // Empty, with examples as placeholders: filled in, the example's
+    // arguments were easily added along with another server's command.
+    @State private var command = ""
+    @State private var args = ""
     @State private var envVars = ""
     @State private var url = ""
     @State private var headers = ""
     @State private var enabled = true
+    @State private var pasteProblem: String?
+
+    /// Fills the fields from the clipboard. Of several servers, the first
+    /// that isn't installed yet, so pasting again gets the next.
+    private func paste() {
+        let found = MCPPastedConfig.servers(in: NSPasteboard.general.string(forType: .string) ?? "")
+        let taken = Set(mcpService.allConfigs.map { $0.name.lowercased() })
+        guard let server = found.first(where: { !taken.contains($0.name.lowercased()) }) ?? found.first else {
+            pasteProblem = "The clipboard has no server in it. Copy the JSON, the command or the address from the server's instructions."
+            return
+        }
+        pasteProblem = nil
+        if !server.name.isEmpty { name = server.name }
+        switch server.transport {
+        case .stdio(let pastedCommand, let pastedArgs, let env):
+            kind = .command
+            command = pastedCommand
+            args = MCPCommandLine.join(pastedArgs)
+            envVars = (env ?? [:]).map { "\($0.key)=\($0.value)" }.sorted().joined(separator: "\n")
+        case .http(let address, let pastedHeaders):
+            kind = .remote
+            url = address
+            headers = MCPRemoteText.formatHeaders(pastedHeaders)
+        }
+    }
 
     private var trimmedName: String { name.trimmingCharacters(in: .whitespaces) }
 
@@ -558,8 +588,14 @@ struct AddCustomServerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.lg) {
-            Text("Add Custom MCP Server")
-                .font(AppTheme.Typography.title2)
+            HStack {
+                Text("Add Custom MCP Server")
+                    .font(AppTheme.Typography.title2)
+                Spacer()
+                Button("Fill In from Clipboard", action: paste)
+                    .controlSize(.small)
+                    .help("Reads the JSON, command or address copied from a server's instructions")
+            }
 
             Form {
                 TextField("Name", text: $name)
@@ -575,6 +611,12 @@ struct AddCustomServerView: View {
             }
             .formStyle(.grouped)
 
+            if let pasteProblem {
+                Text(pasteProblem)
+                    .font(AppTheme.Typography.captionSecondary)
+                    .foregroundStyle(AppTheme.Colors.accentOrange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if nameIsTaken {
                 Text("A server named \"\(trimmedName)\" is already installed. Choose another name, or edit that one.")
                     .font(AppTheme.Typography.captionSecondary)
@@ -592,10 +634,11 @@ struct AddCustomServerView: View {
                 Button("Add") {
                     guard let transport = fields.transport else { return }
                     let config = MCPServerConfig(name: trimmedName, transport: transport, enabled: enabled)
-                    Task {
-                        await mcpService.addServer(config)
-                        onDismiss()
-                    }
+                    // Its row shows it connecting. The sheet used to stay up
+                    // until it had, a minute for a first npx download, saying
+                    // meanwhile that the name was taken.
+                    Task { await mcpService.addServer(config) }
+                    onDismiss()
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(trimmedName.isEmpty || nameIsTaken || fields.transport == nil)
@@ -676,10 +719,8 @@ struct EditMCPServerView: View {
                 Button(entry == nil ? "Save" : "Install") {
                     guard let transport = fields.transport else { return }
                     let newConfig = MCPServerConfig(name: config.name, transport: transport, enabled: config.enabled)
-                    Task {
-                        await mcpService.addServer(newConfig)
-                        onDismiss()
-                    }
+                    Task { await mcpService.addServer(newConfig) }
+                    onDismiss()
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(fields.transport == nil)

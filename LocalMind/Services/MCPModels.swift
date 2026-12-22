@@ -468,6 +468,76 @@ nonisolated enum MCPCommandLine {
     }
 }
 
+// MARK: - Pasted configuration
+
+/// A server as its own instructions give it: the JSON made for other apps,
+/// a command line, or an address. Each part of it had to be picked out and
+/// typed into its own field.
+nonisolated enum MCPPastedConfig {
+    /// The servers in `text`, by name; the name is empty where none is given.
+    static func servers(in text: String) -> [MCPServerConfig] {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+        if trimmed.contains("{") {
+            // Instructions often show one entry without the braces around it.
+            let bare = trimmed.hasSuffix(",") ? String(trimmed.dropLast()) : trimmed
+            for candidate in [trimmed, "{\(bare)}"] {
+                if let object = try? JSONSerialization.jsonObject(with: Data(candidate.utf8), options: .json5Allowed) as? [String: Any] {
+                    return servers(in: object)
+                }
+            }
+            return []
+        }
+        guard !trimmed.contains(where: \.isNewline) else { return [] }
+        if let url = MCPRemoteText.url(trimmed) {
+            return [MCPServerConfig(name: "", transport: .http(url: url.absoluteString, headers: nil), enabled: true)]
+        }
+        // A sentence isn't a command: only what servers are started with.
+        var words = MCPCommandLine.split(trimmed)
+        if words.first == "$" { words.removeFirst() }
+        guard let command = words.first, words.count > 1,
+              runners.contains(command) || command.hasPrefix("/") || command.hasPrefix("~/") else { return [] }
+        return [MCPServerConfig(name: "", transport: .stdio(command: command, args: Array(words.dropFirst()), env: nil), enabled: true)]
+    }
+
+    private static let runners: Set<String> = [
+        "npx", "uvx", "node", "python", "python3", "docker", "uv", "bunx", "bun", "deno", "pipx", "pnpm", "yarn"
+    ]
+
+    private static func servers(in object: [String: Any]) -> [MCPServerConfig] {
+        // Claude Desktop, Cursor and LM Studio say "mcpServers", VS Code
+        // "servers", on its own or under "mcp".
+        for key in ["mcpServers", "servers", "mcp"] {
+            if let inner = object[key] as? [String: Any] { return servers(in: inner) }
+        }
+        if let transport = transport(of: object) {
+            return [MCPServerConfig(name: object["name"] as? String ?? "", transport: transport, enabled: true)]
+        }
+        return object.sorted { $0.key < $1.key }.compactMap { name, value in
+            (value as? [String: Any]).flatMap(transport(of:)).map {
+                MCPServerConfig(name: name, transport: $0, enabled: true)
+            }
+        }
+    }
+
+    private static func transport(of entry: [String: Any]) -> MCPTransport? {
+        func texts(_ key: String) -> [String: String]? {
+            guard let values = entry[key] as? [String: Any], !values.isEmpty else { return nil }
+            return values.mapValues { $0 as? String ?? "\($0)" }
+        }
+        if let command = entry["command"] as? String, !command.isEmpty {
+            let args = (entry["args"] as? [Any] ?? []).map { $0 as? String ?? "\($0)" }
+            // Some give the whole line as the command.
+            let words = args.isEmpty && entry["args"] == nil ? MCPCommandLine.split(command) : [command]
+            return .stdio(command: words.first ?? command, args: Array(words.dropFirst()) + args, env: texts("env"))
+        }
+        if let address = (entry["url"] ?? entry["serverUrl"]) as? String, let url = MCPRemoteText.url(address) {
+            return .http(url: url.absoluteString, headers: texts("headers"))
+        }
+        return nil
+    }
+}
+
 // MARK: - Remote server text
 
 /// The URL and "Header: value" text in the remote MCP server editors.
