@@ -240,7 +240,7 @@ jobs:
           SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
         run: |
           TAG="$RELEASE_TAG"
-          SPARKLE_VERSION="2.10.1"  # keep in step with Package.resolved
+          SPARKLE_VERSION="2.11.0"  # keep in step with Package.resolved
           curl -fsSL -o "$RUNNER_TEMP/sparkle.tar.xz" \
             "https://github.com/sparkle-project/Sparkle/releases/download/${SPARKLE_VERSION}/Sparkle-${SPARKLE_VERSION}.tar.xz"
           mkdir -p "$RUNNER_TEMP/sparkle-dist"

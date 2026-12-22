@@ -131,6 +131,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Updates come through Sparkle 2.11, which has tightened how links in release notes and signed update feeds are handled.
 - The note that your tools take up much of what the model reads also shows with LM Studio, llama.cpp and vLLM.
 - macOS is asked to allow the count of new answers on the Dock icon, which it can leave out for an app that notifies without asking.
 - Models that refuse a temperature or the older name for a length limit, as OpenAI's newer ones do, are asked again without it instead of failing every message.
