@@ -235,6 +235,12 @@ final class MCPService {
             let secrets: [String: MCPSecrets]
             if case .found(let stored) = loaded { secrets = stored } else { secrets = [:] }
             serverConfigs = configs.map { Self.migrate($0).fillingSecrets(secrets[$0.name]) }
+            // With the keys unreadable, whether one has a file of its own
+            // set isn't known.
+            if usesKeychain, !secretsUnreadable {
+                let npx = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".npm/_npx")
+                serverConfigs = serverConfigs.map { Self.keepingMemory(of: $0, in: Self.memoryFolder, movedFrom: npx) }
+            }
             // Also moves keys saved in the clear by earlier versions into
             // the Keychain.
             saveConfigs()
@@ -296,6 +302,53 @@ final class MCPService {
 
         var fixed = config
         fixed.transport = .stdio(command: newCommand, args: newArgs, env: env)
+        return fixed
+    }
+
+    /// Where the Memory server's graph is kept: with the app's own data.
+    nonisolated static var memoryFolder: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/LocalMind")
+    }
+    nonisolated static let memoryFileName = "memory-graph.jsonl"
+
+    /// The Memory server, installed without saying where to keep what it
+    /// remembers, kept it inside npx's cache. npm replaces that when the
+    /// server is updated or the cache cleared, and everything the AI had
+    /// noted was gone. This gives it a file that lasts, with what's in the
+    /// cache copied over; if it can't be, the server is left as it was.
+    nonisolated static func keepingMemory(of config: MCPServerConfig, in folder: URL, movedFrom npx: URL) -> MCPServerConfig {
+        guard case .stdio(let command, let args, let env) = config.transport,
+              command == "npx" || command.hasSuffix("/npx"),
+              args.contains(where: { $0 == "@modelcontextprotocol/server-memory" || $0.hasPrefix("@modelcontextprotocol/server-memory@") }),
+              env?["MEMORY_FILE_PATH"]?.isEmpty ?? true else { return config }
+        let files = FileManager.default
+        // No cache here: it's somewhere else, and so is what's in it.
+        guard let runs = try? files.contentsOfDirectory(at: npx, includingPropertiesForKeys: nil) else { return config }
+        let file = folder.appendingPathComponent(memoryFileName)
+        if !files.fileExists(atPath: file.path) {
+            func written(_ url: URL) -> Date? {
+                guard let attributes = try? files.attributesOfItem(atPath: url.path),
+                      let size = attributes[.size] as? Int, size > 0 else { return nil }
+                return attributes[.modificationDate] as? Date
+            }
+            let kept = runs
+                .flatMap { run in
+                    ["memory.jsonl", "memory.json"].map {
+                        run.appendingPathComponent("node_modules/@modelcontextprotocol/server-memory/dist/\($0)")
+                    }
+                }
+                .compactMap { url in written(url).map { (url: url, date: $0) } }
+                .max { $0.date < $1.date }
+            do {
+                try files.createDirectory(at: folder, withIntermediateDirectories: true)
+                if let kept { try files.copyItem(at: kept.url, to: file) }
+            } catch {
+                logger.error("Couldn't move the Memory server's file: \(error.localizedDescription, privacy: .public)")
+                return config
+            }
+        }
+        var fixed = config
+        fixed.transport = .stdio(command: command, args: args, env: (env ?? [:]).merging(["MEMORY_FILE_PATH": file.path]) { _, new in new })
         return fixed
     }
 

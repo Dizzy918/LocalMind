@@ -195,6 +195,43 @@ final class MCPMigrationTests: XCTestCase {
         XCTAssertEqual(args, ["-y", "@modelcontextprotocol/server-memory"])
     }
 
+    /// What the Memory server had noted sat in npx's cache, and went with it.
+    func testTheMemoryServersFileIsMovedOutOfTheCache() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("memory-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let npx = root.appendingPathComponent("_npx"), folder = root.appendingPathComponent("LocalMind")
+        let server = config(command: "npx", args: ["-y", "@modelcontextprotocol/server-memory"])
+
+        // Without a cache where it's expected, nothing is known to be lost.
+        XCTAssertEqual(MCPService.keepingMemory(of: server, in: folder, movedFrom: npx), server)
+
+        for (run, age) in [("old", -500.0), ("new", -5)] {
+            let dist = npx.appendingPathComponent("\(run)/node_modules/@modelcontextprotocol/server-memory/dist")
+            try FileManager.default.createDirectory(at: dist, withIntermediateDirectories: true)
+            let file = dist.appendingPathComponent("memory.jsonl")
+            try Data(run.utf8).write(to: file)
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: age)], ofItemAtPath: file.path)
+        }
+        let kept = folder.appendingPathComponent(MCPService.memoryFileName)
+        guard case .stdio(_, let args, let env) = MCPService.keepingMemory(of: server, in: folder, movedFrom: npx).transport else {
+            return XCTFail("not a command any more")
+        }
+        XCTAssertEqual(args, ["-y", "@modelcontextprotocol/server-memory"])
+        XCTAssertEqual(env, ["MEMORY_FILE_PATH": kept.path])
+        XCTAssertEqual(try String(contentsOf: kept, encoding: .utf8), "new")
+
+        // Done once: a file already there isn't written over.
+        try Data("newer".utf8).write(to: kept)
+        _ = MCPService.keepingMemory(of: server, in: folder, movedFrom: npx)
+        XCTAssertEqual(try String(contentsOf: kept, encoding: .utf8), "newer")
+
+        // Someone's own choice stays, and so do other servers.
+        let own = MCPServerConfig(name: "M", transport: .stdio(command: "npx", args: ["@modelcontextprotocol/server-memory"], env: ["MEMORY_FILE_PATH": "/x"]), enabled: true)
+        XCTAssertEqual(MCPService.keepingMemory(of: own, in: folder, movedFrom: npx), own)
+        let other = config(command: "npx", args: ["-y", "mcp-obsidian"])
+        XCTAssertEqual(MCPService.keepingMemory(of: other, in: folder, movedFrom: npx), other)
+    }
+
     func testNonStdioTransportPassThrough() {
         var c = MCPServerConfig(name: "HTTP", transport: .http(url: "https://example.com/mcp", headers: nil), enabled: true)
         c = MCPService.migrate(c)

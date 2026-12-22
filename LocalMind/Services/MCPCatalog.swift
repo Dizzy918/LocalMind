@@ -61,7 +61,7 @@ enum MCPCatalog {
                 ),
                 enabled: true
             ),
-            setupHint: "Defaults to your home folder. Edit the path argument to restrict access."
+            setupHint: "Defaults to your home folder. Edit the path argument to restrict access, and add --read-only before it to rule out changes. It deletes files only if you add --allow-unconfirmed-delete, so keep per-call approval ON with that."
         ),
         MCPCatalogEntry(
             id: "git",
@@ -95,7 +95,9 @@ enum MCPCatalog {
                 transport: .stdio(
                     command: "npx",
                     args: ["-y", "@modelcontextprotocol/server-memory"],
-                    env: nil
+                    // Left to itself it writes next to its own code, in a
+                    // folder npm empties when the server is updated.
+                    env: ["MEMORY_FILE_PATH": MCPService.memoryFolder.appendingPathComponent(MCPService.memoryFileName).path]
                 ),
                 enabled: true
             ),
