@@ -29,6 +29,14 @@ final class AIServiceErrorTests: XCTestCase {
         }
     }
 
+    func testAnErrorsOwnAdviceIsToldWithIt() {
+        let error = AIServiceError.cannotAnswer("It's too long.", tip: "Start a new chat.")
+        XCTAssertEqual(error.localizedDescription, "It's too long.")
+        XCTAssertEqual(error.recoverySuggestion, "Start a new chat.")
+        XCTAssertEqual(AIServiceError.message(for: error), "It's too long. Start a new chat.")
+        XCTAssertEqual(AIServiceError.message(for: AIServiceError.serverError("busy")), "Server Error: busy")
+    }
+
     func testAllErrorsHaveRecoverySuggestions() {
         let errors: [AIServiceError] = [
             .backendUnavailable("Test"),

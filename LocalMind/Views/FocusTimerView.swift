@@ -390,7 +390,7 @@ struct FocusTimerView: View {
                 aiGoal = FocusSession.cleanedGoal(from: reply) ?? ""
                 if aiGoal.isEmpty { goalNotice = "The model had no suggestion. Try again, or say what you're working on." }
             } catch {
-                goalNotice = "No suggestion: \(error.localizedDescription)"
+                goalNotice = "No suggestion: \(AIServiceError.message(for: error))"
             }
             
             isGeneratingGoal = false

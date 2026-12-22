@@ -3073,7 +3073,7 @@ struct ModelCompareView: View {
                 }
             } catch {
                 if Task.isCancelled { return }
-                altContent += "\n\n⚠️ \(error.localizedDescription)"
+                altContent += "\n\n⚠️ \(AIServiceError.message(for: error))"
                 didFail = true
             }
             if Task.isCancelled { return }

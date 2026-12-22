@@ -683,7 +683,7 @@ struct AgentTeamView: View {
                 }
             } catch {
                 if !Task.isCancelled, runs[agent.id]?.id == runID {
-                    runs[agent.id]?.error = error.localizedDescription
+                    runs[agent.id]?.error = AIServiceError.message(for: error)
                 }
             }
             guard runs[agent.id]?.id == runID else { return }
@@ -747,7 +747,7 @@ struct AgentTeamView: View {
                 }
             } catch {
                 if !Task.isCancelled {
-                    verdictText += "\n\n⚠️ \(error.localizedDescription)"
+                    verdictText += "\n\n⚠️ \(AIServiceError.message(for: error))"
                 }
             }
             // Cancelled: cancelAll has reset the state, and a new verdict may
@@ -815,7 +815,7 @@ struct AgentTeamView: View {
                 }
             } catch {
                 if !Task.isCancelled {
-                    synthesisText += "\n\n⚠️ \(error.localizedDescription)"
+                    synthesisText += "\n\n⚠️ \(AIServiceError.message(for: error))"
                 }
             }
             guard !Task.isCancelled else { return }

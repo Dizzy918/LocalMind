@@ -586,7 +586,7 @@ struct PipelineRunnerView: View {
                     )
                 } catch {
                     if !Task.isCancelled, activeRunID == runID {
-                        runError = error.localizedDescription
+                        runError = AIServiceError.message(for: error)
                     }
                     break
                 }

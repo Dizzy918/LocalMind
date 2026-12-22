@@ -305,6 +305,13 @@ nonisolated enum AIServiceError: Error, LocalizedError {
         }
     }
 
+    /// `error` in one paragraph, with its advice when it has its own. For
+    /// where there's no second line for the tip, as a chat's notice has.
+    static func message(for error: Error) -> String {
+        guard case AIServiceError.cannotAnswer(let reason, let tip) = error else { return error.localizedDescription }
+        return "\(reason) \(tip)"
+    }
+
     var recoverySuggestion: String? {
         switch self {
         case .backendUnavailable: return "Make sure your AI server is running and try again."
