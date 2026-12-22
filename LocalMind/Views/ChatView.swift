@@ -2039,10 +2039,12 @@ struct ChatView: View {
     /// as a new version of it, which what's asked next builds on.
     private func editAction(for message: ChatMessage) -> ((String) -> Void)? {
         switch message.role {
+        // The field edited in is gone with the edit, and what was typed next
+        // with it: back to the message box.
         case .user:
-            return { editAndResend(message: message, newContent: $0) }
+            return { editAndResend(message: message, newContent: $0); isInputFocused = true }
         case .assistant where !message.isFailureNotice:
-            return { saveEditedAnswer(message, as: $0) }
+            return { saveEditedAnswer(message, as: $0); isInputFocused = true }
         default:
             return nil
         }
@@ -2603,6 +2605,7 @@ struct ChatView: View {
             return
         }
         attachedImages.append(picture)
+        isInputFocused = true // to ask about it
     }
 
     /// The pictures going with the message, each with a button to take it off.
@@ -2673,6 +2676,7 @@ struct ChatView: View {
         }
         let name = url.lastPathComponent
         readingAttachmentName = name
+        isInputFocused = true
         Task { @MainActor in
             let text = await DocumentImporter.extractTextInBackground(from: url)?
                 .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2698,6 +2702,7 @@ struct ChatView: View {
     private func attachFolder(at url: URL) {
         let name = url.lastPathComponent
         readingAttachmentName = name
+        isInputFocused = true
         Task { @MainActor in
             defer { if readingAttachmentName == name { readingAttachmentName = nil } }
             let found = await Task.detached(priority: .userInitiated) {
@@ -2731,6 +2736,7 @@ struct ChatView: View {
     private func attachWebPage(_ url: URL) {
         let name = url.host ?? url.absoluteString
         readingAttachmentName = name
+        isInputFocused = true
         Task { @MainActor in
             defer { if readingAttachmentName == name { readingAttachmentName = nil } }
             do {
@@ -2766,6 +2772,7 @@ struct ChatView: View {
         pendingAttachments.removeAll { $0.id == attachment.id }
         let name = attachment.name
         readingAttachmentName = name
+        isInputFocused = true
         Task { @MainActor in
             defer { if readingAttachmentName == name { readingAttachmentName = nil } }
             var added = false
