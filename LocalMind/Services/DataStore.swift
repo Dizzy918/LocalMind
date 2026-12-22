@@ -439,6 +439,19 @@ final class DataStore {
     func importConversations(_ imported: [Conversation]) -> Int {
         var added = 0
         let me = activeProfileID()
+        // Years of chats from another app come in thousands: looked up here,
+        // and put in the list together, as going through the list for each
+        // one held up the app.
+        let places = Dictionary(conversations.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var new: [Conversation] = []
+        var newPlaces: [UUID: Int] = [:]
+        func add(_ chat: Conversation) {
+            var chat = chat
+            chat.profileID = me
+            newPlaces[chat.id] = new.count
+            new.append(chat)
+            added += 1
+        }
         for var incoming in imported {
             // From another Mac, or a tool or project since deleted: under a
             // heading that isn't here, a chat was in no list at all.
@@ -448,19 +461,24 @@ final class DataStore {
             if let toolID = incoming.customToolID, !customTools.contains(where: { $0.id == toolID }) {
                 incoming.customToolID = nil
             }
-            if let me, let owner = conversations.first(where: { $0.id == incoming.id })?.profileID, owner != me {
+            if let me, let place = places[incoming.id], let owner = conversations[place].profileID, owner != me {
                 // The chat is here already, in someone else's profile. The
                 // import used to go into theirs, and "Imported 1" showed
                 // nothing; it's a chat of the importer's own instead, once.
                 let messageIDs = incoming.messages.map(\.id)
-                guard !conversations.contains(where: { $0.profileID == me && $0.messages.map(\.id) == messageIDs }) else { continue }
+                func isMine(_ chat: Conversation) -> Bool { chat.profileID == me && chat.messages.map(\.id) == messageIDs }
+                guard !conversations.contains(where: isMine), !new.contains(where: isMine) else { continue }
                 var copy = incoming.copy()
                 copy.title = incoming.title
                 copy.updatedAt = incoming.updatedAt
-                copy.profileID = me
-                saveConversation(copy)
-                added += 1
-            } else if let existingIndex = conversations.firstIndex(where: { $0.id == incoming.id }) {
+                add(copy)
+            } else if let place = newPlaces[incoming.id] {
+                // Twice in what was picked, as in two exports: the newer.
+                if incoming.updatedAt > new[place].updatedAt {
+                    incoming.profileID = me
+                    new[place] = incoming
+                }
+            } else if let existingIndex = places[incoming.id] {
                 if incoming.updatedAt > conversations[existingIndex].updatedAt {
                     incoming.profileID = conversations[existingIndex].profileID
                     conversations[existingIndex] = incoming
@@ -472,11 +490,11 @@ final class DataStore {
                 // unowned conversations). Keeping its old owner left a chat
                 // from another Mac, or from another profile here, invisible
                 // to whoever imported it.
-                incoming.profileID = nil
-                saveConversation(incoming)
-                added += 1
+                add(incoming)
             }
         }
+        conversations.insert(contentsOf: new.reversed(), at: 0)
+        new.forEach(enqueueWrite)
         return added
     }
 

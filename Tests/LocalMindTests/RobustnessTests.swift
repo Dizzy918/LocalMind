@@ -249,6 +249,28 @@ final class StoreRobustnessTests: XCTestCase {
         XCTAssertEqual(store.conversations.count, afterFirst)
     }
 
+    func testAChatPickedTwiceComesInOnceAndNewest() throws {
+        var older = Conversation(title: "Draft")
+        older.messages.append(ChatMessage(role: .user, content: "hello"))
+        var newer = older
+        newer.title = "Final"
+        newer.updatedAt = older.updatedAt.addingTimeInterval(60)
+        let before = store.conversations.count
+        XCTAssertEqual(store.importConversations([older, newer, older]), 1)
+        XCTAssertEqual(store.conversations.count, before + 1)
+        XCTAssertEqual(store.conversations.first { $0.id == older.id }?.title, "Final")
+    }
+
+    func testThousandsOfChatsImportAtOnce() {
+        let chats = (0..<3_000).map { index in
+            Conversation(title: "Chat \(index)", messages: [ChatMessage(role: .user, content: "Question \(index)")])
+        }
+        let start = Date()
+        XCTAssertEqual(store.importConversations(chats), 3_000)
+        XCTAssertEqual(store.importConversations(chats), 0)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 3)
+    }
+
     func testASingleChatExportWithISODatesImports() throws {
         // The chat menu's "Export as JSON" writes ISO 8601 dates; import
         // used to reject them, so those exports could never come back.
