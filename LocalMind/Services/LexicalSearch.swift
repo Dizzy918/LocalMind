@@ -18,16 +18,22 @@ import Foundation
 
 /// BM25 over a fixed corpus of chunks, built once and reused across queries.
 nonisolated struct LexicalIndex: Sendable {
-    /// Per-chunk term frequencies and length, in corpus order.
-    private struct Entry: Sendable {
-        let id: UUID
-        let termFrequencies: [String: Int]
-        let length: Int
+    /// A chunk a word is in, by its place in `ids`, and how often.
+    private struct Posting: Sendable {
+        let document: Int
+        let frequency: Int
     }
 
-    private let entries: [Entry]
-    /// term -> how many chunks contain it, for IDF.
-    private let documentFrequencies: [String: Int]
+    private let ids: [UUID]
+    /// How many words each chunk has, in the order of `ids`.
+    private let lengths: [Int]
+    /// Each word and the chunks it's in. Going through every chunk for every
+    /// question instead took longer the more documents there were.
+    private let postings: [String: [Posting]]
+    /// The words that may have other forms, by the four letters they start
+    /// with. Looking for those among all the words made a question to a
+    /// large knowledge base wait.
+    private let wordsByStart: [String: [String]]
     private let averageLength: Double
 
     /// Standard BM25 constants: `k1` controls term-frequency saturation, `b`
@@ -35,26 +41,27 @@ nonisolated struct LexicalIndex: Sendable {
     private static let k1 = 1.2
     private static let b = 0.75
 
-    var isEmpty: Bool { entries.isEmpty }
-    var count: Int { entries.count }
+    var isEmpty: Bool { ids.isEmpty }
+    var count: Int { ids.count }
 
     init(documents: [(id: UUID, text: String)]) {
-        var entries: [Entry] = []
-        var documentFrequencies: [String: Int] = [:]
-        var totalLength = 0
-
-        for document in documents {
+        var lengths: [Int] = []
+        var postings: [String: [Posting]] = [:]
+        for (place, document) in documents.enumerated() {
             let tokens = Self.tokenize(document.text)
             var frequencies: [String: Int] = [:]
             for token in tokens { frequencies[token, default: 0] += 1 }
-            for term in frequencies.keys { documentFrequencies[term, default: 0] += 1 }
-            totalLength += tokens.count
-            entries.append(Entry(id: document.id, termFrequencies: frequencies, length: tokens.count))
+            for (term, frequency) in frequencies {
+                postings[term, default: []].append(Posting(document: place, frequency: frequency))
+            }
+            lengths.append(tokens.count)
         }
 
-        self.entries = entries
-        self.documentFrequencies = documentFrequencies
-        self.averageLength = entries.isEmpty ? 0 : Double(totalLength) / Double(entries.count)
+        self.ids = documents.map(\.id)
+        self.lengths = lengths
+        self.postings = postings
+        self.wordsByStart = Dictionary(grouping: postings.keys.filter(Self.canHaveForms)) { String($0.prefix(4)) }
+        self.averageLength = lengths.isEmpty ? 0 : Double(lengths.reduce(0, +)) / Double(lengths.count)
     }
 
     /// Lowercased, accent-folded alphanumeric tokens. Deliberately simple: no
@@ -67,6 +74,9 @@ nonisolated struct LexicalIndex: Sendable {
     /// approach), so "東京" finds "東京タワー". Thai, Lao, Khmer and Burmese
     /// have no spaces between words either, and Korean attaches particles
     /// to its words, so "서울" has to find "서울에서" ("in Seoul") the same way.
+    ///
+    /// Arabic writes "the" as part of the word, at its start where nothing
+    /// else looks past it: "عقد" (contract) didn't find "العقد".
     static func tokenize(_ text: String) -> [String] {
         var tokens: [String] = []
         for word in text.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }) {
@@ -74,7 +84,7 @@ nonisolated struct LexicalIndex: Sendable {
                 // Accents folded here only: kana voicing marks count as
                 // diacritics too, and folding them would make が match か.
                 let folded = word.folding(options: .diacriticInsensitive, locale: nil)
-                if folded.count > 1 { tokens.append(folded) }
+                if folded.count > 1 { tokens.append(withoutArabicArticle(folded)) }
                 continue
             }
             var run: [Character] = []
@@ -104,6 +114,16 @@ nonisolated struct LexicalIndex: Sendable {
             flushOther()
         }
         return tokens
+    }
+
+    /// `word` without the Arabic "the" it starts with, alone or after "and",
+    /// "so", "with", "like" or "for". Other words are left as they are.
+    private static func withoutArabicArticle(_ word: String) -> String {
+        guard let first = word.unicodeScalars.first, (0x0621...0x064A).contains(first.value) else { return word }
+        for article in ["وال", "فال", "بال", "كال", "ال", "لل"] where word.hasPrefix(article) {
+            return word.count - article.count >= 3 ? String(word.dropFirst(article.count)) : word
+        }
+        return word
     }
 
     /// How much of `query` is found in `text`: the share of its telling words
@@ -205,57 +225,57 @@ nonisolated struct LexicalIndex: Sendable {
     /// What another form of a word counts for, next to the word itself.
     private static let otherFormWeight = 0.5
 
+    private static func canHaveForms(_ word: String) -> Bool {
+        word.count >= 4 && word.allSatisfy(\.isLetter)
+    }
+
     /// Whether two words look like forms of one: "договора" and "договорът",
     /// "къща" and "къщата", "Rechnung" and "Rechnungen".
     static func areForms(_ a: String, _ b: String) -> Bool {
-        let shorter = min(a.count, b.count)
-        guard shorter >= 4, abs(a.count - b.count) <= 4,
-              a.allSatisfy(\.isLetter), b.allSatisfy(\.isLetter) else { return false }
-        return a.commonPrefix(with: b).count >= max(4, shorter - 2)
+        guard canHaveForms(a), canHaveForms(b), abs(a.count - b.count) <= 4 else { return false }
+        return a.commonPrefix(with: b).count >= max(4, min(a.count, b.count) - 2)
     }
 
-    /// `term` and, when `anyForm`, the corpus's other forms of it.
-    private func forms(of term: String, anyForm: Bool) -> [(term: String, weight: Double)] {
-        guard anyForm, term.count >= 4 else { return [(term, 1)] }
-        let start = term.prefix(4)
-        return [(term, 1)] + documentFrequencies.keys
-            .filter { $0 != term && $0.hasPrefix(start) && Self.areForms($0, term) }
-            .map { ($0, Self.otherFormWeight) }
+    /// The corpus's other forms of `term`.
+    private func otherForms(of term: String) -> [String] {
+        guard Self.canHaveForms(term) else { return [] }
+        return (wordsByStart[String(term.prefix(4))] ?? []).filter { $0 != term && Self.areForms($0, term) }
     }
 
     /// BM25 score per chunk for `query`, keyed by chunk id. Chunks that match
     /// nothing are omitted rather than scored zero.
     ///
-    /// `anyForm` also counts other forms of the words asked with. It's for
-    /// languages the embeddings don't know, where nothing else would match
-    /// "договорът" in a question to "договора" in a document.
-    func scores(for query: String, anyForm: Bool = false) -> [UUID: Double] {
-        guard !entries.isEmpty, averageLength > 0 else { return [:] }
-        let terms = Self.searchTerms(in: query).map { forms(of: $0, anyForm: anyForm) }
-        guard !terms.isEmpty else { return [:] }
+    /// Other forms of the words asked with count too, for less: "договорът"
+    /// in a question finds "договора" in a document, and "invoices" finds
+    /// "invoice". A word and its forms are weighed as one word, by how many
+    /// chunks have any of them. With each weighed by itself, a form used
+    /// once in the whole corpus counted as if the word were a rare one.
+    func scores(for query: String) -> [UUID: Double] {
+        guard averageLength > 0 else { return [:] }
+        let total = Double(ids.count)
+        var scores: [Int: Double] = [:]
 
-        let totalDocuments = Double(entries.count)
-        var results: [UUID: Double] = [:]
-
-        for entry in entries {
-            var score = 0.0
-            for forms in terms {
-                var best = 0.0
-                for (term, weight) in forms {
-                    guard let frequency = entry.termFrequencies[term] else { continue }
-                    let containing = Double(documentFrequencies[term] ?? 0)
-                    // Smoothed IDF; clamped at zero so a term in every chunk
-                    // contributes nothing instead of going negative.
-                    let idf = max(0, log((totalDocuments - containing + 0.5) / (containing + 0.5) + 1))
-                    let tf = Double(frequency)
-                    let norm = tf + Self.k1 * (1 - Self.b + Self.b * Double(entry.length) / averageLength)
-                    best = max(best, weight * idf * (tf * (Self.k1 + 1)) / norm)
+        // In a set order, or adding the same numbers up differently would
+        // now and then swap two passages that score alike.
+        for term in Self.searchTerms(in: query).sorted() {
+            var frequencies: [Int: Double] = [:]
+            for posting in postings[term] ?? [] { frequencies[posting.document] = Double(posting.frequency) }
+            for form in otherForms(of: term) {
+                for posting in postings[form] ?? [] {
+                    frequencies[posting.document, default: 0] += Self.otherFormWeight * Double(posting.frequency)
                 }
-                score += best
             }
-            if score > 0 { results[entry.id] = score }
+            let containing = Double(frequencies.count)
+            // Smoothed so that a term in every chunk counts for next to
+            // nothing instead of going negative.
+            let idf = log((total - containing + 0.5) / (containing + 0.5) + 1)
+            for (document, frequency) in frequencies {
+                let length = Double(lengths[document]) / averageLength
+                let norm = frequency + Self.k1 * (1 - Self.b + Self.b * length)
+                scores[document, default: 0] += idf * frequency * (Self.k1 + 1) / norm
+            }
         }
-        return results
+        return Dictionary(scores.map { (ids[$0.key], $0.value) }, uniquingKeysWith: max)
     }
 }
 

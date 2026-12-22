@@ -126,6 +126,17 @@ final class WatchedFolderTests: XCTestCase {
         XCTAssertEqual(number.first?.documentName, "Numbers")
     }
 
+    /// Two documents that say nearly the same are told apart by their names.
+    func testADocumentIsFoundByItsName() async throws {
+        await store.addDocument(name: "Договор 2023.pdf", text: "Домашни любимци не се допускат в жилището.")
+        await store.addDocument(name: "Договор 2024.pdf", text: "Домашни любимци се допускат в жилището.")
+        for year in ["2023", "2024"] {
+            let hits = await store.retrieve("Какво пише в договора от \(year) за домашни любимци?")
+            XCTAssertEqual(hits.first?.documentName, "Договор \(year).pdf")
+        }
+        XCTAssertEqual(store.documents.map(KnowledgeBaseStore.searchableName).sorted(), ["Договор 2023", "Договор 2024"])
+    }
+
     func testAFolderThatIsGoneKeepsItsDocuments() async throws {
         try write("bread.txt", "Knead the dough for ten minutes.")
         await store.addWatchedFolder(folder)

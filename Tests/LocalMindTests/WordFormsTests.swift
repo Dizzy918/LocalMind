@@ -18,17 +18,43 @@ final class WordFormsTests: XCTestCase {
         }
     }
 
-    func testOtherFormsCountForLessAndOnlyWhenAsked() {
+    func testOtherFormsCountForLess() {
         let exact = UUID(), form = UUID(), other = UUID()
         let index = LexicalIndex(documents: [
             (form, "Срокът на договора е две години."),
             (exact, "Когато изтече договорът, пишете ни."),
             (other, "Котката яде в седем часа.")
         ])
-        XCTAssertEqual(Set(index.scores(for: "договорът").keys), [exact])
-        let scores = index.scores(for: "договорът", anyForm: true)
+        let scores = index.scores(for: "договорът")
         XCTAssertEqual(Set(scores.keys), [exact, form])
         XCTAssertGreaterThan(scores[exact] ?? 0, scores[form] ?? 0)
+    }
+
+    func testEnglishPluralsFindTheSingular() {
+        let invoice = UUID(), code = UUID()
+        let index = LexicalIndex(documents: [
+            (invoice, "Send the invoice to the accounting office."),
+            (code, "Error E4021 means the filter is full.")
+        ])
+        XCTAssertEqual(Set(index.scores(for: "Where do invoices go?").keys), [invoice])
+        XCTAssertEqual(index.scores(for: "What is E4022?"), [:], "codes have no other forms")
+    }
+
+    /// A form found once doesn't make an everyday word a rare one.
+    func testAWordAndItsFormsAreWeighedAsOne() {
+        let subject = UUID()
+        var documents = [(id: UUID(), text: "The figures figured in it."), (id: subject, text: "The figures for the boiler.")]
+        for index in 0..<20 { documents.append((UUID(), "The figures for quarter \(index).")) }
+        let ranking = LexicalIndex.ranking(of: LexicalIndex(documents: documents).scores(for: "figured boiler"))
+        XCTAssertEqual(ranking.first, subject)
+    }
+
+    func testArabicArticleIsLookedPast() {
+        XCTAssertEqual(LexicalIndex.tokenize("العقد والعقد بالعقد للعقد عقد"), ["عقد", "عقد", "عقد", "عقد", "عقد"])
+        XCTAssertEqual(LexicalIndex.tokenize("الله"), ["الله"], "too short to be a word without it")
+        let contract = UUID()
+        let index = LexicalIndex(documents: [(contract, "ينتهي العقد في شهر مايو."), (UUID(), "القطة تأكل في السابعة.")])
+        XCTAssertEqual(Set(index.scores(for: "متى ينتهي عقد الإيجار؟").keys), [contract])
     }
 
     func testQuestionWordsDontOutrankTheSubject() {
