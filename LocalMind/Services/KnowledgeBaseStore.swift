@@ -452,7 +452,13 @@ nonisolated enum DocumentImporter {
     /// English last: what a scan is most likely to be in.
     static func ocrLanguages(preferred: [String], supported: [String]) -> [String] {
         var result: [String] = []
-        for language in preferred + ["en-US"] {
+        // The region's own language too: on a Mac in English in Bulgaria
+        // ("en-BG") the paper is as likely to be in Bulgarian.
+        let regional = preferred.compactMap { language -> String? in
+            guard let region = Locale(identifier: language).region?.identifier else { return nil }
+            return Locale.Language(identifier: "und-\(region)").maximalIdentifier
+        }
+        for language in preferred + regional + ["en-US"] {
             // "zh-Hant-TW" is Vision's "zh-Hant"; "de-AT" reads as "de-DE".
             let code = language.prefix { $0 != "-" }
             // Vision has no Bulgarian, Serbian, Macedonian or Belarusian, and

@@ -22,23 +22,33 @@ final class ScannedDocumentTests: XCTestCase {
         // Or read with another that shares its alphabet.
         let withRussian = supported + ["ru-RU"]
         XCTAssertEqual(DocumentImporter.ocrLanguages(preferred: ["bg-BG", "en-BG"], supported: withRussian), ["ru-RU", "en-US"])
-        XCTAssertEqual(DocumentImporter.ocrLanguages(preferred: ["sr-Latn-RS"], supported: withRussian), ["en-US"])
+        // A Mac in English, in Bulgaria or Germany.
+        XCTAssertEqual(DocumentImporter.ocrLanguages(preferred: ["en-BG"], supported: withRussian), ["en-US", "ru-RU"])
+        XCTAssertEqual(DocumentImporter.ocrLanguages(preferred: ["en-DE"], supported: withRussian), ["en-US", "de-DE"])
     }
 
     func testAScanInBulgarianIsReadInItsOwnLetters() throws {
+        for preferred in [["bg-BG"], ["en-BG"]] {
+            let text = DocumentImporter.ocrText(from: try picture(of: "Договор за наем на апартамент"), preferred: preferred) ?? ""
+            XCTAssertTrue(text.contains("наем"), text)
+            XCTAssertTrue(text.contains("апартамент"), text)
+        }
+        // English stays English beside it.
+        let english = DocumentImporter.ocrText(from: try picture(of: "Rental contract for a house"), preferred: ["en-BG"])
+        XCTAssertEqual(english, "Rental contract for a house")
+    }
+
+    private func picture(of text: String) throws -> CGImage {
         let size = NSSize(width: 900, height: 200)
         let image = NSImage(size: size, flipped: false) { rect in
             NSColor.white.setFill()
             rect.fill()
-            ("Договор за наем на апартамент" as NSString).draw(
+            (text as NSString).draw(
                 at: NSPoint(x: 30, y: 80), withAttributes: [.font: NSFont.systemFont(ofSize: 44), .foregroundColor: NSColor.black]
             )
             return true
         }
-        let picture = try XCTUnwrap(image.cgImage(forProposedRect: nil, context: nil, hints: nil))
-        let text = DocumentImporter.ocrText(from: picture, preferred: ["bg-BG"]) ?? ""
-        XCTAssertTrue(text.contains("наем"), text)
-        XCTAssertTrue(text.contains("апартамент"), text)
+        return try XCTUnwrap(image.cgImage(forProposedRect: nil, context: nil, hints: nil))
     }
 
     func testAPageWithOnlyAStampLooksScanned() {
