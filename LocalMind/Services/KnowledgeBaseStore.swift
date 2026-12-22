@@ -338,7 +338,9 @@ nonisolated enum DocumentImporter {
                 $0.hasSuffix(".xhtml") || $0.hasSuffix(".html") || $0.hasSuffix(".htm") || $0.hasSuffix(".opf")
             }) ?? []
             let text = epubChapters(entries)
-                .compactMap { strippingMarkup($0, paragraphBreaks: ["</p>", "</P>", "<br/>", "<br>"]) }
+                // Without the head, whose title came first in each chapter.
+                .map { $0.replacingOccurrences(of: #"(?is)<head\b[^>]*>.*?</head\s*>"#, with: " ", options: .regularExpression) }
+                .compactMap { WebPageImporter.readableText(ofBody: $0) }
                 .joined(separator: "\n\n")
             return text.isEmpty ? nil : text
 

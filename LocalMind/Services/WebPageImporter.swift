@@ -269,10 +269,19 @@ nonisolated enum WebPageImporter {
             )
         }
         body = body.replacingOccurrences(of: #"(?is)<footer\b[^>]*>.*?</footer\s*>"#, with: " ", options: .regularExpression)
-        body = joiningWrappedLines(body)
+        return (title, readableText(ofBody: body))
+    }
+
+    /// The words of an HTML body, a line for each paragraph, heading, list
+    /// item and table row: a web page's, a book chapter's or an email's.
+    /// `separatesCells` is off for emails, laid out with tables.
+    static func readableText(ofBody html: String, separatesCells: Bool = true) -> String? {
+        var body = joiningWrappedLines(html)
         // A table's cells stay apart, as they do from a spreadsheet: "Basic
         // Free 1 user" didn't say what belonged to what.
-        body = body.replacingOccurrences(of: #"(?i)</t[dh]\s*>\s*(?=<t[dh]\b)"#, with: " | ", options: .regularExpression)
+        if separatesCells {
+            body = body.replacingOccurrences(of: #"(?i)</t[dh]\s*>\s*(?=<t[dh]\b)"#, with: " | ", options: .regularExpression)
+        }
         // Formatting inside a line doesn't split words, as the space left by
         // other tags would: "<b>H</b>2O" is H2O, and a link before a comma
         // keeps the comma. Links side by side are separate, though.
@@ -290,7 +299,7 @@ nonisolated enum WebPageImporter {
             with: "\n",
             options: .regularExpression
         )
-        return (title, DocumentImporter.strippingMarkup(body, paragraphBreaks: []))
+        return DocumentImporter.strippingMarkup(body, paragraphBreaks: [])
     }
 
     /// A line break in a page's source is only a space, unless it's in

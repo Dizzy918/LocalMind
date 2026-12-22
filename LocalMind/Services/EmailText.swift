@@ -130,9 +130,9 @@ nonisolated enum EmailText {
               let bytes = decodedBody(of: part) else { return nil }
         let decoded = decodedText(bytes, charset: parameters["charset"])
         let text = type == "text/html"
-            ? DocumentImporter.strippingMarkup(
-                decoded,
-                paragraphBreaks: ["</p>", "</P>", "<br>", "<br/>", "<br />", "<BR>", "</div>", "</DIV>", "</li>", "</tr>", "</h1>", "</h2>", "</h3>"]
+            ? WebPageImporter.readableText(
+                ofBody: decoded.replacingOccurrences(of: #"(?is)<(head|style|script)\b[^>]*>.*?</\1\s*>"#, with: " ", options: .regularExpression),
+                separatesCells: false
             )
             : decoded.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let text, !text.isEmpty else { return nil }

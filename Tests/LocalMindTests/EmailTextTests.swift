@@ -66,7 +66,7 @@ final class EmailTextTests: XCTestCase {
     }
 
     func testAnHTMLOnlyEmailIsReadAsText() {
-        let html = "<html><body><p>Hello &amp; welcome</p><p>Second</p></body></html>"
+        let html = "<html><body><h2>News</h2><p>Hello &amp; <b>welcome</b>,\nall</p><p>Second</p></body></html>"
         let email = """
         From: news@example.com
         Subject: Weekly
@@ -75,7 +75,7 @@ final class EmailTextTests: XCTestCase {
 
         \(Data(html.utf8).base64EncodedString(options: .lineLength64Characters))
         """
-        XCTAssertEqual(EmailText.text(from: Data(email.utf8)), "From: news@example.com\nSubject: Weekly\n\nHello & welcome\nSecond")
+        XCTAssertEqual(EmailText.text(from: Data(email.utf8)), "From: news@example.com\nSubject: Weekly\n\nNews\nHello & welcome, all\nSecond")
     }
 
     func testAForwardedMessageIsIncluded() {

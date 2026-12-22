@@ -200,11 +200,11 @@ final class DocumentFormatTests: XCTestCase {
             "OEBPS/content.opf": package,
             "OEBPS/nav.xhtml": "<html><body><p>Contents</p></body></html>",
             "OEBPS/Text/z intro.xhtml": "<html><body><p>Chapter one</p></body></html>",
-            "OEBPS/Text/a-end.xhtml": "<html><body><p>The end</p></body></html>",
+            "OEBPS/Text/a-end.xhtml": "<html><head><title>Book</title></head><body><h2>The end</h2><p>They lived on H<sub>2</sub>O\nand <i>bread</i>.</p></body></html>",
             "META-INF/container.xml": "<container/>",
         ])
 
-        XCTAssertEqual(DocumentImporter.extractText(from: url), "Chapter one\n\nThe end")
+        XCTAssertEqual(DocumentImporter.extractText(from: url), "Chapter one\n\nThe end\nThey lived on H2O and bread.")
     }
 
     func testPackagePathsResolveRelativeParts() {
