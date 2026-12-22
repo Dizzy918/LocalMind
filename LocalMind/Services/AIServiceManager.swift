@@ -582,7 +582,7 @@ final class AIServiceManager {
             assistantTurn.toolCalls = pending
             working.append(assistantTurn)
 
-            let marker = "\n\n_🔧 \(pending.map(\.name).joined(separator: ", "))_\n\n"
+            let marker = "\n\n_🔧 \(pending.map { MCPService.displayName(ofTool: $0.name) }.joined(separator: ", "))_\n\n"
             displayText += marker
             onDelta(marker)
 
