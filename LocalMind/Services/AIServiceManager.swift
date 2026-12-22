@@ -287,7 +287,11 @@ final class AIServiceManager {
         activationObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.searchPolls = 0 }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.searchPolls = 0
+                Task { await self.noticeModelChanges() }
+            }
         }
     }
     
@@ -767,6 +771,31 @@ final class AIServiceManager {
         case .appleFoundationModels, .none:
             break
         }
+    }
+
+    /// Picks up models pulled or removed outside the app (`ollama pull` in
+    /// Terminal, a download in LM Studio) on coming back to it. They were
+    /// missing from every model menu until the next launch or reconnect.
+    /// A server that doesn't answer leaves the list as it is.
+    private func noticeModelChanges() async {
+        guard activeRequests == 0, !isCheckingAvailability else { return }
+        switch currentBackend {
+        case .ollama:
+            guard let listed = try? await ollamaService.listModels(), currentBackend == .ollama,
+                  Self.hasChanged(from: availableModels.map(\.name), to: listed.map(\.name)) else { return }
+            await loadOllamaModels()
+        case .openAICompatible:
+            guard let service = openAIService, let listed = try? await service.listModels(),
+                  Self.hasChanged(from: availableOpenAIModels.map(\.id), to: listed.map(\.id)) else { return }
+            await loadOpenAIModels(service)
+        case .appleFoundationModels, .none:
+            break
+        }
+    }
+
+    /// Whether the models differ, in whatever order they're listed.
+    nonisolated static func hasChanged(from known: [String], to listed: [String]) -> Bool {
+        Set(known) != Set(listed)
     }
 
     // MARK: - Detection
