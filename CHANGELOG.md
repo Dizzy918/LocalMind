@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Suggested models are current ones: Qwen 3.5, Gemma 4 and Qwen 3.6 in place of Qwen 3 and Llama 3.2. The chat models all read pictures and use tools.
 - Ollama cloud models are marked wherever a model is picked, and a chat set to one says that what you send leaves this Mac
 - Settings → MCP Servers → Custom… → **Fill In from Clipboard** reads a server from the JSON, command or address copied from its instructions
 - Settings → Chat can put its rules and generation parameters back to their defaults; once moved, Top-P could not be handed back to the model

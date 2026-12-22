@@ -25,12 +25,11 @@ struct ModelManagerView: View {
 
     /// Common starter models, so pulling doesn't require knowing exact tags.
     private static let suggestedModels: [(name: String, blurb: String)] = [
-        ("llama3.2:3b", "Fast & small — great on 8 GB Macs"),
-        ("qwen3:8b", "Balanced default for chat"),
+        ("qwen3.5:4b", "Fast & small — great on 8 GB Macs"),
+        ("qwen3.5:9b", "Balanced default for chat; reads images"),
         ("qwen2.5-coder:7b", "Tuned for code"),
-        ("qwen3:14b", "Stronger reasoning, needs 16 GB+"),
-        ("gemma3:4b", "Reads images you attach; small and quick"),
-        ("qwen2.5vl:7b", "Vision — stronger at documents and screenshots"),
+        ("gemma4:12b", "Stronger, for 24 GB and up; reads images"),
+        ("qwen3.6:35b", "The most capable here, for 48 GB and up"),
         ("nomic-embed-text", "Embeddings for the knowledge base")
     ]
 
@@ -113,7 +112,7 @@ struct ModelManagerView: View {
 
             // Pull a new model
             HStack(spacing: AppTheme.Spacing.sm) {
-                TextField("Model to pull, e.g. qwen3:8b", text: $pullName)
+                TextField("Model to pull, e.g. qwen3.5:9b", text: $pullName)
                     .textFieldStyle(.roundedBorder)
                     .font(.caption)
                     .disabled(isPulling)

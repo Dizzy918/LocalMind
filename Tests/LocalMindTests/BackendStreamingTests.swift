@@ -510,7 +510,8 @@ final class VisionModelHeuristicTests: XCTestCase {
 
     func testKnownVisionFamiliesAreRecognised() {
         for model in ["llava:13b", "llama3.2-vision:11b", "gemma3:12b", "qwen2.5vl:7b", "minicpm-v:8b",
-                      "moondream:latest", "Qwen2.5-VL-7B-Instruct", "qwen3-vl:8b", "granite3.2-vision"] {
+                      "moondream:latest", "Qwen2.5-VL-7B-Instruct", "qwen3-vl:8b", "granite3.2-vision",
+                      "qwen3.5:9b", "gemma4:12b"] {
             XCTAssertTrue(AIServiceManager.modelLikelySupportsImages(model), model)
         }
     }

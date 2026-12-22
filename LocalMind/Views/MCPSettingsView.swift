@@ -30,7 +30,7 @@ struct MCPSettingsView: View {
                 approvalControls
 
                 if !mcpService.allConfigs.isEmpty, let model = aiManager.selectedModelWithoutTools {
-                    Label("\(model) can't use tools, so your chats with it won't. Choose a model that can, such as qwen3:8b, in Settings → Providers.",
+                    Label("\(model) can't use tools, so your chats with it won't. Choose a model that can, such as qwen3.5:9b, in Settings → Providers.",
                           systemImage: "exclamationmark.triangle")
                         .font(AppTheme.Typography.captionSecondary)
                         .foregroundStyle(.secondary)

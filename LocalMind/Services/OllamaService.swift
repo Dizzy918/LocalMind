@@ -25,7 +25,7 @@ actor OllamaService: AIServiceProtocol {
     private func noteNoTools(_ model: String) { modelsWithoutTools.insert(model) }
     func offersTools(to model: String?) async -> Bool { canUseTools(model ?? selectedModel) }
 
-    init(baseURL: URL = URL(string: "http://localhost:11434")!, model: String = "qwen3:8b") {
+    init(baseURL: URL = URL(string: "http://localhost:11434")!, model: String = "qwen3.5:9b") {
         self.baseURL = baseURL
         self.selectedModel = model
     }

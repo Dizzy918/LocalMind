@@ -1369,7 +1369,7 @@ struct ChatView: View {
                                     .foregroundStyle(AppTheme.Colors.textSecondary)
                             }
                             if !isVisionCompatible {
-                                Text("This model may not read images. Try gemma3, qwen2.5vl or llava.")
+                                Text("This model may not read images. Try qwen3.5 or gemma4.")
                                     .font(AppTheme.Typography.captionSecondary)
                                     .foregroundStyle(AppTheme.Colors.accentOrange)
                             }

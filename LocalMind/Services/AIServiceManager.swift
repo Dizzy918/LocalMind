@@ -301,7 +301,7 @@ final class AIServiceManager {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         aiParameters = Self.storedParameters(from: defaults)
-        selectedOllamaModel = defaults.string(forKey: "selectedOllamaModel") ?? "qwen3:8b"
+        selectedOllamaModel = defaults.string(forKey: "selectedOllamaModel") ?? "qwen3.5:9b"
         openAIServerURL = defaults.string(forKey: "openAIServerURL") ?? "http://localhost:1234"
         selectedOpenAIModel = defaults.string(forKey: "selectedOpenAIModel") ?? "default"
         selectedPresetID = defaults.string(forKey: "selectedPresetID") ?? "lmstudio"
@@ -1125,6 +1125,7 @@ final class AIServiceManager {
         let name = model.lowercased()
         let markers = [
             "llava", "vision", "-vl", "vl:", "qwen2.5vl", "qwen3vl", "gemma3", "gemma-3",
+            "qwen3.5", "qwen3.6", "qwen3.8", "qwen4", "gemma4", "gemma-4",
             "minicpm-v", "moondream", "llama4", "mistral-small3.1", "mistral-small3.2",
             "pixtral", "internvl", "cogvlm", "smolvlm", "bakllava", "granite3.2-vision"
         ]

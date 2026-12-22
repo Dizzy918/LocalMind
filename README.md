@@ -154,23 +154,22 @@ brew install ollama
 ollama serve
 
 # Pull a model (in another terminal)
-ollama pull qwen3:8b
+ollama pull qwen3.5:9b
 ```
 
 **Recommended models by use case:**
 
 | Use case | Model | Size | Notes |
 |----------|-------|------|-------|
-| General chat (balanced) | `qwen3:8b` | ~5 GB | Default. Fast, smart, great for most tasks |
-| Faster, smaller | `llama3.2:3b` | ~2 GB | Quick on lower-end Macs |
+| General chat (balanced) | `qwen3.5:9b` | ~7 GB | Default. Good at most tasks, reads images, uses tools |
+| Faster, smaller | `qwen3.5:4b` | ~4 GB | Quick on lower-end Macs |
 | Coding | `qwen2.5-coder:7b` | ~4.5 GB | Specifically tuned for code |
-| Strong reasoning | `qwen3:14b` | ~9 GB | Slower but more capable |
-| Vision (images) | `gemma3:4b` | ~3.3 GB | Reads images as well as chatting |
-| Highest quality | `qwen3:32b` | ~20 GB | Needs M2 Pro / M3 Pro+ with 32 GB+ RAM |
+| More capable | `gemma4:12b` | ~8 GB | Slower, for 24 GB+ RAM |
+| Highest quality | `qwen3.6:35b` | ~23 GB | Needs a Pro, Max or Ultra chip with 48 GB+ RAM |
 
 Hardware guidance:
-- **8 GB RAM**: stick to 3B–4B models (`llama3.2:3b`, `phi3:mini`)
-- **16 GB RAM**: 7B–8B models work comfortably
+- **8 GB RAM**: stick to 3B–4B models (`qwen3.5:4b`, `llama3.2:3b`)
+- **16 GB RAM**: 7B–9B models work comfortably
 - **32 GB RAM**: can run 14B–20B models
 - **64 GB+ RAM**: 32B–70B models become viable
 
@@ -205,16 +204,16 @@ Point LocalMind at the server's base URL in Settings → Providers.
 
 ### Vision (Image Analysis) Setup
 
-To analyze images, you need a vision-capable model:
+To analyze images, you need a vision-capable model. The ones recommended above all are, apart from the coding one:
 
 ```bash
-ollama pull gemma3:4b
-# or, stronger at documents and screenshots:
-ollama pull qwen2.5vl:7b
+ollama pull qwen3.5:9b
+# or, on a Mac with less memory:
+ollama pull qwen3.5:4b
 ```
 
 Then in LocalMind:
-1. Click the sidebar model picker, select `gemma3:4b`
+1. Click the sidebar model picker, select it
 2. Drag an image into the chat (or paste with `Cmd + V`)
 3. Ask a question about the image
 

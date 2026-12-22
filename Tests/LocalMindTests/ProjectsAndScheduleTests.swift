@@ -297,22 +297,22 @@ final class PipelinePersistenceTests: XCTestCase {
 final class ModelRecommenderTests: XCTestCase {
 
     func testTiersScaleWithMemory() {
-        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 8).modelID, "qwen3:4b")
-        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 16).modelID, "qwen3:8b")
-        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 32).modelID, "qwen3:14b")
-        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 64).modelID, "qwen3:32b")
-        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 128).modelID, "qwen3:32b")
+        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 8).modelID, "qwen3.5:4b")
+        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 16).modelID, "qwen3.5:9b")
+        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 32).modelID, "gemma4:12b")
+        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 64).modelID, "qwen3.6:35b")
+        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 128).modelID, "qwen3.6:35b")
     }
 
     func testBoundariesFavorTheSmallerModel() {
-        // At exactly the cutoff, recommend the tier above (12 GB → 8b tier,
-        // not the 4b one) — the ranges are [..<12, ..<24, ..<48, 48+].
-        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 11).modelID, "qwen3:4b")
-        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 12).modelID, "qwen3:8b")
-        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 23).modelID, "qwen3:8b")
-        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 24).modelID, "qwen3:14b")
-        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 47).modelID, "qwen3:14b")
-        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 48).modelID, "qwen3:32b")
+        // At exactly the cutoff, recommend the tier above (16 GB → 9b tier,
+        // not the 4b one) — the ranges are [..<16, ..<24, ..<48, 48+].
+        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 15).modelID, "qwen3.5:4b")
+        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 16).modelID, "qwen3.5:9b")
+        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 23).modelID, "qwen3.5:9b")
+        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 24).modelID, "gemma4:12b")
+        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 47).modelID, "gemma4:12b")
+        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 48).modelID, "qwen3.6:35b")
     }
 
     func testReasonMentionsInstalledMemory() {
@@ -343,15 +343,15 @@ final class ModelRecommenderTests: XCTestCase {
 
     func testTheProcessorCapsTheModel() {
         // Intel runs on the CPU: small, whatever the memory.
-        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 64, processor: .intel).modelID, "qwen3:4b")
+        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 64, processor: .intel).modelID, "qwen3.5:4b")
         // A base chip with room for more still gets the quick model.
-        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 24, processor: .appleSiliconBase).modelID, "qwen3:8b")
-        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 32, processor: .appleSiliconBase).modelID, "qwen3:8b")
-        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 8, processor: .appleSiliconBase).modelID, "qwen3:4b")
-        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 16, processor: .appleSiliconBase).modelID, "qwen3:8b")
+        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 24, processor: .appleSiliconBase).modelID, "qwen3.5:9b")
+        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 32, processor: .appleSiliconBase).modelID, "qwen3.5:9b")
+        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 8, processor: .appleSiliconBase).modelID, "qwen3.5:4b")
+        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 16, processor: .appleSiliconBase).modelID, "qwen3.5:9b")
         // Pro and up follow memory.
-        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 32, processor: .appleSiliconPro).modelID, "qwen3:14b")
-        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 64, processor: .appleSiliconPro).modelID, "qwen3:32b")
+        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 32, processor: .appleSiliconPro).modelID, "gemma4:12b")
+        XCTAssertEqual(ModelRecommender.recommendation(forMemoryGB: 64, processor: .appleSiliconPro).modelID, "qwen3.6:35b")
     }
 }
 
