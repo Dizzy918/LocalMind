@@ -2170,8 +2170,9 @@ struct ChatView: View {
             && historyOffset <= userMessages.count
             && ComposerAttachment.message(text: inputText, attachments: pendingAttachments)
                 == userMessages[userMessages.count - historyOffset].content
+            && attachedImages == userMessages[userMessages.count - historyOffset].images
         // Files waiting as chips count as a draft: recalling would drop them.
-        let isEmpty = inputText.isEmpty && pendingAttachments.isEmpty
+        let isEmpty = inputText.isEmpty && pendingAttachments.isEmpty && attachedImages.isEmpty
         guard isInputFocused, !userMessages.isEmpty, isEmpty || showingRecalled else {
             #if os(macOS)
             let movement = up ? #selector(NSResponder.moveUp(_:)) : #selector(NSResponder.moveDown(_:))
@@ -2185,23 +2186,28 @@ struct ChatView: View {
         if up {
             if historyOffset < userMessages.count {
                 historyOffset += 1
-                recall(userMessages[userMessages.count - historyOffset].content)
+                recall(userMessages[userMessages.count - historyOffset])
             }
         } else {
             if historyOffset > 1 {
                 historyOffset -= 1
-                recall(userMessages[userMessages.count - historyOffset].content)
+                recall(userMessages[userMessages.count - historyOffset])
             } else if historyOffset == 1 {
                 historyOffset = 0
                 inputText = ""
                 pendingAttachments = []
+                attachedImages = []
             }
         }
     }
 
     /// A sent prompt back in the message box, its files back as chips.
-    private func recall(_ content: String) {
-        let parts = ComposerAttachment.split(content)
+    /// With its pictures: sent again without them, "what's this?" was asked
+    /// about nothing.
+    private func recall(_ message: ChatMessage) {
+        let parts = ComposerAttachment.split(message.content)
+        attachedImages = message.images
+        hasTooManyPictures = false
         inputText = parts.text
         pendingAttachments = parts.attachments
     }
