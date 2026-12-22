@@ -55,7 +55,19 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
     override init() {
         super.init()
         synthesizer.delegate = self
-        speechRecognizer = SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
+        chooseRecognizer()
+    }
+
+    /// Takes up the dictation language, as set in Settings or by the Mac's
+    /// own languages, when it isn't the one in use.
+    private func chooseRecognizer() {
+        let language = DictationLanguage.resolve(
+            chosen: UserDefaults.standard.string(forKey: DictationLanguage.key) ?? "",
+            preferred: Locale.preferredLanguages,
+            supported: SFSpeechRecognizer.supportedLocales().map(\.identifier)
+        )
+        if let current = speechRecognizer, DictationLanguage.standard(current.locale.identifier) == language { return }
+        speechRecognizer = SFSpeechRecognizer(locale: Locale(identifier: language))
         speechRecognizer?.delegate = self
     }
 
@@ -305,6 +317,7 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
 
     private func startRecording() {
         cleanupAudioEngine()
+        chooseRecognizer()
 
         guard let speechRecognizer = speechRecognizer else {
             errorMessage = "Speech recognizer could not be created for your locale."
@@ -467,7 +480,7 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
 
     nonisolated static func noOnDeviceRecognitionMessage(for locale: Locale) -> String {
         let language = Locale.current.localizedString(forIdentifier: locale.identifier) ?? locale.identifier
-        return "This Mac can't recognise \(language) speech on-device, and LocalMind won't send your voice to Apple's servers. Turn on Dictation for \(language) in System Settings → Keyboard so macOS downloads it, then try again."
+        return "This Mac can't recognise \(language) speech on-device, and LocalMind won't send your voice to Apple's servers. Turn on Dictation for \(language) in System Settings → Keyboard so macOS downloads it, then try again, or choose another dictation language in Settings → General."
     }
 
     // MARK: - SFSpeechRecognizerDelegate

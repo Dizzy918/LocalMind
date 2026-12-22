@@ -5,6 +5,7 @@
 //  Created by Radoslav Slavov on 20.06.26.
 //
 
+import Speech
 import SwiftUI
 import UniformTypeIdentifiers
 import AppKit
@@ -38,6 +39,11 @@ struct SettingsView: View {
     @AppStorage(AppLayout.storageKey) private var layoutRaw: String = AppLayout.classic.rawValue
     @AppStorage("bubbleWindowAlwaysOnTop") private var bubbleWindowAlwaysOnTop: Bool = false
     @AppStorage("autoReadResponses") private var autoReadResponses: Bool = false
+    @AppStorage(DictationLanguage.key) private var dictationLanguage = ""
+    private static let dictationLanguages = SFSpeechRecognizer.supportedLocales()
+        .map { DictationLanguage.standard($0.identifier) }
+        .map { (id: $0, name: DictationLanguage.name(of: $0)) }
+        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     @AppStorage(AnswerNotifier.enabledKey) private var notifyWhenAnswerReady: Bool = true
     @AppStorage(UpdaterService.automaticChecksKey) private var automaticUpdateChecks: Bool = false
     @AppStorage("enableGlobalShortcut") private var enableGlobalShortcut: Bool = false
@@ -196,6 +202,13 @@ struct SettingsView: View {
             
             Section("Voice") {
                 Toggle("Auto-read AI Responses", isOn: $autoReadResponses)
+                Picker("Dictation language", selection: $dictationLanguage) {
+                    Text("Automatic").tag("")
+                    ForEach(Self.dictationLanguages, id: \.id) { language in
+                        Text(language.name).tag(language.id)
+                    }
+                }
+                .help("What dictation and Voice Mode listen for. Automatic goes by the languages in System Settings → General → Language & Region.")
             }
 
             Section("Notifications") {

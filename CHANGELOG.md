@@ -132,6 +132,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Dictation and Voice Mode listen in the language your Mac is set to; they always listened in English on a Mac set to German or French. Another can be chosen in Settings → General → Voice.
 - The context window is chosen for your Mac: 8K tokens with 16 GB of memory, up to 32K on larger Pro, Max and Ultra Macs. It was 4K for everyone, too little for long chats and documents. A size you picked yourself is kept (Settings → Chat).
 - Long chats answer sooner. Once a chat was longer than what is sent, its start changed with every question, so the model read all of it again and its summary was rewritten each time; now that happens every few questions instead. Up to 20 past messages are sent by default, not 10.
 - The menu bar icon turns dark on a light menu bar, like the ones beside it. It was always white, and hard to see there.
