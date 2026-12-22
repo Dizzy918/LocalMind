@@ -336,6 +336,39 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertEqual(last?.modelUsed, "some-model", "a stopped answer still says which model wrote it")
     }
 
+    func testAStoppedAnswerIsSavedWithoutToolMarkers() async {
+        mock.chunks = ["Checking.\n\n_🔧 get_time_\n\nIt's "] + Array(repeating: "noon ", count: 100)
+        mock.chunkDelayNanos = 20_000_000
+
+        let conversation = makeConversation()
+        generationService.start(conversationID: conversation.id)
+        await waitForFirstText(conversation.id)
+        generationService.stop(conversationID: conversation.id)
+
+        let last = storedConversation(conversation.id)?.messages.last
+        XCTAssertTrue(last?.wasStopped ?? false)
+        XCTAssertTrue(last?.content.hasPrefix("Checking.\n\nIt's") ?? false, last?.content ?? "nothing saved")
+    }
+
+    func testQuestionsAndAnswersTakeTurns() {
+        let picture = Data([1])
+        func user(_ text: String, _ image: Data? = nil) -> ChatMessage { ChatMessage(role: .user, content: text, imageData: image) }
+        func assistant(_ text: String) -> ChatMessage { ChatMessage(role: .assistant, content: text) }
+
+        // The answer to "One" failed, and the one to "Two" was stopped.
+        let turns = ChatGenerationService.takingTurns([user("One", picture), user("Two"), assistant(" "), user("Three"), assistant("Four"), user("Five")])
+        XCTAssertEqual(turns.map(\.content), ["One\n\nTwo\n\nThree", "Four", "Five"])
+        XCTAssertEqual(turns.map(\.imageData), [picture, nil, nil])
+        XCTAssertEqual(ChatGenerationService.takingTurns([user("One", picture), user("Two", picture)]).count, 2)
+
+        // Cut to what fits, the chat still opens with a question; one that
+        // began with an answer keeps it.
+        let cut = ChatGenerationService.startingAtAQuestion(([assistant("Old"), user("New")], 3))
+        XCTAssertEqual(cut.included.map(\.content), ["New"])
+        XCTAssertEqual(cut.excludedCount, 4)
+        XCTAssertEqual(ChatGenerationService.startingAtAQuestion(([assistant("Hi"), user("Hello")], 0)).included.count, 2)
+    }
+
     func testAConnectionLostPartWayKeepsWhatWasWritten() async {
         mock.chunks = ["The first ", "half"]
         mock.errorAfterChunks = AIServiceError.serverError("boom")
@@ -410,7 +443,7 @@ final class ChatGenerationServiceTests: XCTestCase {
 
         let sent = mock.streamCalls.last?.messageContents ?? []
         XCTAssertEqual(sent.filter { $0.hasPrefix("⚠️") }, [])
-        XCTAssertEqual(sent.suffix(2), ["First question", "Second question"])
+        XCTAssertEqual(sent.last, "First question\n\nSecond question", "one turn, as some chat templates insist")
         XCTAssertEqual(storedConversation(conversation.id)?.messages.last?.isFailureNotice, false)
     }
 
@@ -1066,6 +1099,12 @@ final class AgentRouterTests: XCTestCase {
         // Cut off mid-thought: a name it was only considering isn't a choice.
         let reply = "<think>Researcher? Or maybe Writer"
         XCTAssertNil(AgentRouter.match(reply: reply, agents: agents))
+    }
+
+    func testANameInsideAnotherIsNotTheOneMeant() {
+        let agents = self.agents + [Agent(name: "Copywriter", tagline: "Sells", systemPrompt: "c")]
+        XCTAssertEqual(AgentRouter.match(reply: "The Copywriter.", agents: agents)?.name, "Copywriter")
+        XCTAssertEqual(AgentRouter.match(reply: "Writer, not a decoder", agents: agents)?.name, "Writer")
     }
 
     func testNoMatchReturnsNil() {

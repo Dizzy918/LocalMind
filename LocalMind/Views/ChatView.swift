@@ -3047,7 +3047,7 @@ struct ModelCompareView: View {
             defer { aiManager.endRequest() }
             do {
                 for try await chunk in service.streamChat(
-                    messages: prepared.messages,
+                    messages: ChatGenerationService.takingTurns(prepared.messages),
                     systemPrompt: prepared.systemPrompt,
                     modelOverride: model,
                     parameters: prepared.parameters,

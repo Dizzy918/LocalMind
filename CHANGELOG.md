@@ -123,6 +123,9 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Gemma and Mistral models on LM Studio or llama.cpp could refuse every message in a chat once it grew past what's sent to the model, or after one answer had failed
+- An answer stopped after a tool ran was saved with its "🔧" line, which the model then copied in later answers
+- Automatic agent choice could pick "Writer" when the model had said "Copywriter"
 - With nobody signed in, the menu bar panel and the bubble still took questions, and the chats went to whoever signed in next; they ask you to sign in first
 - With tabs, a new chat's tab was missing after a relaunch unless you had switched tabs since
 - Settings → Usage left open while switching profiles showed the last profile's numbers

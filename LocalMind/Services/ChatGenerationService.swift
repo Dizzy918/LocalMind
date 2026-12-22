@@ -44,13 +44,28 @@ nonisolated enum AgentRouter {
             return exact
         }
 
-        return agents
-            .compactMap { agent -> (agent: Agent, position: String.Index)? in
-                guard let range = cleaned.range(of: agent.name.lowercased(), options: .backwards) else { return nil }
-                return (agent, range.lowerBound)
+        // By where the name ends, the longer of two that end together: in
+        // "The Copywriter." both "Copywriter" and "Writer" are found, and
+        // "Writer", starting later, used to win.
+        var best: (agent: Agent, end: String.Index, isWord: Bool)?
+        for agent in agents {
+            let name = agent.name.lowercased()
+            guard !name.isEmpty, let range = cleaned.range(of: name, options: .backwards) else { continue }
+            let isWord = !(range.lowerBound > cleaned.startIndex && cleaned[cleaned.index(before: range.lowerBound)].isLetter)
+                && !(range.upperBound < cleaned.endIndex && cleaned[range.upperBound].isLetter)
+            guard let current = best else {
+                best = (agent, range.upperBound, isWord)
+                continue
             }
-            .max { $0.position < $1.position }?
-            .agent
+            // A name on its own over one found inside another word.
+            if isWord != current.isWord {
+                if isWord { best = (agent, range.upperBound, isWord) }
+            } else if range.upperBound > current.end
+                || (range.upperBound == current.end && name.count > current.agent.name.count) {
+                best = (agent, range.upperBound, isWord)
+            }
+        }
+        return best?.agent
     }
 }
 
@@ -276,7 +291,10 @@ final class ChatGenerationService {
         if let state = live[conversationID],
            case let split = (liveText[conversationID] ?? "").separatingThinkBlocks, !split.answer.isEmpty,
            var conversation = dataStore.conversations.first(where: { $0.id == conversationID }) {
-            var partial = ChatMessage(role: .assistant, content: split.answer + ChatMessage.stoppedMarker)
+            // Without the "🔧 name" lines, as a finished answer is saved: the
+            // model read them back as its own words and wrote more like them
+            // instead of calling the tool.
+            var partial = ChatMessage(role: .assistant, content: Self.withoutToolMarkers(split.answer) + ChatMessage.stoppedMarker)
             partial.details = state.details
             partial.reasoning = split.reasoning
             partial.agentName = state.agentName
@@ -429,7 +447,8 @@ final class ChatGenerationService {
         let messages = dataStore.conversations.first { $0.id == id }?.messages ?? []
         let asked = messages.firstIndex { $0.id == questionID } ?? messages.endIndex
         let reply = messages[asked...].last { $0.role == .assistant }
-        let answer = reply?.content ?? ""
+        // Stopped in the app, what it had written, without the note.
+        let answer = reply?.forModel.content ?? ""
 
         // The pipeline reports failures as an assistant message rather than by
         // throwing, so an automation caller has to be told it actually failed
@@ -590,11 +609,11 @@ final class ChatGenerationService {
             512,
             (effectiveParameters.contextLength ?? 4096) - TokenEstimator.estimate(systemPrompt) - toolTokens - 1024
         )
-        let selection = Self.selectContext(
+        let selection = Self.startingAtAQuestion(Self.selectContext(
             messages: conversation.messages,
             maxMessages: maxMessages,
             tokenBudget: tokenBudget
-        )
+        ))
         // Failure notices are for the user, not part of the conversation.
         let recentMessages = selection.included.filter { !$0.isFailureNotice }.map(\.forModel)
 
@@ -703,6 +722,7 @@ final class ChatGenerationService {
         if service.backend == aiManager.currentBackend, aiManager.isKnownNotToSeePictures(effectiveModel) {
             request.messages = Self.withoutEarlierPictures(request.messages)
         }
+        request.messages = Self.takingTurns(request.messages)
         let retrievedSources = request.sources
 
         live[conversationID]?.details.modelUsed = effectiveModel ?? aiManager.defaultModelLabel(for: service.backend)
@@ -925,6 +945,43 @@ final class ChatGenerationService {
             usedTokens += cost
         }
         return (included, messages.count - included.count)
+    }
+
+    /// The selection without answers whose question didn't fit; they go to
+    /// the summary with it. Gemma's and Mistral's chat templates refuse a
+    /// chat that opens with an answer, so on LM Studio or llama.cpp every
+    /// message failed once a chat was longer than what's sent.
+    nonisolated static func startingAtAQuestion(
+        _ selection: (included: [ChatMessage], excludedCount: Int)
+    ) -> (included: [ChatMessage], excludedCount: Int) {
+        guard selection.excludedCount > 0,
+              let question = selection.included.firstIndex(where: { $0.role == .user }) else { return selection }
+        return (Array(selection.included[question...]), selection.excludedCount + question)
+    }
+
+    /// `messages` with neighbours of the same role put together as one turn,
+    /// and without turns that say nothing. The same templates want questions
+    /// and answers to take turns: after an answer that failed, or was stopped
+    /// before it began, the next question followed the last one, and it and
+    /// everything after it failed too. Two questions with a picture each stay
+    /// apart, as a message holds one.
+    nonisolated static func takingTurns(_ messages: [ChatMessage]) -> [ChatMessage] {
+        var turns: [ChatMessage] = []
+        for message in messages {
+            let saysNothing = message.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            if message.role == .assistant, saysNothing { continue }
+            guard let last = turns.last, last.role == message.role,
+                  message.role == .user || message.role == .assistant,
+                  last.imageData == nil || message.imageData == nil else {
+                turns.append(message)
+                continue
+            }
+            var joined = message
+            joined.content = last.content + "\n\n" + message.content
+            joined.imageData = message.imageData ?? last.imageData
+            turns[turns.count - 1] = joined
+        }
+        return turns
     }
 
     /// `messages` with a note in place of each picture before the latest
