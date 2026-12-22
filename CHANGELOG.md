@@ -130,6 +130,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Long chats with llama.cpp or vLLM are fitted to how much the model was started with, as they already were with LM Studio. They used to be sent whole and refused. llama.cpp models that can't take pictures now say so before you send one.
 - With Apple Intelligence, chats and documents are fitted to the context size macOS reports instead of always 4,096 tokens
 - LM Studio is asked about its models where it lists them since version 0.4, so LocalMind keeps knowing which are loaded, how long a chat they take and which see pictures
 - A tool server that stops while starting says why: a Node.js too old for it, a package that does not exist, or the error it wrote, instead of always blaming the package name

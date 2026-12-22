@@ -154,6 +154,7 @@ actor OpenAICompatibleService: AIServiceProtocol {
         }
 
         let modelsResponse = try JSONDecoder().decode(OpenAIModelsResponse.self, from: data)
+        listedDetails = ServerListedModel.listing(from: data)
         return modelsResponse.data
     }
 
@@ -176,7 +177,41 @@ actor OpenAICompatibleService: AIServiceProtocol {
     /// Asked for at the address LM Studio has it since 0.4, `/api/v1/models`,
     /// and otherwise at the beta one from before, `/api/v0/models`, which its
     /// documentation no longer mentions.
+    ///
+    /// Other servers say some of the same in the standard listing: llama.cpp
+    /// and vLLM how much a model reads at once, llama.cpp also whether it
+    /// takes pictures. That went unread, so a long chat was sent to them
+    /// whole and refused.
     func nativeModelListing() async -> [LMStudioModel]? {
+        if let listing = await lmStudioListing() { return listing }
+        // LM Studio itself, just not answering now.
+        guard nativeListingPath == nil else { return nil }
+        return await detailsFromStandardListing()
+    }
+
+    /// What the standard listing says beyond names; nil if nothing. Asked
+    /// for anew on the local network, where a model can be loaded again with
+    /// another size. Hosted services list hundreds of models that don't
+    /// change from one message to the next.
+    private func detailsFromStandardListing() async -> [LMStudioModel]? {
+        if let host = baseURL.host, !WebPageImporter.isOnLocalNetwork(host), let listedDetails {
+            return listedDetails.isEmpty ? nil : listedDetails
+        }
+        // A server that said nothing more the first time never will.
+        if let listedDetails, listedDetails.isEmpty { return nil }
+        var request = Self.request("v1/models", baseURL: baseURL, apiKey: apiKey)
+        request.timeoutInterval = 3
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        let details = ServerListedModel.listing(from: data)
+        listedDetails = details
+        return details.isEmpty ? nil : details
+    }
+
+    /// The last standard listing's details; empty when it had none.
+    private var listedDetails: [LMStudioModel]?
+
+    private func lmStudioListing() async -> [LMStudioModel]? {
         guard !lacksNativeListing else { return nil }
         var missing = 0
         for path in nativeListingPath.map({ [$0] }) ?? Self.nativeListingPaths {
@@ -722,14 +757,75 @@ nonisolated struct LMStudioModel: Decodable, Sendable {
         return (try? decoder.decode(LMStudioModelsResponse.self, from: data))?.data
     }
 
-    /// Each loaded model's context size, by id.
+    /// Each model's context size, by id: LM Studio's once it's loaded. The
+    /// others say beforehand what it will be.
     static func windows(in listing: [LMStudioModel]) -> [String: Int] {
         var windows: [String: Int] = [:]
-        for model in listing where model.state == "loaded" {
+        for model in listing where model.state != "not-loaded" {
             if let size = model.loadedContextLength, size > 0 { windows[model.id] = size }
         }
         return windows
     }
+}
+
+/// What servers other than LM Studio add to an entry of `/v1/models`. Read
+/// field by field: they have no standard, and one in an unexpected form
+/// shouldn't cost the others.
+nonisolated struct ServerListedModel: Decodable, Sendable {
+    let id: String
+    let window: Int?
+    let kind: String?
+    let isLoaded: Bool
+
+    private nonisolated struct Key: CodingKey {
+        let stringValue: String
+        var intValue: Int? { nil }
+        init(_ name: String) { stringValue = name }
+        init?(stringValue: String) { self.init(stringValue) }
+        init?(intValue: Int) { nil }
+    }
+
+    init(from decoder: Decoder) throws {
+        let entry = try decoder.container(keyedBy: Key.self)
+        id = try entry.decode(String.self, forKey: Key("id"))
+
+        // llama.cpp puts it under "meta" for the model it runs, and beside
+        // the name for the ones it can load; vLLM calls it max_model_len.
+        // Never "n_ctx_train", which is what the model could read, not what
+        // it was started with.
+        let meta = try? entry.nestedContainer(keyedBy: Key.self, forKey: Key("meta"))
+        let sizes = [try? meta?.decode(Int.self, forKey: Key("n_ctx"))]
+            + ["context_length", "max_model_len", "context_window"].map { try? entry.decode(Int.self, forKey: Key($0)) }
+        window = sizes.compactMap { $0 }.first { $0 > 0 }
+
+        let architecture = try? entry.nestedContainer(keyedBy: Key.self, forKey: Key("architecture"))
+        let reads = try? architecture?.decode([String].self, forKey: Key("input_modalities"))
+        let writes = try? architecture?.decode([String].self, forKey: Key("output_modalities"))
+        if AIServiceManager.modelLikelyEmbeds(id) {
+            kind = "embeddings"
+        } else if let writes, !writes.isEmpty, !writes.contains("text") {
+            // Speech or decisions: listed, but it can't chat.
+            kind = "decision"
+        } else {
+            kind = reads.map { $0.contains("image") ? "vlm" : "llm" }
+        }
+
+        let status = try? entry.nestedContainer(keyedBy: Key.self, forKey: Key("status"))
+        let state = try? status?.decode(String.self, forKey: Key("value"))
+        isLoaded = state.map { $0 == "loaded" || $0 == "sleeping" } ?? (meta != nil)
+    }
+
+    /// The entries that say more than a name, in LM Studio's terms.
+    static func listing(from data: Data) -> [LMStudioModel] {
+        guard let models = (try? JSONDecoder().decode(Listing.self, from: data))?.data else { return [] }
+        guard models.contains(where: { $0.window != nil || ($0.kind != nil && $0.kind != "embeddings") }) else { return [] }
+        return models.map {
+            LMStudioModel(id: $0.id, type: $0.kind, state: $0.isLoaded ? "loaded" : nil,
+                          capabilities: nil, loadedContextLength: $0.window)
+        }
+    }
+
+    private nonisolated struct Listing: Decodable { let data: [ServerListedModel] }
 }
 
 nonisolated struct LMStudioModelsResponse: Decodable, Sendable {

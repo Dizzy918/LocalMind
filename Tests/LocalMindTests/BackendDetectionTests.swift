@@ -224,6 +224,63 @@ final class BackendDetectionTests: XCTestCase {
         XCTAssertFalse(manager.supportsVision(model: "idle"))
     }
 
+    /// llama.cpp and vLLM say in the standard listing how much a model reads
+    /// at once. It went unread, so long chats were sent whole and refused.
+    func testTheStandardListingsDetailsAreRead() async throws {
+        let listing = ScriptedListing(#"""
+        {"object":"list","models":[{"name":"x"}],"data":[
+          {"id":"spare","object":"model","status":{"value":"unloaded"},"context_length":16384,
+           "architecture":{"input_modalities":["text"],"output_modalities":["text"]}},
+          {"id":"gemma","object":"model","status":{"value":"loaded","args":[]},"context_length":8192,
+           "architecture":{"input_modalities":["text","image"],"output_modalities":["text"]}},
+          {"id":"judge","status":{"value":"loaded"},"architecture":{"input_modalities":["text"],"output_modalities":["decisions"]}},
+          {"id":"bge-m3","status":{"value":"loaded"},"architecture":{"input_modalities":["text"],"output_modalities":["text"]}}
+        ]}
+        """#)
+        let server = try ScriptedHTTPServer { path in
+            path == "/v1/models"
+                ? ScriptedHTTPServer.json(listing.json)
+                : ScriptedHTTPServer.json(#"{"error":{"code":404,"message":"File Not Found"}}"#, status: 404)
+        }
+        try server.start()
+        servers.append(server)
+        defaults.set(server.baseURL.absoluteString, forKey: "openAIServerURL")
+        defaults.set("gone", forKey: "selectedOpenAIModel")
+        let manager = AIServiceManager(defaults: defaults)
+        await manager.detectAndConnect()
+
+        XCTAssertEqual(manager.selectedOpenAIModel, "gemma", "the one that's loaded")
+        XCTAssertEqual(manager.contextWindow, 8192)
+        XCTAssertEqual(manager.contextWindow(of: "spare"), 16384)
+        XCTAssertEqual(manager.chatOpenAIModels.map(\.id), ["spare", "gemma"])
+        XCTAssertTrue(manager.supportsVision(model: "gemma"))
+        XCTAssertFalse(manager.supportsVision(model: "spare"))
+
+        // Started again with more room.
+        listing.json = #"{"data":[{"id":"gemma","meta":{"n_ctx":32768,"n_ctx_train":131072}}]}"#
+        let service = try XCTUnwrap(manager.currentService)
+        let window = await manager.loadedWindow(of: "gemma", on: service)
+        XCTAssertEqual(window, 32768)
+    }
+
+    func testListingDetailsAreReadFieldByField() {
+        func entry(_ fields: String) -> LMStudioModel? {
+            ServerListedModel.listing(from: Data("{\"data\":[{\"id\":\"m\"\(fields)}]}".utf8)).first
+        }
+        // vLLM.
+        XCTAssertEqual(entry(#","max_model_len":40960,"root":"x","permission":[]"#)?.loadedContextLength, 40960)
+        XCTAssertNil(entry(#","max_model_len":40960"#)?.type, "nothing said about pictures")
+        // llama.cpp: what it was started with, not what the model could read.
+        XCTAssertEqual(entry(#","meta":{"n_ctx":4096,"n_ctx_train":131072}"#)?.loadedContextLength, 4096)
+        XCTAssertEqual(entry(#","meta":{"n_ctx":4096}"#)?.state, "loaded")
+        XCTAssertNil(entry(#","meta":{"n_ctx_train":131072}"#), "nothing usable")
+        // One odd field doesn't cost the others.
+        XCTAssertEqual(entry(#","architecture":"llama","meta":null,"context_length":"big","max_model_len":2048"#)?.loadedContextLength, 2048)
+        // Names alone, and what isn't a listing.
+        XCTAssertNil(entry(#","object":"model","owned_by":"me""#))
+        XCTAssertTrue(ServerListedModel.listing(from: Data("<html>".utf8)).isEmpty)
+    }
+
     func testTheOrderModelsAreListedInIsNotAChange() {
         XCTAssertFalse(AIServiceManager.hasChanged(from: ["a", "b"], to: ["b", "a"]))
         XCTAssertTrue(AIServiceManager.hasChanged(from: ["a", "b"], to: ["a"]))
@@ -264,5 +321,16 @@ final class BackendDetectionTests: XCTestCase {
         XCTAssertEqual(manager.availableOpenAIModels.map(\.id), ["quick"], "the old address answered late")
         XCTAssertEqual(manager.selectedOpenAIModel, "quick")
         XCTAssertFalse(manager.isCheckingAvailability)
+    }
+}
+
+/// A listing a test changes while its server runs.
+private final class ScriptedListing: @unchecked Sendable {
+    private let lock = NSLock()
+    private var current: String
+    init(_ json: String) { current = json }
+    var json: String {
+        get { lock.withLock { current } }
+        set { lock.withLock { current = newValue } }
     }
 }

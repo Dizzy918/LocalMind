@@ -235,10 +235,13 @@ struct ModelManagerView: View {
                                 .font(AppTheme.Typography.captionSecondary)
                                 .foregroundStyle(AppTheme.Colors.statusOnline)
                         } else if AIServiceManager.isEmbeddingModel(model.id, types: aiManager.openAIModelTypes) {
-                            Text("for documents")
+                            let isDecision = aiManager.openAIModelTypes?[model.id] == "decision"
+                            Text(isDecision ? "can't chat" : "for documents")
                                 .font(AppTheme.Typography.captionSecondary)
                                 .foregroundStyle(.secondary)
-                                .help("Makes embeddings for the knowledge base; it can't chat")
+                                .help(isDecision
+                                      ? "Made for something other than writing answers"
+                                      : "Makes embeddings for the knowledge base; it can't chat")
                         } else {
                             useButton(for: model.id, on: .openAICompatible)
                         }
