@@ -70,6 +70,75 @@ final class BackendDetectionTests: XCTestCase {
         XCTAssertNil(manager.model(for: nil, on: current))
     }
 
+    /// A model list that changes while the app is connected to it.
+    private final class Listing: @unchecked Sendable {
+        private let lock = NSLock()
+        private var ids: [String]
+        init(_ ids: [String]) { self.ids = ids }
+        func replace(with new: [String]) {
+            lock.lock(); defer { lock.unlock() }
+            ids = new
+        }
+        var json: String {
+            lock.lock(); defer { lock.unlock() }
+            return #"{"data":["# + ids.map { #"{"id":"\#($0)"}"# }.joined(separator: ",") + "]}"
+        }
+    }
+
+    func testModelsAddedOrRemovedOutsideTheAppAreNoticed() async throws {
+        let listing = Listing(["m1", "m2"])
+        let server = try ScriptedHTTPServer { path in
+            path == "/v1/models"
+                ? ScriptedHTTPServer.json(listing.json)
+                : ScriptedHTTPServer.json(#"{"error":"no route"}"#, status: 404)
+        }
+        try server.start()
+        servers.append(server)
+        defaults.set(server.baseURL.absoluteString, forKey: "openAIServerURL")
+        defaults.set("m2", forKey: "selectedOpenAIModel")
+        let manager = AIServiceManager(defaults: defaults)
+        await manager.detectAndConnect()
+        XCTAssertEqual(manager.selectedOpenAIModel, "m2")
+
+        listing.replace(with: ["m1", "m2", "m3"])
+        await manager.noticeModelChanges()
+        XCTAssertEqual(manager.availableOpenAIModels.map(\.id), ["m1", "m2", "m3"])
+        XCTAssertEqual(manager.selectedOpenAIModel, "m2", "the choice stays while it's offered")
+
+        listing.replace(with: ["m1", "m3"])
+        await manager.noticeModelChanges()
+        XCTAssertEqual(manager.availableOpenAIModels.map(\.id), ["m1", "m3"])
+        XCTAssertEqual(manager.selectedOpenAIModel, "m1", "the chosen one is gone")
+
+        // Nothing answering is no reason to empty the menus.
+        server.stop()
+        await manager.noticeModelChanges()
+        XCTAssertEqual(manager.availableOpenAIModels.map(\.id), ["m1", "m3"])
+    }
+
+    func testTheOrderModelsAreListedInIsNotAChange() {
+        XCTAssertFalse(AIServiceManager.hasChanged(from: ["a", "b"], to: ["b", "a"]))
+        XCTAssertTrue(AIServiceManager.hasChanged(from: ["a", "b"], to: ["a"]))
+        XCTAssertTrue(AIServiceManager.hasChanged(from: [], to: ["a"]))
+    }
+
+    func testAnAgentIsDescribedWithTheModelThatAnswersForIt() async throws {
+        defaults.set(try address(model: "m1"), forKey: "openAIServerURL")
+        let manager = AIServiceManager(defaults: defaults)
+        await manager.detectAndConnect()
+        let backend = AIBackend.openAICompatible.rawValue
+
+        XCTAssertEqual(manager.resolvedModelDescription(for: nil), "\(backend) · m1")
+        var agent = Agent(name: "A", systemPrompt: "x", modelID: "deleted")
+        XCTAssertEqual(manager.resolvedModelDescription(for: agent), "\(backend) · m1")
+        // Another backend's list isn't known here, so its pin is shown as set.
+        agent.modelID = "qwen3:8b"
+        agent.backend = .ollama
+        XCTAssertEqual(manager.resolvedModelDescription(for: agent), "\(AIBackend.ollama.rawValue) · qwen3:8b")
+        agent.backend = .appleFoundationModels
+        XCTAssertEqual(manager.resolvedModelDescription(for: agent), "Apple Intelligence")
+    }
+
     func testTheLastAddressEnteredWinsOverASlowerEarlierOne() async throws {
         let slow = try address(model: "slow", delay: 0.6)
         let quick = try address(model: "quick")

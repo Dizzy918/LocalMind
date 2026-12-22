@@ -727,12 +727,16 @@ final class AIServiceManager {
 
     /// The model name a given agent will actually answer with right now,
     /// for display ("Ollama · qwen3:8b"). Purely cosmetic — the authoritative
-    /// resolution happens at generation time.
+    /// resolution happens at generation time. A pinned model the current
+    /// backend no longer has isn't named: the default answers in its place,
+    /// and the agent used to be shown with a model that had been deleted.
     func resolvedModelDescription(for agent: Agent?) -> String {
         let backend = agent?.backend ?? currentBackend
+        let offered = backend == currentBackend ? allAvailableModelIDs : []
         let model: String
-        if let pinned = agent?.modelID {
-            model = pinned
+        if let pinned = agent?.modelID,
+           let named = offered.isEmpty ? pinned : Self.offeredModel(pinned, in: offered) {
+            model = named
         } else {
             switch backend {
             case .ollama: model = selectedOllamaModel
@@ -777,7 +781,7 @@ final class AIServiceManager {
     /// Terminal, a download in LM Studio) on coming back to it. They were
     /// missing from every model menu until the next launch or reconnect.
     /// A server that doesn't answer leaves the list as it is.
-    private func noticeModelChanges() async {
+    func noticeModelChanges() async {
         guard activeRequests == 0, !isCheckingAvailability else { return }
         switch currentBackend {
         case .ollama:
