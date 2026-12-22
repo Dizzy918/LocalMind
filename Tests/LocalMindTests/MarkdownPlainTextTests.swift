@@ -120,4 +120,12 @@ final class MarkdownPlainTextTests: XCTestCase {
     func testABreakInATableCellKeepsTheRowOnOneLine() {
         XCTAssertEqual(MarkdownPlainText.convert("| a | b |\n|---|---|\n| one<br>two | 3 |"), "a\tb\none two\t3")
     }
+
+    func testBlanksToFillInAreKept() {
+        for blanks in ["I _____ a student.", "She ___ and he ___ (to go).", "Name: ____ Date: ____", "a __ b __ c", "~~~~~~ x ~~~~~~"] {
+            XCTAssertEqual(MarkdownPlainText.inline(blanks), blanks)
+        }
+        XCTAssertEqual(MarkdownPlainText.inline("__bold__, ___both___ and ~~gone~~: ____"), "bold, both and gone: ____")
+        XCTAssertEqual(MarkdownPlainText.inline("`Use `code` in it` and `` `a` ``"), "Use code in it and `a`")
+    }
 }

@@ -132,6 +132,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Copying an answer with blanks to fill in ("I _____ a student") keeps the blanks; they were taken for bold.
+- Bullets after a block of code in a list stay at their own depth, a title underlined with dashes shows as a heading, and a line drawn between numbered steps is a line.
 - Worked maths reads as it should when a model writes it in `align` with no `$$` around it, puts `\boxed{…}` straight into a sentence, or leaves a space inside the dollar signs. Matrices in a sentence stay on its line: (1, 2; 3, 4).
 - The first question to a large knowledge base after opening the app no longer waits seconds while its words are listed.
 - Asking about code finds it by the words in its names: "calendar feed" finds `parseCalendarFeed`.

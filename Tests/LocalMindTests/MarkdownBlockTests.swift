@@ -116,4 +116,33 @@ final class MarkdownBlockTests: XCTestCase {
         }
         XCTAssertLessThan(Date().timeIntervalSince(start), 5)
     }
+
+    /// Code under an item used to leave the next one a level above those
+    /// after it.
+    func testAListGoesOnAfterCodeInIt() {
+        func levels(_ text: String) -> [Int] {
+            MessageMarkdownView.parse(text).flatMap { block -> [Int] in
+                if case .list(let items) = block { return items.map(\.level) }
+                return []
+            }
+        }
+        XCTAssertEqual(levels("1. Cython\n   - Install it:\n     ```bash\n     pip install cython\n     ```\n   - Write a file\n   - Build it\n\n2. PyPy"), [0, 1, 1, 1, 0])
+        XCTAssertEqual(levels("1. The mean:\n\n    Where:\n    - n is the count"), [0, 1])
+        XCTAssertEqual(levels("4. Plan it:\nIt might be:\n   - one\n   - two"), [0, 1, 1])
+        XCTAssertEqual(levels("- a\n\nText.\n\n  - b\n  - c"), [0, 0, 0])
+        XCTAssertEqual(levels("  - a\n  - b\n- c"), [0, 0, 0])
+    }
+
+    func testALineBetweenItemsIsDrawn() {
+        let item = { (number: String) in MarkdownBlock.list([MarkdownListItem(level: 0, marker: number, text: "Step")]) }
+        XCTAssertEqual(MessageMarkdownView.parse("1. Step\n   ---\n\n2. Step"), [item("1."), .rule, item("2.")])
+    }
+
+    func testTitlesUnderlinedWithDashes() {
+        XCTAssertEqual(MessageMarkdownView.parse("**Code**\n--------\nIt runs."), [.heading(level: 2, text: "**Code**"), .text("It runs.")])
+        XCTAssertEqual(MessageMarkdownView.parse("Usage\n-----"), [.heading(level: 2, text: "Usage")])
+        XCTAssertEqual(MessageMarkdownView.parse("That was the first part of it.\n---\nNext."),
+                       [.text("That was the first part of it."), .rule, .text("Next.")])
+        XCTAssertEqual(MessageMarkdownView.parse("**Note** and **this**\n---"), [.text("**Note** and **this**"), .rule])
+    }
 }

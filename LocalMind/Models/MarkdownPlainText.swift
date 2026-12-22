@@ -111,7 +111,11 @@ nonisolated enum MarkdownPlainText {
                 prose += run
                 continue
             }
-            code.append(rest[..<close.lowerBound].trimmingCharacters(in: .whitespaces))
+            // The spaces that let code begin or end with a backtick aren't
+            // part of it. One on one side only is.
+            let content = rest[..<close.lowerBound]
+            let isPadded = content.hasPrefix(" ") && content.hasSuffix(" ") && content.contains { $0 != " " }
+            code.append(String(isPadded ? content.dropFirst().dropLast() : content))
             prose.append(codePlace)
             rest = rest[close.upperBound...]
         }
@@ -152,8 +156,11 @@ nonisolated enum MarkdownPlainText {
         // Asterisks alone are no emphasis: "Password: ********".
         (#"\*\*\*(?!\*)(.+?)\*\*\*"#, "$1"),
         (#"\*\*(?!\*)(.+?)\*\*"#, "$1"),
-        (#"(?<![\w])__(.+?)__(?![\w])"#, "$1"),
-        (#"~~(.+?)~~"#, "$1"),
+        // Nor are underscores, which are the blanks of an exercise:
+        // "I _____ a student" lost them when it was copied.
+        (#"(?<!\w)___(?![_\s])(.+?)(?<!\s)___(?!\w)"#, "$1"),
+        (#"(?<!\w)__(?![_\s])(.+?)(?<!\s)__(?!\w)"#, "$1"),
+        (#"(?<!~)~~(?![~\s])(.+?)(?<![~\s])~~(?!~)"#, "$1"),
         // Single asterisks only around words, so "2 * 3 * 4" stays. Chinese
         // and Japanese have no spaces around the ones they stress.
         (#"(?<![A-Za-z0-9_*])\*(?!\s)([^*\n]+?)(?<!\s)\*(?![A-Za-z0-9_*])"#, "$1"),

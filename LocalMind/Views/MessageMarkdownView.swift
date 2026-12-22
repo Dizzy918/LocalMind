@@ -88,6 +88,7 @@ struct MessageMarkdownView: View {
     nonisolated static func parse(_ text: String) -> [MarkdownBlock] {
         var result: [MarkdownBlock] = []
         let segments = MarkdownFence.segments(of: text)
+        var openList: [Int] = []
         var index = 0
         while index < segments.count {
             switch segments[index] {
@@ -102,7 +103,7 @@ struct MessageMarkdownView: View {
                     lines.removeSubrange(last...)
                     attachment = .attachment(name: name, text: codeBody(codeLines, fenceIndent: fence.indent))
                 }
-                appendProse(lines, to: &result)
+                appendProse(lines, to: &result, openList: &openList)
                 if let attachment {
                     result.append(attachment)
                     index += 1
@@ -115,14 +116,20 @@ struct MessageMarkdownView: View {
         return result
     }
 
-    private nonisolated static func appendProse(_ lines: [String], to result: inout [MarkdownBlock]) {
+    private nonisolated static func appendProse(_ lines: [String], to result: inout [MarkdownBlock], openList: inout [Int]) {
         // Formulas first: a line of one can start with a "-" or hold a "|",
         // which would be taken for a list or a table.
-        let trimmed = InlineTags.replacing(in: MathText.replacing(in: lines.joined(separator: "\n"))).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        // The first line keeps its indent, which tells an item after a block
+        // of code which list it's in. Without it, the item came out a level
+        // above the ones after it.
+        let text = InlineTags.replacing(in: MathText.replacing(in: lines.joined(separator: "\n")))
+        guard let start = text.firstIndex(where: { !$0.isWhitespace }) else { return }
+        let lineStart = text[..<start].lastIndex(where: \.isNewline).map { text.index(after: $0) } ?? text.startIndex
+        let indent = String(text[lineStart..<start])
+        let trimmed = indent + text[start...].trimmingCharacters(in: .whitespacesAndNewlines)
         for block in splitTextAndImages(trimmed) {
             if case .text(let run) = block {
-                result.append(contentsOf: splitHeadingsAndRules(run))
+                result.append(contentsOf: splitHeadingsAndRules(run, openList: &openList))
             } else {
                 result.append(block)
             }
@@ -150,7 +157,11 @@ struct MessageMarkdownView: View {
     /// Lifts ATX headings ("## Title"), thematic breaks ("---"), pipe tables,
     /// lists and block quotes out of a text run; everything else stays
     /// together as inline-markdown text.
-    nonisolated static func splitHeadingsAndRules(_ text: String) -> [MarkdownBlock] {
+    ///
+    /// `openList` holds the indents of the list before `text`, and is left
+    /// with those of the last one in it: code or an indented paragraph under
+    /// an item doesn't end its list, and items after it go on where it was.
+    private nonisolated static func splitHeadingsAndRules(_ text: String, openList: inout [Int]) -> [MarkdownBlock] {
         var blocks: [MarkdownBlock] = []
         var buffer: [String] = []
         func flush() {
@@ -163,6 +174,10 @@ struct MessageMarkdownView: View {
         while index < lines.count {
             let line = lines[index]
             let trimmed = line.trimmingCharacters(in: .whitespaces)
+            // Text at the margin ends a list, unless it's right under an item:
+            // "4. Plan your day" with a sentence about it on the next line.
+            if let first = line.first, first != " ", first != "\t", listMarker(in: line) == nil,
+               index == 0 || lines[index - 1].allSatisfy(\.isWhitespace) { openList = [] }
             if let found = table(in: lines, at: index) {
                 flush()
                 blocks.append(.table(found.0))
@@ -186,7 +201,7 @@ struct MessageMarkdownView: View {
             }
             if listMarker(in: line) != nil, !isRule(trimmed) {
                 flush()
-                let (items, next) = list(in: lines, at: index)
+                let (items, next) = list(in: lines, at: index, indents: &openList)
                 blocks.append(.list(items))
                 index = next
                 continue
@@ -196,8 +211,14 @@ struct MessageMarkdownView: View {
                 flush()
                 blocks.append(.heading(level: level, text: headingText(of: trimmed, level: level)))
             } else if isRule(trimmed) {
-                flush()
-                blocks.append(.rule)
+                if trimmed.allSatisfy({ $0 == "-" }), let title = buffer.last, isUnderlined(title, by: trimmed.count) {
+                    buffer.removeLast()
+                    flush()
+                    blocks.append(.heading(level: 2, text: title.trimmingCharacters(in: .whitespaces)))
+                } else {
+                    flush()
+                    blocks.append(.rule)
+                }
             } else if trimmed.count >= 3, trimmed.allSatisfy({ $0 == "=" }), let title = buffer.last,
                       !title.trimmingCharacters(in: .whitespaces).isEmpty {
                 // A title underlined with "=====", as in a README.
@@ -210,6 +231,16 @@ struct MessageMarkdownView: View {
         }
         flush()
         return blocks
+    }
+
+    /// Whether dashes under `title` make it a heading, rather than mark off
+    /// what follows: when it's bold, or they're about as long as it is.
+    /// Markdown has them always do so, but models often mean a line.
+    private nonisolated static func isUnderlined(_ title: String, by dashes: Int) -> Bool {
+        let title = title.trimmingCharacters(in: .whitespaces)
+        guard !title.isEmpty, title.count <= 80 else { return false }
+        if title.count > 4, title.hasPrefix("**"), title.hasSuffix("**"), !title.dropFirst(2).dropLast(2).contains("**") { return true }
+        return dashes > 3 && abs(title.count - dashes) <= 3
     }
 
     /// The words of a heading line. A closing run of #s is decoration
@@ -351,16 +382,17 @@ struct MessageMarkdownView: View {
     /// The list starting at `lines[index]`, and the index of the first line
     /// after it. Deeper-indented items nest; an indented line that isn't an
     /// item continues the one before it; a blank line between items is
-    /// allowed, and anything else ends the list.
-    nonisolated static func list(in lines: [String], at index: Int) -> ([MarkdownListItem], Int) {
+    /// allowed, and anything else ends the list. `indents` are those of the
+    /// items around the first one, if it goes on with a list.
+    private nonisolated static func list(in lines: [String], at index: Int, indents: inout [Int]) -> ([MarkdownListItem], Int) {
         var items: [MarkdownListItem] = []
-        var indents: [Int] = []
         var next = index
         while next < lines.count {
             let line = lines[next]
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if let parsed = listMarker(in: line), !isRule(trimmed) {
                 while indents.count > 1, let last = indents.last, parsed.indent < last { indents.removeLast() }
+                if items.isEmpty, let first = indents.first, parsed.indent < first { indents = [] }
                 if indents.isEmpty || parsed.indent > indents[indents.count - 1] { indents.append(parsed.indent) }
                 let level = indents.count - 1
                 var text = parsed.text == MarkdownFence.codeItem ? "" : parsed.text
@@ -386,7 +418,7 @@ struct MessageMarkdownView: View {
                 let level = min(indents.lastIndex { $0 <= empty.indent } ?? 0, items[items.count - 1].level + 1)
                 items.append(MarkdownListItem(level: level, marker: displayMarker(empty.marker, level: level, text: "").marker, text: ""))
             } else if let first = line.first, first == " " || first == "\t", !items.isEmpty,
-                      headingLevel(of: trimmed) == nil, !trimmed.hasPrefix(">"), table(in: lines, at: next) == nil {
+                      headingLevel(of: trimmed) == nil, !isRule(trimmed), !trimmed.hasPrefix(">"), table(in: lines, at: next) == nil {
                 // Two spaces or a backslash at the end of a line break it
                 // there: "**Title**  " over its description.
                 var before = items[items.count - 1].text
