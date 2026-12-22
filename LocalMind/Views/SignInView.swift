@@ -173,9 +173,11 @@ struct SignInView: View {
                             Text(profile.displayName)
                                 .font(AppTheme.Typography.body)
                                 .foregroundStyle(AppTheme.Colors.textPrimary)
-                            Text(profile.email)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                            if !profile.email.isEmpty {
+                                Text(profile.email)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                         Spacer()
                         Image(systemName: methodIcon(profile.signInMethod))

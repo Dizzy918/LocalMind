@@ -190,6 +190,21 @@ final class StoreRobustnessTests: XCTestCase {
         XCTAssertEqual(store.searchSnippet(for: convo, query: "kyoto"), "Start in Kyoto, then Nara (https://nara.jp).")
     }
 
+    func testSearchSnippetLeavesOutTheMarksOfLists() {
+        let convo = saved("Trip", "- [x] Book the train\n- [ ] Pack\n\n> A quoted remark\n\n## Costs")
+        XCTAssertEqual(store.searchSnippet(for: convo, query: "quoted"), "☑ Book the train ☐ Pack A quoted remark Costs")
+
+        let code = saved("Code", "Run it:\n\n```swift\nprint(1)\n```")
+        XCTAssertEqual(store.searchSnippet(for: code, query: "swift")?.contains("swift"), true)
+    }
+
+    func testAComparisonStartsWithAnotherModel() {
+        XCTAssertEqual(ModelComparisonRequest.firstChoice(among: ["a", "b"], answeredBy: "a"), "b")
+        XCTAssertEqual(ModelComparisonRequest.firstChoice(among: ["a", "b"], answeredBy: "b"), "a")
+        XCTAssertEqual(ModelComparisonRequest.firstChoice(among: ["a"], answeredBy: "a"), "a")
+        XCTAssertEqual(ModelComparisonRequest.firstChoice(among: [], answeredBy: nil), "")
+    }
+
     func testSearchSnippetSurvivesTextThatChangesWhenLowercased() {
         // Dotted capital I lowercases to two scalars; offsets taken from a
         // lowercased copy used to be applied to the original.

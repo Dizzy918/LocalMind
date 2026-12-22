@@ -2107,7 +2107,8 @@ struct ChatView: View {
             messageID: message.id,
             conversation: upToQuestion,
             agent: agent,
-            originalContent: message.content
+            originalContent: message.content,
+            answeredBy: message.modelUsed
         )
     }
 
@@ -2935,6 +2936,14 @@ struct ModelComparisonRequest: Identifiable {
     let conversation: Conversation
     let agent: Agent?
     let originalContent: String
+    /// The model that wrote it, when that was noted.
+    var answeredBy: String?
+
+    /// The model to offer first: one that didn't write the answer. The first
+    /// in the list was, often the very model being compared against.
+    nonisolated static func firstChoice(among models: [String], answeredBy: String?) -> String {
+        models.first { $0 != answeredBy } ?? models.first ?? ""
+    }
 }
 
 /// Side-by-side comparison: the existing answer on the left, a freshly streamed
@@ -2983,7 +2992,7 @@ struct ModelCompareView: View {
                     }
                     .labelsHidden()
                     .pickerStyle(.menu)
-                    .frame(maxWidth: 260)
+                    .fixedSize()
 
                     Button(isGenerating ? "Generating…" : (didFinish ? "Regenerate" : "Generate")) {
                         generate()
@@ -3019,7 +3028,9 @@ struct ModelCompareView: View {
         }
         .padding(AppTheme.Spacing.lg)
         .frame(width: 820, height: 560)
-        .onAppear { selectedModel = candidateModels.first ?? "" }
+        .onAppear {
+            selectedModel = ModelComparisonRequest.firstChoice(among: candidateModels, answeredBy: request.answeredBy)
+        }
         .onDisappear { genTask?.cancel() }
     }
 

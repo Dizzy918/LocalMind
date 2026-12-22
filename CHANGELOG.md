@@ -132,6 +132,9 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Compare Models started with the model that had just answered; it starts with another one now.
+- Search results in the sidebar showed list and quote marks ("- [ ] Send it > A…") around the word found.
+- The menu bar panel took typing only after a click in its field.
 - Code in an answer could lose its last lines, ending in "…".
 - The New Automation sheet was wider than its window: Cancel and the repeat choices were cut off at the edges. Voice Mode lost its title the same way, and New Agent hid Save behind the Dock on a small screen.
 - Typing right after opening New Project, New Agent or New Pipeline went into the emoji field; it goes into the name now.

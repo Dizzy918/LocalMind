@@ -874,16 +874,29 @@ final class DataStore {
             guard let range = content.range(of: term, options: .caseInsensitive,
                                             range: nil, locale: .current) else { continue }
             let radius = 40
-            let start = content.index(range.lowerBound, offsetBy: -radius, limitedBy: content.startIndex)
+            var start = content.index(range.lowerBound, offsetBy: -radius, limitedBy: content.startIndex)
                 ?? content.startIndex
+            // From the start of a line just before it, so the line's own
+            // marks ("- [x] ", "## ") aren't cut in half and left showing.
+            let near = content.index(start, offsetBy: -8, limitedBy: content.startIndex) ?? content.startIndex
+            if near == content.startIndex {
+                start = near
+            } else if let newline = content[near..<start].lastIndex(of: "\n") {
+                start = content.index(after: newline)
+            }
             let end = content.index(range.upperBound, offsetBy: radius, limitedBy: content.endIndex)
                 ?? content.endIndex
             let prefix = start > content.startIndex ? "…" : ""
             let suffix = end < content.endIndex ? "…" : ""
-            // Read as the chat shows it: "**Kyoto**" without its asterisks.
-            let excerpt = MarkdownPlainText.inline(
-                content[start..<end].replacingOccurrences(of: "\n", with: " ")
-            )
+            // Read as the chat shows it: "**Kyoto**" without its asterisks,
+            // and lists, headings and quotes without their marks, which ran
+            // together as "- [ ] Send it > A quoted remark".
+            let source = String(content[start..<end])
+            var excerpt = MarkdownPlainText.oneLine(source, limit: .max)
+            // What was found can be a mark itself, such as a block's language.
+            if excerpt.range(of: term, options: .caseInsensitive, range: nil, locale: .current) == nil {
+                excerpt = source.replacingOccurrences(of: "\n", with: " ")
+            }
             return prefix + excerpt.trimmingCharacters(in: .whitespaces) + suffix
         }
         return nil

@@ -367,7 +367,7 @@ struct PipelineRunnerView: View {
             }
         }
         .padding(AppTheme.Spacing.lg)
-        .frame(minWidth: 620, idealWidth: 680, minHeight: 520, idealHeight: 620)
+        .frame(minWidth: 620, idealWidth: 680, minHeight: 480, idealHeight: 540)
         .onAppear { inputFocused = true }
         .onDisappear { runTask?.cancel() }
     }
