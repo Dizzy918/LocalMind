@@ -19,6 +19,26 @@ final class ScannedDocumentTests: XCTestCase {
         XCTAssertEqual(DocumentImporter.ocrLanguages(preferred: ["fr"], supported: supported), ["fr-FR", "en-US"])
         XCTAssertEqual(DocumentImporter.ocrLanguages(preferred: ["bg-BG"], supported: supported), ["en-US"], "one it can't read is left out")
         XCTAssertEqual(DocumentImporter.ocrLanguages(preferred: ["de-DE"], supported: []), [])
+        // Or read with another that shares its alphabet.
+        let withRussian = supported + ["ru-RU"]
+        XCTAssertEqual(DocumentImporter.ocrLanguages(preferred: ["bg-BG", "en-BG"], supported: withRussian), ["ru-RU", "en-US"])
+        XCTAssertEqual(DocumentImporter.ocrLanguages(preferred: ["sr-Latn-RS"], supported: withRussian), ["en-US"])
+    }
+
+    func testAScanInBulgarianIsReadInItsOwnLetters() throws {
+        let size = NSSize(width: 900, height: 200)
+        let image = NSImage(size: size, flipped: false) { rect in
+            NSColor.white.setFill()
+            rect.fill()
+            ("Договор за наем на апартамент" as NSString).draw(
+                at: NSPoint(x: 30, y: 80), withAttributes: [.font: NSFont.systemFont(ofSize: 44), .foregroundColor: NSColor.black]
+            )
+            return true
+        }
+        let picture = try XCTUnwrap(image.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        let text = DocumentImporter.ocrText(from: picture, preferred: ["bg-BG"]) ?? ""
+        XCTAssertTrue(text.contains("наем"), text)
+        XCTAssertTrue(text.contains("апартамент"), text)
     }
 
     func testAPageWithOnlyAStampLooksScanned() {

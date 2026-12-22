@@ -432,7 +432,7 @@ nonisolated enum DocumentImporter {
     #if os(macOS)
     // MARK: OCR (on-device, Vision framework)
 
-    private static func ocrText(from image: CGImage) -> String? {
+    static func ocrText(from image: CGImage, preferred: [String] = Locale.preferredLanguages) -> String? {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
@@ -440,7 +440,7 @@ nonisolated enum DocumentImporter {
         // German lost its umlauts and one in Japanese came out as noise.
         request.automaticallyDetectsLanguage = true
         let supported = (try? request.supportedRecognitionLanguages()) ?? []
-        let languages = ocrLanguages(preferred: Locale.preferredLanguages, supported: supported)
+        let languages = ocrLanguages(preferred: preferred, supported: supported)
         if !languages.isEmpty { request.recognitionLanguages = languages }
         let handler = VNImageRequestHandler(cgImage: image)
         try? handler.perform([request])
@@ -455,8 +455,14 @@ nonisolated enum DocumentImporter {
         for language in preferred + ["en-US"] {
             // "zh-Hant-TW" is Vision's "zh-Hant"; "de-AT" reads as "de-DE".
             let code = language.prefix { $0 != "-" }
+            // Vision has no Bulgarian, Serbian, Macedonian or Belarusian, and
+            // read their scans as Latin letters. Russian at least knows the
+            // alphabet.
+            let sameAlphabet: Substring = ["bg", "mk", "be"].contains(String(code))
+                || (code == "sr" && !language.contains("Latn")) ? "ru" : code
             let match = supported.first { language == $0 || language.hasPrefix($0 + "-") }
                 ?? supported.first { $0.prefix { $0 != "-" } == code }
+                ?? supported.first { $0.prefix { $0 != "-" } == sameAlphabet }
             if let match, !result.contains(match) { result.append(match) }
         }
         return result
