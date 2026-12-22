@@ -132,6 +132,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- The menu bar icon turns dark on a light menu bar, like the ones beside it. It was always white, and hard to see there.
 - VoiceOver no longer reads out the names of pictures that only decorate ("brain.head.profile", "hand.wave"), and it names the agent menu above a chat and the message box even when there is text in it.
 - The Window menu lists the Focus Timer once, not twice.
 - A question that fails while you are in another chat or app now says so, with the same dot and notification as an answer; it used to fail in silence.

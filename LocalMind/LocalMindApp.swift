@@ -779,33 +779,14 @@ struct LocalMindApp: App {
                 .preferredColorScheme(appearance.colorScheme)
                 .environment(\.messageTextSize, MessageTextSize.clamped(messageTextSize))
         } label: {
-            // We build a real NSImage (rather than `Image(systemName:)`) so we
-            // can flip `isTemplate = false`. Template images get inverted by
-            // the menu bar based on its current appearance — that's what was
-            // making the icon black on a light menu bar. With `isTemplate = false`
-            // and a baked-in white palette colour, macOS leaves the bitmap alone.
-            if let nsImage = LocalMindApp.whiteMenuBarIcon() {
-                Image(nsImage: nsImage)
-                    .help("LocalMind")
-            } else {
-                Image(systemName: "brain.head.profile")
-                    .help("LocalMind")
-            }
+            // A symbol is a template: macOS draws it dark on a light menu bar
+            // and light on a dark one, like the icons beside it. It was baked
+            // in white, and all but gone on a light menu bar.
+            Image(systemName: "brain.head.profile")
+                .help("LocalMind")
+                .accessibilityLabel("LocalMind")
         }
         .menuBarExtraStyle(.window)
-    }
-
-    /// Builds an always-white "brain.head.profile" symbol for the menu bar.
-    /// Calling `.isTemplate = false` is the key step — without it, macOS
-    /// repaints the symbol based on menu-bar appearance, flipping to black
-    /// on light menu bars.
-    static func whiteMenuBarIcon() -> NSImage? {
-        let config = NSImage.SymbolConfiguration(pointSize: 16, weight: .regular)
-            .applying(NSImage.SymbolConfiguration(paletteColors: [.white]))
-        let image = NSImage(systemSymbolName: "brain.head.profile", accessibilityDescription: "LocalMind")?
-            .withSymbolConfiguration(config)
-        image?.isTemplate = false
-        return image
     }
 
     /// nil means "inherit", which for the app means following macOS.
