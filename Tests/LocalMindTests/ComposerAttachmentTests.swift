@@ -122,6 +122,9 @@ final class ComposerAttachmentTests: XCTestCase {
         XCTAssertNil(ComposerAttachment.contextWarning(attachmentTokens: 3_000, contextLength: 4096, backend: .ollama))
         XCTAssertNil(ComposerAttachment.contextWarning(attachmentTokens: 25_400, contextLength: 32_768, backend: .ollama))
         // Apple's model reads about 4K whatever the setting says.
+        let atLimit = ComposerAttachment.contextWarning(attachmentTokens: 25_400, contextLength: 8192, backend: .ollama, isModelsLimit: true)
+        XCTAssertTrue(atLimit?.contains("Use a model that reads more") == true)
+        XCTAssertFalse(atLimit?.contains("Raise the context window") == true)
         let apple = ComposerAttachment.contextWarning(attachmentTokens: 5_000, contextLength: 32_768, backend: .appleFoundationModels)
         XCTAssertEqual(apple?.contains("use a model on Ollama"), true)
         // Another server's window is the one it loaded the model with.

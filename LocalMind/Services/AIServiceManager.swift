@@ -58,10 +58,33 @@ final class AIServiceManager {
     /// empty for servers that don't say.
     private(set) var openAIModelWindows: [String: Int] = [:]
 
+    /// The most each Ollama model was made to read at once, by name.
+    private(set) var ollamaContextLimits: [String: Int] = [:]
+
+    /// The context setting, or what `model` (or the selected one) can take
+    /// on Ollama when that's less.
+    private func ollamaWindow(of model: String?) -> Int {
+        let setting = aiParameters.contextLength ?? 4096
+        return min(setting, ollamaContextLimits[model ?? selectedOllamaModel] ?? setting)
+    }
+
+    /// Whether the model itself, not the context setting, sets how much of a
+    /// chat reaches it, so raising the setting wouldn't help.
+    func isAtModelsLimit(_ model: String?) -> Bool {
+        currentBackend == .ollama
+            && ollamaContextLimits[model ?? selectedOllamaModel].map { $0 <= aiParameters.contextLength ?? 4096 } ?? false
+    }
+
     /// The context size `model` is loaded with on `service`, asked for anew
     /// since it changes whenever the model is loaded again. nil when the
-    /// server doesn't say, and for the other backends.
+    /// server doesn't say, and for the other backends; for an Ollama model
+    /// only when it reads less than the setting asks for.
     func loadedWindow(of model: String?, on service: any AIServiceProtocol) async -> Int? {
+        if let ollama = service as? OllamaService {
+            let setting = aiParameters.contextLength ?? 4096
+            let window = await ollama.contextLength(of: model, requested: setting)
+            return window < setting ? window : nil
+        }
         guard let server = service as? OpenAICompatibleService,
               let listing = await server.nativeModelListing() else { return nil }
         let windows = LMStudioModel.windows(in: listing)
@@ -143,6 +166,7 @@ final class AIServiceManager {
     func contextWindow(of model: String?) -> Int {
         let setting = aiParameters.contextLength ?? 4096
         if currentBackend == .openAICompatible { return knownWindow(of: nil, model: model) ?? setting }
+        if currentBackend == .ollama { return ollamaWindow(of: model) }
         return currentBackend == .appleFoundationModels ? min(setting, 4096) : setting
     }
 
@@ -150,7 +174,7 @@ final class AIServiceManager {
     /// decides it or knows it; nil for a server that doesn't say.
     func knownWindow(of backend: AIBackend?, model: String? = nil) -> Int? {
         switch backend ?? currentBackend {
-        case .ollama: return aiParameters.contextLength ?? 4096
+        case .ollama: return ollamaWindow(of: model)
         case .appleFoundationModels: return min(aiParameters.contextLength ?? 4096, 4096)
         case .openAICompatible:
             // A model the server doesn't have is answered for by the default.
@@ -473,7 +497,8 @@ final class AIServiceManager {
         /// The conversation with tool results cut to what the window holds:
         /// Ollama's, or `serverWindow` where another server says.
         func fitted() -> [ChatMessage] {
-            guard round > 0, let window = service.backend == .ollama ? parameters.contextLength : serverWindow else { return working }
+            guard round > 0, let window = service.backend == .ollama
+                ? parameters.contextLength.map({ min($0, serverWindow ?? $0) }) : serverWindow else { return working }
             return ToolResultFitting.fitted(
                 working,
                 promptTokens: TokenEstimator.estimate(systemPrompt) + ToolResultFitting.cost(of: offeredTools ?? []),
@@ -1286,6 +1311,7 @@ final class AIServiceManager {
     /// a guess, and none covers the models of next year.
     private func loadOllamaCapabilities() async {
         let known = await ollamaService.capabilities(of: availableModels)
+        ollamaContextLimits = await ollamaService.contextLimits()
         for index in availableModels.indices {
             availableModels[index].capabilities = known[availableModels[index].name] ?? availableModels[index].capabilities
         }

@@ -101,7 +101,8 @@ nonisolated struct ComposerAttachment: Identifiable, Equatable, Codable, Sendabl
     /// A note under the chips when files are longer than the model reads at
     /// once, which otherwise only showed as an answer about part of them.
     /// nil when they fit, or for a server that doesn't say what it is.
-    static func contextWarning(attachmentTokens: Int, contextLength: Int, backend: AIBackend, serverWindow: Int? = nil) -> String? {
+    static func contextWarning(attachmentTokens: Int, contextLength: Int, backend: AIBackend, serverWindow: Int? = nil,
+                               isModelsLimit: Bool = false) -> String? {
         let window: Int
         switch backend {
         case .ollama: window = contextLength
@@ -121,6 +122,8 @@ nonisolated struct ComposerAttachment: Identifiable, Equatable, Codable, Sendabl
         if backend == .openAICompatible {
             return "\(size) Load the model with a longer context in its server, or add them to \(knowledgeBase)."
         }
+        // Raising the setting does nothing for a model made to read this much.
+        if isModelsLimit { return "\(size) Use a model that reads more, or add them to \(knowledgeBase)." }
         return "\(size) Raise the context window in Settings → Chat → Generation Parameters, or add them to \(knowledgeBase)."
     }
 

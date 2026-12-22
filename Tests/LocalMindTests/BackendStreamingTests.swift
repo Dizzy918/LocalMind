@@ -366,6 +366,33 @@ final class OllamaStreamingTests: XCTestCase {
         XCTAssertFalse(offered)
     }
 
+    /// Ollama cuts a context down to what the model was made for; asking for
+    /// more, LocalMind counted on room that wasn't there.
+    func testNoMoreContextIsAskedForThanTheModelHas() async throws {
+        server = try ScriptedHTTPServer(handler: { path, _, body in
+            guard path == "/api/show" else {
+                return ScriptedHTTPServer.json(#"{"message":{"role":"assistant","content":"Hello"},"done":true}"#)
+            }
+            return body.contains("gemma2")
+                ? ScriptedHTTPServer.json(#"{"capabilities":["completion"],"model_info":{"general.architecture":"gemma2","gemma2.context_length":8192,"gemma2.rope.freq_base":10000.5,"tokenizer.ggml.tokens":null}}"#)
+                : ScriptedHTTPServer.json(#"{"capabilities":["completion"]}"#)
+        })
+        try server.start()
+        let url = server.baseURL
+        let service = await MainActor.run { OllamaService(baseURL: url, model: "gemma2:9b") }
+        _ = await service.capabilities(of: ["gemma2:9b", "other:7b"].map { OllamaModel(name: $0, size: nil, digest: "d-\($0)") })
+        let limits = await service.contextLimits()
+        XCTAssertEqual(limits, ["gemma2:9b": 8192])
+
+        for (model, asked, sent) in [(nil, 32768, 8192), (nil, 4096, 4096), ("other:7b", 32768, 32768)] as [(String?, Int, Int)] {
+            for try await _ in service.streamChat(
+                messages: [ChatMessage(role: .user, content: "hi")], systemPrompt: nil, modelOverride: model,
+                parameters: AIParameters(contextLength: asked), tools: nil
+            ) {}
+            XCTAssertTrue(server.receivedBodies.last?.contains("\"num_ctx\":\(sent)") ?? false, server.receivedBodies.last ?? "")
+        }
+    }
+
     func testOnlyARefusalOfToolsAltogetherCounts() {
         XCTAssertTrue(ServerErrorText.refusesTools(#"{"error":"phi3 does not support tools"}"#))
         XCTAssertTrue(ServerErrorText.refusesTools(#"{"error":{"message":"tools param requires --jinja flag"}}"#))

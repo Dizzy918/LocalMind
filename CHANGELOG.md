@@ -129,6 +129,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- With a context window set larger than an Ollama model can take, long chats and documents are fitted to what the model really reads. Ollama cut the rest off without saying so, instructions first
 - Adding or editing a tool server closes the sheet at once and shows it connecting; it stayed up until connected, saying the name was already taken
 - The whole of a tool server's error can be read by pointing at it
 - Remembering past chats in Bulgarian and other languages goes by what a question is about; "what was that…" alone no longer brings back unrelated chats

@@ -551,7 +551,8 @@ struct ChatView: View {
                     window: aiManager.contextWindow(of: chatModel),
                     isAdjustable: aiManager.currentBackend != .appleFoundationModels,
                     server: aiManager.currentBackend == .openAICompatible && aiManager.knownWindow(of: nil, model: chatModel) != nil
-                        ? aiManager.openAIServerName : nil
+                        ? aiManager.openAIServerName : nil,
+                    isModelsLimit: aiManager.isAtModelsLimit(chatModel)
                 )
                 Text(tokenCountLabel)
                     .font(AppTheme.Typography.captionSecondary)
@@ -2410,9 +2411,10 @@ struct ChatView: View {
             }
             if let warning = ComposerAttachment.contextWarning(
                 attachmentTokens: pendingAttachments.reduce(0) { $0 + $1.tokenEstimate },
-                contextLength: aiManager.aiParameters.contextLength ?? 4096,
+                contextLength: aiManager.contextWindow(of: chatModel),
                 backend: aiManager.currentBackend,
-                serverWindow: aiManager.currentBackend == .openAICompatible ? aiManager.knownWindow(of: nil, model: chatModel) : nil
+                serverWindow: aiManager.currentBackend == .openAICompatible ? aiManager.knownWindow(of: nil, model: chatModel) : nil,
+                isModelsLimit: aiManager.isAtModelsLimit(chatModel)
             ) {
                 VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
                     Label(warning, systemImage: "exclamationmark.triangle")

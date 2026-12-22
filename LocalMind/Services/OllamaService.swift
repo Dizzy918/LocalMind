@@ -52,6 +52,22 @@ actor OllamaService: AIServiceProtocol {
 
     /// Capabilities already asked for, by digest: they don't change.
     private var knownCapabilities: [String: [String]] = [:]
+    /// The most tokens a model was made to read at once, by name.
+    private var longestContexts: [String: Int] = [:]
+    /// The same, by digest, for those already asked.
+    private var knownContexts: [String: Int] = [:]
+
+    /// What Ollama gives `model` (or the selected one) when asked for
+    /// `requested`: no more than the model was made for, which it cuts the
+    /// request down to without a word. Counting on the rest, long chats had
+    /// their beginning dropped, instructions and all.
+    func contextLength(of model: String?, requested: Int) -> Int {
+        min(requested, longestContexts[model ?? selectedModel] ?? requested)
+    }
+
+    /// The longest context of each model that says, by name; known once
+    /// `capabilities(of:)` has asked.
+    func contextLimits() -> [String: Int] { longestContexts }
     /// Models Ollama says think before answering.
     private var thinkingModels: Set<String> = []
     private func thinks(_ model: String) -> Bool { thinkingModels.contains(model) }
@@ -61,7 +77,7 @@ actor OllamaService: AIServiceProtocol {
     func capabilities(of models: [OllamaModel]) async -> [String: [String]] {
         let url = baseURL.appendingPathComponent("api/show")
         let unknown = models.filter { $0.capabilities == nil && knownCapabilities[$0.digest ?? $0.name] == nil }
-        let found = await withTaskGroup(of: (String, [String])?.self) { group in
+        let found = await withTaskGroup(of: (key: String, listed: [String], context: Int?)?.self) { group in
             for model in unknown {
                 group.addTask {
                     var request = URLRequest(url: url)
@@ -71,19 +87,22 @@ actor OllamaService: AIServiceProtocol {
                     request.httpBody = try? JSONEncoder().encode(["model": model.name])
                     guard let (data, response) = try? await URLSession.shared.data(for: request),
                           (response as? HTTPURLResponse)?.statusCode == 200,
-                          let listed = try? JSONDecoder().decode(OllamaCapabilities.self, from: data).capabilities,
-                          !listed.isEmpty else { return nil }
-                    return (model.digest ?? model.name, listed)
+                          let details = try? JSONDecoder().decode(OllamaCapabilities.self, from: data) else { return nil }
+                    return (model.digest ?? model.name, details.capabilities ?? [], details.contextLength)
                 }
             }
-            var results: [String: [String]] = [:]
-            for await case let (key, listed)? in group { results[key] = listed }
+            var results: [(key: String, listed: [String], context: Int?)] = []
+            for await case let answer? in group { results.append(answer) }
             return results
         }
-        knownCapabilities.merge(found) { $1 }
+        for answer in found {
+            if !answer.listed.isEmpty { knownCapabilities[answer.key] = answer.listed }
+            if let context = answer.context { knownContexts[answer.key] = context }
+        }
 
         var byName: [String: [String]] = [:]
         for model in models {
+            longestContexts[model.name] = knownContexts[model.digest ?? model.name]
             guard let listed = knownCapabilities[model.digest ?? model.name] else { continue }
             byName[model.name] = listed
             if listed.contains("thinking") { thinkingModels.insert(model.name) }
@@ -224,7 +243,7 @@ actor OllamaService: AIServiceProtocol {
                             options["num_predict"] = maxTokens
                         }
                         if let contextLength = params.contextLength {
-                            options["num_ctx"] = contextLength
+                            options["num_ctx"] = await self.contextLength(of: actualModel, requested: contextLength)
                         }
                         body["options"] = options
                     }
@@ -606,6 +625,28 @@ private nonisolated struct OllamaPullChunk: Decodable, Sendable {
 
 private nonisolated struct OllamaCapabilities: Decodable {
     let capabilities: [String]?
+    /// From `model_info`, under its architecture's name:
+    /// "gemma2.context_length".
+    let contextLength: Int?
+
+    private enum CodingKeys: String, CodingKey {
+        case capabilities
+        case modelInfo = "model_info"
+    }
+
+    /// A value of any type, kept when it's a whole number.
+    private struct Number: Decodable {
+        let value: Int?
+        init(from decoder: Decoder) throws { value = try? decoder.singleValueContainer().decode(Int.self) }
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        capabilities = try container.decodeIfPresent([String].self, forKey: .capabilities)
+        let info = (try? container.decodeIfPresent([String: Number].self, forKey: .modelInfo)) ?? [:]
+        contextLength = info.first { $0.key.hasSuffix(".context_length") && $0.key.split(separator: ".").count == 2 }?
+            .value.value.flatMap { $0 > 0 ? $0 : nil }
+    }
 }
 
 nonisolated struct OllamaModel: Identifiable, Decodable, Sendable {

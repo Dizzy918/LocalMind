@@ -29,9 +29,10 @@ nonisolated enum TokenEstimator {
     /// What the chat's token count says on hover: a note once the chat is
     /// longer than the context window, where the model no longer reads all
     /// of it and the oldest messages go into a summary. nil while it fits.
-    static func contextNote(tokens: Int, window: Int, isAdjustable: Bool = true, server: String? = nil) -> String? {
+    static func contextNote(tokens: Int, window: Int, isAdjustable: Bool = true, server: String? = nil,
+                            isModelsLimit: Bool = false) -> String? {
         guard window > 0, tokens > window else { return nil }
-        let whose = server.map { "context window \($0) loaded the model with" } ?? (isAdjustable ? "context window (Settings → Chat)" : "context window Apple Intelligence has")
+        let whose = isModelsLimit ? "context this model was made for" : server.map { "context window \($0) loaded the model with" } ?? (isAdjustable ? "context window (Settings → Chat)" : "context window Apple Intelligence has")
         return "This chat is longer than the \(window / 1024)K-token \(whose), so the model reads a summary of its oldest messages instead of the messages themselves."
     }
 
