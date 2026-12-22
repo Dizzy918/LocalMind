@@ -1301,7 +1301,7 @@ struct SidebarView: View {
         switch method {
         case .apple:  return "Signed in with Apple"
         case .google: return "Signed in with Google (local)"
-        case .email:  return "Signed in with Email"
+        case .email:  return "Local profile"
         case .guest:  return "Guest profile"
         }
     }

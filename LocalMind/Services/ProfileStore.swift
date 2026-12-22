@@ -109,8 +109,9 @@ final class ProfileStore {
         }
         // For email/google, dedupe by email (case-insensitive) so re-signing in
         // returns the same profile instead of stacking duplicates. Guests skip
-        // dedup — every "Continue as Guest" creates a fresh profile.
-        if method != .apple && method != .guest,
+        // dedup — every "Continue as Guest" creates a fresh profile — and so
+        // do profiles without an email, which aren't all the same person.
+        if method != .apple && method != .guest, !email.isEmpty,
            let existing = profiles.first(where: { $0.email.caseInsensitiveCompare(email) == .orderedSame && $0.signInMethod == method }) {
             selectProfile(existing.id)
             return existing

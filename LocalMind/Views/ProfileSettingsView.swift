@@ -280,7 +280,7 @@ struct ProfileSettingsView: View {
         switch method {
         case .apple: return "Apple"
         case .google: return "Google (local profile)"
-        case .email: return "Email"
+        case .email: return "Local profile"
         case .guest: return "Guest"
         }
     }

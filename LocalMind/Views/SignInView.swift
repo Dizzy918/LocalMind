@@ -3,9 +3,9 @@
 //  LocalMind
 //
 //  First-launch / signed-out screen. Sign in with Apple is real (native
-//  AuthenticationServices, no backend needed). Google is presented as a
-//  local-profile shortcut with a clear disclosure that real Google OAuth
-//  would require a backend. Email is a plain local profile.
+//  AuthenticationServices, no backend needed). The rest are local profiles.
+//  There was a "Continue with Google" too, which only labelled one: it
+//  looked like a sign-in and then explained that it wasn't.
 //
 
 import SwiftUI
@@ -25,7 +25,7 @@ struct SignInView: View {
 
     enum Mode: Equatable {
         case options
-        case email(method: SignInMethod)
+        case newProfile
     }
 
     var body: some View {
@@ -37,8 +37,8 @@ struct SignInView: View {
                     switch mode {
                     case .options:
                         signInOptions
-                    case .email(let method):
-                        emailForm(method: method)
+                    case .newProfile:
+                        profileForm
                     }
                 }
                 .padding(.horizontal, AppTheme.Spacing.xl)
@@ -79,12 +79,8 @@ struct SignInView: View {
         switch mode {
         case .options:
             return "Create a local profile so your Personal Context follows you across every AI you connect."
-        case .email(.email):
-            return "We'll create a local profile. Nothing is sent over the network."
-        case .email(.google):
-            return "We'll create a local profile labeled with your Google email. It doesn't sign in to Google."
-        case .email(.apple), .email(.guest):
-            return "" // unreachable — apple and guest don't use the email form
+        case .newProfile:
+            return "The profile is kept on this Mac. Nothing is sent over the network."
         }
     }
 
@@ -106,24 +102,13 @@ struct SignInView: View {
             }
 
             providerButton(
-                title: "Continue with Google",
-                systemImage: "g.circle.fill",
-                tint: Color(red: 0.92, green: 0.27, blue: 0.20)
-            ) {
-                withAnimation {
-                    errorMessage = ""
-                    mode = .email(method: .google)
-                }
-            }
-
-            providerButton(
-                title: "Continue with Email",
-                systemImage: "envelope.fill",
+                title: "Create a Profile",
+                systemImage: "person.crop.circle.badge.plus",
                 tint: AppTheme.Colors.accentPrimary
             ) {
                 withAnimation {
                     errorMessage = ""
-                    mode = .email(method: .email)
+                    mode = .newProfile
                 }
             }
 
@@ -226,9 +211,9 @@ struct SignInView: View {
         return "\(chats) Its projects, automations and focus sessions go with it. This can\u{2019}t be undone."
     }
 
-    // MARK: - Email form
+    // MARK: - New profile
 
-    private func emailForm(method: SignInMethod) -> some View {
+    private var profileForm: some View {
         VStack(spacing: AppTheme.Spacing.md) {
             VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
                 Text("Name").font(.caption).foregroundStyle(.secondary)
@@ -237,18 +222,11 @@ struct SignInView: View {
             }
 
             VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
-                Text("Email").font(.caption).foregroundStyle(.secondary)
+                Text("Email (optional)").font(.caption).foregroundStyle(.secondary)
                 TextField("you@example.com", text: $email)
                     .textFieldStyle(.roundedBorder)
                     .textContentType(.emailAddress)
                     .disableAutocorrection(true)
-            }
-
-            if method == .google {
-                disclosureCard(
-                    title: "About Google sign-in",
-                    body: "LocalMind has no server of its own, so nothing is sent to Google and nothing in your Google account is read. The email is only a label for this profile."
-                )
             }
 
             HStack {
@@ -263,7 +241,7 @@ struct SignInView: View {
                 Spacer()
 
                 Button("Create profile") {
-                    submitEmailForm(method: method)
+                    createProfile()
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(!isFormValid)
@@ -280,21 +258,19 @@ struct SignInView: View {
     }
 
     private var isFormValid: Bool {
-        !name.trimmingCharacters(in: .whitespaces).isEmpty &&
-        email.contains("@") && email.contains(".")
+        let address = email.trimmingCharacters(in: .whitespaces)
+        return !name.trimmingCharacters(in: .whitespaces).isEmpty
+            && (address.isEmpty || (address.contains("@") && address.contains(".")))
     }
 
-    private func submitEmailForm(method: SignInMethod) {
+    private func createProfile() {
         let trimmedName = name.trimmingCharacters(in: .whitespaces)
         let trimmedEmail = email.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !trimmedName.isEmpty, trimmedEmail.contains("@") else {
-            errorMessage = "Please enter a name and a valid email."
-            return
-        }
+        guard isFormValid else { return }
         profileStore.createProfile(
             displayName: trimmedName,
             email: trimmedEmail,
-            method: method
+            method: .email
         )
     }
 
@@ -397,31 +373,11 @@ struct SignInView: View {
         .buttonStyle(.plain)
     }
 
-    private func disclosureCard(title: String, body: String) -> some View {
-        VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
-            HStack(spacing: 6) {
-                Image(systemName: "info.circle.fill")
-                    .accessibilityHidden(true)
-                    .foregroundStyle(AppTheme.Colors.accentPrimary)
-                Text(title).font(.caption).fontWeight(.semibold)
-            }
-            Text(body)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(AppTheme.Spacing.sm)
-        .background(
-            RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusSmall)
-                .fill(AppTheme.Colors.accentPrimary.opacity(0.08))
-        )
-    }
-
     private func methodIcon(_ method: SignInMethod) -> String {
         switch method {
         case .apple: return "applelogo"
         case .google: return "g.circle"
-        case .email: return "envelope"
+        case .email: return "person.crop.circle"
         case .guest: return "person.crop.circle.dashed"
         }
     }

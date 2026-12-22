@@ -280,7 +280,7 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 - [ ] Control-click ARCHIVED (n) → Delete All Archived…: the count matches, they go, and unarchived chats stay.
 - [ ] Settings → Profile → Delete Profile…: the dialog gives the chat count; deleting signs out, the profile is gone from the sign-in list, and another profile still has all its chats.
 - [ ] Signed out, Control-click a profile on the sign-in screen → Delete Profile…: it asks first, then the profile leaves the list.
-- [ ] Sign-in screen in a build without the Sign in with Apple entitlement (every build until it's set up, see DISTRIBUTION.md): no Apple button; Continue with Email and Continue as Guest both sign in.
+- [ ] Sign-in screen in a build without the Sign in with Apple entitlement (every build until it's set up, see DISTRIBUTION.md): no Apple button; Create a Profile and Continue as Guest both sign in.
 - [ ] With two profiles, Settings → Data → Delete This Profile's Chats…: the count matches; afterwards the other profile still has its chats.
 - [ ] With Settings in front of the chat window, press ⌘N: the chat window
       comes forward with a new chat. Minimize the chat window and use the

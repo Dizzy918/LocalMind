@@ -63,6 +63,14 @@ final class ProfileStoreTests: XCTestCase {
         XCTAssertEqual(claimed, [first.id])
     }
 
+    func testProfilesWithoutAnEmailStayApart() {
+        let store = makeStore()
+        let ana = store.createProfile(displayName: "Ana", email: "", method: .email)
+        let ben = store.createProfile(displayName: "Ben", email: "", method: .email)
+        XCTAssertNotEqual(ana.id, ben.id)
+        XCTAssertEqual(store.profiles.count, 2)
+    }
+
     func testSigningInAgainFindsTheSameProfile() {
         let store = makeStore()
         let ana = store.createProfile(displayName: "Ana", email: "ana@example.com", method: .email)
