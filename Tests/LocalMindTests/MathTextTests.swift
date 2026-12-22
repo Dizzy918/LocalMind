@@ -112,4 +112,11 @@ final class MathTextTests: XCTestCase {
         for (source, expected) in written { XCTAssertEqual(MathText.plain(in: source), expected, source) }
         XCTAssertEqual(MathText.plain(in: "$5 to $10, or 20% off"), "$5 to $10, or 20% off")
     }
+
+    func testLabelsTransposesAndGroupedDigits() {
+        XCTAssertEqual(MathText.plain(in: #"$\underbrace{x+1}_{2} = \overbrace{y}^{\text{top}}$"#), "x+1 (2) = y (top)")
+        XCTAssertEqual(MathText.plain(in: #"$A^\top B$ and $1{,}000$"#), "Aᵀ B and 1,000")
+        XCTAssertEqual(MathText.plain(in: #"$a \nmid b, A \not\subset B, \sum_{\substack{i<n \\ j>0}} \acute{e}$"#),
+                       "a ∤ b, A ⊄ B, ∑_(i<n, j>0) é")
+    }
 }

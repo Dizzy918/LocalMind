@@ -132,6 +132,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Formulas: labels under a brace no longer read as an index, "1{,}000" is 1,000, and some forty more signs are written out.
 - Code colours: a quotation mark in a JavaScript regular expression, a Rust character or a Windows path no longer colours the rest of the line as text, and shell strings that run across lines are coloured whole.
 - An answer in which a model gets stuck repeating "[" no longer freezes the chat.
 - CSV files with a stray quotation mark keep all their rows, one with a title above the table finds its separator, and Jupyter notebooks from before 2015 can be read.

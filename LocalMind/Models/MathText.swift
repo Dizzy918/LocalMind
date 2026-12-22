@@ -197,8 +197,9 @@ nonisolated enum MathText {
         // "\[x\]" is a box someone didn't want ticked.
         guard delimiter != .display else { return false }
         // "n", "x + 1", "f(x)", but not "\(optional\)".
-        // "100\%", with the escape a formula needs.
-        let bare = content.replacingOccurrences(of: "\\%", with: "")
+        // "100\%", with the escape a formula needs, and "1{,}000", with its
+        // comma kept from being a list's.
+        let bare = content.replacingOccurrences(of: "\\%", with: "").replacingOccurrences(of: "{,}", with: ",")
         return content.count <= 40
             && bare.allSatisfy { ($0.isASCII && ($0.isLetter || $0.isNumber)) || " +-*/<>|,.'()!:".contains($0) }
     }
@@ -333,6 +334,8 @@ nonisolated enum MathText {
             if mark == "^" {
                 if content == "∘" || content == "°" { return "°" }
                 if content.allSatisfy({ $0 == "′" || $0 == "*" || $0 == "†" }) { return content }
+                // Another way to write a transpose.
+                if content == "⊤" { return "ᵀ" }
             }
             let table = mark == "^" ? MathText.superscripts : MathText.subscripts
             let wanted = content.filter { $0 != " " }
@@ -384,9 +387,18 @@ nonisolated enum MathText {
             case "text", "textbf", "textit", "textrm", "textsf", "texttt", "mbox":
                 return rawArgument()
             case "mathrm", "mathbf", "mathit", "mathsf", "mathtt", "mathcal", "mathscr", "mathfrak",
-                 "boldsymbol", "bm", "boxed", "underbrace", "overbrace", "underline", "fbox", "phantom",
+                 "boldsymbol", "bm", "boxed", "underline", "fbox", "phantom",
                  "cancel", "bcancel", "xcancel", "mathop", "mathrel", "mathbin", "mathord":
                 return argument()
+            case "underbrace", "overbrace":
+                // Its label isn't an index: "x + 1₂" said something else.
+                let content = argument()
+                while next == " " { index += 1 }
+                guard next == "_" || next == "^" else { return content }
+                index += 1
+                return "\(content) (\(argument().trimmingCharacters(in: .whitespaces))) "
+            case "substack":
+                return argument().components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: ", ")
             case "operatorname":
                 if next == "*" { index += 1 }
                 let name = rawArgument()
@@ -394,7 +406,8 @@ nonisolated enum MathText {
                 return spacedName(name)
             case "mathbb":
                 return String(rawArgument().map { MathText.blackboard[$0] ?? $0 })
-            case "hat", "widehat", "bar", "overline", "vec", "overrightarrow", "tilde", "widetilde", "dot", "ddot":
+            case "hat", "widehat", "bar", "overline", "vec", "overrightarrow", "tilde", "widetilde", "dot", "ddot",
+                 "acute", "grave", "breve", "check", "mathring":
                 let content = argument()
                 guard content.count == 1, let mark = MathText.accents[name] else { return content }
                 return content + mark
@@ -552,6 +565,7 @@ nonisolated enum MathText {
         "hat": "\u{302}", "widehat": "\u{302}", "bar": "\u{304}", "overline": "\u{304}",
         "vec": "\u{20D7}", "overrightarrow": "\u{20D7}", "tilde": "\u{303}", "widetilde": "\u{303}",
         "dot": "\u{307}", "ddot": "\u{308}",
+        "acute": "\u{301}", "grave": "\u{300}", "breve": "\u{306}", "check": "\u{30C}", "mathring": "\u{30A}",
     ]
 
     private static let tabular: Set<String> = [
@@ -565,7 +579,7 @@ nonisolated enum MathText {
     private static let functions: Set<String> = [
         "sin", "cos", "tan", "cot", "sec", "csc", "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh",
         "log", "ln", "lg", "exp", "lim", "limsup", "liminf", "max", "min", "sup", "inf", "arg", "det",
-        "dim", "ker", "deg", "gcd", "Pr", "hom", "argmax", "argmin",
+        "dim", "ker", "deg", "gcd", "Pr", "coth", "hom", "argmax", "argmin",
     ]
 
     /// Written with a space on either side, whatever the source has.
@@ -579,7 +593,12 @@ nonisolated enum MathText {
         "to": "→", "rightarrow": "→", "longrightarrow": "→", "leftarrow": "←", "gets": "←",
         "leftrightarrow": "↔", "Rightarrow": "⇒", "Longrightarrow": "⇒", "implies": "⇒", "Leftarrow": "⇐",
         "impliedby": "⇐", "Leftrightarrow": "⇔", "iff": "⇔", "mapsto": "↦", "rightleftharpoons": "⇌",
-        "bmod": "mod", "mod": "mod", "coloneqq": "≔",
+        "bmod": "mod", "mod": "mod", "coloneqq": "≔", "longleftrightarrow": "↔", "Longleftrightarrow": "⇔",
+        "longleftarrow": "←", "longmapsto": "↦", "hookrightarrow": "↪", "rightharpoonup": "⇀", "leadsto": "⇝",
+        "nRightarrow": "⇏", "nmid": "∤", "nparallel": "∦", "nsubseteq": "⊈", "subsetneq": "⊊", "supsetneq": "⊋",
+        "prec": "≺", "succ": "≻", "preceq": "⪯", "succeq": "⪰", "lesssim": "≲", "gtrsim": "≳", "asymp": "≍",
+        "doteq": "≐", "triangleq": "≜", "odot": "⊙", "ominus": "⊖", "uplus": "⊎", "sqcup": "⊔", "sqcap": "⊓",
+        "trianglelefteq": "⊴", "vDash": "⊨", "smallsetminus": "∖",
     ]
 
     private static let symbols: [String: String] = [
@@ -598,7 +617,9 @@ nonisolated enum MathText {
         "ldots": "…", "dots": "…", "cdots": "⋯", "vdots": "⋮", "ddots": "⋱", "dotsc": "…", "dotsb": "⋯",
         "langle": "⟨", "rangle": "⟩", "lfloor": "⌊", "rfloor": "⌋", "lceil": "⌈", "rceil": "⌉",
         "lvert": "|", "rvert": "|", "vert": "|", "lVert": "‖", "rVert": "‖", "Vert": "‖",
-        "lbrace": "{", "rbrace": "}", "uparrow": "↑", "downarrow": "↓",
+        "lbrace": "{", "rbrace": "}", "uparrow": "↑", "downarrow": "↓", "nearrow": "↗", "searrow": "↘",
+        "oiint": "∯", "Box": "□", "Diamond": "◇", "diamond": "⋄", "measuredangle": "∡", "complement": "∁",
+        "sharp": "♯", "flat": "♭", "dotsm": "⋯", "dotsi": "⋯",
         "quad": " ", "qquad": " ", "space": " ", "colon": ":", "backslash": "\\",
     ]
 }
