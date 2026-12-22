@@ -952,7 +952,8 @@ struct SidebarView: View {
                 // Without an anchor a row already showing doesn't move.
                 .onChange(of: selectedConversationID) { _, id in
                     guard let id, listedConversations.contains(where: { $0.id == id }) else { return }
-                    withAnimation(AppTheme.Animations.quick) { listProxy.scrollTo(id) }
+                    // Not animated: see `scrollToBottom` in ChatView.
+                    listProxy.scrollTo(id)
                 }
             }
         }

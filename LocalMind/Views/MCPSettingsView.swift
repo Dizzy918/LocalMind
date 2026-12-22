@@ -806,9 +806,8 @@ struct MCPLogSheet: View {
                     // cap the count stops changing while lines keep coming.
                     .onChange(of: lines.last?.id) { _, _ in
                         if let last = lines.last {
-                            withAnimation(.easeOut(duration: 0.15)) {
-                                proxy.scrollTo(last.id, anchor: .bottom)
-                            }
+                            // Not animated: see `scrollToBottom` in ChatView.
+                            proxy.scrollTo(last.id, anchor: .bottom)
                         }
                     }
                 }
