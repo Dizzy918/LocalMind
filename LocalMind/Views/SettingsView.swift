@@ -499,7 +499,7 @@ struct SettingsView: View {
                 }
             }
 
-            Section(header: Text("Memory"), footer: Text("Recalls relevant exchanges from your other conversations when you chat, so the AI remembers what you've discussed before. Indexed on-device with Apple embeddings; nothing leaves your Mac.")) {
+            Section(header: Text("Memory"), footer: Text("Recalls relevant exchanges from your other conversations when you chat, so the AI remembers what you've discussed before. They are found by the words they share with your message, on your Mac.")) {
                 Toggle("Remember past conversations", isOn: $rememberPastChats)
                 if rememberPastChats {
                     HStack {

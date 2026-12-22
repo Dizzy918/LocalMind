@@ -86,10 +86,38 @@ final class WordFormsTests: XCTestCase {
         XCTAssertEqual(ranking, [boiler])
     }
 
-    func testEverydayWordsAloneDontRecallAChat() {
-        XCTAssertEqual(LexicalIndex.overlap(of: "Какво беше това, което трябва да купя?", with: "Какво беше това, което трябва да видя?"), 0)
-        XCTAssertEqual(LexicalIndex.overlap(of: "Какво беше името на хотела в Порто?", with: "Хотелът в Порто се казва Лисабон, името му е ново."), 1)
+    /// Which of `texts` are about `query`, among many that aren't.
+    private func closeMatches(for query: String, in texts: [String]) -> [String] {
+        let known = texts.map { (id: UUID(), text: $0) }
+        let others = (0..<60).map { (id: UUID(), text: "Quarterly figures number \($0), region north.") }
+        let matches = LexicalIndex(documents: known + others).closeMatches(for: query)
+        return known.filter { matches[$0.id] != nil }.map(\.text)
+    }
+
+    func testOnlyWhatFitsTheQuestionIsACloseMatch() {
+        XCTAssertEqual(closeMatches(for: "Какво беше това, което трябва да купя?",
+                                    in: ["Какво беше това, което трябва да видя?"]), [])
+        let hotel = "Хотелът в Порто се казва Лисабон, името му е ново."
+        XCTAssertEqual(closeMatches(for: "Какво беше името на хотела в Порто?", in: [hotel]), [hotel])
+        XCTAssertEqual(closeMatches(for: "проекта за къщата", in: ["проект за къща"]), ["проект за къща"])
+        XCTAssertEqual(closeMatches(for: "да", in: ["да"]), [])
+        XCTAssertEqual(closeMatches(for: "東京タワー", in: ["東京タワーへの行き方", "昨日の夕食"]), ["東京タワーへの行き方"])
+        // One word of four, however rare, isn't what was asked about.
+        XCTAssertEqual(closeMatches(for: "repair the broken window of my car", in: ["We parked the car by the river."]), [])
         XCTAssertEqual(LexicalIndex.searchTerms(in: "Wann läuft der Vertrag aus und warum?"), ["lauft", "vertrag", "aus"])
+    }
+
+    func testWordsLeadAndMeaningDecidesTheRest() {
+        let named = UUID(), alike = UUID(), nearer = UUID(), unnamed = UUID()
+        let words: [UUID: Double] = [named: 9, alike: 4, nearer: 4]
+        let meaning: [(id: UUID, score: Double)] = [(unnamed, 0.9), (nearer, 0.7), (alike, 0.5), (named, 0.1)]
+        let fused = RankFusion.wordsFirst(words, meaning: meaning)
+        XCTAssertEqual(fused.sorted { $0.value > $1.value }.map(\.key), [named, nearer, alike, unnamed])
+
+        let onlyMeaning = RankFusion.wordsFirst([:], meaning: meaning)
+        XCTAssertEqual(onlyMeaning.sorted { $0.value > $1.value }.map(\.key), [unnamed, nearer, alike, named])
+        XCTAssertEqual(RankFusion.wordsFirst(words, meaning: []).max { $0.value < $1.value }?.key, named)
+        XCTAssertTrue(RankFusion.wordsFirst([:], meaning: []).isEmpty)
     }
 
     func testPassagesNearTheBestAreKept() {

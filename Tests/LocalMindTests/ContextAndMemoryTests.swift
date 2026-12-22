@@ -201,10 +201,6 @@ final class ChatMemoryStoreTests: XCTestCase {
     }
 
     func testIndexAndRecallAcrossConversations() async throws {
-        guard EmbeddingService.isAvailable else {
-            throw XCTSkip("On-device embeddings unavailable on this machine")
-        }
-
         let swiftChat = Conversation(
             title: "Swift Sorting",
             messages: [
@@ -239,9 +235,6 @@ final class ChatMemoryStoreTests: XCTestCase {
     }
 
     func testChatsInAnotherLanguageAreRecalledByTheirWords() async throws {
-        guard EmbeddingService.isAvailable else {
-            throw XCTSkip("On-device embeddings unavailable on this machine")
-        }
         await store.indexConversation(Conversation(title: "Пътуване", messages: [
             ChatMessage(role: .user, content: "Кои градове да посетя при пътуване до Португалия през пролетта?"),
             ChatMessage(role: .assistant, content: "Лисабон, Порто и Синтра са чудесни през април.")
@@ -250,7 +243,7 @@ final class ChatMemoryStoreTests: XCTestCase {
             ChatMessage(role: .user, content: "Какво да сготвя за вечеря тази вечер?"),
             ChatMessage(role: .assistant, content: "Паста с чесън и зехтин.")
         ]))
-        XCTAssertEqual(store.entryCount, 2, "kept, whether or not it could be embedded")
+        XCTAssertEqual(store.entryCount, 2, "kept, whatever the language")
 
         let hits = await store.recall("Разкажи ми пак за пътуването до Португалия", excluding: UUID())
         XCTAssertEqual(hits.map(\.title), ["Пътуване"])
@@ -258,11 +251,45 @@ final class ChatMemoryStoreTests: XCTestCase {
         XCTAssertTrue(unrelated.isEmpty)
     }
 
-    func testOneSharedWordIsNotAMatch() {
-        XCTAssertEqual(LexicalIndex.overlap(of: "проекта за къщата", with: "проект за къща"), 1)
-        XCTAssertEqual(LexicalIndex.overlap(of: "проекта за къщата", with: "проект за кола"), 0)
-        XCTAssertEqual(LexicalIndex.overlap(of: "да", with: "да"), 0)
-        XCTAssertGreaterThan(LexicalIndex.overlap(of: "東京タワー", with: "東京タワーへの行き方"), 0.9)
+    func testAQuestionAboutSomethingElseRecallsNothing() async {
+        let topics = [
+            ("Dinner Ideas", "What should I cook for dinner tonight?", "How about a simple pasta with garlic and olive oil?"),
+            ("Kyoto", "Which temples should we see in Kyoto?", "Fushimi Inari early in the morning, then Kinkaku-ji."),
+            ("Tax", "How do I file my tax return online?", "Sign in to the portal and pick last year's form."),
+            ("Bike", "My bike chain keeps slipping, what now?", "Check the chain for wear and replace the cassette.")
+        ]
+        for (title, question, answer) in topics {
+            await store.indexConversation(Conversation(title: title, messages: [
+                ChatMessage(role: .user, content: question), ChatMessage(role: .assistant, content: answer)
+            ]))
+        }
+        // Compared by meaning, almost anything brought some of these up.
+        for question in ["Write a haiku about the sea", "What is the capital of Norway?", "Thanks, what should I do now?"] {
+            let hits = await store.recall(question, excluding: UUID())
+            XCTAssertEqual(hits.map(\.title), [], question)
+        }
+        let kyoto = await store.recall("What were those temples in Kyoto again?", excluding: UUID())
+        XCTAssertEqual(kyoto.map(\.title), ["Kyoto"])
+        let bike = await store.recall("bike chains", excluding: UUID())
+        XCTAssertEqual(bike.map(\.title), ["Bike"])
+    }
+
+    func testRecallSeesWhatWasSaidSinceTheLastQuestion() async {
+        func chat(_ topic: String) -> Conversation {
+            Conversation(title: topic, messages: [
+                ChatMessage(role: .user, content: "Tell me about \(topic)"), ChatMessage(role: .assistant, content: "Here it is.")
+            ])
+        }
+        await store.indexConversation(chat("rivers"))
+        let before = await store.recall("lighthouses", excluding: UUID())
+        XCTAssertEqual(before.map(\.title), [])
+        let added = chat("lighthouses")
+        await store.indexConversation(added)
+        let after = await store.recall("lighthouses", excluding: UUID())
+        XCTAssertEqual(after.map(\.title), ["lighthouses"])
+        store.forget(conversationID: added.id)
+        let forgotten = await store.recall("lighthouses", excluding: UUID())
+        XCTAssertEqual(forgotten.map(\.title), [])
     }
 
     func testEnglishQuestionsAreNotTakenForAnotherLanguage() {
@@ -274,9 +301,6 @@ final class ChatMemoryStoreTests: XCTestCase {
     }
 
     func testAppendingANewExchangeAddsOneEntry() async throws {
-        guard EmbeddingService.isAvailable else {
-            throw XCTSkip("On-device embeddings unavailable on this machine")
-        }
         let id = UUID()
         var convo = Conversation(id: id, title: "Chat", messages: [
             ChatMessage(role: .user, content: "First question about Swift arrays?"),
@@ -285,7 +309,7 @@ final class ChatMemoryStoreTests: XCTestCase {
         await store.indexConversation(convo)
         XCTAssertEqual(store.entryCount, 1)
 
-        // A brand-new turn appends exactly one memory, not a re-embed of both.
+        // A brand-new turn appends exactly one memory, not both again.
         convo.messages.append(ChatMessage(role: .user, content: "Second question about dictionaries?"))
         convo.messages.append(ChatMessage(role: .assistant, content: "Second answer about keys."))
         await store.indexConversation(convo)
@@ -293,11 +317,8 @@ final class ChatMemoryStoreTests: XCTestCase {
     }
 
     func testOverlappingIndexingOfOneChatDoesNotDuplicate() async throws {
-        guard EmbeddingService.isAvailable else {
-            throw XCTSkip("On-device embeddings unavailable on this machine")
-        }
         // The launch backfill and a just-finished answer can index the same
-        // chat at once; each must not embed the same exchange.
+        // chat at once; the exchange must be kept once.
         let convo = Conversation(title: "Chat", messages: [
             ChatMessage(role: .user, content: "How do tides work?"),
             ChatMessage(role: .assistant, content: "The moon's gravity pulls the oceans.")
@@ -309,9 +330,6 @@ final class ChatMemoryStoreTests: XCTestCase {
     }
 
     func testEditingAnEarlierTurnReindexesInsteadOfGoingStale() async throws {
-        guard EmbeddingService.isAvailable else {
-            throw XCTSkip("On-device embeddings unavailable on this machine")
-        }
         let id = UUID()
         var convo = Conversation(id: id, title: "Chat", messages: [
             ChatMessage(role: .user, content: "Tell me about penguins."),
@@ -321,21 +339,18 @@ final class ChatMemoryStoreTests: XCTestCase {
         XCTAssertEqual(store.entryCount, 1)
 
         // Editing the first turn's content (same exchange count) must replace
-        // the stale vector, not leave the old text remembered.
+        // the stale one, not leave the old text remembered.
         convo.messages[0].content = "Tell me about volcanoes instead."
         convo.messages[1].content = "Volcanoes are ruptures in the Earth's crust."
         await store.indexConversation(convo)
 
         XCTAssertEqual(store.entryCount, 1, "the edited exchange should replace, not accumulate")
-        let volcano = await store.recall("volcano eruptions and lava", excluding: UUID(), topK: 3)
+        let volcano = await store.recall("volcanoes and the Earth's crust", excluding: UUID(), topK: 3)
         XCTAssertTrue(volcano.contains { $0.text.contains("Volcanoes") },
                       "the edited content should now be what's remembered")
     }
 
     func testForgetRemovesConversation() async throws {
-        guard EmbeddingService.isAvailable else {
-            throw XCTSkip("On-device embeddings unavailable on this machine")
-        }
         let conversation = Conversation(
             title: "Temp",
             messages: [
@@ -351,9 +366,6 @@ final class ChatMemoryStoreTests: XCTestCase {
     }
 
     func testChatsDeletedOrAnsweredDuringABackfillAreNotOverwrittenByIt() async throws {
-        guard EmbeddingService.isAvailable else {
-            throw XCTSkip("On-device embeddings unavailable on this machine")
-        }
         func chat(_ topic: String) -> Conversation {
             Conversation(title: topic, messages: [
                 ChatMessage(role: .user, content: "Tell me about \(topic)"),
@@ -381,9 +393,6 @@ final class ChatMemoryStoreTests: XCTestCase {
     }
 
     func testForgettingOneProfilesChatsKeepsTheRest() async throws {
-        guard EmbeddingService.isAvailable else {
-            throw XCTSkip("On-device embeddings unavailable on this machine")
-        }
         let mine = Conversation(title: "Mine", messages: [
             ChatMessage(role: .user, content: "Remember my bike is blue"),
             ChatMessage(role: .assistant, content: "Noted.")
@@ -405,9 +414,6 @@ final class ChatMemoryStoreTests: XCTestCase {
     }
 
     func testWhatWasForgottenStaysForgottenAtTheNextLaunch() async throws {
-        guard EmbeddingService.isAvailable else {
-            throw XCTSkip("On-device embeddings unavailable on this machine")
-        }
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("memory-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: file) }
         let launched = ChatMemoryStore(fileURLOverride: file)
@@ -437,9 +443,6 @@ final class ChatMemoryStoreTests: XCTestCase {
     }
 
     func testRecallStaysWithinTheAllowedConversations() async throws {
-        guard EmbeddingService.isAvailable else {
-            throw XCTSkip("On-device embeddings unavailable on this machine")
-        }
         // Another profile's chat about the same topic must not be recalled.
         let mine = Conversation(title: "Mine", messages: [
             ChatMessage(role: .user, content: "How do I sort an array of numbers in Swift?"),

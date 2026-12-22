@@ -2,9 +2,9 @@
 //  ChatMemoryStore.swift
 //  LocalMind
 //
-//  On-device memory across conversations. Past exchanges are embedded with
-//  Apple's NaturalLanguage vectors and recalled by similarity when a new
-//  message arrives, so the assistant can say "we discussed this last week".
+//  On-device memory across conversations. Past exchanges are kept and
+//  recalled by the words they share with a new message, so the assistant can
+//  say "we discussed this last week".
 //  Opt-in ("rememberPastChats"), stored locally in chat_memory.json.
 //
 
@@ -17,42 +17,7 @@ nonisolated struct ChatMemoryEntry: Codable, Sendable, Identifiable {
     let conversationID: UUID
     var title: String
     let text: String
-    let embedding: [Double]
     let updatedAt: Date
-
-    enum CodingKeys: String, CodingKey {
-        case id, conversationID, title, text, updatedAt
-        /// Written out as numbers, as before; still read.
-        case embedding
-        /// Packed, as saved now.
-        case vector
-    }
-}
-
-nonisolated extension ChatMemoryEntry {
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        id = try container.decode(UUID.self, forKey: .id)
-        conversationID = try container.decode(UUID.self, forKey: .conversationID)
-        title = try container.decode(String.self, forKey: .title)
-        text = try container.decode(String.self, forKey: .text)
-        updatedAt = try container.decode(Date.self, forKey: .updatedAt)
-        if let packed = try container.decodeIfPresent(Data.self, forKey: .vector) {
-            embedding = EmbeddingService.unpack(packed)
-        } else {
-            embedding = try container.decode([Double].self, forKey: .embedding)
-        }
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(id, forKey: .id)
-        try container.encode(conversationID, forKey: .conversationID)
-        try container.encode(title, forKey: .title)
-        try container.encode(text, forKey: .text)
-        try container.encode(updatedAt, forKey: .updatedAt)
-        try container.encode(EmbeddingService.pack(embedding), forKey: .vector)
-    }
 }
 
 nonisolated struct ChatMemoryHit: Sendable {
@@ -66,7 +31,7 @@ private nonisolated struct ChatMemoryArchive: Codable, Sendable {
     var indexedExchangeCounts: [UUID: Int]
     /// Signature of the already-indexed exchange prefix per conversation, so an
     /// edit to an earlier turn (which changes the text but not the count) is
-    /// detected and re-embedded. Optional so archives written before this
+    /// detected and read again. Optional so archives written before this
     /// field decode cleanly.
     var contentSignatures: [UUID: Int]?
     /// Optional for the same reason.
@@ -78,9 +43,19 @@ private nonisolated struct ChatMemoryArchive: Codable, Sendable {
 final class ChatMemoryStore {
     static let shared = ChatMemoryStore()
 
-    private(set) var entries: [ChatMemoryEntry] = []
+    private(set) var entries: [ChatMemoryEntry] = [] {
+        didSet {
+            wordIndex = nil
+            entriesVersion &+= 1
+        }
+    }
+    /// The words of `entries`, made for the first question after a change.
+    @ObservationIgnored private var wordIndex: LexicalIndex?
+    /// Tells an index made in the background from `entries` as they were
+    /// from one of them as they are.
+    @ObservationIgnored private var entriesVersion = 0
     /// How many exchanges of each conversation are already indexed, so
-    /// re-indexing after a new turn only embeds the delta.
+    /// re-indexing after a new turn only adds the new ones.
     private var indexedExchangeCounts: [UUID: Int] = [:]
     /// Signature of the indexed exchange prefix per conversation — lets us tell
     /// an *edit* to an old turn apart from an *append* of a new one.
@@ -90,15 +65,9 @@ final class ChatMemoryStore {
     /// missing from the index and quietly remembered all of them again.
     private var forgottenUntil: [UUID: Date] = [:]
     private let fileURL: URL
-    /// Conversations being embedded right now. A second request for one of
-    /// them (launch backfill racing an answer finishing) waits its turn in
-    /// `queuedWhileIndexing` instead of embedding the same exchanges twice.
-    private var indexing: Set<UUID> = []
-    private var queuedWhileIndexing: [UUID: Conversation] = [:]
     /// Counts forgets and requests to index, and notes when each chat last
-    /// had one. An indexing pass that was mid-embed when its chat was deleted
-    /// throws its results away instead of resurrecting it, and a backfill
-    /// leaves out the chats deleted, or indexed afresh, since it began.
+    /// had one, so that a backfill leaves out the chats deleted, or indexed
+    /// afresh, since it began.
     private var moment = 0
     private var forgottenAt: [UUID: Int] = [:]
     private var indexedAt: [UUID: Int] = [:]
@@ -107,10 +76,6 @@ final class ChatMemoryStore {
     private func wasForgotten(_ id: UUID, since start: Int) -> Bool {
         allForgottenAt > start || forgottenAt[id, default: 0] > start
     }
-
-    /// Uses Apple embeddings unconditionally: always available, on-device,
-    /// and immune to the knowledge base's provider lock.
-    private let provider = AppleEmbeddingProvider()
 
     static var isEnabled: Bool {
         UserDefaults.standard.bool(forKey: "rememberPastChats")
@@ -139,26 +104,16 @@ final class ChatMemoryStore {
 
     // MARK: - Indexing
 
-    /// Indexes any exchanges of this conversation that aren't embedded yet.
+    /// Indexes any exchanges of this conversation that aren't in it yet.
     /// Cheap when nothing changed; call after every completed generation.
     func indexConversation(_ conversation: Conversation) async {
         guard Self.isEnabled else { return }
         moment += 1
         indexedAt[conversation.id] = moment
-        guard !indexing.contains(conversation.id) else {
-            queuedWhileIndexing[conversation.id] = conversation
-            return
-        }
-        indexing.insert(conversation.id)
-        await index(conversation)
-        indexing.remove(conversation.id)
-        if let next = queuedWhileIndexing.removeValue(forKey: conversation.id) {
-            await indexConversation(next)
-        }
+        index(conversation)
     }
 
-    private func index(_ conversation: Conversation) async {
-        let start = moment
+    private func index(_ conversation: Conversation) {
         let messages: [ChatMessage]
         if let until = forgottenUntil[conversation.id] {
             messages = conversation.messages.filter { $0.timestamp > until }
@@ -169,8 +124,7 @@ final class ChatMemoryStore {
         var alreadyIndexed = indexedExchangeCounts[conversation.id] ?? 0
 
         // If the already-indexed portion changed (an edited/re-rolled earlier
-        // turn), its old vectors are stale — drop them and re-embed from
-        // scratch. A pure append leaves the prefix signature untouched.
+        // turn), what's kept of it is stale — drop it and start over. A pure append leaves the prefix signature untouched.
         let priorPrefixSignature = Self.signature(of: exchanges.prefix(alreadyIndexed))
         if alreadyIndexed > 0, let stored = contentSignatures[conversation.id], stored != priorPrefixSignature {
             entries.removeAll { $0.conversationID == conversation.id }
@@ -178,7 +132,7 @@ final class ChatMemoryStore {
         }
 
         guard exchanges.count > alreadyIndexed else {
-            // Nothing new to embed. Still refresh the title — it's AI-generated
+            // Nothing new to add. Still refresh the title — it's AI-generated
             // shortly after the first exchange, and recalled snippets should
             // show the real one — and persist if anything actually changed.
             let titleChanged = refreshTitle(conversation)
@@ -189,26 +143,10 @@ final class ChatMemoryStore {
             if titleChanged || signatureChanged { save() }
             return
         }
-        guard await provider.probe() else { return }
-
-        var embedded: [ChatMemoryEntry] = []
-        for exchange in exchanges[alreadyIndexed...] {
-            // Kept without a vector when it can't be read: in a language other
-            // than English it's recalled by its words instead.
-            let embedding = await provider.embed(exchange) ?? []
-            embedded.append(ChatMemoryEntry(
-                id: UUID(),
-                conversationID: conversation.id,
-                title: conversation.title,
-                text: exchange,
-                embedding: embedding,
-                updatedAt: conversation.updatedAt
-            ))
+        entries += exchanges[alreadyIndexed...].map {
+            ChatMemoryEntry(id: UUID(), conversationID: conversation.id, title: conversation.title,
+                            text: $0, updatedAt: conversation.updatedAt)
         }
-        // Forgotten while embedding (the chat was deleted, or memory wiped):
-        // keep nothing. Anything still wanted is picked up next time.
-        guard !wasForgotten(conversation.id, since: start) else { return }
-        entries.append(contentsOf: embedded)
         indexedExchangeCounts[conversation.id] = exchanges.count
         contentSignatures[conversation.id] = Self.signature(of: exchanges[...])
         refreshTitle(conversation)
@@ -241,6 +179,7 @@ final class ChatMemoryStore {
             guard !wasForgotten(conversation.id, since: start),
                   indexedAt[conversation.id, default: 0] <= start else { continue }
             await indexConversation(conversation)
+            await Task.yield()
         }
     }
 
@@ -248,7 +187,6 @@ final class ChatMemoryStore {
     func forget(conversationID: UUID) {
         moment += 1
         forgottenAt[conversationID] = moment
-        queuedWhileIndexing[conversationID] = nil
         let before = entries.count
         entries.removeAll { $0.conversationID == conversationID }
         indexedExchangeCounts[conversationID] = nil
@@ -261,10 +199,7 @@ final class ChatMemoryStore {
     /// leaving other profiles' memory alone.
     func forget(conversations ids: Set<UUID>, now: Date = Date()) {
         moment += 1
-        for id in ids {
-            queuedWhileIndexing[id] = nil
-            forgottenAt[id] = moment
-        }
+        for id in ids { forgottenAt[id] = moment }
         entries.removeAll { ids.contains($0.conversationID) }
         for id in ids {
             indexedExchangeCounts[id] = nil
@@ -289,7 +224,6 @@ final class ChatMemoryStore {
     func forgetEverything() {
         moment += 1
         allForgottenAt = moment
-        queuedWhileIndexing.removeAll()
         entries.removeAll()
         indexedExchangeCounts.removeAll()
         contentSignatures.removeAll()
@@ -299,7 +233,12 @@ final class ChatMemoryStore {
 
     // MARK: - Recall
 
-    /// The most similar past exchanges from *other* conversations.
+    /// The past exchanges from *other* conversations that are about what
+    /// `query` is, best first.
+    ///
+    /// They're found by the words they share. English ones were compared by
+    /// Apple's on-device vectors, and for most questions those brought up
+    /// chats that had nothing to do with them, ahead of one that did.
     ///
     /// - Parameter allowed: when given, only these conversations may be
     ///   recalled. The index is shared by every profile on the Mac, so
@@ -308,43 +247,29 @@ final class ChatMemoryStore {
         _ query: String,
         excluding conversationID: UUID,
         within allowed: Set<UUID>? = nil,
-        topK: Int = 3,
-        threshold: Double = 0.25
+        topK: Int = 3
     ) async -> [ChatMemoryHit] {
         guard Self.isEnabled, !entries.isEmpty else { return [] }
-        // Scored off the main actor, as the knowledge base is: years of
-        // chats are a lot of vectors.
         let candidates = entries
-        // The on-device vectors only know English. Chats in any other
-        // language were never recalled, or the wrong ones were.
-        if Self.isInAnotherLanguage(query) {
-            return await Task.detached(priority: .userInitiated) {
-                var scored: [(score: Double, hit: ChatMemoryHit)] = []
-                for entry in candidates where entry.conversationID != conversationID {
-                    if let allowed, !allowed.contains(entry.conversationID) { continue }
-                    let score = LexicalIndex.overlap(of: query, with: entry.text)
-                    guard score >= 0.5 else { continue }
-                    scored.append((score, ChatMemoryHit(title: entry.title, text: entry.text, date: entry.updatedAt)))
-                }
-                // Equally good matches: the newer one first.
-                scored.sort { first, second in
-                    if first.score != second.score { return first.score > second.score }
-                    return first.hit.date > second.hit.date
-                }
-                return scored.prefix(topK).map(\.hit)
-            }.value
-        }
-        guard await provider.probe(), let queryVector = await provider.embed(query) else { return [] }
-        return await Task.detached(priority: .userInitiated) {
-            candidates
-                .filter { $0.conversationID != conversationID }
-                .filter { allowed?.contains($0.conversationID) ?? true }
-                .map { (entry: $0, score: EmbeddingService.cosineSimilarity(queryVector, $0.embedding)) }
-                .filter { $0.score >= threshold }
-                .sorted { $0.score > $1.score }
-                .prefix(topK)
-                .map { ChatMemoryHit(title: $0.entry.title, text: $0.entry.text, date: $0.entry.updatedAt) }
+        let known = wordIndex, version = entriesVersion
+        // Off the main actor: years of chats are a lot of words.
+        let (index, hits) = await Task.detached(priority: .userInitiated) { () -> (LexicalIndex, [ChatMemoryHit]) in
+            let index = known ?? LexicalIndex(documents: candidates.map { ($0.id, "\($0.title)\n\($0.text)") })
+            let matches = index.closeMatches(for: query)
+            var found: [(entry: ChatMemoryEntry, score: Double)] = []
+            for entry in candidates where entry.conversationID != conversationID {
+                guard let score = matches[entry.id], allowed?.contains(entry.conversationID) ?? true else { continue }
+                found.append((entry, score))
+            }
+            // Equally good matches: the newer one first.
+            found.sort { $0.score == $1.score ? $0.entry.updatedAt > $1.entry.updatedAt : $0.score > $1.score }
+            let hits = found.prefix(topK).map {
+                ChatMemoryHit(title: $0.entry.title, text: $0.entry.text, date: $0.entry.updatedAt)
+            }
+            return (index, hits)
         }.value
+        if version == entriesVersion { wordIndex = index }
+        return hits
     }
 
     /// Whether `text` is clearly not English. A short question can be taken

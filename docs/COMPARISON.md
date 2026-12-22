@@ -14,7 +14,7 @@ An honest comparison with the other ways to run AI locally on a Mac. Every app b
 | Agent pipelines (chained steps) | ✅ | ❌ | ❌ | ❌ | ✅ via functions |
 | Multi-agent debate | ✅ | ❌ | ❌ | ❌ | ❌ |
 | Scheduled automations | ✅ | ❌ | ❌ | ❌ | ❌ |
-| Cross-chat memory | ✅ on-device embeddings | ❌ | ❌ | ✅ basic | ✅ |
+| Cross-chat memory | ✅ on-device | ❌ | ❌ | ✅ basic | ✅ |
 | Hands-free voice conversation | ✅ on-device | ❌ | ❌ | ❌ | ✅ needs setup |
 | MCP tool support | ✅ catalog + custom | ✅ | ✅ | ✅ | ✅ |
 | System-wide hotkey / bubble | ✅ | ❌ | ❌ | ❌ | ❌ |

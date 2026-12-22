@@ -515,15 +515,16 @@ final class KnowledgeChunkArchiveTests: XCTestCase {
 
     func testAMemoryEntryRoundTripsAndOldOnesRead() throws {
         let entry = ChatMemoryEntry(id: UUID(), conversationID: UUID(), title: "T", text: "x",
-                                    embedding: [0.5, -2], updatedAt: Date(timeIntervalSince1970: 100))
+                                    updatedAt: Date(timeIntervalSince1970: 100))
         let decoded = try JSONDecoder().decode(ChatMemoryEntry.self, from: JSONEncoder().encode(entry))
-        XCTAssertEqual(decoded.embedding, [0.5, -2])
+        XCTAssertEqual(decoded.text, "x")
         XCTAssertEqual(decoded.updatedAt, entry.updatedAt)
 
+        // These had the numbers Apple's embeddings gave them.
         let old = """
         {"id":"\(UUID().uuidString)","conversationID":"\(UUID().uuidString)","title":"T","text":"x","embedding":[1,2],"updatedAt":100}
         """
-        XCTAssertEqual(try JSONDecoder().decode(ChatMemoryEntry.self, from: Data(old.utf8)).embedding, [1, 2])
+        XCTAssertEqual(try JSONDecoder().decode(ChatMemoryEntry.self, from: Data(old.utf8)).text, "x")
     }
 
     func testPackedIsSmallerThanWrittenOut() throws {

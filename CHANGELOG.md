@@ -132,6 +132,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Document search with Apple's built-in embeddings puts the right passage first far more often: the words you use now lead, and closeness in meaning decides between equals or helps when no words match. Before, both had an equal say, though on public test questions the embeddings alone were right only a third of the time.
+- "Remember past conversations" brings up chats that are about what you ask, in any language. For English it went by Apple's embeddings, which mostly brought up chats about something else.
 - Copying an answer with blanks to fill in ("I _____ a student") keeps the blanks; they were taken for bold.
 - Bullets after a block of code in a list stay at their own depth, a title underlined with dashes shows as a heading, and a line drawn between numbered steps is a line.
 - Worked maths reads as it should when a model writes it in `align` with no `$$` around it, puts `\boxed{…}` straight into a sentence, or leaves a space inside the dollar signs. Matrices in a sentence stay on its line: (1, 2; 3, 4).

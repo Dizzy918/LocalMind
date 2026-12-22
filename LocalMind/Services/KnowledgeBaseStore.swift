@@ -1669,6 +1669,7 @@ final class KnowledgeBaseStore {
     /// embeddings are weak but whose literal match is decisive; keyword search
     /// alone misses paraphrase. Fusing on rank avoids inventing normalisation
     /// constants between cosine and BM25, whose scales aren't comparable.
+    /// Apple's embeddings aren't up to being an equal: with those, words lead.
     ///
     /// Retrieval still works when embeddings are unavailable on the machine —
     /// it simply degrades to the keyword leg instead of returning nothing.
@@ -1709,7 +1710,14 @@ final class KnowledgeBaseStore {
         if embedderID == "apple", !lexicalScores.isEmpty, ChatMemoryStore.isInAnotherLanguage(query) { vectorRanking = [] }
         let lexicalRanking = LexicalIndex.ranking(of: lexicalScores)
 
-        let fused = RankFusion.reciprocalRank([vectorRanking, lexicalRanking])
+        let fused: [UUID: Double]
+        if embedderID == "apple" {
+            let kept = Set(lexicalRanking)
+            fused = RankFusion.wordsFirst(lexicalScores.filter { kept.contains($0.key) },
+                                          meaning: vectorRanking.map { ($0, vectorScores[$0] ?? 0) })
+        } else {
+            fused = RankFusion.reciprocalRank([vectorRanking, lexicalRanking])
+        }
         guard !fused.isEmpty else { return [] }
 
         let byID = Dictionary(searchable.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
