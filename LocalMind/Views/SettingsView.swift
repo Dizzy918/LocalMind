@@ -469,7 +469,7 @@ struct SettingsView: View {
                             }
 
                             if aiManager.selectedPresetID == "lmstudio" {
-                                Text("Using LM Studio Bionic? Bionic runs local models through LM Studio, so start LM Studio's local server (Developer → Start Server) and LocalMind connects on port 1234. If \"Require authentication\" is on, paste an API token from LM Studio's Developer page above.")
+                                Text("Using LM Studio Bionic? Bionic runs local models through LM Studio, so start LM Studio's local server (the Start LM Studio button above, or Developer → Start Server in LM Studio) and LocalMind connects on port 1234. If \"Require authentication\" is on, paste an API token from LM Studio's Developer page above.")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)

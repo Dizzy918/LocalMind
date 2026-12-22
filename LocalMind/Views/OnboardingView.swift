@@ -33,8 +33,9 @@ struct OnboardingView: View {
     @State private var isRechecking = false
 
     private var isPulling: Bool { pull.isPulling }
-    /// Installed but not running: opening it is all that's needed.
-    @State private var ollamaApp: InstalledModelApp?
+    /// Installed but not running: opening it is all that's needed. Someone
+    /// with LM Studio was told to download Ollama as well.
+    @State private var installed: InstalledModelApp?
 
     private let recommendation = ModelRecommender.recommendationForThisMac()
 
@@ -50,7 +51,11 @@ struct OnboardingView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(width: 520, height: 480)
-        .onAppear { findOllama() }
+        .onAppear { findInstalled() }
+        // Back from the browser, or from installing something.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            if step == .backend, !backendReady, !isRechecking, !isPulling { recheckBackends() }
+        }
         .background(AppTheme.Colors.backgroundPrimary)
     }
 
@@ -169,19 +174,17 @@ struct OnboardingView: View {
     private var noBackendCard: some View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.md) {
             setupCard(icon: "arrow.down.circle.fill", iconColor: AppTheme.Colors.accentPrimary) {
-                Text(ollamaApp == nil ? "Get Ollama (recommended)" : "Ollama is installed, but not running")
+                Text(installed.map { "\($0.name) is installed, but not running" } ?? "Get Ollama (recommended)")
                     .font(.system(size: 15, weight: .semibold))
-                Text(ollamaApp == nil
-                     ? "Free, open source, and the easiest way to run AI models locally. Install it, then come back here."
-                     : "Open it and LocalMind connects by itself in a few seconds.")
+                Text(noBackendHint)
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                 HStack(spacing: AppTheme.Spacing.sm) {
-                    Button(ollamaApp == nil ? "Download Ollama" : "Open Ollama") {
-                        if let ollamaApp {
-                            ollamaApp.open()
+                    Group {
+                        if let installed {
+                            OpenModelAppButton(app: installed)
                         } else {
-                            openURL("https://ollama.com/download/mac")
+                            Button("Download Ollama") { openURL("https://ollama.com/download/mac") }
                         }
                     }
                     .buttonStyle(.borderedProminent)
@@ -213,6 +216,15 @@ struct OnboardingView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private var noBackendHint: String {
+        guard let installed else {
+            return "Free, open source, and the easiest way to run AI models locally. Install it, then come back here."
+        }
+        return installed.startsServing
+            ? "Start it and LocalMind connects by itself in a few seconds."
+            : "Open it and turn on its local server (Developer → Start Server). LocalMind connects by itself."
     }
 
     private var pullModelCard: some View {
@@ -340,12 +352,12 @@ struct OnboardingView: View {
 
     // MARK: - Actions
 
-    private func findOllama() {
-        ollamaApp = InstalledModelApp.find().first { $0.name == "Ollama" }
+    private func findInstalled() {
+        installed = InstalledModelApp.find().first
     }
 
     private func recheckBackends() {
-        findOllama()
+        findInstalled()
         isRechecking = true
         Task {
             await aiManager.detectAndConnect()

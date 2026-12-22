@@ -23,4 +23,21 @@ final class InstalledModelAppTests: XCTestCase {
 
         XCTAssertTrue(InstalledModelApp.find(withBundleID: { _ in nil }, in: []).isEmpty)
     }
+
+    /// Opening LM Studio leaves its server off; its own command turns it on.
+    func testLMStudiosServerIsStartedWithItsCommand() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let bin = home.appendingPathComponent(".lmstudio/bin", isDirectory: true)
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let studio = InstalledModelApp(name: "LM Studio", url: home)
+        XCTAssertNil(studio.serverTool(home: home))
+
+        let tool = bin.appendingPathComponent("lms")
+        try Data("#!/bin/sh\n".utf8).write(to: tool)
+        XCTAssertNil(studio.serverTool(home: home), "not something that can run")
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tool.path)
+        XCTAssertEqual(studio.serverTool(home: home)?.path, tool.path)
+        XCTAssertNil(InstalledModelApp(name: "Ollama", url: home).serverTool(home: home))
+    }
 }

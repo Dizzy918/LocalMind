@@ -44,7 +44,44 @@ nonisolated struct InstalledModelApp: Identifiable, Equatable, Sendable {
     @MainActor func open() {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = false
-        NSWorkspace.shared.openApplication(at: url, configuration: configuration)
+        let serverTool = serverTool()
+        NSWorkspace.shared.openApplication(at: url, configuration: configuration) { _, _ in
+            if let serverTool { Self.startServer(with: serverTool) }
+        }
+    }
+
+    /// The command that turns LM Studio's server on, if it has put it on this
+    /// Mac. Opening LM Studio alone leaves its server off, and with it off
+    /// there was still nothing to connect to.
+    func serverTool(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL? {
+        guard name == "LM Studio" else { return nil }
+        return [".lmstudio/bin/lms", ".cache/lm-studio/bin/lms"]
+            .map { home.appendingPathComponent($0) }
+            .first { FileManager.default.isExecutableFile(atPath: $0.path) }
+    }
+
+    /// Whether opening it is all there is to do.
+    var startsServing: Bool { name != "LM Studio" || serverTool() != nil }
+
+    var openLabel: String { serverTool() == nil ? "Open \(name)" : "Start \(name)" }
+
+    /// It waits for LM Studio itself to be up. Not for ever, in case that
+    /// never happens.
+    private static func startServer(with tool: URL) {
+        let process = Process()
+        process.executableURL = tool
+        process.arguments = ["server", "start"]
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+        } catch {
+            return
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 120) {
+            if process.isRunning { process.terminate() }
+        }
     }
 }
 
@@ -54,14 +91,31 @@ struct OpenModelAppButtons: View {
 
     var body: some View {
         HStack(spacing: AppTheme.Spacing.sm) {
-            ForEach(apps) { app in
-                Button("Open \(app.name)") { app.open() }
-                    .help(app.name == "LM Studio"
-                          ? "Opens LM Studio. LocalMind connects once its local server is on (Developer → Start Server)."
-                          : "Opens \(app.name). LocalMind connects once it's running.")
-            }
+            ForEach(apps) { OpenModelAppButton(app: $0) }
         }
         .controlSize(.small)
         .onAppear { apps = InstalledModelApp.find() }
+    }
+}
+
+/// Opens one, and says so for as long as that can take: the app opens behind
+/// LocalMind, so the click seemed to have done nothing.
+struct OpenModelAppButton: View {
+    let app: InstalledModelApp
+    @State private var isOpening = false
+
+    var body: some View {
+        Button(isOpening ? "Starting \(app.name)…" : app.openLabel) {
+            app.open()
+            isOpening = true
+            Task {
+                try? await Task.sleep(for: .seconds(20))
+                isOpening = false
+            }
+        }
+        .disabled(isOpening)
+        .help(app.startsServing
+              ? "Starts \(app.name). LocalMind connects once it's running."
+              : "Opens LM Studio. LocalMind connects once its local server is on (Developer → Start Server).")
     }
 }

@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Start LM Studio from LocalMind, its local server included, with one click; opening it used to leave the server off. First-run setup offers it too, instead of asking for Ollama as well.
 - Open files and folders with LocalMind from the Finder (right-click → Open With) or by dropping them on its Dock icon: they go in a new chat.
 - Voice Mode and Auto-read start with an answer’s first sentence, while the rest is still being written.
 - Diffs in answers show added lines in green and removed ones in red.
