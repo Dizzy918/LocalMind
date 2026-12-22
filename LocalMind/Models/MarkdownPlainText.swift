@@ -23,7 +23,8 @@ nonisolated enum MarkdownPlainText {
                     let indent = line.prefix(while: { $0 == " " }).count
                     return String(line.dropFirst(min(indent, fence.indent)))
                 }
-            case .prose(let lines):
+            case .prose(let source):
+                let lines = MathText.plain(in: source.joined(separator: "\n")).components(separatedBy: "\n")
                 var index = 0
                 while index < lines.count {
                     // A table as the chat shows one: a header, an alignment
@@ -90,7 +91,7 @@ nonisolated enum MarkdownPlainText {
     /// Inline Markdown: code spans first, so nothing inside them is touched.
     static func inline(_ text: String) -> String {
         var pieces: [String] = []
-        var rest = Substring(text)
+        var rest = Substring(MathText.plain(in: text))
         while let open = rest.firstIndex(of: "`") {
             let run = rest[open...].prefix(while: { $0 == "`" })
             let afterRun = rest[run.endIndex...]

@@ -116,7 +116,9 @@ struct MessageMarkdownView: View {
     }
 
     private nonisolated static func appendProse(_ lines: [String], to result: inout [MarkdownBlock]) {
-        let trimmed = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        // Formulas first: a line of one can start with a "-" or hold a "|",
+        // which would be taken for a list or a table.
+        let trimmed = MathText.replacing(in: lines.joined(separator: "\n")).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         for block in splitTextAndImages(trimmed) {
             if case .text(let run) = block {

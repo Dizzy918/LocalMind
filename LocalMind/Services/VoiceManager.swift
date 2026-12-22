@@ -141,7 +141,9 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
         var text = MarkdownFence.segments(of: markdown.strippingThinkBlocks)
             .map { segment -> String in
                 switch segment {
-                case .prose(let lines): return speakableTables(in: lines).joined(separator: "\n")
+                case .prose(let source):
+                    let lines = MathText.plain(in: source.joined(separator: "\n")).components(separatedBy: "\n")
+                    return speakableTables(in: lines).joined(separator: "\n")
                 case .code: return "\nCode omitted.\n"
                 }
             }

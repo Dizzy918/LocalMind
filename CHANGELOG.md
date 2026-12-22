@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Formulas a model writes in LaTeX read as formulas: `\(x^2 \leq \frac{a}{b}\)` shows as x² ≤ a/b, in the chat, exports, plain-text copies and read aloud. Copying an answer as Markdown keeps the LaTeX
 - Your Documents shows which file of an import is being added, and right-clicking a web page there offers to update it
 - Settings → Providers → Models marks which Ollama models read pictures, use tools or think before answering
 - Voice Mode: tapping the orb while an answer is being written stops it and listens again
