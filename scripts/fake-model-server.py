@@ -2,8 +2,8 @@
 """A stand-in for a local model server, for the UI tests.
 
 It answers on LM Studio's port the way an OpenAI-compatible server does: it
-lists one model, and replies to every chat with the same sentence, streamed a
-word at a time. LocalMind finds it like any LM Studio, so a UI test can send a
+lists one model, and replies to every chat with the same sentence (or, asked
+to "Give me a long answer", with a long one), streamed a word at a time. LocalMind finds it like any LM Studio, so a UI test can send a
 message and see the answer arrive without a real model on the machine.
 
     scripts/fake-model-server.py [port]     # default 1234
@@ -18,6 +18,39 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MODEL = "test-model"
 REPLY = "Hello from the test model."
+# For "Give me a long answer": more than a window of it, of every height.
+LONG_REPLY = """## Comparing options
+
+| Option | Price | Notes |
+|:--|--:|:-:|
+| Small | $4.00 | Good for trying out |
+| Medium | $12.50 | The usual choice, with a note that has to wrap |
+
+### Steps
+
+1. Open the file
+   - Check the **first** line
+2. Run it:
+   ```swift
+   struct Greeting: View {
+       var body: some View { Text("Hello") }
+   }
+   ```
+3. Done
+
+- [x] Write the draft
+- [ ] Send it
+
+> A quoted remark that runs on until it needs a second line in the bubble, so the bar beside it can be seen.
+
+```diff
+- let old = 1
++ let new = 2
+```
+
+---
+
+That is *everything*."""
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -68,12 +101,13 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(b"data: " + payload.encode() + b"\n\n")
             self.wfile.flush()
 
-        words = REPLY.split(" ")
+        question = str((body.get("messages") or [{}])[-1].get("content"))
+        words = (LONG_REPLY if question == "Give me a long answer" else REPLY).split(" ")
         for i, word in enumerate(words):
             piece = word if i == 0 else " " + word
             event(json.dumps({"object": "chat.completion.chunk", "model": MODEL,
                               "choices": [{"index": 0, "delta": {"content": piece}, "finish_reason": None}]}))
-            time.sleep(0.05)
+            time.sleep(0.02)
         event(json.dumps({"object": "chat.completion.chunk", "model": MODEL,
                           "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}))
         event("[DONE]")

@@ -1054,9 +1054,8 @@ struct ChatView: View {
 
     private func jumpToCurrentMatch() {
         guard let id = currentMatchID else { return }
-        withAnimation(AppTheme.Animations.quick) {
-            scrollProxy?.scrollTo(id, anchor: .center)
-        }
+        // Without an animation, as in `scrollToBottom`.
+        scrollProxy?.scrollTo(id, anchor: .center)
     }
 
     // MARK: - Messages Area
@@ -1112,6 +1111,7 @@ struct ChatView: View {
                             isFollowingLatest: isFollowingLatest,
                             proxy: proxy
                         )
+                        .id(StreamingAnswerView.scrollID)
                     }
                 }
                 .frame(maxWidth: 720)
@@ -2116,13 +2116,15 @@ struct ChatView: View {
         generationService.stop(conversationID: conversation.id)
     }
     
+    /// Goes there in one step. Animated, the scroll could chase its own tail:
+    /// the list only guesses the height of messages it hasn't drawn, and from
+    /// further up the chat each frame of the animation changed the guess, back
+    /// and forth, with the app frozen until it was force-quit.
     private func scrollToBottom(proxy: ScrollViewProxy) {
-        withAnimation(AppTheme.Animations.quick) {
-            if isStreaming {
-                proxy.scrollTo("streaming", anchor: .bottom)
-            } else if let lastMessage = conversation.messages.last {
-                proxy.scrollTo(lastMessage.id, anchor: .bottom)
-            }
+        if isStreaming {
+            proxy.scrollTo(StreamingAnswerView.scrollID, anchor: .bottom)
+        } else if let lastMessage = conversation.messages.last {
+            proxy.scrollTo(lastMessage.id, anchor: .bottom)
         }
     }
     
@@ -3130,6 +3132,11 @@ private struct StreamingAnswerView: View {
     let isFollowingLatest: Bool
     let proxy: ScrollViewProxy
 
+    /// The same for the typing dots and the text. The dots had another, so a
+    /// message sent from further up stayed out of sight until the first word
+    /// of its answer.
+    static let scrollID = "streaming"
+
     var body: some View {
         let text = generationService.streamingText(conversationID)
         Group {
@@ -3146,21 +3153,17 @@ private struct StreamingAnswerView: View {
                     TypingIndicator()
                     Spacer()
                 }
-                .id("typing")
             } else {
                 MessageBubble(
                     message: preview(of: text),
                     isStreaming: true,
                     onPlay: { voiceManager.speak(text: text) }
                 )
-                .id("streaming")
             }
         }
         .onChange(of: text) { _, _ in
             guard isFollowingLatest else { return }
-            withAnimation(AppTheme.Animations.quick) {
-                proxy.scrollTo("streaming", anchor: .bottom)
-            }
+            proxy.scrollTo(Self.scrollID, anchor: .bottom)
         }
     }
 

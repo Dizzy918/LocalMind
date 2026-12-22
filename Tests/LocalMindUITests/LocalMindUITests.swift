@@ -273,4 +273,43 @@ final class LocalMindUITests: XCTestCase {
             return XCTFail("the model's reply should appear in the chat")
         }
     }
+
+    /// A message sent while the chat is scrolled up brings the chat to its
+    /// answer. The animated scroll there never settled: the app froze.
+    @MainActor
+    func testSendingFromFurtherUpTheChatShowsTheReply() throws {
+        guard ProcessInfo.processInfo.environment["LOCALMIND_FAKE_MODEL"] == "1" else {
+            throw XCTSkip("Needs scripts/fake-model-server.py running; CI starts it")
+        }
+        let app = launchApp(settings: [
+            "-preferredBackend", "OpenAI Compatible",
+            "-openAIServerURL", "http://localhost:1234",
+        ])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        let field = app.textFields["Message LocalMind..."].firstMatch
+        let send = app.buttons["Send"].firstMatch
+        func shows(_ text: String) -> XCUIElement {
+            app.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", text, text)).firstMatch
+        }
+        func ask(_ question: String) {
+            field.click()
+            field.typeText(question)
+            expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: send)
+            waitForExpectations(timeout: 20)
+            send.click()
+        }
+
+        ask("Give me a long answer")
+        XCTAssertTrue(shows("everything").waitForExistence(timeout: 30), "the long reply should appear")
+
+        // Finding the question goes back up to it.
+        app.typeKey("f", modifierFlags: .command)
+        app.typeText("Give me")
+        app.typeKey(.escape, modifierFlags: [])
+
+        ask("Say hello")
+        XCTAssertTrue(shows("Hello from the test model.").waitForExistence(timeout: 30), "the reply should come into view")
+    }
 }

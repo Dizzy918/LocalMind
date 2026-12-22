@@ -132,6 +132,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- The app could freeze for minutes, or for good, after sending a message while scrolled up in a chat.
+- A message sent while scrolled up comes into view at once; it stayed out of sight until the first word of its answer.
 - The time shown on a tool, and the speed of the answer that used it, no longer count the wait for you to allow it.
 - Opening a tool chip shows short arguments and results whole; the end of the longer one was cut off beside empty space.
 - The question before a tool runs names the tool plainly and lists what it is given one to a line, instead of "trains__find_trains" and raw JSON; the tool chips under answers and the tool log use the plain name too.
