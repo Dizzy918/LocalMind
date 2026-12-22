@@ -304,6 +304,10 @@ struct LocalMindApp: App {
         )
         NSApplication.shared.appearance = Self.nsAppearance(for: launchAppearance)
 
+        // Chats have tabs of the app's own. AppKit's put a second Show Tab
+        // Bar and Show All Tabs in the View menu.
+        NSWindow.allowsAutomaticWindowTabbing = false
+
         // The generation service outlives any single view so answers keep
         // streaming when the user switches conversations — it needs the same
         // store/manager instances the views get.
@@ -683,6 +687,19 @@ struct LocalMindApp: App {
             // keeps the process alive after the last window closes, the app
             // could end up running with no window and no way to open one —
             // state restoration then reopens it that way on the next launch too.
+            // AppKit's Close did what Close Window above does, one group down.
+            CommandGroup(replacing: .saveItem) {
+                if layout == .tabbed {
+                    Button("Close Window") { NSApp.keyWindow?.performClose(nil) }
+                        .keyboardShortcut("w", modifiers: [.command, .shift])
+                }
+                Button("Close All Windows") {
+                    for window in NSApp.windows where window.isVisible && window.styleMask.contains(.closable) {
+                        window.performClose(nil)
+                    }
+                }
+                .keyboardShortcut("w", modifiers: [.command, .option])
+            }
             NewWindowCommand()
             ChatCommands(dataStore: sharedDataStore, generationService: sharedGenerationService)
 

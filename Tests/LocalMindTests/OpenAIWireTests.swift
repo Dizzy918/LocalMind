@@ -127,8 +127,8 @@ final class ScriptedHTTPServer: @unchecked Sendable {
     }
 
     /// Wraps SSE `data:` frames in a complete chunked-free HTTP response.
-    static func sse(_ frames: [String]) -> String {
-        let body = frames.map { "data: \($0)\n\n" }.joined() + "data: [DONE]\n\n"
+    static func sse(_ frames: [String], ended: Bool = true) -> String {
+        let body = frames.map { "data: \($0)\n\n" }.joined() + (ended ? "data: [DONE]\n\n" : "")
         return """
         HTTP/1.1 200 OK\r
         Content-Type: text/event-stream\r
@@ -384,6 +384,32 @@ final class OpenAIWireTests: XCTestCase {
             // and useless to someone deciding what to change.
             XCTAssertTrue(error.localizedDescription.contains("Context length of 4096 exceeded"),
                           "got: \(error.localizedDescription)")
+        }
+    }
+
+    /// A server that crashed part way hung up, and half an answer looked whole.
+    func testAnAnswerCutOffByTheServerSaysSo() async throws {
+        server = try ScriptedHTTPServer(handler: { _, _, body in
+            ScriptedHTTPServer.sse([#"{"choices":[{"delta":{"content":"Half"}}]}"#], ended: body.contains("whole"))
+        })
+        try server.start()
+        let service = OpenAICompatibleService(baseURL: server.baseURL, model: "test-model", displayName: "Scripted")
+        func ask(_ text: String) async throws -> String {
+            try await collect(service.streamChat(
+                messages: [ChatMessage(role: .user, content: text)],
+                systemPrompt: nil, modelOverride: nil, parameters: nil, tools: nil
+            )).text
+        }
+        // Nothing to go by yet: this could be a server that never says.
+        let first = try await ask("cut")
+        XCTAssertEqual(first, "Half")
+        let second = try await ask("whole")
+        XCTAssertEqual(second, "Half")
+        do {
+            _ = try await ask("cut")
+            XCTFail("half an answer isn't an answer")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("before the answer was finished"), error.localizedDescription)
         }
     }
 

@@ -72,6 +72,12 @@ actor OpenAICompatibleService: AIServiceProtocol {
     private var reasoningField: String?
     private func noteReasoningField(_ name: String) { reasoningField = name }
 
+    /// Whether the server marks the end of an answer, once one has. A server
+    /// that quits part way can just hang up, and the half an answer it had
+    /// sent passed for a whole one. Ones that never mark the end are let be.
+    private var marksTheEnd = false
+    private func noteMarkedEnd() { marksTheEnd = true }
+
     private func streamUsageEnabled() -> Bool { requestsStreamUsage }
     private func disableStreamUsage() { requestsStreamUsage = false }
 
@@ -522,6 +528,7 @@ actor OpenAICompatibleService: AIServiceProtocol {
                     // used to be skipped, and the answer was blank.
                     var unframed = ""
                     var sawFrame = false
+                    var sawEnd = false
 
                     for try await line in bytes.serverLines {
                         if Task.isCancelled { break }
@@ -540,6 +547,7 @@ actor OpenAICompatibleService: AIServiceProtocol {
 
                         // Stream termination signal
                         if payload == "[DONE]" {
+                            sawEnd = true
                             break
                         }
 
@@ -560,6 +568,7 @@ actor OpenAICompatibleService: AIServiceProtocol {
                         if let usage = chunk.usage?.asUsage {
                             continuation.yield(.usage(usage))
                         }
+                        if chunk.choices?.first?.finishReason?.isEmpty == false { sawEnd = true }
                         if chunk.choices?.first?.finishReason == "length" {
                             continuation.yield(.usage(AIUsage(reachedLengthLimit: true)))
                         }
@@ -586,6 +595,13 @@ actor OpenAICompatibleService: AIServiceProtocol {
                         if !answer.isEmpty {
                             continuation.yield(.text(answer))
                         }
+                    }
+                    if sawEnd {
+                        await self.noteMarkedEnd()
+                    } else if sawFrame, !Task.isCancelled, await self.marksTheEnd {
+                        throw AIServiceError.cannotAnswer(
+                            "\(backendName) stopped before the answer was finished.",
+                            tip: "The model may have crashed or run out of memory. Try again, or pick a smaller one.")
                     }
                     if !sawFrame, !Task.isCancelled {
                         if let failure = ServerErrorText.streamedError(in: unframed) {

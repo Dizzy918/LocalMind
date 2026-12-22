@@ -132,6 +132,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Half an answer from a server that crashed part way no longer passes for a whole one: the chat says it was cut off and keeps what came.
+- The File menu listed Close twice, and the View menu had a second set of tab items that belong to macOS rather than to chats. File → Close All Windows (⌥⌘W) stays, and with tabs on ⇧⌘W closes the window.
 - The menu bar panel grows with an answer; it showed three lines of a long one.
 - When a server refuses an answer for lack of memory, a chat that is too long or no loaded model, the notice says what to do about it.
 - The app could freeze for minutes, or for good, after sending a message while scrolled up in a chat.
