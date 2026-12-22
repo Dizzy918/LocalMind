@@ -151,10 +151,48 @@ final class AIServiceManager {
     /// moved while their labels kept showing the old value. Loaded in `init`.
     var aiParameters: AIParameters = .default {
         didSet {
+            if aiParameters.contextLength != automaticContextLength { isContextAutomatic = false }
             if let encoded = try? JSONEncoder().encode(aiParameters) {
                 defaults.set(encoded, forKey: "aiParameters")
             }
         }
+    }
+
+    /// Whether the context window is the one LocalMind picked for this Mac,
+    /// not one chosen in Settings. It was 4K for everyone, a page or two of
+    /// a document, on Macs with room for much more.
+    private(set) var isContextAutomatic: Bool {
+        didSet { defaults.set(isContextAutomatic, forKey: Self.automaticContextKey) }
+    }
+    let automaticContextLength: Int
+    nonisolated static let automaticContextKey = "contextWindowIsAutomatic"
+
+    /// Sets the context window; nil leaves it to LocalMind.
+    func chooseContextLength(_ length: Int?) {
+        var changed = aiParameters
+        changed.contextLength = length ?? automaticContextLength
+        aiParameters = changed
+        isContextAutomatic = length == nil
+    }
+
+    /// Temperature, Top-P, context window and response length as they came.
+    func restoreDefaultParameters() {
+        aiParameters = .default
+        chooseContextLength(nil)
+    }
+
+    var usesDefaultParameters: Bool {
+        var asShipped = AIParameters.default
+        asShipped.contextLength = automaticContextLength
+        return isContextAutomatic && aiParameters == asShipped
+    }
+
+    /// What a chat is fitted to on a server that doesn't say how much it
+    /// reads at once: the chosen size, or else no more than most servers
+    /// load a model with, since sending more makes them refuse.
+    var windowOfAnUnknownServer: Int {
+        let setting = aiParameters.contextLength ?? 4096
+        return isContextAutomatic ? min(setting, 4096) : setting
     }
 
     /// How many tokens the connected model reads at once. Apple's has a
@@ -165,7 +203,7 @@ final class AIServiceManager {
     /// of its own; nil for the selected one.
     func contextWindow(of model: String?) -> Int {
         let setting = aiParameters.contextLength ?? 4096
-        if currentBackend == .openAICompatible { return knownWindow(of: nil, model: model) ?? setting }
+        if currentBackend == .openAICompatible { return knownWindow(of: nil, model: model) ?? windowOfAnUnknownServer }
         if currentBackend == .ollama { return ollamaWindow(of: model) }
         return currentBackend == .appleFoundationModels ? min(setting, AppleIntelligence.contextWindow) : setting
     }
@@ -298,9 +336,18 @@ final class AIServiceManager {
     /// developer's real preferences, or a parallel test process.
     @ObservationIgnored let defaults: UserDefaults
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, automaticContextLength: Int = ModelRecommender.contextLengthForThisMac) {
         self.defaults = defaults
-        aiParameters = Self.storedParameters(from: defaults)
+        self.automaticContextLength = automaticContextLength
+        var parameters = Self.storedParameters(from: defaults)
+        // Before it could be automatic, 4K was what everyone had.
+        let isAutomatic = defaults.object(forKey: Self.automaticContextKey) as? Bool
+            ?? (parameters.contextLength ?? 4096 == 4096)
+        if isAutomatic { parameters.contextLength = automaticContextLength }
+        isContextAutomatic = isAutomatic
+        // Kept now: any other change stores the size along with it.
+        defaults.set(isAutomatic, forKey: Self.automaticContextKey)
+        aiParameters = parameters
         selectedOllamaModel = defaults.string(forKey: "selectedOllamaModel") ?? "qwen3.5:9b"
         openAIServerURL = defaults.string(forKey: "openAIServerURL") ?? "http://localhost:1234"
         selectedOpenAIModel = defaults.string(forKey: "selectedOpenAIModel") ?? "default"

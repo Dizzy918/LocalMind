@@ -188,6 +188,49 @@ final class BackendDetectionTests: XCTestCase {
         XCTAssertNil(manager.knownWindow(of: nil, model: "idle"), "not loaded, so not known")
     }
 
+    func testTheContextWindowIsAutomaticUntilChosen() throws {
+        var stored = AIParameters.default
+        stored.temperature = 0.2
+        defaults.set(try JSONEncoder().encode(stored), forKey: "aiParameters")
+        func relaunched() -> AIServiceManager { AIServiceManager(defaults: defaults, automaticContextLength: 16384) }
+
+        let manager = relaunched()
+        XCTAssertTrue(manager.isContextAutomatic, "4K was what everyone had")
+        XCTAssertEqual(manager.aiParameters.contextLength, 16384)
+        XCTAssertEqual(manager.aiParameters.temperature, 0.2)
+        XCTAssertEqual(manager.windowOfAnUnknownServer, 4096)
+
+        manager.aiParameters.temperature = 0.4
+        XCTAssertTrue(relaunched().isContextAutomatic, "changing something else doesn't choose it")
+
+        manager.chooseContextLength(4096)
+        XCTAssertFalse(relaunched().isContextAutomatic)
+        XCTAssertEqual(relaunched().aiParameters.contextLength, 4096)
+        manager.chooseContextLength(16384)
+        XCTAssertFalse(relaunched().isContextAutomatic, "chosen, though it's the same size")
+        XCTAssertEqual(relaunched().windowOfAnUnknownServer, 16384)
+
+        manager.restoreDefaultParameters()
+        XCTAssertTrue(manager.usesDefaultParameters)
+        XCTAssertTrue(relaunched().usesDefaultParameters)
+    }
+
+    func testASizeChosenBeforeItWasAutomaticIsKept() throws {
+        defaults.set(try JSONEncoder().encode(AIParameters(contextLength: 2048)), forKey: "aiParameters")
+        let manager = AIServiceManager(defaults: defaults, automaticContextLength: 16384)
+        XCTAssertFalse(manager.isContextAutomatic)
+        XCTAssertEqual(manager.aiParameters.contextLength, 2048)
+    }
+
+    func testTheAutomaticContextWindowGoesByTheMac() {
+        XCTAssertEqual(ModelRecommender.contextLength(forMemoryGB: 8, processor: .appleSiliconBase), 4096)
+        XCTAssertEqual(ModelRecommender.contextLength(forMemoryGB: 16, processor: .appleSiliconBase), 8192)
+        XCTAssertEqual(ModelRecommender.contextLength(forMemoryGB: 32, processor: .appleSiliconBase), 8192)
+        XCTAssertEqual(ModelRecommender.contextLength(forMemoryGB: 36, processor: .appleSiliconPro), 16384)
+        XCTAssertEqual(ModelRecommender.contextLength(forMemoryGB: 128, processor: .appleSiliconPro), 32768)
+        XCTAssertEqual(ModelRecommender.contextLength(forMemoryGB: 64, processor: .intel), 4096)
+    }
+
     /// LM Studio 0.4 moved its own listing, in another form.
     func testLMStudiosCurrentListingIsRead() async throws {
         let server = try ScriptedHTTPServer { path in

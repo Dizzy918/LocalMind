@@ -582,22 +582,15 @@ struct SettingsView: View {
 
                 VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
                     Picker("Context window:", selection: Binding(
-                        get: { aiManager.aiParameters.contextLength ?? 4096 },
-                        set: { newValue in
-                            var params = aiManager.aiParameters
-                            params.contextLength = newValue
-                            aiManager.aiParameters = params
-                        }
+                        get: { aiManager.isContextAutomatic ? nil : aiManager.aiParameters.contextLength },
+                        set: { aiManager.chooseContextLength($0) }
                     )) {
-                        Text("2K tokens").tag(2048)
-                        Text("4K tokens").tag(4096)
-                        Text("8K tokens").tag(8192)
-                        Text("16K tokens").tag(16384)
-                        Text("32K tokens").tag(32768)
-                        Text("64K tokens").tag(65536)
-                        Text("128K tokens").tag(131072)
+                        Text("Automatic (\(aiManager.automaticContextLength / 1024)K tokens on this Mac)").tag(Int?.none)
+                        ForEach([2, 4, 8, 16, 32, 64, 128], id: \.self) { size in
+                            Text("\(size)K tokens").tag(Optional(size * 1024))
+                        }
                     }
-                    Text("How much the model reads at once: the conversation, document excerpts, attached files and memories. Bigger windows use more memory; 64K and 128K suit models made for long text (Llama 3.1, Qwen 2.5 and newer) on a Mac with plenty of it. Ollama applies this directly. LM Studio, llama.cpp and vLLM use the size the model was loaded with, and LocalMind goes by that; for servers that don't say, it fits the conversation to this.")
+                    Text("How much the model reads at once: the conversation, document excerpts, attached files and memories. Automatic goes by this Mac's memory and chip. Bigger windows use more memory; 64K and 128K suit models made for long text (Llama 3.1, Qwen 2.5 and newer) on a Mac with plenty of it. Ollama applies this directly. LM Studio, llama.cpp and vLLM use the size the model was loaded with, and LocalMind goes by that; for servers that don't say, it fits the conversation to this.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -628,9 +621,9 @@ struct SettingsView: View {
                 // The only way back to a model's own Top-P once it's moved.
                 HStack {
                     Spacer()
-                    Button("Restore Defaults") { aiManager.aiParameters = .default }
+                    Button("Restore Defaults") { aiManager.restoreDefaultParameters() }
                         .controlSize(.small)
-                        .disabled(aiManager.aiParameters == .default)
+                        .disabled(aiManager.usesDefaultParameters)
                         .help("Puts temperature, Top-P, context window and response length back as they were")
                 }
             }

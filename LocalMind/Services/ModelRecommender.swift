@@ -71,6 +71,20 @@ nonisolated enum ModelRecommender {
         Int(ProcessInfo.processInfo.physicalMemory / 1_073_741_824)
     }
 
+    /// How many tokens models read at once until it's chosen in Settings.
+    /// The space is taken when a model is loaded, about 1 GB for every 8K
+    /// with the models suggested below. A chip that reads slowly gets no more
+    /// than 8K, as a long chat would keep it reading before every answer.
+    static func contextLength(forMemoryGB memoryGB: Int, processor: Processor) -> Int {
+        guard processor != .intel, memoryGB >= 16 else { return 4096 }
+        guard processor == .appleSiliconPro, memoryGB >= 32 else { return 8192 }
+        return memoryGB >= 64 ? 32768 : 16384
+    }
+
+    static var contextLengthForThisMac: Int {
+        contextLength(forMemoryGB: installedMemoryGB, processor: thisProcessor)
+    }
+
     /// Maps installed RAM to a first model that runs comfortably — roughly
     /// half of memory left free for the system and other apps — then caps it
     /// by what the processor can run quickly. All of them read pictures and

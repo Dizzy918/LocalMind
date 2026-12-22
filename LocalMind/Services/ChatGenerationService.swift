@@ -608,7 +608,11 @@ final class ChatGenerationService {
         if let temperature = conversation.temperatureOverride ?? agent?.temperature {
             effectiveParameters.temperature = temperature
         }
-        if let serverWindow { effectiveParameters.contextLength = serverWindow }
+        if let serverWindow {
+            effectiveParameters.contextLength = serverWindow
+        } else if backend == .openAICompatible {
+            effectiveParameters.contextLength = aiManager.windowOfAnUnknownServer
+        }
         // Apple's on-device model reads what it reads whatever the setting
         // says; budgeting for more sent prompts it rejected outright.
         if backend == .appleFoundationModels {
