@@ -3,9 +3,10 @@
 //  LocalMind
 //
 //  Chats from ChatGPT and Claude, read from the file each sends when asked
-//  for a copy of your data (conversations.json). Neither format is written
-//  down by its maker, so everything is optional here: what isn't understood
-//  is left out, and never costs the rest of the chat.
+//  for a copy of your data (conversations.json), from Open WebUI's export,
+//  and from the files LM Studio keeps on this Mac. Most of these formats
+//  aren't written down by their makers, so everything is optional here: what
+//  isn't understood is left out, and never costs the rest of the chat.
 //
 
 import Foundation
@@ -13,8 +14,9 @@ import Foundation
 nonisolated enum ChatHistoryImport {
 
     /// The chats in the file, and how many entries couldn't be read. nil
-    /// when it isn't an export of either service.
-    static func chats(in data: Data) -> (chats: [Conversation], unreadable: Int)? {
+    /// when it isn't one of these. `modified` is when the file last changed,
+    /// for a chat that doesn't say when it did.
+    static func chats(in data: Data, modified: Date? = nil) -> (chats: [Conversation], unreadable: Int)? {
         guard let json = try? JSONSerialization.jsonObject(with: data) else { return nil }
         let entries: [Any]
         if let list = json as? [Any] {
@@ -35,6 +37,13 @@ nonisolated enum ChatHistoryImport {
             } else if let messages = entry["chat_messages"] as? [Any] {
                 known += 1
                 if let chat = claude(entry, messages: messages, clock: clock) { chats.append(chat) }
+            } else if case let chat = entry["chat"] as? [String: Any] ?? entry, let history = chat["history"] as? [String: Any],
+                      let messages = history["messages"] as? [String: Any] {
+                known += 1
+                if let chat = openWebUI(entry, chat: chat, history: history, messages: messages) { chats.append(chat) }
+            } else if let messages = entry["messages"] as? [[String: Any]], messages.contains(where: { $0["versions"] is [Any] }) {
+                known += 1
+                if let chat = lmStudio(entry, messages: messages, modified: modified) { chats.append(chat) }
             }
         }
         guard known > 0 else { return nil }
@@ -45,26 +54,36 @@ nonisolated enum ChatHistoryImport {
     /// splits a long history: conversations-000.json, conversations-001.json.
     static func holdsChats(fileName: String) -> Bool {
         let name = fileName.lowercased()
-        return name.hasPrefix("conversations") && name.hasSuffix(".json")
+        return (name.hasPrefix("conversations") && name.hasSuffix(".json")) || name.hasSuffix(".conversation.json")
+    }
+
+    /// Where LM Studio keeps its chats, when it has been used on this Mac.
+    /// A hidden folder, which an open panel doesn't show.
+    static var lmStudioFolder: URL? {
+        let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".lmstudio/conversations")
+        return FileManager.default.fileExists(atPath: folder.path) ? folder : nil
     }
 
     /// Every chat in what was picked: files, folders (Safari unpacks a
     /// download into one) or zips, from either service or LocalMind itself.
     /// `failure` says why when nothing could be read.
     static func read(_ picked: [URL]) -> (chats: [Conversation], unreadable: Int, failure: String?) {
-        var files: [Data] = []
+        var files: [(data: Data, modified: Date?)] = []
+        func modified(_ url: URL) -> Date? {
+            try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        }
         var failure: String?
         for url in picked {
             let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
             if isFolder {
                 let inside = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil)?
                     .compactMap { $0 as? URL }.filter { holdsChats(fileName: $0.lastPathComponent) } ?? []
-                files += inside.compactMap { try? Data(contentsOf: $0) }
+                files += inside.compactMap { file in (try? Data(contentsOf: file)).map { ($0, modified(file)) } }
             } else if url.pathExtension.lowercased() == "zip" {
-                files += DocumentImporter.zippedFiles(in: url, named: holdsChats(fileName:))
+                files += DocumentImporter.zippedFiles(in: url, named: holdsChats(fileName:)).map { ($0, nil) }
             } else {
                 do {
-                    files.append(try Data(contentsOf: url))
+                    files.append((try Data(contentsOf: url), modified(url)))
                 } catch {
                     // Said nothing before, as if the import hadn't been asked for.
                     failure = "Couldn't open the file: \(error.localizedDescription)"
@@ -74,13 +93,13 @@ nonisolated enum ChatHistoryImport {
 
         var chats: [Conversation] = []
         var unreadable = 0
-        for data in files {
-            if let ours = ExportedList<Conversation>(data), !ours.items.isEmpty || self.chats(in: data) == nil {
-                chats += ours.items
-                unreadable += ours.unreadable
-            } else if let theirs = self.chats(in: data) {
+        for (data, modified) in files {
+            if let theirs = self.chats(in: data, modified: modified) {
                 chats += theirs.chats
                 unreadable += theirs.unreadable
+            } else if let ours = ExportedList<Conversation>(data) {
+                chats += ours.items
+                unreadable += ours.unreadable
             } else {
                 failure = failure ?? "Couldn't find any chats in that. Pick a file LocalMind exported, or the zip ChatGPT or Claude sent you."
             }
@@ -96,17 +115,12 @@ nonisolated enum ChatHistoryImport {
     /// Its messages are a tree, one branch for each edit and new answer. The
     /// branch on screen runs from `current_node` up through the parents.
     private static func chatGPT(_ entry: [String: Any], mapping: [String: Any]) -> Conversation? {
-        var branch: [[String: Any]] = []
-        var next = (entry["current_node"] as? String).flatMap { mapping[$0] == nil ? nil : $0 } ?? latestLeaf(in: mapping)
-        var seen: Set<String> = []
-        while let id = next, seen.insert(id).inserted, let node = mapping[id] as? [String: Any] {
-            if let message = node["message"] as? [String: Any] { branch.append(message) }
-            next = node["parent"] as? String
-        }
+        let branch = self.branch(endingAt: entry["current_node"], in: mapping, parent: "parent") ?? latestLeaf(in: mapping)
+            .flatMap { self.branch(endingAt: $0, in: mapping, parent: "parent") } ?? []
 
         let created = seconds(entry["create_time"]) ?? seconds(entry["update_time"]) ?? Date()
         var turns: [Turn] = []
-        for message in branch.reversed() {
+        for case let message as [String: Any] in branch.map({ $0["message"] }) {
             let role = (message["author"] as? [String: Any])?["role"] as? String
             let details = message["metadata"] as? [String: Any] ?? [:]
             guard role == "user" || role == "assistant",
@@ -144,6 +158,19 @@ nonisolated enum ChatHistoryImport {
         }
         return conversation(id: entry["conversation_id"] ?? entry["id"], title: entry["title"],
                             created: created, updated: seconds(entry["update_time"]), turns: turns)
+    }
+
+    /// The nodes from the top down to `last`, by way of each one's parent.
+    /// nil when it isn't there.
+    private static func branch(endingAt last: Any?, in nodes: [String: Any], parent: String) -> [[String: Any]]? {
+        var branch: [[String: Any]] = []
+        var next = last as? String
+        var seen: Set<String> = []
+        while let id = next, seen.insert(id).inserted, let node = nodes[id] as? [String: Any] {
+            branch.append(node)
+            next = node[parent] as? String
+        }
+        return branch.isEmpty ? nil : branch.reversed()
     }
 
     private static func latestLeaf(in mapping: [String: Any]) -> String? {
@@ -239,7 +266,92 @@ nonisolated enum ChatHistoryImport {
                             created: created, updated: date(entry["updated_at"], clock), turns: turns)
     }
 
-    // MARK: Both
+    // MARK: Open WebUI
+
+    /// A tree like ChatGPT's; docs.openwebui.com/reference/chat-export-format.
+    private static func openWebUI(_ entry: [String: Any], chat: [String: Any], history: [String: Any],
+                                  messages: [String: Any]) -> Conversation? {
+        let newest = messages.max { a, b in
+            func time(_ node: Any) -> Double { (node as? [String: Any])?["timestamp"] as? Double ?? 0 }
+            return (time(a.value), a.key) < (time(b.value), b.key)
+        }?.key
+        let shown = branch(endingAt: history["currentId"], in: messages, parent: "parentId")
+            ?? branch(endingAt: newest, in: messages, parent: "parentId") ?? []
+        let turns = shown.compactMap { message -> Turn? in
+            guard let role = message["role"] as? String, role == "user" || role == "assistant" else { return nil }
+            var turn = Turn(role: role == "user" ? .user : .assistant,
+                            id: message["id"] as? String, date: seconds(message["timestamp"]))
+            turn.text = nonEmpty(message["content"]) ?? ""
+            if turn.role == .assistant {
+                turn.model = nonEmpty(message["model"]) ?? "Open WebUI"
+                (turn.text, turn.reasoning) = withoutDetails(turn.text)
+            }
+            turn.missing = (message["files"] as? [[String: Any]] ?? []).map {
+                nonEmpty($0["name"]) ?? ($0["type"] as? String == "image" ? "a picture" : "a file")
+            }
+            return turn
+        }
+        var made = conversation(id: entry["id"] ?? turns.first?.id, title: chat["title"],
+                                created: seconds(entry["created_at"]) ?? turns.first?.date ?? Date(),
+                                updated: seconds(entry["updated_at"]), turns: turns)
+        made?.isPinned = entry["pinned"] as? Bool ?? false
+        made?.isArchived = entry["archived"] as? Bool ?? false
+        return made
+    }
+
+    /// Open WebUI writes a model's thinking and its tools into the answer as
+    /// folded HTML: the thinking comes out as such, and the tools go.
+    static func withoutDetails(_ text: String) -> (text: String, reasoning: String) {
+        guard text.contains("<details type=") else { return (text, "") }
+        let block = #/<details type="(?<kind>[a-z_]+)"[^>]*>\s*(?:<summary>.*?</summary>)?(?<inside>.*?)</details>\s*/#.dotMatchesNewlines()
+        let thoughts = text.matches(of: block).filter { $0.kind == "reasoning" }.map { match in
+            String(match.inside).components(separatedBy: "\n")
+                .map { $0.hasPrefix("> ") ? String($0.dropFirst(2)) : $0 == ">" ? "" : $0 }
+                .joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return (text.replacing(block, with: ""), thoughts.joined(separator: "\n\n"))
+    }
+
+    // MARK: LM Studio
+
+    /// One file for each chat. A message has a version for each time it was
+    /// asked again; an answer is in steps, with thinking and tools apart.
+    private static func lmStudio(_ entry: [String: Any], messages: [[String: Any]], modified: Date?) -> Conversation? {
+        let created = (entry["createdAt"] as? Double).map { Date(timeIntervalSince1970: $0 > 100_000_000_000 ? $0 / 1000 : $0) }
+        let turns = messages.compactMap { message -> Turn? in
+            let versions = message["versions"] as? [[String: Any]] ?? []
+            let selected = message["currentlySelected"] as? Int ?? versions.count - 1
+            guard let version = versions.indices.contains(selected) ? versions[selected] : versions.last,
+                  let role = version["role"] as? String, role == "user" || role == "assistant" else { return nil }
+            var turn = Turn(role: role == "user" ? .user : .assistant, id: nil, date: nil)
+            func words(_ content: Any?) -> String {
+                nonEmpty(content) ?? (content as? [[String: Any]] ?? []).compactMap { nonEmpty($0["text"]) }.joined(separator: "\n\n")
+            }
+            var said = [words(version["content"])]
+            var thought: [String] = []
+            for step in version["steps"] as? [[String: Any]] ?? [] where step["type"] as? String == "contentBlock" {
+                if (step["style"] as? [String: Any])?["type"] as? String == "thinking" {
+                    thought.append(words(step["content"]))
+                } else {
+                    said.append(words(step["content"]))
+                }
+            }
+            turn.text = said.filter { !$0.isEmpty }.joined(separator: "\n\n")
+            turn.reasoning = thought.filter { !$0.isEmpty }.joined(separator: "\n\n")
+            if turn.role == .assistant {
+                turn.model = nonEmpty((version["senderInfo"] as? [String: Any])?["senderName"]) ?? "LM Studio"
+            }
+            turn.missing = (version["content"] as? [[String: Any]] ?? []).filter { $0["type"] as? String == "file" }
+                .map { nonEmpty($0["name"]) ?? ($0["fileType"] as? String == "image" ? "a picture" : "a file") }
+            return turn
+        }
+        let name = nonEmpty(entry["name"])
+        // A file has no ID of its own; the moment it was made does as one.
+        let id = "lmstudio-" + (created.map { "\($0.timeIntervalSince1970)" } ?? (name ?? "") + (turns.first?.text ?? ""))
+        return conversation(id: id, title: name, created: created ?? modified ?? Date(), updated: modified, turns: turns)
+    }
+
+    // MARK: All of them
 
     private struct Turn {
         let role: MessageRole
@@ -253,7 +365,7 @@ nonisolated enum ChatHistoryImport {
 
         /// The words, then the files as LocalMind sends its own.
         var content: String {
-            let note = missing.isEmpty ? "" : "*[Not in the export: \(missing.joined(separator: ", "))]*"
+            let note = missing.isEmpty ? "" : "*[Not brought along: \(missing.joined(separator: ", "))]*"
             return ComposerAttachment.message(text: [text, note].filter { !$0.isEmpty }.joined(separator: "\n\n"),
                                               attachments: files)
         }

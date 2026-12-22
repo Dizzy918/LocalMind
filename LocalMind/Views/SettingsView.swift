@@ -692,12 +692,17 @@ struct SettingsView: View {
                     importConversations()
                 }
                 .disabled(isImporting)
+                if let folder = ChatHistoryImport.lmStudioFolder {
+                    Button("Import from LM Studio") { importConversations(from: [folder]) }
+                        .disabled(isImporting)
+                        .help("Brings in the chats LM Studio keeps on this Mac")
+                }
                 if !importStatus.isEmpty {
                     Text(importStatus)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                Text("Adds chats to this profile from a LocalMind export, or from ChatGPT or Claude: ask for your data in their settings, then pick the zip they send you. Chats already here are kept, and the newer version of each wins.")
+                Text("Adds chats to this profile from a LocalMind or Open WebUI export, or from ChatGPT or Claude: ask for your data in their settings, then pick the zip they send you. Chats already here are kept, and the newer version of each wins.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -786,22 +791,25 @@ struct SettingsView: View {
         panel.canChooseDirectories = true
         panel.begin { response in
             guard response == .OK, !panel.urls.isEmpty else { return }
-            let picked = panel.urls
-            isImporting = true
-            importStatus = "Reading your chats…"
-            Task { @MainActor in
-                let found = await Task.detached(priority: .userInitiated) { ChatHistoryImport.read(picked) }.value
-                isImporting = false
-                if let failure = found.failure {
-                    importStatus = failure
-                    return
-                }
-                let count = dataStore.importConversations(found.chats)
-                importStatus = (count == 0
-                    ? "Nothing new. Every conversation in there is already here."
-                    : "Imported \(count.formatted()) conversation\(count == 1 ? "" : "s").")
-                    + (found.unreadable == 0 ? "" : " \(found.unreadable) couldn't be read.")
+            importConversations(from: panel.urls)
+        }
+    }
+
+    private func importConversations(from picked: [URL]) {
+        isImporting = true
+        importStatus = "Reading your chats…"
+        Task { @MainActor in
+            let found = await Task.detached(priority: .userInitiated) { ChatHistoryImport.read(picked) }.value
+            isImporting = false
+            if let failure = found.failure {
+                importStatus = failure
+                return
             }
+            let count = dataStore.importConversations(found.chats)
+            importStatus = (count == 0
+                ? "Nothing new. Every conversation in there is already here."
+                : "Imported \(count.formatted()) conversation\(count == 1 ? "" : "s").")
+                + (found.unreadable == 0 ? "" : " \(found.unreadable) couldn't be read.")
         }
     }
 

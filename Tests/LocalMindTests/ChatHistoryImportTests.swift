@@ -40,7 +40,7 @@ final class ChatHistoryImportTests: XCTestCase {
         XCTAssertEqual(chat.id, UUID(uuidString: "6555f2c0-1111-4222-8333-444455556666"))
         XCTAssertEqual(chat.updatedAt.timeIntervalSince1970, 1_700_000_900)
         XCTAssertEqual(chat.messages.map(\.role), [.user, .assistant])
-        XCTAssertEqual(chat.messages[0].content, "What is this?\n\n*[Not in the export: photo.png]*")
+        XCTAssertEqual(chat.messages[0].content, "What is this?\n\n*[Not brought along: photo.png]*")
         XCTAssertEqual(chat.messages[1].content, "The Colosseum  in Rome.")
         XCTAssertEqual(chat.messages[1].reasoning, "It looks Roman.")
         XCTAssertEqual(chat.messages[1].modelUsed, "gpt-4o")
@@ -116,5 +116,43 @@ final class ChatHistoryImportTests: XCTestCase {
         let ours = folder.appendingPathComponent("ours.json")
         try JSONEncoder().encode([Conversation(title: "Ours")]).write(to: ours)
         XCTAssertEqual(ChatHistoryImport.read([ours]).chats.map(\.title), ["Ours"])
+    }
+
+    func testAnOpenWebUIChatIsTheBranchOnScreen() throws {
+        let export = #"""
+        [{"id":"w1","pinned":true,"created_at":1700000000,"updated_at":1700000100,"chat":{"title":"Pasta","history":{"currentId":"c","messages":{
+          "a":{"id":"a","parentId":null,"childrenIds":["b","c"],"role":"user","content":"How long?","timestamp":1700000001},
+          "b":{"id":"b","parentId":"a","childrenIds":[],"role":"assistant","content":"Old answer","timestamp":1700000002},
+          "c":{"id":"c","parentId":"a","childrenIds":[],"role":"assistant","model":"qwen3.5:9b","content":"<details type=\"reasoning\" done=\"true\">\n<summary>Thought for 2 seconds</summary>\n> Dried pasta.\n</details>\nTen minutes.","timestamp":1700000003}}}}}]
+        """#
+        let chat = try XCTUnwrap(ChatHistoryImport.chats(in: Data(export.utf8))?.chats.first)
+        XCTAssertTrue(chat.isPinned)
+        XCTAssertEqual(chat.messages.map(\.content), ["How long?", "Ten minutes."])
+        XCTAssertEqual(chat.messages[1].reasoning, "Dried pasta.")
+        XCTAssertEqual(chat.messages[1].modelUsed, "qwen3.5:9b")
+    }
+
+    func testAnLMStudioChatTakesTheVersionShown() throws {
+        let file = #"""
+        {"name":"Knots","createdAt":1772465710308,"messages":[
+          {"versions":[{"type":"singleStep","role":"user","content":[{"type":"text","text":"A strong knot?"},{"type":"file","name":"rope.jpg","fileType":"image"}]}],"currentlySelected":0},
+          {"versions":[
+            {"type":"multiStep","role":"assistant","senderInfo":{"senderName":"gemma-4"},"steps":[
+              {"type":"contentBlock","style":{"type":"thinking"},"content":[{"type":"text","text":"Climbing, perhaps."}]},
+              {"type":"toolStatus","callId":1},
+              {"type":"contentBlock","content":[{"type":"text","text":"The figure eight."}]}]},
+            {"type":"multiStep","role":"assistant","steps":[{"type":"contentBlock","content":[{"type":"text","text":"Another"}]}]}],"currentlySelected":0}]}
+        """#
+        let changed = Date(timeIntervalSince1970: 1_772_470_000)
+        let read = { try XCTUnwrap(ChatHistoryImport.chats(in: Data(file.utf8), modified: changed)?.chats.first) }
+        let chat = try read()
+        XCTAssertEqual(chat.title, "Knots")
+        XCTAssertEqual(chat.createdAt.timeIntervalSince1970, 1_772_465_710.308, accuracy: 0.001)
+        XCTAssertEqual(chat.updatedAt, changed)
+        XCTAssertEqual(chat.messages.map(\.content), ["A strong knot?\n\n*[Not brought along: rope.jpg]*", "The figure eight."])
+        XCTAssertEqual(chat.messages[1].reasoning, "Climbing, perhaps.")
+        XCTAssertEqual(chat.messages[1].modelUsed, "gemma-4")
+        XCTAssertEqual(chat.id, try read().id)
+        XCTAssertTrue(ChatHistoryImport.holdsChats(fileName: "1772465710308.conversation.json"))
     }
 }

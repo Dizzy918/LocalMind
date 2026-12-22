@@ -137,7 +137,7 @@ Notable changes to LocalMind. Dates are release dates.
 - Ollama can be on another computer or port: Settings → Providers → Ollama Settings has its address. Its model manager, context window and embeddings work there too.
 - Temporary chats (⌥⌘N, or Temporary under the message box of a new chat) are never written to disk or remembered, and are gone when you quit. Keep This Chat saves one after all.
 - “Manage agents…” and “Manage Profile” go to their tab when Settings is already open, too.
-- File → Import Chats… brings in your chats from ChatGPT and Claude: pick the zip they send when you ask for your data. A newer export adds what is new and doubles nothing. LocalMind’s own exports are read without holding up the window.
+- File → Import Chats… brings in your chats from ChatGPT and Claude: pick the zip they send when you ask for your data. A newer export adds what is new and doubles nothing. LocalMind’s own exports are read without holding up the window. Chats from LM Studio on this Mac come in with one click, and Open WebUI’s export is read too.
 - The question before a tool runs says what the tool does, and whether its server says it only reads or can delete things. The list of tools in Settings marks those too.
 - A message takes up to six pictures, so two can be compared. A second one used to replace the first, and pasting several kept only one.
 - Find in a chat scrolls to the words themselves. In an answer longer than the window it showed the middle of the answer, with the words out of sight.
