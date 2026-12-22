@@ -238,6 +238,9 @@ nonisolated struct ConversationEntityQuery: EntityStringQuery {
         return await MainActor.run {
             guard AppServices.isReadyForAutomation else { return [] }
             return (AppServices.dataStore?.conversationsForActiveProfile(includeArchived: true) ?? [])
+                // Shortcuts keeps the names it's given; a temporary chat's
+                // is to go when the chat does.
+                .filter { !$0.isTemporary }
                 .map { ConversationEntity(id: $0.id, title: $0.title, lastActive: $0.updatedAt) }
         }
     }

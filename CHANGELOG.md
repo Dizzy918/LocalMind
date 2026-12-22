@@ -132,6 +132,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- A longer question in the menu bar panel wraps onto more lines; only the end of it was in sight.
+- Temporary chats are left out of Shortcuts and the menu bar panel’s suggestions.
 - ↑ brings back a sent question with its pictures; it came back without them.
 - With Remember Past Chats on and years of chats, each question waited seconds while every one of them was read again. Only what is new is read now.
 - File → Export As is in the menu. It was meant to be, and never appeared.

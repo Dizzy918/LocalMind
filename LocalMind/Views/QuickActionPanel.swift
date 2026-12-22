@@ -61,10 +61,11 @@ struct QuickActionPanel: View {
     @Environment(\.colorScheme) private var colorScheme
     
     // Dynamically finds the last active conversation — in the active
-    // profile only, so the panel never offers to continue someone else's chat.
+    // profile only, so the panel never offers to continue someone else's chat,
+    // nor names a temporary one over whatever else is on screen.
     private var recentConversation: Conversation? {
         dataStore.conversationsForActiveProfile()
-            .filter { !$0.messages.isEmpty && $0.title != "New Conversation" }
+            .filter { !$0.messages.isEmpty && !$0.isTemporary && $0.title != "New Conversation" }
             .sorted { $0.updatedAt > $1.updatedAt }
             .first
     }
@@ -133,8 +134,11 @@ struct QuickActionPanel: View {
                     .foregroundStyle(isGenerating ? AppTheme.Colors.textTertiary : AppTheme.Colors.accentPrimary)
                     .symbolEffect(.bounce, value: isGenerating)
                 
-                TextField("Ask LocalMind...", text: $inputText)
+                // Grows with a longer question, as the bubble's does. On one
+                // line, all but its end was out of sight.
+                TextField("Ask LocalMind...", text: $inputText, axis: .vertical)
                     .textFieldStyle(.plain)
+                    .lineLimit(1...6)
                     .font(AppTheme.Typography.body)
                     .foregroundStyle(AppTheme.Colors.textPrimary)
                     .focused($isInputFocused)
