@@ -1154,6 +1154,8 @@ struct ChatView: View {
                             proxy: proxy
                         )
                         .id(StreamingAnswerView.scrollID)
+                    } else if isUnanswered {
+                        AnswerNowRow(action: answerLastQuestion)
                     }
                 }
                 .frame(maxWidth: 720)
@@ -2106,8 +2108,20 @@ struct ChatView: View {
 
     /// ⌘R: another try at the answer the chat ends with.
     private func regenerateLastAnswer() {
-        guard !isStreaming, let last = conversation.messages.last, last.role == .assistant else { return }
-        regenerate(from: last)
+        guard !isStreaming, let last = conversation.messages.last else { return }
+        if last.role == .assistant { regenerate(from: last) } else { answerLastQuestion() }
+    }
+
+    /// The chat ends with a question: its answer was stopped before the first
+    /// word, or LocalMind quit during it. Asking again meant typing it again.
+    private var isUnanswered: Bool {
+        !isStreaming && conversation.messages.last?.role == .user && aiManager.currentService != nil
+    }
+
+    private func answerLastQuestion() {
+        guard isUnanswered else { return }
+        dataStore.saveConversation(conversation)
+        generationService.start(conversationID: conversation.id)
     }
 
     /// ⇧⌘C: the latest answer as it reads, on the clipboard.

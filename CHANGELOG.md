@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- A question whose answer was stopped before its first word, or cut off by quitting, has an Answer Now button; ⌘R does the same.
 - Press Return while an answer is being written and your message waits above the message box, in the Bubble too, then goes when the answer is done. It can be edited or taken off until then; stop the answer and it comes back to the message box. Return used to do nothing, and ⌘Return stopped the answer.
 - The model starts loading when you start typing, in the main window, the Bubble and the menu bar panel, so the first answer comes sooner. Works with Ollama and LM Studio; skipped while another answer is being written or memory is short.
 - Start LM Studio from LocalMind, its local server included, with one click; opening it used to leave the server off. First-run setup offers it too, instead of asking for Ollama as well.

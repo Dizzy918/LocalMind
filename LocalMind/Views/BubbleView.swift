@@ -168,7 +168,24 @@ struct BubbleView: View {
                 screenshotNoticeView(screenshotNotice)
             }
 
-            // Image Preview
+            // Answer / streaming area
+            if isStreaming || latestAnswer != nil {
+                // As tall as the answer, up to a point. It was a strip of a
+                // few lines, whatever the answer's length.
+                FittingScrollView(maxHeight: 360) {
+                    // Formatted like the chat; plain Text showed the markdown.
+                    MessageMarkdownView(text: isStreaming ? Self.shownText(streaming: streamingContent) : (latestAnswer ?? "").strippingThinkBlocks)
+                        .environment(\.isTextArriving, isStreaming)
+                        .padding(AppTheme.Spacing.md)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .background(AppTheme.Colors.backgroundPrimary.opacity(0.8))
+
+                Divider().overlay(AppTheme.Colors.divider)
+            }
+
+            // Beside the field it goes with; over the answer it looked like
+            // part of that.
             if let data = attachedImageData,
                // Decoded once, not on every keystroke in the field.
                let nsImage = DecodedImageCache.shared.image(forKey: "composer-" + DecodedImageCache.fingerprint(of: data), make: { NSImage(data: data) }) {
@@ -192,22 +209,6 @@ struct BubbleView: View {
                 }
                 .padding(AppTheme.Spacing.md)
                 .background(AppTheme.Colors.backgroundPrimary.opacity(0.8))
-            }
-
-            // Answer / streaming area
-            if isStreaming || latestAnswer != nil {
-                // As tall as the answer, up to a point. It was a strip of a
-                // few lines, whatever the answer's length.
-                FittingScrollView(maxHeight: 360) {
-                    // Formatted like the chat; plain Text showed the markdown.
-                    MessageMarkdownView(text: isStreaming ? Self.shownText(streaming: streamingContent) : (latestAnswer ?? "").strippingThinkBlocks)
-                        .environment(\.isTextArriving, isStreaming)
-                        .padding(AppTheme.Spacing.md)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .background(AppTheme.Colors.backgroundPrimary.opacity(0.8))
-
-                Divider().overlay(AppTheme.Colors.divider)
             }
 
             if let sendNotice {

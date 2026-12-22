@@ -410,6 +410,20 @@ final class LocalMindUITests: XCTestCase {
         expectation(for: NSPredicate(format: "count >= 2"), evaluatedWith: answers)
         waitForExpectations(timeout: 40)
         XCTAssertFalse(app.buttons["Remove waiting message"].firstMatch.exists)
+
+        // Stopped before its first word, a question can be asked again.
+        app.typeText("Think first\r")
+        XCTAssertTrue(app.buttons["Stop"].firstMatch.waitForExistence(timeout: 5))
+        app.typeKey(.escape, modifierFlags: [])
+        let answerNow = app.buttons["Answer Now"].firstMatch
+        guard answerNow.waitForExistence(timeout: 5) else {
+            print("UI tree without Answer Now:\n\(app.debugDescription)")
+            return XCTFail("the unanswered question should offer to be answered")
+        }
+        answerNow.click()
+        expectation(for: NSPredicate(format: "count >= 3"), evaluatedWith: answers)
+        waitForExpectations(timeout: 30)
+        XCTAssertFalse(answerNow.exists)
     }
 
     /// A message sent while the chat is scrolled up brings the chat to its

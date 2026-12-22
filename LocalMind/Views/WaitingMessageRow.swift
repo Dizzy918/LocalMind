@@ -111,3 +111,20 @@ struct SendNextButton: View {
         .keyboardShortcut(.return, modifiers: .command)
     }
 }
+
+/// Under a question that never got its answer.
+struct AnswerNowRow: View {
+    let action: () -> Void
+
+    var body: some View {
+        HStack(spacing: AppTheme.Spacing.sm) {
+            Text("Not answered yet")
+                .font(AppTheme.Typography.caption)
+                .foregroundStyle(.secondary)
+            Button("Answer Now", action: action)
+                .controlSize(.small)
+                .help("Ask this again (⌘R)")
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+}

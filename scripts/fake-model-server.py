@@ -102,6 +102,8 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.flush()
 
         question = str((body.get("messages") or [{}])[-1].get("content"))
+        if question == "Think first":
+            time.sleep(4)
         words = (LONG_REPLY if question == "Give me a long answer" else REPLY).split(" ")
         for i, word in enumerate(words):
             piece = word if i == 0 else " " + word
