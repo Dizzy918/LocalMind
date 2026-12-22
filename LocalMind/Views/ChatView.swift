@@ -1842,6 +1842,13 @@ struct ChatView: View {
         // one request at a time (Ollama's default), so the first reply waited
         // for two extra generations — long ones with a reasoning model.
         if isFirstMessage {
+            // The message box moves from the middle to the bottom, which is
+            // another field to SwiftUI: what was typed next went nowhere
+            // until it was clicked.
+            Task {
+                try? await Task.sleep(for: .milliseconds(100))
+                isInputFocused = true
+            }
             let conversationID = conversation.id
             Task {
                 await generationService.waitUntilFinished(conversationID)
