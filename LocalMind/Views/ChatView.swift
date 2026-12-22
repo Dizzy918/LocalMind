@@ -307,6 +307,16 @@ struct ChatView: View {
                 UserDefaults.standard.set(data, forKey: key)
             }
         }
+        .onChange(of: attachedImageData) { _, newValue in
+            // As the text and files are: a picture was gone after a look at
+            // another chat.
+            let key = DataStore.draftImageKey(for: conversation.id)
+            if let newValue {
+                UserDefaults.standard.set(newValue, forKey: key)
+            } else {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
+        }
         .onChange(of: inputText) { _, newValue in
             // Capture the conversation id NOW, not inside the task. If the
             // user switches chats within the 2s debounce window, the binding
@@ -2319,6 +2329,9 @@ struct ChatView: View {
            let saved = try? JSONDecoder().decode([ComposerAttachment].self, from: data) {
             pendingAttachments = saved
         }
+        if let picture = UserDefaults.standard.data(forKey: DataStore.draftImageKey(for: conversation.id)) {
+            attachedImageData = picture
+        }
     }
 
     /// The typed text saved at once rather than after the pause in typing:
@@ -2339,6 +2352,7 @@ struct ChatView: View {
     private func clearDraft() {
         UserDefaults.standard.removeObject(forKey: DataStore.draftKey(for: conversation.id))
         UserDefaults.standard.removeObject(forKey: DataStore.draftAttachmentsKey(for: conversation.id))
+        UserDefaults.standard.removeObject(forKey: DataStore.draftImageKey(for: conversation.id))
     }
 
     /// Files waiting to go with the next message, each removable.

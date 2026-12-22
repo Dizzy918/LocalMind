@@ -335,7 +335,8 @@ final class AppleFoundationModelService: AIServiceProtocol, @unchecked Sendable 
             case .system:
                 parts.append("[System]\n\(msg.content)")
             case .user:
-                parts.append("[User]\n\(msg.content)")
+                let picture = msg.imageData == nil ? "" : "[A picture was attached here. You can't see pictures; say so if the question is about it.]\n"
+                parts.append("[User]\n\(picture)\(msg.content)")
             case .assistant:
                 parts.append("[Assistant]\n\(msg.content)")
             case .tool:

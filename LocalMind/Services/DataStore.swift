@@ -45,6 +45,7 @@ final class DataStore {
         let conversation: Conversation
         let draft: Any?
         let draftAttachments: Any?
+        let draftImage: Any?
         var id: UUID { conversation.id }
     }
 
@@ -333,6 +334,25 @@ final class DataStore {
         "draft_attachments_\(conversationID.uuidString)"
     }
 
+    /// Where a picture waiting in a chat's message box is kept until it's sent.
+    nonisolated static func draftImageKey(for conversationID: UUID) -> String {
+        "draft_image_\(conversationID.uuidString)"
+    }
+
+    /// Removes what was left unsent in chats that no longer exist. A new chat
+    /// that's never sent isn't saved, but its text and files stayed in the
+    /// preferences for good, out of reach.
+    private func forgetOrphanedDrafts() {
+        // Not by the loaded chats alone: one that couldn't be read this time
+        // still has its file.
+        let files = (try? fileManager.contentsOfDirectory(atPath: baseDirectory.appendingPathComponent("conversations").path)) ?? []
+        let known = Set(files.map { $0.prefix(36).uppercased() }).union(conversations.map(\.id.uuidString))
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("draft_") {
+            let id = key.suffix(36).uppercased()
+            if UUID(uuidString: id) != nil, !known.contains(id) { defaults.removeObject(forKey: key) }
+        }
+    }
+
     /// Deletes a chat. With `undoable`, it's kept in `recentlyDeleted` until
     /// the next delete or `forgetRecentlyDeleted()`, for `undoDelete()`.
     func deleteConversation(_ conversation: Conversation, undoable: Bool = false) {
@@ -340,7 +360,8 @@ final class DataStore {
             recentlyDeleted = DeletedConversation(
                 conversation: stored(conversation),
                 draft: defaults.object(forKey: Self.draftKey(for: conversation.id)),
-                draftAttachments: defaults.object(forKey: Self.draftAttachmentsKey(for: conversation.id))
+                draftAttachments: defaults.object(forKey: Self.draftAttachmentsKey(for: conversation.id)),
+                draftImage: defaults.object(forKey: Self.draftImageKey(for: conversation.id))
             )
         } else if recentlyDeleted?.id == conversation.id {
             recentlyDeleted = nil
@@ -349,6 +370,7 @@ final class DataStore {
         // Unsent text typed into a deleted chat shouldn't outlive it.
         defaults.removeObject(forKey: Self.draftKey(for: conversation.id))
         defaults.removeObject(forKey: Self.draftAttachmentsKey(for: conversation.id))
+        defaults.removeObject(forKey: Self.draftImageKey(for: conversation.id))
 
         enqueueRemoval(of: conversation.id)
 
@@ -374,6 +396,9 @@ final class DataStore {
         }
         if let attachments = deleted.draftAttachments {
             defaults.set(attachments, forKey: Self.draftAttachmentsKey(for: conversation.id))
+        }
+        if let image = deleted.draftImage {
+            defaults.set(image, forKey: Self.draftImageKey(for: conversation.id))
         }
         return conversation.id
     }
@@ -921,6 +946,7 @@ final class DataStore {
         projects.sort { $0.createdAt < $1.createdAt }
         pipelines = loadItems(from: "pipelines")
         pipelines.sort { $0.createdAt < $1.createdAt }
+        forgetOrphanedDrafts()
     }
 
     private func loadConversations() -> [Conversation] {

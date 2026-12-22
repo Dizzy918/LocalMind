@@ -176,20 +176,31 @@ final class DataStoreTests: XCTestCase {
         conversation.messages.append(ChatMessage(role: .user, content: "Hello"))
         store.saveConversation(conversation)
         defaults.set("half a thought", forKey: DataStore.draftKey(for: conversation.id))
+        defaults.set(Data([1, 2, 3]), forKey: DataStore.draftImageKey(for: conversation.id))
 
         store.deleteConversation(conversation, undoable: true)
         XCTAssertFalse(store.conversations.contains { $0.id == conversation.id })
         XCTAssertNil(defaults.string(forKey: DataStore.draftKey(for: conversation.id)))
+        XCTAssertNil(defaults.data(forKey: DataStore.draftImageKey(for: conversation.id)))
         XCTAssertEqual(store.recentlyDeleted?.id, conversation.id)
 
         XCTAssertEqual(store.undoDelete(), conversation.id)
         XCTAssertNil(store.recentlyDeleted)
         XCTAssertEqual(store.conversations.first { $0.id == conversation.id }?.messages.first?.content, "Hello")
         XCTAssertEqual(defaults.string(forKey: DataStore.draftKey(for: conversation.id)), "half a thought")
+        XCTAssertEqual(defaults.data(forKey: DataStore.draftImageKey(for: conversation.id)), Data([1, 2, 3]))
+
+        // What was left in a new chat that was never sent goes at launch.
+        let neverSent = UUID()
+        defaults.set("private", forKey: DataStore.draftKey(for: neverSent))
+        defaults.set(Data([4]), forKey: DataStore.draftAttachmentsKey(for: neverSent))
 
         // Saved to disk again, so it survives a relaunch.
         let reloaded = DataStore(baseDirectoryOverride: testDir, defaults: defaults)
         XCTAssertTrue(reloaded.conversations.contains { $0.id == conversation.id })
+        XCTAssertEqual(defaults.string(forKey: DataStore.draftKey(for: conversation.id)), "half a thought")
+        XCTAssertNil(defaults.object(forKey: DataStore.draftKey(for: neverSent)))
+        XCTAssertNil(defaults.object(forKey: DataStore.draftAttachmentsKey(for: neverSent)))
     }
 
     func testAChatBelongsToTheProfileItWasMadeIn() {

@@ -147,7 +147,11 @@ final class AIServiceManager {
             return Self.modelLikelySupportsImages(name)
         case .openAICompatible:
             return Self.openAIModelSupportsVision(model ?? selectedOpenAIModel, types: openAIModelTypes)
-        case .appleFoundationModels, .none:
+        case .appleFoundationModels:
+            // It takes text only. Said to read pictures, it answered about
+            // one it had never been given.
+            return false
+        case .none:
             return true
         }
     }
