@@ -70,6 +70,28 @@ final class BackendDetectionTests: XCTestCase {
         XCTAssertNil(manager.model(for: nil, on: current))
     }
 
+    func testABackendThatIsNotTheCurrentOneIsAskedForAModelItHas() async throws {
+        defaults.set(try address(model: "m1"), forKey: "openAIServerURL")
+        defaults.set("gone", forKey: "selectedOpenAIModel")
+        // Never connected, so this server isn't the current backend.
+        let manager = AIServiceManager(defaults: defaults)
+        XCTAssertNotEqual(manager.currentBackend, .openAICompatible)
+        let matched = await manager.service(matching: .openAICompatible)
+        let service = try XCTUnwrap(matched as? OpenAICompatibleService)
+
+        let used = await service.getModel()
+        XCTAssertEqual(used, "m1")
+        XCTAssertEqual(manager.defaultModelLabel(for: .openAICompatible), "m1", "answers are labelled with what wrote them")
+        XCTAssertEqual(manager.selectedOpenAIModel, "gone", "the saved choice isn't touched")
+
+        var agent = Agent(name: "A", systemPrompt: "x", modelID: "deleted")
+        agent.backend = .openAICompatible
+        XCTAssertNil(manager.model(for: agent, on: service))
+        XCTAssertTrue(manager.resolvedModelDescription(for: agent).hasSuffix("m1"))
+        agent.modelID = "m1"
+        XCTAssertEqual(manager.model(for: agent, on: service), "m1")
+    }
+
     /// A model list that changes while the app is connected to it.
     private final class Listing: @unchecked Sendable {
         private let lock = NSLock()

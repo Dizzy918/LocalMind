@@ -617,11 +617,51 @@ final class AIServiceManager {
     /// answer records as its model.
     func defaultModelLabel(for backend: AIBackend) -> String? {
         switch backend {
-        case .ollama: return selectedOllamaModel
-        case .openAICompatible: return selectedOpenAIModel
+        case .ollama, .openAICompatible:
+            if backend != currentBackend, let known = otherBackendModels[backend] { return known.standard }
+            return backend == .ollama ? selectedOllamaModel : selectedOpenAIModel
         case .appleFoundationModels: return "Apple Intelligence"
         case .none: return nil
         }
+    }
+
+    /// What a backend other than the current one had when it was last asked
+    /// to answer, and the model it uses when nothing names one.
+    nonisolated struct OtherBackendModels: Equatable {
+        let offered: [String]
+        let standard: String
+    }
+
+    private var otherBackendModels: [AIBackend: OtherBackendModels] = [:]
+
+    /// Looks up what a backend that isn't the current one has, and returns
+    /// the model to use by default there. The saved choice is only checked
+    /// while its backend is the current one, so an agent on Ollama was sent
+    /// to a model that was never installed, or had been deleted, and failed.
+    private func standardModel(on backend: AIBackend, selected: String,
+                               loaded: () async -> String?) async -> String {
+        let offered = await modelIDs(for: backend)
+        guard !offered.isEmpty else {
+            otherBackendModels[backend] = nil
+            return selected
+        }
+        var standard = selected
+        if let kept = Self.offeredModel(selected, in: offered) {
+            standard = kept
+        } else if let inMemory = await loaded(), offered.contains(inMemory) {
+            standard = inMemory
+        } else {
+            standard = offered[0]
+        }
+        otherBackendModels[backend] = OtherBackendModels(offered: offered, standard: standard)
+        return standard
+    }
+
+    private func setStandardModel(on server: OpenAICompatibleService) async {
+        let standard = await standardModel(on: .openAICompatible, selected: selectedOpenAIModel) {
+            await server.nativeModelListing().flatMap(OpenAICompatibleService.preferredChatModel(from:))
+        }
+        await server.setModel(standard)
     }
 
     /// Resolves a live service for a specific backend, regardless of which
@@ -642,15 +682,18 @@ final class AIServiceManager {
                 // The service's default model is only set when Ollama becomes
                 // the active backend — make sure a cross-backend call doesn't
                 // run whatever model a previous session left behind.
-                await ollamaService.setModel(selectedOllamaModel)
+                let standard = await standardModel(on: .ollama, selected: selectedOllamaModel) { nil }
+                await ollamaService.setModel(standard)
                 return ollamaService
             }
         case .openAICompatible:
             if let existing = openAIService, await existing.checkAvailability() {
+                await setStandardModel(on: existing)
                 return existing
             }
             if let created = createOpenAIService(), await created.checkAvailability() {
                 openAIService = created
+                await setStandardModel(on: created)
                 return created
             }
         case .none:
@@ -660,13 +703,17 @@ final class AIServiceManager {
     }
 
     /// The model `agent` asks for, as `service` should be given it; nil for
-    /// the service's own default. A backend other than the current one checks
-    /// the name itself. The current one is only asked for a model it has:
+    /// the service's own default. A backend is only asked for a model it has:
     /// when an agent's own backend was off, the service standing in for it
-    /// used to be asked for that backend's model, and failed.
+    /// used to be asked for that backend's model, and failed. So did an agent
+    /// whose model had since been deleted from a backend that wasn't the
+    /// current one.
     func model(for agent: Agent?, on service: any AIServiceProtocol) -> String? {
         guard let pinned = agent?.modelID else { return nil }
-        if service.backend != currentBackend { return pinned }
+        if service.backend != currentBackend {
+            guard let known = otherBackendModels[service.backend] else { return pinned }
+            return Self.offeredModel(pinned, in: known.offered)
+        }
         return Self.offeredModel(pinned, in: allAvailableModelIDs)
     }
 
@@ -739,15 +786,14 @@ final class AIServiceManager {
     /// and the agent used to be shown with a model that had been deleted.
     func resolvedModelDescription(for agent: Agent?) -> String {
         let backend = agent?.backend ?? currentBackend
-        let offered = backend == currentBackend ? allAvailableModelIDs : []
+        let offered = backend == currentBackend ? allAvailableModelIDs : otherBackendModels[backend]?.offered ?? []
         let model: String
         if let pinned = agent?.modelID,
            let named = offered.isEmpty ? pinned : Self.offeredModel(pinned, in: offered) {
             model = named
         } else {
             switch backend {
-            case .ollama: model = selectedOllamaModel
-            case .openAICompatible: model = selectedOpenAIModel
+            case .ollama, .openAICompatible: model = defaultModelLabel(for: backend) ?? "—"
             case .appleFoundationModels: model = "on-device"
             case .none: model = "—"
             }
@@ -852,6 +898,7 @@ final class AIServiceManager {
         // Agents pinned to this server kept using the old ones after a change
         // made while another backend was active.
         openAIService = nil
+        otherBackendModels = [:]
 
         // 1. Honour the user's explicit preference if the backend is reachable.
         if let preferred = preferredBackend {
@@ -946,6 +993,7 @@ final class AIServiceManager {
     /// Model pickers used to re-run full detection for this, which probed
     /// every backend and flashed "Checking…" just to change a name.
     func selectModel(_ name: String, for backend: AIBackend) async {
+        otherBackendModels[backend] = nil
         switch backend {
         case .ollama:
             selectedOllamaModel = name
