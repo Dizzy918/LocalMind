@@ -132,6 +132,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- The first question to a large knowledge base after opening the app no longer waits seconds while its words are listed.
 - Asking about code finds it by the words in its names: "calendar feed" finds `parseCalendarFeed`.
 - Searching your documents finds the right passage more often: a question that names a document ("the 2024 lease") favours that one, "invoices" finds "invoice", and Arabic words are found with or without their "the". Questions to a large knowledge base are answered sooner as well.
 - What the AI notes with the Memory tool server is kept with LocalMind's own data. It was in a folder npm empties when the server is updated; notes still there are copied over at launch.

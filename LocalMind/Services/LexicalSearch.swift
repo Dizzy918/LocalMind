@@ -82,6 +82,31 @@ nonisolated struct LexicalIndex: Sendable {
     /// word, which asking about the calendar feed didn't find.
     static func tokenize(_ text: String) -> [String] {
         var tokens: [String] = []
+        // Words of plain Latin letters, most of most documents, are told by
+        // their bytes. Asking of every character whether it's a letter, and
+        // of every word whether it has accents, made the first question to a
+        // large knowledge base wait for seconds.
+        for piece in text.utf8.split(whereSeparator: { $0 < 0x80 && !isPlainLetterOrDigit($0) }) {
+            let piece = Substring(piece)
+            if piece.utf8.allSatisfy({ $0 < 0x80 }) {
+                if piece.utf8.count > 1 { tokens.append(piece.lowercased()) }
+                tokens += words(inCodeName: piece)
+            } else {
+                addTokens(ofAccented: piece, to: &tokens)
+            }
+        }
+        return tokens
+    }
+
+    private static func isPlainLetterOrDigit(_ byte: UInt8) -> Bool {
+        switch byte {
+        case 48...57, 65...90, 97...122: return true
+        default: return false
+        }
+    }
+
+    /// The tokens of text that isn't all plain Latin letters.
+    private static func addTokens(ofAccented text: Substring, to tokens: inout [String]) {
         for written in text.split(whereSeparator: { !$0.isLetter && !$0.isNumber }) {
             let word = written.lowercased()
             guard word.contains(where: isUnspacedScript) else {
@@ -118,7 +143,6 @@ nonisolated struct LexicalIndex: Sendable {
             flushRun()
             flushOther()
         }
-        return tokens
     }
 
     /// The words of a name like "parseCalendarFeed" or "HTTPServer", in
