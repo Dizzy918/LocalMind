@@ -107,7 +107,7 @@ nonisolated enum MarkdownPlainText {
 
     private static let replacements: [(pattern: String, template: String)] = [
         // Images keep their description.
-        (#"!\[([^\]]*)\]\([^)]*\)"#, "$1"),
+        (#"!\[([^\]]*)\]\([^()]*(?:\([^()]*\)[^()]*)*\)"#, "$1"),
         // A link whose text is its address is just the address.
         (#"\[(https?://[^\]\s]+)\]\(\1\)"#, "$1"),
         (#"\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)"#, "$1 ($2)"),

@@ -22,14 +22,15 @@ nonisolated enum MarkdownHTML {
         case .code(let language, let code):
             let label = language.isEmpty ? "" : " data-language=\"\(escape(language))\""
             return "<pre\(label)><code>\(highlighted(code, language: language))</code></pre>"
-        case .image(let source):
+        case .image(let source, let description):
             if source.lowercased().hasPrefix("data:image/") {
-                return "<p><img src=\"\(escape(source))\" alt=\"\"></p>"
+                return "<p><img src=\"\(escape(source))\" alt=\"\(escape(description))\"></p>"
             }
             // Linked rather than loaded: the PDF renderer would fetch it,
             // the same leak the chat view guards against.
-            guard let url = safeURL(source) else { return "<p>Image: \(escape(source))</p>" }
-            return "<p><a href=\"\(escape(url.absoluteString))\">Image: \(escape(source))</a></p>"
+            let name = escape(description.isEmpty ? source : description)
+            guard let url = safeURL(source) else { return "<p>Image: \(name)</p>" }
+            return "<p><a href=\"\(escape(url.absoluteString))\">Image: \(name)</a></p>"
         case .heading(let level, let text):
             // h1 is the export's title.
             let tag = "h\(min(level + 1, 6))"

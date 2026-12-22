@@ -508,8 +508,29 @@ final class MarkdownImageTests: XCTestCase {
     func testAnImagesTitleIsNotPartOfItsAddress() {
         XCTAssertEqual(
             MessageMarkdownView.parse("Use `x`: ![A cat](https://example.com/cat.png \"Tom\")"),
-            [.text("Use `x`:"), .image(source: "https://example.com/cat.png")]
+            [.text("Use `x`:"), .image(source: "https://example.com/cat.png", description: "A cat")]
         )
+    }
+
+    func testAnAddressWithBracketsIsWhole() {
+        let mars = "https://example.com/wiki/Mars_(planet).png"
+        XCTAssertEqual(
+            MessageMarkdownView.parse("![Mars](\(mars)) is red."),
+            [.image(source: mars, description: "Mars"), .text("is red.")]
+        )
+        XCTAssertEqual(MarkdownPlainText.convert("![Mars](\(mars)) is red."), "Mars is red.")
+    }
+
+    func testAPictureThatIsALinkLeavesNoMarkup() {
+        XCTAssertEqual(
+            MessageMarkdownView.parse("[![Build](https://example.com/b.svg)](https://example.com/ci) passing"),
+            [.image(source: "https://example.com/b.svg", description: "Build"), .text("passing")]
+        )
+    }
+
+    func testALargePictureInTheTextIsStillFound() {
+        let data = "data:image/png;base64," + String(repeating: "iVBORw0K", count: 600_000)
+        XCTAssertEqual(MessageMarkdownView.parse("![Chart](\(data))"), [.image(source: data, description: "Chart")])
     }
 }
 

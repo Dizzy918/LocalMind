@@ -9,7 +9,7 @@ import AppKit
 nonisolated enum MarkdownBlock: Hashable, Sendable {
     case text(String)
     case code(language: String, code: String)
-    case image(source: String)
+    case image(source: String, description: String = "")
     case heading(level: Int, text: String)
     case rule
     case table(MarkdownTable)
@@ -403,14 +403,21 @@ struct MessageMarkdownView: View {
     /// text and image blocks. The src can be an http(s) URL or a `data:` URI.
     /// One inside `code` is an example of how to write it, and stays text.
     private nonisolated static func splitTextAndImages(_ text: String) -> [MarkdownBlock] {
-        let pattern = #"`[^`\n]+`|!\[[^\]]*\]\(([^)]+)\)"#
+        // The address may hold a pair of brackets of its own ("Mars_(planet).png"),
+        // and the picture may be a link, as badges are: "[![alt](src)](page)".
+        // Written so that a picture of several megabytes, all in the address,
+        // doesn't exhaust the matcher.
+        let balanced = #"[^()]*(?:\([^()]*\)[^()]*)*"#
+        let picture = #"!\[([^\]]*)\]\(((?=[^)])"# + balanced + #")\)"#
+        let address = #"\("# + balanced + #"\)"#
+        let pattern = #"`[^`\n]+`|\["# + picture + #"\]"# + address + "|" + picture
         guard let regex = try? NSRegularExpression(pattern: pattern) else {
             return [.text(text)]
         }
 
         let ns = text as NSString
         let matches = regex.matches(in: text, range: NSRange(location: 0, length: ns.length))
-            .filter { $0.range(at: 1).location != NSNotFound }
+            .filter { $0.range(at: 2).location != NSNotFound || $0.range(at: 4).location != NSNotFound }
         guard !matches.isEmpty else { return [.text(text)] }
 
         var blocks: [MarkdownBlock] = []
@@ -424,10 +431,12 @@ struct MessageMarkdownView: View {
             }
             // ![alt](src "title"): the title isn't part of the address, and
             // left on it the picture couldn't be found.
-            let src = ns.substring(with: match.range(at: 1))
+            let first = match.range(at: 2).location != NSNotFound ? 1 : 3
+            let src = ns.substring(with: match.range(at: first + 1))
                 .replacingOccurrences(of: #"\s+("[^"]*"|'[^']*')\s*$"#, with: "", options: .regularExpression)
                 .trimmingCharacters(in: .whitespaces)
-            blocks.append(.image(source: src))
+            let description = MarkdownPlainText.inline(ns.substring(with: match.range(at: first)))
+            blocks.append(.image(source: src, description: description))
             cursor = match.range.location + match.range.length
         }
 
@@ -453,8 +462,8 @@ struct MessageMarkdownView: View {
                     CodeBlockView(language: lang, code: code)
                 case .attachment(let name, let attached):
                     AttachmentBlockView(name: name, text: attached)
-                case .image(let source):
-                    InlineImageView(source: source)
+                case .image(let source, let description):
+                    InlineImageView(source: source, description: description)
                 case .heading(let level, let title):
                     Self.inline(title, marking: revealedText)
                         .font(Self.headingFont(level, textSize: textSize))
@@ -646,6 +655,9 @@ struct MarkdownTableView: View {
 
 struct InlineImageView: View {
     let source: String
+    /// The picture's alt text: read by VoiceOver, and shown wherever the
+    /// picture itself isn't. It used to be dropped.
+    var description = ""
     /// Remote images wait for a click. Fetching them as soon as an answer
     /// rendered let a model — or a web page a tool read into the chat —
     /// smuggle conversation text out in the image's URL.
@@ -659,8 +671,9 @@ struct InlineImageView: View {
                     .scaledToFit()
                     .frame(maxWidth: 480)
                     .cornerRadius(AppTheme.Dimensions.cornerRadiusSmall)
+                    .accessibilityLabel(spokenDescription)
             } else {
-                Text("⚠️ Could not decode image")
+                Text("⚠️ Could not decode image" + suffix)
                     .font(AppTheme.Typography.captionSecondary)
                     .foregroundStyle(.secondary)
             }
@@ -672,7 +685,7 @@ struct InlineImageView: View {
                 Button {
                     allowRemote = true
                 } label: {
-                    Label("Load image from \(url.host ?? "the web")", systemImage: "photo")
+                    Label("Load image from \(url.host ?? "the web")" + suffix, systemImage: "photo")
                         .font(AppTheme.Typography.captionSecondary)
                 }
                 .buttonStyle(.bordered)
@@ -680,11 +693,14 @@ struct InlineImageView: View {
                 .help(source)
             }
         } else {
-            Text("⚠️ Image not shown: \(source.prefix(80))")
+            Text("⚠️ Image not shown: \(description.isEmpty ? String(source.prefix(80)) : description)")
                 .font(AppTheme.Typography.captionSecondary)
                 .foregroundStyle(.secondary)
         }
     }
+
+    private var suffix: String { description.isEmpty ? "" : ": \(description)" }
+    private var spokenDescription: String { description.isEmpty ? "Picture" : description }
 
     private func remoteImage(_ url: URL) -> some View {
         AsyncImage(url: url) { phase in
@@ -697,8 +713,9 @@ struct InlineImageView: View {
                     .scaledToFit()
                     .frame(maxWidth: 480)
                     .cornerRadius(AppTheme.Dimensions.cornerRadiusSmall)
+                    .accessibilityLabel(spokenDescription)
             case .failure:
-                Text("⚠️ Failed to load image")
+                Text("⚠️ Failed to load image" + suffix)
                     .font(AppTheme.Typography.captionSecondary)
                     .foregroundStyle(.secondary)
             @unknown default:
