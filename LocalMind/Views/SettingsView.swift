@@ -810,6 +810,8 @@ struct SettingsView: View {
                 ? "Nothing new. Every conversation in there is already here."
                 : "Imported \(count.formatted()) conversation\(count == 1 ? "" : "s").")
                 + (found.unreadable == 0 ? "" : " \(found.unreadable) couldn't be read.")
+            // They can be recalled from now on, not from the next launch.
+            if count > 0 { await ChatMemoryStore.shared.syncAll(dataStore.conversations) }
         }
     }
 
