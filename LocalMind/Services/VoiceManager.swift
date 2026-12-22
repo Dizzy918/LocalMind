@@ -144,7 +144,8 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
             .map { segment -> String in
                 switch segment {
                 case .prose(let source):
-                    let lines = MathText.plain(in: source.joined(separator: "\n")).components(separatedBy: "\n")
+                    let lines = InlineTags.replacing(in: MathText.plain(in: source.joined(separator: "\n")))
+                        .replacingOccurrences(of: InlineTags.lineBreak, with: "\n").components(separatedBy: "\n")
                     return speakableTables(in: lines).joined(separator: "\n")
                 case .code: return "\nCode omitted.\n"
                 }

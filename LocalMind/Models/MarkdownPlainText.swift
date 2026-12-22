@@ -24,7 +24,7 @@ nonisolated enum MarkdownPlainText {
                     return String(line.dropFirst(min(indent, fence.indent)))
                 }
             case .prose(let source):
-                let lines = MathText.plain(in: source.joined(separator: "\n")).components(separatedBy: "\n")
+                let lines = InlineTags.replacing(in: MathText.plain(in: source.joined(separator: "\n"))).components(separatedBy: "\n")
                 var index = 0
                 while index < lines.count {
                     // A table as the chat shows one: a header, an alignment
@@ -43,7 +43,7 @@ nonisolated enum MarkdownPlainText {
                 }
             }
         }
-        return output.joined(separator: "\n")
+        return output.joined(separator: "\n").replacingOccurrences(of: InlineTags.lineBreak, with: "\n")
     }
 
     /// The start of `markdown` as plain text on one line, cut at `limit`
@@ -135,10 +135,59 @@ nonisolated enum MarkdownPlainText {
     }
 
     private static func replacing(_ rules: [(pattern: String, template: String)], in text: String) -> String {
-        var result = text
+        var result = hidingEscapes(in: text)
         for (pattern, template) in rules {
             result = result.replacingOccurrences(of: pattern, with: template, options: .regularExpression)
         }
-        return result
+        if result.contains("&") {
+            result = SpreadsheetText.decodeEntities(DocumentImporter.decodingNamedEntities(result))
+        }
+        return showingEscaped(in: result)
+    }
+
+    // A backslash makes the mark after it an ordinary character: "snake\_case"
+    // is snake_case, and "5 \* 3" has no emphasis in it. The backslashes used
+    // to be copied, and read out, with the text.
+
+    /// Where an escaped mark waits, among the characters set aside for
+    /// private use, while the marks that mean something are taken out.
+    private static let hidden: UInt32 = 0xF700
+
+    private static func hidingEscapes(in text: String) -> String {
+        guard text.contains("\\") else { return text }
+        var result = String.UnicodeScalarView()
+        var isEscaped = false
+        for scalar in text.unicodeScalars {
+            if isEscaped {
+                isEscaped = false
+                let isMark = scalar.isASCII && (33...126).contains(scalar.value) && !scalar.properties.isAlphabetic
+                    && !(48...57).contains(scalar.value)
+                if isMark, let stand = Unicode.Scalar(hidden + scalar.value) {
+                    result.append(stand)
+                } else {
+                    result.append("\\")
+                    result.append(scalar)
+                }
+            } else if scalar == "\\" {
+                isEscaped = true
+            } else {
+                result.append(scalar)
+            }
+        }
+        if isEscaped { result.append("\\") }
+        return String(result)
+    }
+
+    private static func showingEscaped(in text: String) -> String {
+        guard text.unicodeScalars.contains(where: { (hidden + 33...hidden + 126).contains($0.value) }) else { return text }
+        var result = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars {
+            if (hidden + 33...hidden + 126).contains(scalar.value), let mark = Unicode.Scalar(scalar.value - hidden) {
+                result.append(mark)
+            } else {
+                result.append(scalar)
+            }
+        }
+        return String(result)
     }
 }

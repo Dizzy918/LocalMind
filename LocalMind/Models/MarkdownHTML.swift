@@ -116,7 +116,7 @@ nonisolated enum MarkdownHTML {
     }
 
     private static func lineBreaks(_ html: String) -> String {
-        html.replacingOccurrences(of: "\n", with: "<br>")
+        html.replacingOccurrences(of: "\n", with: "<br>").replacingOccurrences(of: InlineTags.lineBreak, with: "<br>")
     }
 
     private static func safeURL(_ string: String, allowingMail: Bool = false) -> URL? {

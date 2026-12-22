@@ -439,6 +439,14 @@ nonisolated enum MathText {
 
     // MARK: - Characters
 
+    /// `text` in raised or lowered characters; nil unless there's one for
+    /// each of its own.
+    static func scripted(_ text: String, raised: Bool) -> String? {
+        let table = raised ? superscripts : subscripts
+        let characters = text.compactMap { table[$0] }
+        return characters.count == text.count ? String(characters) : nil
+    }
+
     private static let superscripts = table(
         "0123456789+-=()abcdefghijklmnoprstuvwxyzABDEGHIJKLMNOPRTUVWβγδθ",
         "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻᴬᴮᴰᴱᴳᴴᴵᴶᴷᴸᴹᴺᴼᴾᴿᵀᵁⱽᵂᵝᵞᵟᶿ"

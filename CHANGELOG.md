@@ -125,6 +125,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Copy as Plain Text, Siri and reading aloud leave out the backslashes Markdown uses (`snake\_case`), and write `&amp;` as "&"
+- Answers with a little HTML in them (`H<sub>2</sub>O`, `<br>`) show it formatted, not as tags
 - A saved email says which files were attached to it, so an answer doesn't guess at what was in them
 - Documents: older Word files (.doc), Safari web archives, .docm, .pptm, .tif and .gif files can be added and attached, and every page of a scanned TIFF is read, not just the first
 - A filled-in PDF form is read with what was filled in, along with text and comments added to the page; it was read as an empty form
