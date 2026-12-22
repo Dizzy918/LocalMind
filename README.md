@@ -41,7 +41,7 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **Token Counter** — approximate token count shown per conversation, in orange once the chat outgrows the context window
 - **Voice Input** — speech-to-text with live waveform visualization and auto-punctuation
 - **Text-to-Speech** — read AI responses aloud
-- **Vision** — drag & drop or paste images for analysis (requires a vision model like LLaVA)
+- **Vision** — drag & drop or paste images for analysis (requires a model that reads them, like Gemma 3)
 - **File Attachments** — drop PDFs, Office and OpenDocument files, spreadsheets, emails, subtitles, notebooks and text files directly into the chat, or a link from your browser to attach the page. They wait as chips above the message box and show folded in the chat; a file longer than the model reads at once can go into the knowledge base with one click
 - **Chat with Your Documents** — add PDFs, Word, PowerPoint, Excel, OpenDocument, EPUB, HTML, RTF, emails, subtitles, Jupyter notebooks, source code, images and web pages to a local knowledge base; relevant passages are retrieved, **cited**, and grounded into answers. Scanned PDFs and images are read with on-device OCR (Vision). Embeds on-device via Apple's NaturalLanguage by default, or via Ollama's `nomic-embed-text` for higher-quality retrieval — nothing is uploaded
 - **Agents** — create reusable AI personas, each with its own instructions, pinned backend & model, creativity level, and tool/knowledge-base access; assign one per conversation. Ships with starter agents (Researcher, Coder, Writer, Critic)
@@ -136,7 +136,7 @@ xcodebuild -project LocalMind.xcodeproj -scheme LocalMind -configuration Debug -
 
 `xcodebuild` builds but doesn't launch the app — open the resulting `LocalMind.app` from `~/Library/Developer/Xcode/DerivedData/`, or just use Option A to build and run from Xcode.
 
-No external dependencies — the project uses only Apple frameworks.
+The one external dependency is [Sparkle](https://sparkle-project.org), for software updates; Xcode fetches it on the first build. Everything else uses Apple's frameworks.
 
 ### 3. Set up an AI backend
 
@@ -165,7 +165,7 @@ ollama pull qwen3:8b
 | Faster, smaller | `llama3.2:3b` | ~2 GB | Quick on lower-end Macs |
 | Coding | `qwen2.5-coder:7b` | ~4.5 GB | Specifically tuned for code |
 | Strong reasoning | `qwen3:14b` | ~9 GB | Slower but more capable |
-| Vision (images) | `llava:7b` | ~4.5 GB | Required for image analysis |
+| Vision (images) | `gemma3:4b` | ~3.3 GB | Reads images as well as chatting |
 | Highest quality | `qwen3:32b` | ~20 GB | Needs M2 Pro / M3 Pro+ with 32 GB+ RAM |
 
 Hardware guidance:
@@ -179,11 +179,11 @@ Hardware guidance:
 Best for: model discovery via a UI, easy switching between models.
 
 1. Download from [lmstudio.ai](https://lmstudio.ai)
-2. Search and download a model (e.g. `Llama 3.2 8B Instruct`)
+2. Search and download a model (e.g. `Llama 3.1 8B Instruct`)
 3. Go to the **Developer** tab (**Local Server** in older versions) → load your model → click **Start Server**
 4. LocalMind will auto-detect it on `http://localhost:1234`
 
-**Using LM Studio Bionic?** Bionic is LM Studio's agent app and runs local models through LM Studio, so LocalMind connects to the same LM Studio server: keep LM Studio running with its server started. If you turned on **Require authentication** in LM Studio's server settings, create an API token on its Developer page and paste it into LocalMind's **Settings → OpenAI-Compatible Server → API token**.
+**Using LM Studio Bionic?** Bionic is LM Studio's agent app and runs local models through LM Studio, so LocalMind connects to the same LM Studio server: keep LM Studio running with its server started. If you turned on **Require authentication** in LM Studio's server settings, create an API token on its Developer page and paste it into LocalMind's **Settings → Providers → OpenAI-Compatible Server → API token**.
 
 #### Option C: Apple Intelligence (zero setup)
 
@@ -201,20 +201,20 @@ LocalMind speaks the OpenAI API spec, so it works with:
 - [llama.cpp server](https://github.com/ggerganov/llama.cpp)
 - vLLM, llamafile, koboldcpp, etc.
 
-Point LocalMind at the server's base URL in Settings → AI Backend.
+Point LocalMind at the server's base URL in Settings → Providers.
 
 ### Vision (Image Analysis) Setup
 
 To analyze images, you need a vision-capable model:
 
 ```bash
-ollama pull llava:7b
-# or for higher quality:
-ollama pull llava:13b
+ollama pull gemma3:4b
+# or, stronger at documents and screenshots:
+ollama pull qwen2.5vl:7b
 ```
 
 Then in LocalMind:
-1. Click the sidebar model picker, select `llava:7b`
+1. Click the sidebar model picker, select `gemma3:4b`
 2. Drag an image into the chat (or paste with `Cmd + V`)
 3. Ask a question about the image
 
