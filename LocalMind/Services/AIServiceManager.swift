@@ -923,6 +923,7 @@ final class AIServiceManager {
             statusMessage = "Checking AI availability..."
         }
         serverNeedingToken = nil
+        serverStillLoading = nil
         // Made again from the address and token in Settings when next needed.
         // Agents pinned to this server kept using the old ones after a change
         // made while another backend was active.
@@ -1002,7 +1003,7 @@ final class AIServiceManager {
             currentBackend = .none
             statusMessage = serverNeedingToken.map {
                 "\($0.name) is running, but " + OpenAICompatibleService.authFailureMessage(backendName: "it", sentToken: $0.sentToken)
-            } ?? "No AI backend available"
+            } ?? serverStillLoading.map { "\($0) is still loading its model" } ?? "No AI backend available"
             availableModels = []
             availableOpenAIModels = []
             openAIModelTypes = nil
@@ -1067,6 +1068,9 @@ final class AIServiceManager {
         case .needsAuthentication:
             serverNeedingToken = (openAIServerName, service.sendsToken)
             return false
+        case .loading:
+            serverStillLoading = openAIServerName
+            return false
         case .needsHTTPS, .unavailable: return false
         }
     }
@@ -1078,6 +1082,10 @@ final class AIServiceManager {
     /// Set during detection when a server answered but refused us for lack of
     /// a valid API token, so the status can say so instead of "unavailable".
     @ObservationIgnored private var serverNeedingToken: (name: String, sentToken: Bool)?
+
+    /// Set during detection when a server answered that its model isn't in
+    /// memory yet. It looked as if nothing was running.
+    @ObservationIgnored private var serverStillLoading: String?
 
     /// Scans common local AI server ports to auto-detect running servers.
     private func autoDetectOpenAIServer() async -> (service: OpenAICompatibleService, name: String)? {
@@ -1099,6 +1107,8 @@ final class AIServiceManager {
                 return (service, preset.name)
             case .needsAuthentication:
                 serverNeedingToken = (preset.name, service.sendsToken)
+            case .loading:
+                serverStillLoading = preset.name
             case .needsHTTPS, .unavailable:
                 break
             }

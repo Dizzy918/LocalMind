@@ -281,6 +281,33 @@ final class BackendDetectionTests: XCTestCase {
         XCTAssertTrue(ServerListedModel.listing(from: Data("<html>".utf8)).isEmpty)
     }
 
+    func testAServerLoadingItsModelIsWaitedFor() async throws {
+        let answer = ScriptedListing(#"{"error":{"message":"Loading model","type":"unavailable_error","code":503}}"#)
+        let server = try ScriptedHTTPServer { path in
+            let body = answer.json
+            return ScriptedHTTPServer.json(body, status: path == "/v1/models" ? (body.contains("error") ? 503 : 200) : 404)
+        }
+        try server.start()
+        servers.append(server)
+        let service = OpenAICompatibleService(baseURL: server.baseURL, displayName: "llama.cpp")
+        let loading = await service.probe()
+        XCTAssertEqual(loading, .loading)
+        let problem = OpenAICompatibleService.problem(loading, backendName: "llama.cpp", baseURL: server.baseURL, sentToken: false)
+        XCTAssertTrue(problem?.contains("still loading") == true, problem ?? "nil")
+        answer.json = #"{"data":[{"id":"m"}]}"#
+        let ready = await service.probe()
+        XCTAssertEqual(ready, .available)
+    }
+
+    /// One on llama.cpp's port was taken for llama.cpp.
+    func testAWebPageIsNotAModelServer() async throws {
+        let server = try ScriptedHTTPServer { _ in ScriptedHTTPServer.json("<!doctype html><title>My site</title>") }
+        try server.start()
+        servers.append(server)
+        let result = await OpenAICompatibleService(baseURL: server.baseURL).probe()
+        XCTAssertEqual(result, .unavailable)
+    }
+
     func testTheOrderModelsAreListedInIsNotAChange() {
         XCTAssertFalse(AIServiceManager.hasChanged(from: ["a", "b"], to: ["b", "a"]))
         XCTAssertTrue(AIServiceManager.hasChanged(from: ["a", "b"], to: ["a"]))

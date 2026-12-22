@@ -33,6 +33,9 @@ actor OpenAICompatibleService: AIServiceProtocol {
         /// macOS wouldn't let the request out: plain http, to an address
         /// outside the local network.
         case needsHTTPS
+        /// It's up, but still loading its model: llama.cpp answers nothing
+        /// until that's done, which takes a big model a minute or more.
+        case loading
         case unavailable
     }
 
@@ -125,9 +128,13 @@ actor OpenAICompatibleService: AIServiceProtocol {
         // Fail fast: detection probes several ports in a row.
         request.timeoutInterval = 10
         do {
-            let (_, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await URLSession.shared.data(for: request)
             switch (response as? HTTPURLResponse)?.statusCode {
-            case 200: return .available
+            // Web servers in development answer any address with their page,
+            // and share port 8080 with llama.cpp: LocalMind connected to
+            // them, with no models to choose from.
+            case 200: return (try? JSONSerialization.jsonObject(with: data)) == nil ? .unavailable : .available
+            case 503 where Self.isLoading(String(decoding: data.prefix(4096), as: UTF8.self)): return .loading
             case 401, 403: return .needsAuthentication
             default: return .unavailable
             }
@@ -138,6 +145,11 @@ actor OpenAICompatibleService: AIServiceProtocol {
         }
     }
 
+    /// Whether a refusal says the model isn't in memory yet.
+    nonisolated static func isLoading(_ body: String) -> Bool {
+        ServerErrorText.message(in: body)?.lowercased().contains("loading") == true
+    }
+
     /// What to tell the user about the server they entered, or nil when it
     /// works.
     nonisolated static func problem(_ result: ProbeResult, backendName: String, baseURL: URL, sentToken: Bool) -> String? {
@@ -145,6 +157,7 @@ actor OpenAICompatibleService: AIServiceProtocol {
         case .available: return nil
         case .needsAuthentication: return authFailureMessage(backendName: backendName, sentToken: sentToken)
         case .needsHTTPS: return "macOS only connects to servers outside your network over https. Use an address that starts with https://."
+        case .loading: return "\(backendName) is still loading its model. LocalMind connects when it's ready."
         case .unavailable: return "No answer from \(baseURL.absoluteString). Check that the server is running and the address is right."
         }
     }

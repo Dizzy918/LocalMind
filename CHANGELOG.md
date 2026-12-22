@@ -130,6 +130,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- LocalMind no longer connects to a website running on this Mac because it answers on the port llama.cpp uses, and it says when a server is still loading its model.
 - Naming a chat, summaries and other short background answers no longer wait for a thinking model to think on llama.cpp and vLLM, as on Ollama.
 - Long chats with llama.cpp or vLLM are fitted to how much the model was started with, as they already were with LM Studio. They used to be sent whole and refused. llama.cpp models that can't take pictures now say so before you send one.
 - With Apple Intelligence, chats and documents are fitted to the context size macOS reports instead of always 4,096 tokens
