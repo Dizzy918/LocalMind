@@ -118,6 +118,10 @@ final class WatchedFolderTests: XCTestCase {
         XCTAssertEqual(names, ["Numbers", "Рецепти"])
         let bread = await store.retrieve("тестото")
         XCTAssertEqual(bread.first?.documentName, "Рецепти")
+        // Asked with another form of the word than the document has.
+        await store.addDocument(name: "Договор", text: "Срокът на договора за наем е две години.")
+        let lease = await store.retrieve("Кога изтича договорът?")
+        XCTAssertEqual(lease.first?.documentName, "Договор")
         let number = await store.retrieve("7730")
         XCTAssertEqual(number.first?.documentName, "Numbers")
     }

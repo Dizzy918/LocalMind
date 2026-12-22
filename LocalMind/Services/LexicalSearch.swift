@@ -152,11 +152,36 @@ nonisolated struct LexicalIndex: Sendable {
         }
     }
 
+    /// What another form of a word counts for, next to the word itself.
+    private static let otherFormWeight = 0.5
+
+    /// Whether two words look like forms of one: "договора" and "договорът",
+    /// "къща" and "къщата", "Rechnung" and "Rechnungen".
+    static func areForms(_ a: String, _ b: String) -> Bool {
+        let shorter = min(a.count, b.count)
+        guard shorter >= 4, abs(a.count - b.count) <= 4,
+              a.allSatisfy(\.isLetter), b.allSatisfy(\.isLetter) else { return false }
+        return a.commonPrefix(with: b).count >= max(4, shorter - 2)
+    }
+
+    /// `term` and, when `anyForm`, the corpus's other forms of it.
+    private func forms(of term: String, anyForm: Bool) -> [(term: String, weight: Double)] {
+        guard anyForm, term.count >= 4 else { return [(term, 1)] }
+        let start = term.prefix(4)
+        return [(term, 1)] + documentFrequencies.keys
+            .filter { $0 != term && $0.hasPrefix(start) && Self.areForms($0, term) }
+            .map { ($0, Self.otherFormWeight) }
+    }
+
     /// BM25 score per chunk for `query`, keyed by chunk id. Chunks that match
     /// nothing are omitted rather than scored zero.
-    func scores(for query: String) -> [UUID: Double] {
+    ///
+    /// `anyForm` also counts other forms of the words asked with. It's for
+    /// languages the embeddings don't know, where nothing else would match
+    /// "договорът" in a question to "договора" in a document.
+    func scores(for query: String, anyForm: Bool = false) -> [UUID: Double] {
         guard !entries.isEmpty, averageLength > 0 else { return [:] }
-        let terms = Set(Self.tokenize(query))
+        let terms = Set(Self.tokenize(query)).map { forms(of: $0, anyForm: anyForm) }
         guard !terms.isEmpty else { return [:] }
 
         let totalDocuments = Double(entries.count)
@@ -164,15 +189,19 @@ nonisolated struct LexicalIndex: Sendable {
 
         for entry in entries {
             var score = 0.0
-            for term in terms {
-                guard let frequency = entry.termFrequencies[term] else { continue }
-                let containing = Double(documentFrequencies[term] ?? 0)
-                // Smoothed IDF; clamped at zero so a term in every chunk
-                // contributes nothing instead of going negative.
-                let idf = max(0, log((totalDocuments - containing + 0.5) / (containing + 0.5) + 1))
-                let tf = Double(frequency)
-                let norm = tf + Self.k1 * (1 - Self.b + Self.b * Double(entry.length) / averageLength)
-                score += idf * (tf * (Self.k1 + 1)) / norm
+            for forms in terms {
+                var best = 0.0
+                for (term, weight) in forms {
+                    guard let frequency = entry.termFrequencies[term] else { continue }
+                    let containing = Double(documentFrequencies[term] ?? 0)
+                    // Smoothed IDF; clamped at zero so a term in every chunk
+                    // contributes nothing instead of going negative.
+                    let idf = max(0, log((totalDocuments - containing + 0.5) / (containing + 0.5) + 1))
+                    let tf = Double(frequency)
+                    let norm = tf + Self.k1 * (1 - Self.b + Self.b * Double(entry.length) / averageLength)
+                    best = max(best, weight * idf * (tf * (Self.k1 + 1)) / norm)
+                }
+                score += best
             }
             if score > 0 { results[entry.id] = score }
         }

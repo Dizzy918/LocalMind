@@ -269,6 +269,8 @@ final class ChatMemoryStoreTests: XCTestCase {
         XCTAssertFalse(ChatMemoryStore.isInAnotherLanguage("sorting arrays in Swift code"))
         XCTAssertFalse(ChatMemoryStore.isInAnotherLanguage("What did we decide about the budget?"))
         XCTAssertTrue(ChatMemoryStore.isInAnotherLanguage("Разкажи ми пак за пътуването до Португалия"))
+        XCTAssertTrue(ChatMemoryStore.isInAnotherLanguage("Кога изтича?"))
+        XCTAssertFalse(ChatMemoryStore.isInAnotherLanguage("7730"))
     }
 
     func testAppendingANewExchangeAddsOneEntry() async throws {

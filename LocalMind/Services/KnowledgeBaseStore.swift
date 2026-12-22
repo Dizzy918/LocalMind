@@ -1619,8 +1619,13 @@ final class KnowledgeBaseStore {
             vectorScores = Dictionary(scored.map { ($0.id, $0.score) }, uniquingKeysWith: { first, _ in first })
         }
 
-        // Keyword leg.
-        let lexicalScores = await lexicalScores(of: query, in: searchable)
+        // Keyword leg. In a language the embeddings don't know it's the one
+        // to go by, so other forms of the words count too.
+        let otherLanguage = ChatMemoryStore.isInAnotherLanguage(query)
+        let lexicalScores = await lexicalScores(of: query, in: searchable, anyForm: otherLanguage)
+        // Apple's on-device vectors only know English: for a question in any
+        // other language they put passages at random beside the right ones.
+        if otherLanguage, embedderID == "apple", !lexicalScores.isEmpty { vectorRanking = [] }
         let lexicalRanking = lexicalScores
             // Equal scores by id: a dictionary's order changes from run to run,
             // and with it which passages the same question brought up.
@@ -1668,7 +1673,7 @@ final class KnowledgeBaseStore {
     /// One index of everything serves searches of a few collections too, its
     /// scores narrowed to them. Those used to build an index of their own
     /// for every question.
-    private func lexicalScores(of query: String, in searchable: [KnowledgeChunk]) async -> [UUID: Double] {
+    private func lexicalScores(of query: String, in searchable: [KnowledgeChunk], anyForm: Bool) async -> [UUID: Double] {
         let index: LexicalIndex
         if let cached = lexicalIndexCache {
             index = cached
@@ -1681,7 +1686,7 @@ final class KnowledgeBaseStore {
             if version == chunksVersion { lexicalIndexCache = index }
         }
         return await Task.detached(priority: .userInitiated) {
-            let scores = index.scores(for: query)
+            let scores = index.scores(for: query, anyForm: anyForm)
             guard searchable.count != index.count else { return scores }
             let wanted = Set(searchable.map(\.id))
             return scores.filter { wanted.contains($0.key) }

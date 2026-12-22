@@ -350,6 +350,12 @@ final class ChatMemoryStore {
     /// Whether `text` is clearly not English. A short question can be taken
     /// for another language, so it has to be fairly certain.
     nonisolated static func isInAnotherLanguage(_ text: String) -> Bool {
+        // Cyrillic, Greek, Arabic and the like can't be English, however
+        // unsure a short question leaves it which language it is: a few words
+        // of Bulgarian could as well be Russian or Macedonian.
+        let letters = text.prefix(1000).unicodeScalars.filter(\.properties.isAlphabetic)
+        if letters.count > 2, letters.count(where: { $0.value > 0x24F }) * 2 > letters.count { return true }
+
         let recognizer = NLLanguageRecognizer()
         recognizer.processString(String(text.prefix(1000)))
         guard let (language, confidence) = recognizer.languageHypotheses(withMaximum: 1).first else { return false }
