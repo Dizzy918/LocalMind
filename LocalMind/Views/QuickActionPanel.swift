@@ -179,13 +179,12 @@ struct QuickActionPanel: View {
             // Result area
             if !displayedResult.isEmpty || isGenerating {
                 VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
-                    ScrollView {
+                    FittingScrollView(maxHeight: 360) {
                         // Formatted like the chat; plain Text showed the markdown.
                         MessageMarkdownView(text: displayedResult)
                             .environment(\.isTextArriving, isGenerating)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .frame(maxHeight: 300)
                     
                     if !displayedResult.isEmpty && !isGenerating {
                         HStack(spacing: AppTheme.Spacing.lg) {

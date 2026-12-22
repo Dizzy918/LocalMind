@@ -887,30 +887,43 @@ struct ToolRunTranscript: View {
 
 }
 
-/// What went to a tool, or came back. As tall as its text up to a limit: the
-/// two shared their height equally, so the longer one's end was cut off
-/// beside empty space under the other.
+/// Scrolling content that takes the height it needs, up to a limit. With only
+/// a `maxHeight` a scroll view takes what it's given: two in a row shared the
+/// room equally, whatever was in them, and the menu bar panel kept the height
+/// of its quick actions and showed three lines of a long answer.
+struct FittingScrollView<Content: View>: View {
+    let maxHeight: CGFloat
+    @ViewBuilder let content: Content
+
+    @State private var contentHeight: CGFloat = 0
+
+    var body: some View {
+        ScrollView {
+            content
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self, of: \.size.height) { contentHeight = $0 }
+        }
+        .frame(height: min(contentHeight, maxHeight))
+    }
+}
+
+/// What went to a tool, or came back.
 private struct ToolRunDetail: View {
     let label: String
     let text: String
-
-    @State private var textHeight: CGFloat = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label.uppercased())
                 .font(.system(size: 9, weight: .semibold))
                 .foregroundStyle(AppTheme.Colors.textTertiary)
-            ScrollView {
+            FittingScrollView(maxHeight: 150) {
                 Text(text)
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(AppTheme.Colors.textSecondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { textHeight = $0 }
             }
-            .frame(height: min(textHeight, 150))
         }
     }
 }
