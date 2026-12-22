@@ -85,7 +85,8 @@ nonisolated enum EmailText {
             let value = header("content-type") ?? "text/plain"
             let type = value.split(separator: ";", maxSplits: 1).first
                 .map { $0.trimmingCharacters(in: .whitespaces).lowercased() } ?? "text/plain"
-            return (type.isEmpty ? "text/plain" : type, EmailText.parameters(in: value))
+            // A type that isn't one ("text") means plain text, by the standard.
+            return (type.contains("/") ? type : "text/plain", EmailText.parameters(in: value))
         }
 
         var isAttachment: Bool {
@@ -93,14 +94,48 @@ nonisolated enum EmailText {
         }
     }
 
+    /// A header's parameters, names lowercased. A long one comes in numbered
+    /// pieces and one in another alphabet percent-encoded after its character
+    /// set ("filename*0*=UTF-8''%D0%9E…; filename*1*=…"): both are put
+    /// together under the plain name, where such an attachment went unnamed.
     static func parameters(in headerValue: String) -> [String: String] {
-        guard let regex = try? NSRegularExpression(pattern: #";\s*([A-Za-z0-9_\-*]+)\s*=\s*(?:"([^"]*)"|([^;\s]+))"#) else { return [:] }
+        guard let regex = try? NSRegularExpression(pattern: #";\s*([A-Za-z0-9_\-*]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;\s]+))"#) else { return [:] }
         var result: [String: String] = [:]
+        var pieces: [String: [(index: Int, isEncoded: Bool, value: String)]] = [:]
         for match in regex.matches(in: headerValue, range: NSRange(headerValue.startIndex..., in: headerValue)) {
             guard let nameRange = Range(match.range(at: 1), in: headerValue) else { continue }
-            let valueRange = Range(match.range(at: 2), in: headerValue) ?? Range(match.range(at: 3), in: headerValue)
-            guard let valueRange else { continue }
-            result[headerValue[nameRange].lowercased()] = String(headerValue[valueRange])
+            var value: String
+            if let quoted = Range(match.range(at: 2), in: headerValue) {
+                value = headerValue[quoted].replacingOccurrences(of: #"\\(["\\])"#, with: "$1", options: .regularExpression)
+            } else if let plain = Range(match.range(at: 3), in: headerValue) {
+                value = String(headerValue[plain])
+            } else { continue }
+            let name = headerValue[nameRange].lowercased()
+            guard let star = name.firstIndex(of: "*") else {
+                result[name] = value
+                continue
+            }
+            let number = name[star...].filter(\.isNumber)
+            pieces[String(name[..<star]), default: []].append((Int(number) ?? 0, name.hasSuffix("*"), value))
+        }
+        for (name, unordered) in pieces {
+            var charset: String?
+            var bytes = Data()
+            for (position, piece) in unordered.sorted(by: { $0.index < $1.index }).enumerated() {
+                var value = piece.value
+                if piece.isEncoded, position == 0 {
+                    let parts = value.split(separator: "'", maxSplits: 2, omittingEmptySubsequences: false)
+                    if parts.count == 3 {
+                        charset = parts[0].isEmpty ? nil : String(parts[0])
+                        value = String(parts[2])
+                    }
+                }
+                bytes.append(piece.isEncoded
+                    ? quotedPrintable(value.replacingOccurrences(of: "=", with: "=3D").replacingOccurrences(of: "%", with: "="))
+                    : value.data(using: .isoLatin1) ?? Data(value.utf8))
+            }
+            let value = decodedText(bytes, charset: charset)
+            if !value.isEmpty { result[name] = value }
         }
         return result
     }
@@ -112,29 +147,31 @@ nonisolated enum EmailText {
         let (type, parameters) = part.contentType
         // A signed message's signature isn't a file anyone attached.
         if type.hasSuffix("-signature") { return [] }
-        if part.isAttachment || type.hasPrefix("application/") {
+        // A message forwarded as an attachment is read, like any other.
+        if type == "message/rfc822" { return [] }
+        // Mail puts a photo in the middle of the text without calling it an
+        // attachment; one with an id is a logo or the like in the page.
+        let isPicture = !type.hasPrefix("text/") && !type.hasPrefix("multipart/") && !type.hasPrefix("message/")
+            && part.header("content-id") == nil
+        if part.isAttachment || type.hasPrefix("application/") || isPicture {
             return [fileName(of: part)].compactMap { $0 }
         }
         guard type.hasPrefix("multipart/"), let boundary = parameters["boundary"] else { return [] }
         return subparts(of: part.body, boundary: boundary).flatMap { attachmentNames(in: Part(raw: $0), depth: depth + 1) }
     }
 
-    /// "filename", "filename*" (percent-encoded, after its character set) or
-    /// the older "name" beside the type.
+    /// The disposition's "filename", or the older "name" beside the type.
     private static func fileName(of part: Part) -> String? {
         let disposition = Self.parameters(in: part.header("content-disposition") ?? "")
-        if let encoded = disposition["filename*"] {
-            let pieces = encoded.components(separatedBy: "'")
-            if pieces.count == 3, let name = pieces[2].removingPercentEncoding, !name.isEmpty { return name }
-        }
         guard let name = disposition["filename"] ?? part.contentType.parameters["name"] else { return nil }
         let decoded = decodedHeader(name).trimmingCharacters(in: .whitespaces)
         return decoded.isEmpty ? nil : decoded
     }
 
     private static func bodyText(of part: Part, depth: Int) -> String? {
-        guard depth < 8, !part.isAttachment else { return nil }
+        guard depth < 8 else { return nil }
         let (type, parameters) = part.contentType
+        guard !part.isAttachment || type == "message/rfc822" else { return nil }
 
         if type.hasPrefix("multipart/") {
             guard let boundary = parameters["boundary"] else { return nil }
@@ -157,7 +194,8 @@ nonisolated enum EmailText {
             return "Forwarded message:\n" + text
         }
 
-        guard type == "text/plain" || type == "text/html",
+        // Why a message bounced is sometimes said only in the status part.
+        guard ["text/plain", "text/html", "text/markdown", "message/delivery-status"].contains(type),
               let bytes = decodedBody(of: part) else { return nil }
         let decoded = decodedText(bytes, charset: parameters["charset"])
         let text = type == "text/html"
@@ -198,12 +236,25 @@ nonisolated enum EmailText {
     private static func decodedBody(of part: Part) -> Data? {
         let encoding = part.header("content-transfer-encoding")?.lowercased() ?? ""
         if encoding.contains("base64") {
-            return Data(base64Encoded: part.body, options: .ignoreUnknownCharacters)
+            return base64(part.body)
         }
         if encoding.contains("quoted-printable") {
             return quotedPrintable(part.body)
         }
         return part.body.data(using: .isoLatin1)
+    }
+
+    /// Base64 bytes, whatever is wrong around them: padding left off, or a
+    /// mailing list's footer added after it, made the whole text unreadable.
+    static func base64(_ text: String) -> Data? {
+        if let data = Data(base64Encoded: text, options: .ignoreUnknownCharacters) { return data }
+        var digits = text.utf8.prefix { $0 != UInt8(ascii: "=") }.filter {
+            (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains($0) || (UInt8(ascii: "a")...UInt8(ascii: "z")).contains($0)
+                || (UInt8(ascii: "0")...UInt8(ascii: "9")).contains($0) || $0 == UInt8(ascii: "+") || $0 == UInt8(ascii: "/")
+        }
+        if digits.count % 4 == 1 { digits.removeLast() }
+        while digits.count % 4 != 0 { digits.append(UInt8(ascii: "=")) }
+        return Data(base64Encoded: Data(digits))
     }
 
     /// Quoted-printable bytes: "=" at a line's end joins it to the next, and
@@ -255,25 +306,42 @@ nonisolated enum EmailText {
         guard let regex = try? NSRegularExpression(pattern: #"=\?([^?]+)\?([BbQq])\?([^?]*)\?="#) else { return text }
         var result = ""
         var last = text.startIndex
+        // Many mailers cut a long subject between the bytes of one letter, so
+        // words that touch and share a character set are decoded together.
+        var pending: (bytes: Data, charset: String?)?
+        func flush() {
+            if let ready = pending { result += decodedText(ready.bytes, charset: ready.charset) }
+            pending = nil
+        }
         for match in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
             guard let whole = Range(match.range, in: text),
                   let charsetRange = Range(match.range(at: 1), in: text),
                   let modeRange = Range(match.range(at: 2), in: text),
                   let payloadRange = Range(match.range(at: 3), in: text) else { continue }
-            result += text[last..<whole.lowerBound]
+            if last < whole.lowerBound {
+                flush()
+                result += text[last..<whole.lowerBound]
+            }
             let payload = String(text[payloadRange])
             let bytes = text[modeRange].uppercased() == "B"
-                ? Data(base64Encoded: payload, options: .ignoreUnknownCharacters)
+                ? base64(payload)
                 : quotedPrintable(payload.replacingOccurrences(of: "_", with: " "))
             // "utf-8*en" carries a language after the star.
-            let charset = text[charsetRange].split(separator: "*").first.map(String.init)
+            let charset = text[charsetRange].split(separator: "*").first.map { $0.lowercased() }
             if let bytes {
-                result += decodedText(bytes, charset: charset)
+                if let current = pending, current.charset == charset {
+                    pending = (current.bytes + bytes, charset)
+                } else {
+                    flush()
+                    pending = (bytes, charset)
+                }
             } else {
+                flush()
                 result += text[whole]
             }
             last = whole.upperBound
         }
+        flush()
         result += text[last...]
         return result
     }

@@ -90,6 +90,72 @@ final class EmailTextTests: XCTestCase {
         XCTAssertTrue(text.hasSuffix("Two files."), text)
     }
 
+    /// Mailers cut a long subject by bytes, not letters.
+    func testAnEncodedSubjectCutInsideALetterIsWhole() {
+        XCTAssertEqual(EmailText.decodedHeader("=?UTF-8?B?0J/RgNC40LLQtdGC0Q==?= =?utf-8?B?gQ==?= ok"), "Приветс ok")
+        XCTAssertEqual(EmailText.decodedHeader("=?UTF-8?Q?caf=C3?=\n =?UTF-8?Q?=A9_=3D1?="), "café =1")
+    }
+
+    func testKoreanAndJapaneseSubjectsAreRead() {
+        XCTAssertEqual(EmailText.decodedHeader("=?ks_c_5601-1987?B?vbrGvMfY?="), "스티해")
+        XCTAssertEqual(EmailText.decodedHeader("=?ISO-2022-JP?B?GyRCJUYlOSVIGyhC?="), "テスト")
+    }
+
+    /// Long names, and names in other alphabets, are sent in numbered pieces.
+    func testParametersInPiecesArePutTogether() {
+        let name = EmailText.parameters(in: "attachment; filename*0*=UTF-8''%D0%9E%D1%82%D1; filename*1*=%87%D1%91%D1%82; filename*2=\" 1.pdf\"")
+        XCTAssertEqual(name["filename"], "Отчёт 1.pdf")
+        XCTAssertEqual(EmailText.parameters(in: "multipart/mixed; boundary*=us-ascii''a%3Db")["boundary"], "a=b")
+        XCTAssertEqual(EmailText.parameters(in: #"attachment; filename="a \"b\".pdf"; size=3"#), ["filename": #"a "b".pdf"#, "size": "3"])
+    }
+
+    func testBase64WithAFooterOrNoPaddingIsRead() {
+        XCTAssertEqual(EmailText.base64("SGVsbG8=\n\n____\nList footer").map { String(decoding: $0, as: UTF8.self) }, "Hello")
+        XCTAssertEqual(EmailText.base64("SGVs\nbG8").map { String(decoding: $0, as: UTF8.self) }, "Hello")
+    }
+
+    /// "Forward as attachment", a photo in the text, and a type with no
+    /// second half.
+    func testMessagesAttachedAndPicturesInTheText() throws {
+        let raw = """
+        From: a@example.com
+        Subject: Two things
+        Content-Type: multipart/mixed; boundary=b
+
+        --b
+        Content-Type: text
+
+        See below.
+        --b
+        Content-Type: image/jpeg; name="Beach.jpg"
+        Content-Disposition: inline; filename="Beach.jpg"
+        Content-Transfer-Encoding: base64
+
+        AAAA
+        --b
+        Content-Type: message/rfc822; name="Old.eml"
+        Content-Disposition: attachment; filename="Old.eml"
+
+        Subject: The old one
+
+        Original words.
+        --b--
+        """
+        let text = try XCTUnwrap(EmailText.text(from: Data(raw.utf8)))
+        XCTAssertEqual(text, """
+        From: a@example.com
+        Subject: Two things
+        Attachments (not included here): Beach.jpg
+
+        See below.
+
+        Forwarded message:
+        Subject: The old one
+
+        Original words.
+        """)
+    }
+
     func testAnHTMLOnlyEmailIsReadAsText() {
         let html = "<html><body><h2>News</h2><p>Hello &amp; <b>welcome</b>,\nall</p><p>Second</p></body></html>"
         let email = """

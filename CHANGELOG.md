@@ -131,6 +131,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- In saved emails, long subjects in other alphabets no longer have a broken letter in the middle, attachments with long or non-English names are named, photos placed in the text are named too, messages forwarded as attachments are read, and a mailing list's footer no longer hides the whole text.
 - The words in SmartArt are read from PowerPoint and Word files. A slide with nothing else on it was taken for empty.
 - Web pages in Your Documents leave out menus, share buttons, adverts, "related stories" and what the page itself hides, on the many sites that name these only in their code. A page whose article sat outside its marked section is read whole; only the teasers beside it were.
 - Copied as plain text, bold and italic words with `code` among them no longer keep their asterisks.
