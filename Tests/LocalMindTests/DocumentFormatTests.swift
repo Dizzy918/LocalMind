@@ -86,6 +86,34 @@ final class DocumentFormatTests: XCTestCase {
         XCTAssertEqual(DocumentImporter.extractText(from: url), "Now first\n\nMoved to the end\nNotes: Mention the budget")
     }
 
+    /// SmartArt keeps its words in a file of its own.
+    func testSmartArtIsRead() throws {
+        let type = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramData"
+        let diagram = """
+        <dgm:dataModel><dgm:ptLst><dgm:pt><dgm:t><a:p><a:r><a:t>Plan</a:t></a:r></a:p></dgm:t></dgm:pt>\
+        <dgm:pt><dgm:t><a:p><a:r><a:t>Build &amp; test</a:t></a:r></a:p></dgm:t></dgm:pt></dgm:ptLst></dgm:dataModel>
+        """
+        let deck = try archive(named: "steps.pptx", [
+            "ppt/slides/slide1.xml": slide("Our steps"),
+            "ppt/slides/_rels/slide1.xml.rels": "<Relationships><Relationship Id=\"rId2\" Type=\"\(type)\" Target=\"../diagrams/data1.xml\"/></Relationships>",
+            "ppt/diagrams/data1.xml": diagram,
+        ])
+        XCTAssertEqual(DocumentImporter.extractText(from: deck), "Our steps\nPlan\nBuild & test")
+
+        let document = """
+        <w:document><w:body><w:p><w:r><w:t>Our steps:</w:t></w:r><w:r><w:drawing><a:graphicData>\
+        <dgm:relIds r:dm="rId7" r:lo="rId8"/></a:graphicData></w:drawing></w:r></w:p>\
+        <w:p><w:r><w:delInstrText> HYPERLINK "x" </w:delInstrText></w:r><w:r><w:t>End</w:t></w:r></w:p></w:body></w:document>
+        """
+        let word = try archive(named: "steps.docx", [
+            "word/document.xml": document,
+            "word/_rels/document.xml.rels": "<Relationships><Relationship Id=\"rId7\" Type=\"\(type)\" Target=\"diagrams/data1.xml\"/></Relationships>",
+            "word/diagrams/data1.xml": diagram,
+        ])
+        let lines = try XCTUnwrap(DocumentImporter.extractText(from: word)).components(separatedBy: .newlines)
+        XCTAssertEqual(lines, ["Our steps:", "Plan", "Build & test", "End"])
+    }
+
     func testOpenDocumentTextKeepsParagraphs() throws {
         let content = """
         <office:document-content><office:body><office:text>\

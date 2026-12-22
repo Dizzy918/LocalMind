@@ -343,10 +343,16 @@ nonisolated enum DocumentImporter {
             // document2.xml in some that Word for the web saved.
             guard let entries = unzippedEntries(of: url, matching: { path in
                 path == "/word/footnotes.xml" || path == "/word/endnotes.xml"
-                    || path.range(of: #"^(/.+)?/word/document\d*\.xml$"#, options: .regularExpression) != nil
-            }), let document = entries.first(where: { !$0.path.hasSuffix("notes.xml") }) else { return nil }
+                    || path.hasPrefix("/word/diagrams/data")
+                    || path.range(of: #"^(/.+)?/word/(document\d*\.xml|_rels/document\d*\.xml\.rels)$"#, options: .regularExpression) != nil
+            }), let document = entries.first(where: {
+                $0.path.range(of: #"(^|/)word/document\d*\.xml$"#, options: .regularExpression) != nil
+            }) else { return nil }
+            let file = document.path.split(separator: "/").last ?? ""
+            let links = entries.first { $0.path.hasSuffix("_rels/\(file).rels") }?.text
             return wordText(
-                document.text,
+                placingDiagrams(in: document.text, links: links,
+                                entries: Dictionary(entries.map { ($0.path, $0.text) }, uniquingKeysWith: { first, _ in first })),
                 footnotes: entries.first { $0.path == "word/footnotes.xml" }?.text,
                 endnotes: entries.first { $0.path == "word/endnotes.xml" }?.text
             )
@@ -356,6 +362,7 @@ nonisolated enum DocumentImporter {
             let entries = unzippedEntries(of: url, matching: { path in
                 path == "/ppt/presentation.xml" || path == "/ppt/_rels/presentation.xml.rels"
                     || path.hasPrefix("/ppt/slides/") || path.hasPrefix("/ppt/notesslides/")
+                    || path.hasPrefix("/ppt/diagrams/data")
             }) ?? []
             return presentationText(Dictionary(entries.map { ($0.path, $0.text) }, uniquingKeysWith: { first, _ in first }))
 
@@ -679,8 +686,17 @@ nonisolated enum DocumentImporter {
             var lines: [String] = []
             if let text = slideText(entries[path] ?? "") { lines.append(text) }
             let file = path.split(separator: "/").last.map(String.init) ?? ""
-            for tag in matches(of: #"<Relationship\b[^>]*>"#, in: entries["ppt/slides/_rels/\(file).rels"] ?? "") {
-                let values = SpreadsheetText.attributeValues(in: tag)
+            let links = matches(of: #"<Relationship\b[^>]*>"#, in: entries["ppt/slides/_rels/\(file).rels"] ?? "")
+                .map(SpreadsheetText.attributeValues(in:))
+            // SmartArt keeps its words in a file of its own; a slide with
+            // nothing else on it was read as empty.
+            for values in links where values["Type"]?.hasSuffix("/diagramData") == true {
+                guard let target = values["Target"],
+                      let diagram = entries[resolvedPath(target, relativeTo: "ppt/slides").lowercased()],
+                      let text = slideText(diagram) else { continue }
+                lines.append(text)
+            }
+            for values in links {
                 guard values["Type"]?.hasSuffix("/notesSlide") == true, let target = values["Target"],
                       let notes = entries[resolvedPath(target, relativeTo: "ppt/slides").lowercased()],
                       // The notes page repeats the slide number as a field.
@@ -692,6 +708,21 @@ nonisolated enum DocumentImporter {
             if !lines.isEmpty { slides.append(lines.joined(separator: "\n")) }
         }
         return slides.isEmpty ? nil : slides.joined(separator: "\n\n")
+    }
+
+    /// A Word document with the words of its SmartArt where each stands.
+    static func placingDiagrams(in document: String, links: String?, entries: [String: String]) -> String {
+        guard let links, document.contains("relIds") else { return document }
+        var words: [String: String] = [:]
+        for tag in matches(of: #"<Relationship\b[^>]*>"#, in: links) {
+            let values = SpreadsheetText.attributeValues(in: tag)
+            guard values["Type"]?.hasSuffix("/diagramData") == true, let id = values["Id"], let target = values["Target"],
+                  let diagram = entries[resolvedPath(target, relativeTo: "word").lowercased()] else { continue }
+            words[id] = "</w:p>" + matches(of: #"(?s)<a:t>.*?</a:t>"#, in: diagram).map { "<w:p>\($0)</w:p>" }.joined()
+        }
+        return replacingMatches(of: #"<dgm:relIds\b[^>]*/>"#, in: document) { tag in
+            SpreadsheetText.attributeValues(in: tag)["r:dm"].flatMap { words[$0] } ?? tag
+        }
     }
 
     /// The words of one slide or notes page: <a:t> runs, a paragraph per <a:p>.
@@ -746,7 +777,7 @@ nonisolated enum DocumentImporter {
     /// Tracked deletions and field codes ("PAGE", "HYPERLINK …") aren't text.
     static func wordText(_ xml: String) -> String? {
         var text = xml.replacingOccurrences(
-            of: #"(?s)<w:(delText|instrText)\b[^>]*>.*?</w:\1>"#, with: "", options: .regularExpression
+            of: #"(?s)<w:(delText|instrText|delInstrText)\b[^>]*>.*?</w:\1>"#, with: "", options: .regularExpression
         )
         // A text box comes twice, the second time for older versions of Word,
         // and a picture's position and size are numbers between tags.
