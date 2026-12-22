@@ -44,6 +44,19 @@ enum FrontWindow {
         )
     }
 
+    /// Brings the app's window forward, or opens one, for the sign-in it shows
+    /// while nobody is signed in.
+    static func showAny() {
+        NSApp.activate(ignoringOtherApps: true)
+        if let window = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix("main") == true && ($0.isVisible || $0.isMiniaturized) }) {
+            if window.isMiniaturized { window.deminiaturize(nil) }
+            window.makeKeyAndOrderFront(nil)
+        } else if let link = URL(string: "localmind://new") {
+            NSWorkspace.shared.open([link], withApplicationAt: Bundle.main.bundleURL,
+                                    configuration: NSWorkspace.OpenConfiguration())
+        }
+    }
+
     /// Each chat window, by its token, to bring forward.
     private static var windows: [UUID: WeakWindow] = [:]
 
@@ -331,6 +344,10 @@ struct ContentView: View {
         }
         .onChange(of: dataStore.conversations.count) { _, _ in
             pruneDeletedTabs()
+            // A new tab's chat is only saved with its first message, and by
+            // then its tab had been left out: quitting without switching
+            // tabs lost it.
+            persistOpenTabs()
         }
         .onChange(of: layoutRaw) { _, _ in
             // Switching into the tabbed layout mid-session: the current chat

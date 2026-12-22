@@ -12,11 +12,33 @@ import AppKit
 import UIKit
 #endif
 
+/// What the menu bar panel and the bubble show while nobody is signed in.
+struct SignInNeeded: View {
+    let onOpen: () -> Void
+
+    var body: some View {
+        HStack(spacing: AppTheme.Spacing.md) {
+            Image(systemName: "person.crop.circle")
+                .font(.system(size: 18))
+                .foregroundStyle(AppTheme.Colors.textTertiary)
+                .accessibilityHidden(true)
+            Text("Sign in to LocalMind to start asking.")
+                .font(AppTheme.Typography.body)
+                .foregroundStyle(AppTheme.Colors.textPrimary)
+            Spacer()
+            Button("Open LocalMind", action: onOpen)
+                .controlSize(.small)
+        }
+        .padding(AppTheme.Spacing.lg)
+    }
+}
+
 /// Floating menu bar panel for quick AI actions
 struct QuickActionPanel: View {
     let aiManager: AIServiceManager
     let dataStore: DataStore
     let generationService: ChatGenerationService
+    let profileStore: ProfileStore
     
     // Environment action to reliably reopen the main app window
     @Environment(\.openWindow) private var openWindow
@@ -88,6 +110,20 @@ struct QuickActionPanel: View {
     }
 
     var body: some View {
+        // A chat started here with nobody signed in belonged to no one: it was
+        // in no sidebar, and at the next launch went to whoever was signed in.
+        if profileStore.isSignedIn {
+            panel
+        } else {
+            SignInNeeded {
+                openMainApp()
+            }
+            .frame(width: 450)
+            .background(AppTheme.Colors.backgroundPrimary)
+        }
+    }
+
+    private var panel: some View {
         VStack(spacing: 0) {
             // Search / Input bar
             HStack(spacing: AppTheme.Spacing.md) {

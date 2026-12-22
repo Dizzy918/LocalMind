@@ -123,6 +123,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- With nobody signed in, the menu bar panel and the bubble still took questions, and the chats went to whoever signed in next; they ask you to sign in first
+- With tabs, a new chat's tab was missing after a relaunch unless you had switched tabs since
 - Settings → Usage left open while switching profiles showed the last profile's numbers
 - Settings → Providers → Pull takes what you paste: `ollama run qwen3:8b`, or a model's page on ollama.com or Hugging Face
 - Focus Timer: when the model couldn't suggest a goal, a canned one was shown as its suggestion; it says why instead

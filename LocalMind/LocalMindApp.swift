@@ -564,7 +564,7 @@ struct LocalMindApp: App {
                         }
                     }
                     UNUserNotificationCenter.current().delegate = NotificationPresenter.shared
-                    BubbleWindowController.shared.setup(aiManager: sharedAIManager, dataStore: sharedDataStore, generationService: sharedGenerationService)
+                    BubbleWindowController.shared.setup(aiManager: sharedAIManager, dataStore: sharedDataStore, generationService: sharedGenerationService, profileStore: sharedProfileStore)
 
                     // Hand the data store a one-time migration hook so the
                     // first profile adopts pre-existing (pre-profiles) chats.
@@ -755,7 +755,7 @@ struct LocalMindApp: App {
         
         // Use the label initializer so we can attach a tooltip (.help) to the icon
         MenuBarExtra {
-            QuickActionPanel(aiManager: sharedAIManager, dataStore: sharedDataStore, generationService: sharedGenerationService)
+            QuickActionPanel(aiManager: sharedAIManager, dataStore: sharedDataStore, generationService: sharedGenerationService, profileStore: sharedProfileStore)
                 .preferredColorScheme(appearance.colorScheme)
                 .environment(\.messageTextSize, MessageTextSize.clamped(messageTextSize))
         } label: {

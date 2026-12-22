@@ -13,6 +13,7 @@ struct BubbleView: View {
     let aiManager: AIServiceManager
     let dataStore: DataStore
     let generationService: ChatGenerationService
+    let profileStore: ProfileStore
     let onClose: () -> Void
 
     @State private var inputText = ""
@@ -80,6 +81,21 @@ struct BubbleView: View {
     }
 
     var body: some View {
+        // As in the menu bar panel: a chat needs someone to belong to.
+        if profileStore.isSignedIn {
+            bubble
+        } else {
+            SignInNeeded {
+                FrontWindow.showAny()
+                onClose()
+            }
+            .background(AppTheme.Colors.backgroundPrimary)
+            .cornerRadius(AppTheme.Dimensions.cornerRadiusLarge)
+            .onExitCommand(perform: onClose)
+        }
+    }
+
+    private var bubble: some View {
         VStack(spacing: 0) {
             // Header
             HStack {

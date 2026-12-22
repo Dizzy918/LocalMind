@@ -55,11 +55,12 @@ class BubbleWindowController: NSWindowController {
         fatalError("init(coder:) has not been implemented")
     }
     
-    func setup(aiManager: AIServiceManager, dataStore: DataStore, generationService: ChatGenerationService) {
+    func setup(aiManager: AIServiceManager, dataStore: DataStore, generationService: ChatGenerationService, profileStore: ProfileStore) {
         let rootView = BubbleView(
             aiManager: aiManager,
             dataStore: dataStore,
             generationService: generationService,
+            profileStore: profileStore,
             onClose: { [weak self] in
                 self?.hide()
             }
