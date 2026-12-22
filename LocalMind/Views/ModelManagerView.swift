@@ -73,7 +73,8 @@ struct ModelManagerView: View {
                             .font(.system(size: 12, weight: .medium))
                         Text(model.formattedSize)
                             .font(AppTheme.Typography.captionSecondary)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(model.runsInCloud ? AnyShapeStyle(AppTheme.Colors.statusWarning) : AnyShapeStyle(.secondary))
+                            .help(model.runsInCloud ? "Runs on Ollama's servers: what you ask it leaves this Mac" : "")
                         ForEach(model.abilities, id: \.label) { ability in
                             Image(systemName: ability.icon)
                                 .font(.system(size: 10))
@@ -185,7 +186,9 @@ struct ModelManagerView: View {
             }
             Button("Cancel", role: .cancel) { modelPendingDeletion = nil }
         } message: { model in
-            Text("Frees \(model.formattedSize) of disk space. You can pull it again anytime.")
+            Text(model.runsInCloud
+                 ? "It only takes it off this list. You can pull it again anytime."
+                 : "Frees \(model.formattedSize) of disk space. You can pull it again anytime.")
         }
     }
 

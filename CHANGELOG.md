@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Ollama cloud models are marked wherever a model is picked, and a chat set to one says that what you send leaves this Mac
 - Settings → MCP Servers → Custom… → **Fill In from Clipboard** reads a server from the JSON, command or address copied from its instructions
 - Settings → Chat can put its rules and generation parameters back to their defaults; once moved, Top-P could not be handed back to the model
 - Downloading a model shows about how long is left, and says what it is doing in plain words instead of file checksums
@@ -129,6 +130,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- LocalMind no longer picks an Ollama cloud model by itself when the chosen model is missing, which sent chats to Ollama's servers without a word
+- With current versions of Ollama, what a model can do is read from its list: thinking models no longer think over chat titles, and models without tools are not sent any
 - With a context window set larger than an Ollama model can take, long chats and documents are fitted to what the model really reads. Ollama cut the rest off without saying so, instructions first
 - Adding or editing a tool server closes the sheet at once and shows it connecting; it stayed up until connected, saying the name was already taken
 - The whole of a tool server's error can be read by pointing at it

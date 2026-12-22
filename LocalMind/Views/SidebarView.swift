@@ -1141,7 +1141,7 @@ struct SidebarView: View {
                 }
             )) {
                 ForEach(aiManager.chatOllamaModels, id: \.name) { model in
-                    Text(model.name).tag(model.name)
+                    Text(model.runsInCloud ? "\(model.name) (in the cloud)" : model.name).tag(model.name)
                 }
             }
             .labelsHidden()

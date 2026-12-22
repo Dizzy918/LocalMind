@@ -20,7 +20,7 @@ Apart from the Keychain items, all of it is plain JSON on your disk (long chats 
 
 LocalMind makes **no connections to the internet on its own** — only when you ask for something that needs one. Here is the complete list of what it connects to:
 
-1. **`localhost` AI backends.** Ollama (`127.0.0.1:11434`), LM Studio (`127.0.0.1:1234`), or any OpenAI-compatible server URL you configure. Your prompts go to that process on your machine and nowhere else. If you point the OpenAI-compatible backend at another machine, your prompts go to that server — that's your choice and under your control. A server on your own network can be reached over plain http (macOS asks for permission to use the local network first); one on the internet needs https.
+1. **`localhost` AI backends.** Ollama (`127.0.0.1:11434`), LM Studio (`127.0.0.1:1234`), or any OpenAI-compatible server URL you configure. Your prompts go to that process on your machine and nowhere else. The exception is a *cloud model* you add to Ollama yourself (their names usually end in `cloud`): Ollama runs those on its own servers. LocalMind marks them, never picks one for you, and says so above the message box of a chat set to one. If you point the OpenAI-compatible backend at another machine, your prompts go to that server — that's your choice and under your control. A server on your own network can be reached over plain http (macOS asks for permission to use the local network first); one on the internet needs https.
 
 2. **Model downloads.** When you pull a model from the in-app Model Manager, LocalMind asks your local Ollama daemon to download it; Ollama then fetches it from `ollama.com`. LocalMind never talks to the registry itself.
 

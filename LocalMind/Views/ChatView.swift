@@ -1316,6 +1316,15 @@ struct ChatView: View {
                 if !slashSuggestions.isEmpty {
                     slashSuggestionList
                 }
+                if let notice = aiManager.cloudNotice(for: chatModel) {
+                    Label(notice, systemImage: "cloud")
+                        .font(AppTheme.Typography.captionSecondary)
+                        .foregroundStyle(AppTheme.Colors.statusWarning)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, AppTheme.Spacing.md)
+                        .padding(.top, AppTheme.Spacing.md)
+                }
                 // Attachment preview inside the pill
                 if let name = readingAttachmentName {
                     HStack(spacing: AppTheme.Spacing.sm) {

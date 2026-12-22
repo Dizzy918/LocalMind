@@ -393,6 +393,54 @@ final class OllamaStreamingTests: XCTestCase {
         }
     }
 
+    /// Current Ollama lists what each model can do, and cloud models with it.
+    func testTheModelListItselfSaysWhatModelsCanDo() async throws {
+        server = try ScriptedHTTPServer(handler: { path, _, _ in
+            switch path {
+            case "/api/tags":
+                return ScriptedHTTPServer.json(#"""
+                {"models":[
+                  {"name":"gpt-oss:120b-cloud","size":384,"digest":"c","remote_host":"https://ollama.com:443","remote_model":"gpt-oss:120b","capabilities":["completion","thinking"]},
+                  {"name":"my-copy","size":384,"digest":"c2","remote_host":"https://ollama.com:443"},
+                  {"name":"qwen3:8b","size":5225376047,"digest":"q","capabilities":["completion","tools","thinking"]}
+                ]}
+                """#)
+            case "/api/show": return ScriptedHTTPServer.json(#"{"model_info":{"qwen3.context_length":40960}}"#)
+            default: return ScriptedHTTPServer.json(#"{"message":{"role":"assistant","content":"Trip"},"done":true}"#)
+            }
+        })
+        try server.start()
+        let url = server.baseURL
+        let service = await MainActor.run { OllamaService(baseURL: url, model: "qwen3:8b") }
+        let models = try await service.listModels()
+        XCTAssertEqual(models.map(\.runsInCloud), [true, true, false])
+        XCTAssertEqual(models.map(\.formattedSize), ["in the cloud", "in the cloud", "5.2 GB"])
+
+        _ = await service.capabilities(of: models)
+        _ = await service.capabilities(of: models)
+        let asked = server.receivedBodies.filter { $0.contains("qwen3:8b") || $0.contains("cloud") || $0.contains("my-copy") }
+        XCTAssertEqual(asked.count, 1, "only the local model, once")
+        let limits = await service.contextLimits()
+        XCTAssertEqual(limits, ["qwen3:8b": 40960])
+
+        _ = try await service.generateOnce(prompt: "Title?", systemPrompt: nil, modelOverride: nil, parameters: nil, tools: nil)
+        XCTAssertTrue(server.receivedBodies.last?.contains(#""think":false"#) ?? false, "known to think from the list")
+    }
+
+    func testCloudModelsAreToldByNameAndNeverPickedUnasked() {
+        for name in ["gpt-oss:120b-cloud", "kimi-k2:cloud", "someone/model:7b-Cloud"] {
+            XCTAssertTrue(OllamaModel.isCloudName(name), name)
+        }
+        for name in ["qwen3:8b", "cloud", "cloud-writer:7b", "cloud/llama3:8b", "mycloud"] {
+            XCTAssertFalse(OllamaModel.isCloudName(name), name)
+        }
+        let installed = ["gpt-oss:120b-cloud", "llama3.2:3b"]
+        XCTAssertEqual(AIServiceManager.reconciledModel(selected: "gone", installed: installed), "llama3.2:3b")
+        XCTAssertEqual(AIServiceManager.reconciledModel(selected: "gpt-oss:120b-cloud", installed: installed), "gpt-oss:120b-cloud", "chosen")
+        XCTAssertNil(AIServiceManager.reconciledModel(selected: "gone", installed: ["gpt-oss:120b-cloud"]))
+        XCTAssertNil(AIServiceManager.reconciledModel(selected: "gone", installed: ["my-copy"], local: []))
+    }
+
     func testOnlyARefusalOfToolsAltogetherCounts() {
         XCTAssertTrue(ServerErrorText.refusesTools(#"{"error":"phi3 does not support tools"}"#))
         XCTAssertTrue(ServerErrorText.refusesTools(#"{"error":{"message":"tools param requires --jinja flag"}}"#))

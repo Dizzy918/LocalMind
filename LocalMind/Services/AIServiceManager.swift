@@ -679,7 +679,8 @@ final class AIServiceManager {
         } else if let inMemory = await loaded(), offered.contains(inMemory) {
             standard = inMemory
         } else {
-            standard = offered[0]
+            // Never a cloud model nobody chose.
+            standard = offered.first { !runsInCloud($0) } ?? selected
         }
         otherBackendModels[backend] = OtherBackendModels(offered: offered, standard: standard)
         return standard
@@ -1324,22 +1325,43 @@ final class AIServiceManager {
             statusMessage = availableModels.isEmpty
                 ? "Ollama is running but has no models — pull one to start"
                 : "Ollama is running but has no model that can chat — pull one to start"
-        } else if let replacement = Self.reconciledModel(selected: selectedOllamaModel, installed: installed),
-                  replacement != selectedOllamaModel {
+        } else if let replacement = Self.reconciledModel(
+            selected: selectedOllamaModel, installed: installed,
+            local: chatOllamaModels.filter { !$0.runsInCloud }.map(\.name)
+        ) {
+            guard replacement != selectedOllamaModel else { return }
             selectedOllamaModel = replacement
             await ollamaService.setModel(replacement)
             statusMessage = "Connected to Ollama (\(replacement))"
+        } else {
+            statusMessage = "Ollama only has cloud models — pull one that runs on this Mac, or choose a cloud one"
         }
     }
 
+    /// Whether the model called `name` is one of Ollama's cloud models.
+    private func runsInCloud(_ name: String) -> Bool {
+        availableModels.first { $0.name == name }?.runsInCloud ?? OllamaModel.isCloudName(name)
+    }
+
+    /// What to say beside the message box when `model` (or the selected one)
+    /// is one of Ollama's cloud models; nil when it runs on this Mac. They
+    /// look like any other in the list, and nothing said that what's asked
+    /// of one leaves the Mac.
+    func cloudNotice(for model: String?) -> String? {
+        guard let name = model ?? (currentBackend == .ollama ? selectedOllamaModel : nil) else { return nil }
+        guard runsInCloud(name) else { return nil }
+        return "\(name) runs on Ollama's servers, not on this Mac. This chat, and any documents or memories used in it, are sent there."
+    }
+
     /// The model to use given what's installed: the selection if present
-    /// (allowing the implicit `:latest` tag), else the first installed model.
-    /// nil when nothing is installed.
-    nonisolated static func reconciledModel(selected: String, installed: [String]) -> String? {
+    /// (allowing the implicit `:latest` tag), else the first of those that
+    /// run on this Mac. nil when there is none: a cloud model is only used
+    /// when it's chosen.
+    nonisolated static func reconciledModel(selected: String, installed: [String], local: [String]? = nil) -> String? {
         guard !installed.isEmpty else { return nil }
         if installed.contains(selected) { return selected }
         if !selected.contains(":"), installed.contains("\(selected):latest") { return "\(selected):latest" }
-        return installed.first
+        return (local ?? installed).first { !OllamaModel.isCloudName($0) }
     }
     
     /// Fetches the model list from an OpenAI-compatible server.

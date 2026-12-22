@@ -72,11 +72,15 @@ actor OllamaService: AIServiceProtocol {
     private var thinkingModels: Set<String> = []
     private func thinks(_ model: String) -> Bool { thinkingModels.contains(model) }
 
-    /// What each of `models` can do, by name, from `/api/show`. Those it
-    /// doesn't say it for are left out.
+    /// Models already asked about, by digest, whatever they said.
+    private var askedAbout: Set<String> = []
+
+    /// What each of `models` can do, by name, from Ollama's list or, where
+    /// that doesn't say, `/api/show`. Those it doesn't say it for are left
+    /// out. A cloud model isn't asked about: Ollama may pass that on.
     func capabilities(of models: [OllamaModel]) async -> [String: [String]] {
         let url = baseURL.appendingPathComponent("api/show")
-        let unknown = models.filter { $0.capabilities == nil && knownCapabilities[$0.digest ?? $0.name] == nil }
+        let unknown = models.filter { !$0.runsInCloud && !askedAbout.contains($0.digest ?? $0.name) }
         let found = await withTaskGroup(of: (key: String, listed: [String], context: Int?)?.self) { group in
             for model in unknown {
                 group.addTask {
@@ -96,6 +100,7 @@ actor OllamaService: AIServiceProtocol {
             return results
         }
         for answer in found {
+            askedAbout.insert(answer.key)
             if !answer.listed.isEmpty { knownCapabilities[answer.key] = answer.listed }
             if let context = answer.context { knownContexts[answer.key] = context }
         }
@@ -103,7 +108,10 @@ actor OllamaService: AIServiceProtocol {
         var byName: [String: [String]] = [:]
         for model in models {
             longestContexts[model.name] = knownContexts[model.digest ?? model.name]
-            guard let listed = knownCapabilities[model.digest ?? model.name] else { continue }
+            // Newer versions say it in the list itself. It was only looked
+            // for in the other answer, so a thinking model thought a chat's
+            // name over, and tools went to models that refuse them.
+            guard let listed = model.capabilities ?? knownCapabilities[model.digest ?? model.name] else { continue }
             byName[model.name] = listed
             if listed.contains("thinking") { thinkingModels.insert(model.name) }
             // Known up front, a model isn't sent tools only to refuse them.
@@ -659,6 +667,25 @@ nonisolated struct OllamaModel: Identifiable, Decodable, Sendable {
     /// What Ollama says the model can do: "completion", "vision", "tools",
     /// "embedding", "thinking". nil on servers too old to say.
     var capabilities: [String]? = nil
+    /// Where a cloud model runs, "https://ollama.com:443"; nil for one on
+    /// this Mac.
+    var remoteHost: String? = nil
+
+    private enum CodingKeys: String, CodingKey {
+        case name, size, digest, details, capabilities
+        case remoteHost = "remote_host"
+    }
+
+    /// Whether answers come from Ollama's servers instead of this Mac.
+    /// Ollama lists these with the rest once someone has used one.
+    var runsInCloud: Bool { remoteHost?.isEmpty == false || Self.isCloudName(name) }
+
+    /// Whether a name is that of a cloud model: "gpt-oss:120b-cloud",
+    /// "kimi-k2:cloud".
+    static func isCloudName(_ name: String) -> Bool {
+        guard let tag = name.split(separator: "/").last?.split(separator: ":").dropFirst().last?.lowercased() else { return false }
+        return tag == "cloud" || tag.hasSuffix("-cloud")
+    }
 
     struct Details: Decodable, Sendable {
         let family: String?
@@ -701,6 +728,7 @@ nonisolated struct OllamaModel: Identifiable, Decodable, Sendable {
     private static let visionFamilies: Set<String> = ["clip", "mllama", "qwen25vl", "qwen2vl", "gemma3", "llama4", "mistral3"]
 
     var formattedSize: String {
+        if runsInCloud { return "in the cloud" }
         guard let size else { return "Unknown" }
         return Self.sizeText(size)
     }
