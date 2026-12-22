@@ -131,6 +131,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- CSV files with a stray quotation mark keep all their rows, one with a title above the table finds its separator, and Jupyter notebooks from before 2015 can be read.
 - Long OpenDocument files (from LibreOffice, for one) are read in seconds; a book-length one could take hours. Text boxes, footers and picture descriptions no longer run into the words beside them.
 - Subtitles keep spoken lines that begin with "NOTE", and those with no blank line between them.
 - Japanese books and pages are read without the small readings printed above their words, which cut every sentence to pieces, and a large first letter stays with its word. Books in two versions are read in the main one.

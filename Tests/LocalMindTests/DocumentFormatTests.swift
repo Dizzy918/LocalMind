@@ -117,6 +117,15 @@ final class DocumentFormatTests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(start), 20)
     }
 
+    func testNotebooksFromBeforeVersionFourAreRead() {
+        let old = """
+        {"nbformat": 3, "metadata": {}, "worksheets": [{"cells": [
+          {"cell_type": "heading", "level": 2, "source": ["Results"]},
+          {"cell_type": "code", "language": "python", "input": ["x = 1\\n", "print(x)"], "outputs": []}]}]}
+        """
+        XCTAssertEqual(DocumentImporter.notebookText(Data(old.utf8)), "## Results\n\n```python\nx = 1\nprint(x)\n```")
+    }
+
     /// What's said can begin with "NOTE", and cues can follow each other, or
     /// the header, without a blank line.
     func testSubtitlesKeepWhatOnlyLooksLikeAComment() {

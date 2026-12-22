@@ -316,30 +316,53 @@ nonisolated enum SpreadsheetText {
 
     /// The field separator: a tab for .tsv; otherwise whichever of comma,
     /// semicolon (Excel's CSV where the decimal mark is a comma) and tab the
-    /// first line uses most, not counting any inside quotes.
+    /// first line that has any uses most, not counting any inside quotes. A
+    /// title above the table has none, and says nothing about the rest.
     static func separator(for text: String, fileExtension: String) -> Character {
         if fileExtension.lowercased() == "tsv" { return "\t" }
         var inQuotes = false
-        let firstLine = text.prefix { !$0.isNewline }.filter { character in
+        var commas = 0, semicolons = 0, tabs = 0
+        for character in text.prefix(20_000) {
             if character == "\"" { inQuotes.toggle() }
-            return !inQuotes
+            if inQuotes { continue }
+            switch character {
+            case ",": commas += 1
+            case ";": semicolons += 1
+            case "\t": tabs += 1
+            case _ where character.isNewline && commas + semicolons + tabs > 0:
+                if tabs > commas && tabs > semicolons { return "\t" }
+                return semicolons > commas ? ";" : ","
+            default: break
+            }
         }
-        let commas = firstLine.filter { $0 == "," }.count
-        let semicolons = firstLine.filter { $0 == ";" }.count
-        let tabs = firstLine.filter { $0 == "\t" }.count
         if tabs > commas && tabs > semicolons { return "\t" }
         return semicolons > commas ? ";" : ","
     }
 
     /// Rows of delimited text, as RFC 4180 reads them: a quoted field may
-    /// hold the separator, line breaks and doubled quotes.
+    /// hold the separator, line breaks and doubled quotes. A quote that never
+    /// closes, as in text exported without escaping, is only a character: it
+    /// took the rest of the file into one cell.
     static func delimitedRows(_ text: String, separator: Character) -> [[String]] {
         var rows: [[String]] = []
         var row: [String] = []
         var field = ""
         var inQuotes = false
         var index = text.startIndex
-        while index < text.endIndex {
+        // Where the open quote was, to go back to if nothing closes it.
+        var opened: (index: String.Index, row: [String], rows: Int)?
+        var unclosed = 0
+        while true {
+            if index == text.endIndex {
+                guard inQuotes, let start = opened else { break }
+                index = start.index
+                row = start.row
+                rows.removeLast(rows.count - start.rows)
+                field = "\""
+                inQuotes = false
+                unclosed += 1
+                continue
+            }
             let character = text[index]
             index = text.index(after: index)
             if inQuotes {
@@ -353,8 +376,11 @@ nonisolated enum SpreadsheetText {
                 } else {
                     field.append(character)
                 }
-            } else if character == "\"", field.isEmpty {
+            } else if character == "\"", unclosed < 20, field.allSatisfy({ $0 == " " }) {
+                // Spaces after the comma too: 1, "Sofia, Bulgaria".
+                field = ""
                 inQuotes = true
+                opened = (index, row, rows.count)
             } else if character == separator {
                 row.append(field)
                 field = ""
@@ -389,12 +415,19 @@ nonisolated enum SpreadsheetText {
             var rows: [[String]] = []
             for row in Pattern.odsRow.matches(in: table[2] ?? "") {
                 var cells: [String] = []
+                var blanks = 0
                 for cell in Pattern.odsCell.matches(in: row[1] ?? "") {
                     let text = odsCellText(cell[2] ?? "")
                     let repeated = attributeValues(in: cell[1] ?? "")["table:number-columns-repeated"].flatMap(Int.init) ?? 1
                     // Sheets pad every row out to the last column with one
-                    // empty cell "repeated" a thousand times.
-                    cells += Array(repeating: text, count: max(1, min(repeated, text.isEmpty ? 1024 : 64)))
+                    // empty cell "repeated" a thousand times: blanks count
+                    // only once something follows them.
+                    if text.isEmpty {
+                        blanks = min(blanks + max(1, repeated), 1024)
+                        continue
+                    }
+                    cells += Array(repeating: "", count: blanks) + Array(repeating: text, count: max(1, min(repeated, 64)))
+                    blanks = 0
                 }
                 rows.append(cells)
                 if rows.count > maxRowsPerSheet * 2 { break }

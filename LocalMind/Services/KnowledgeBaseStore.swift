@@ -865,18 +865,25 @@ nonisolated enum DocumentImporter {
 
     /// A Jupyter notebook's cells in order: markdown as written, code fenced
     /// in the notebook's language. Outputs are left out — they're mostly
-    /// numbers, tracebacks and base64 pictures.
+    /// numbers, tracebacks and base64 pictures. Notebooks from before 2015
+    /// keep their cells a level down, and code under another name.
     static func notebookText(_ data: Data) -> String? {
         guard let notebook = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              let cells = notebook["cells"] as? [[String: Any]] else { return nil }
+              let cells = notebook["cells"] as? [[String: Any]]
+                ?? (notebook["worksheets"] as? [[String: Any]])?.flatMap({ $0["cells"] as? [[String: Any]] ?? [] })
+        else { return nil }
         let metadata = notebook["metadata"] as? [String: Any]
         let language = ((metadata?["language_info"] as? [String: Any])?["name"] as? String)
             ?? ((metadata?["kernelspec"] as? [String: Any])?["language"] as? String)
             ?? "python"
         let parts = cells.compactMap { cell -> String? in
-            let source = (cell["source"] as? [String])?.joined() ?? cell["source"] as? String ?? ""
+            let written = cell["source"] ?? cell["input"]
+            let source = (written as? [String])?.joined() ?? written as? String ?? ""
             let trimmed = source.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return nil }
+            if cell["cell_type"] as? String == "heading" {
+                return String(repeating: "#", count: min(max(cell["level"] as? Int ?? 1, 1), 6)) + " " + trimmed
+            }
             return cell["cell_type"] as? String == "code" ? MarkdownFence.fenced(trimmed, language: language) : trimmed
         }
         return parts.isEmpty ? nil : parts.joined(separator: "\n\n")

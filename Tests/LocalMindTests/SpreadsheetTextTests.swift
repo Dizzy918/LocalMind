@@ -155,6 +155,26 @@ final class SpreadsheetTextTests: XCTestCase {
         XCTAssertEqual(rows, [["name", "note"], ["Smith, J", "said \"hi\"\nthen left"], ["Lee", ""]])
     }
 
+    /// One quote with nothing to close it took the rest of the file.
+    func testAQuoteThatNeverClosesIsACharacter() {
+        XCTAssertEqual(SpreadsheetText.delimitedRows("a,b\n\"Hello,1\nBye,2\n", separator: ","),
+                       [["a", "b"], ["\"Hello", "1"], ["Bye", "2"]])
+        XCTAssertEqual(SpreadsheetText.delimitedRows("a,\"x,y\"\n\"b,c", separator: ","), [["a", "x,y"], ["\"b", "c"]])
+        XCTAssertEqual(SpreadsheetText.delimitedRows("a,\"", separator: ","), [["a", "\""]])
+        let many = Array(repeating: "\"a\"\"", count: 5_001).joined(separator: ",")
+        XCTAssertEqual(SpreadsheetText.delimitedRows(many, separator: ",").count, 1)
+    }
+
+    func testSpacesBeforeAQuotedFieldAreIgnored() {
+        XCTAssertEqual(SpreadsheetText.delimitedRows("1, \"Sofia, Bulgaria\", x", separator: ","), [["1", "Sofia, Bulgaria", " x"]])
+    }
+
+    func testATitleAboveTheTableDoesntHideTheSeparator() {
+        XCTAssertEqual(SpreadsheetText.separator(for: "Costs 2026\n\nItem;Cost\nRent;1,5", fileExtension: "csv"), ";")
+        XCTAssertEqual(SpreadsheetText.separator(for: "\"a;b;c\nd\",e\n", fileExtension: "csv"), ",")
+        XCTAssertEqual(SpreadsheetText.separator(for: "Just words", fileExtension: "csv"), ",")
+    }
+
     func testCSVSeparatorIsSniffedFromTheFirstLine() {
         XCTAssertEqual(SpreadsheetText.separator(for: "a,b,c\n1;2", fileExtension: "csv"), ",")
         XCTAssertEqual(SpreadsheetText.separator(for: "Item;Cost\nRent;1,5", fileExtension: "csv"), ";")
