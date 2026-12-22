@@ -125,6 +125,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- PDFs: words split over two lines, or drawn with joined letters ("ﬁ"), are found by a search and read whole by the model
 - Pressing Return as a tool asks for permission no longer allows it; the prompt can come up while you type
 - An agent on a backend you aren't connected to answers with a model that backend has, when yours was deleted or never installed there
 - Dictation and Voice Mode keep what you said before a pause; macOS can start its transcript over there, and the first part was lost

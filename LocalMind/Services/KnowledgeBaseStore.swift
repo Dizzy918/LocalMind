@@ -456,7 +456,7 @@ nonisolated enum DocumentImporter {
             }
             if !text.isEmpty { pages.append(text) }
         }
-        return pages.isEmpty ? nil : pages.joined(separator: "\n")
+        return pages.isEmpty ? nil : PDFTextCleanup.clean(pages.joined(separator: "\n"))
     }
 
     private static func ocrText(of page: PDFPage) -> String? {
