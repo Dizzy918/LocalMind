@@ -196,14 +196,15 @@ struct BubbleView: View {
 
             // Answer / streaming area
             if isStreaming || latestAnswer != nil {
-                ScrollView {
+                // As tall as the answer, up to a point. It was a strip of a
+                // few lines, whatever the answer's length.
+                FittingScrollView(maxHeight: 360) {
                     // Formatted like the chat; plain Text showed the markdown.
                     MessageMarkdownView(text: isStreaming ? Self.shownText(streaming: streamingContent) : (latestAnswer ?? "").strippingThinkBlocks)
                         .environment(\.isTextArriving, isStreaming)
                         .padding(AppTheme.Spacing.md)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxHeight: 150)
                 .background(AppTheme.Colors.backgroundPrimary.opacity(0.8))
 
                 Divider().overlay(AppTheme.Colors.divider)
@@ -243,6 +244,12 @@ struct BubbleView: View {
             .background(AppTheme.Colors.backgroundSecondary.opacity(0.8))
         }
         .background(AppTheme.Colors.backgroundPrimary.opacity(0.6))
+        .background {
+            Button("") { paste() }
+                .keyboardShortcut("v", modifiers: .command)
+                .opacity(0)
+                .accessibilityHidden(true)
+        }
         // Summoned by the hotkey to type a question — the field has to be
         // ready for it, not wait for a click.
         .onReceive(NotificationCenter.default.publisher(for: .bubbleDidShow)) { _ in
@@ -272,8 +279,25 @@ struct BubbleView: View {
             RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusLarge)
                 .stroke(AppTheme.Colors.divider, lineWidth: 1)
         )
+        // Its own height, and the window's with it.
+        .fixedSize(horizontal: false, vertical: true)
+        .onGeometryChange(for: CGFloat.self, of: \.size.height) { BubbleWindowController.shared.fit(height: $0) }
+        .frame(maxHeight: .infinity, alignment: .bottom)
     }
-    
+
+    /// ⌘V. A copied picture goes with the question, as a screenshot taken
+    /// here does; pasting one did nothing. Anything with text is pasted as text.
+    private func paste() {
+        let pasteboard = NSPasteboard.general
+        if pasteboard.string(forType: .string) == nil,
+           let image = pasteboard.readObjects(forClasses: [NSImage.self], options: nil)?.first as? NSImage,
+           let data = ModelImage.jpegData(from: image) {
+            attachedImageData = data
+        } else {
+            NSApp.sendAction(#selector(NSText.paste(_:)), to: nil, from: nil)
+        }
+    }
+
     private func screenshotNoticeView(_ notice: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: AppTheme.Spacing.sm) {
             Image(systemName: "exclamationmark.triangle.fill")

@@ -576,6 +576,21 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertFalse(controller.isShowing(UUID()), "a chat the bubble hasn't open isn't being read there")
     }
 
+    /// The field stays where it is while the answer above it grows.
+    func testTheBubbleGrowsUpwards() throws {
+        let controller = BubbleWindowController.shared
+        let window = try XCTUnwrap(controller.window)
+        let before = window.frame
+        defer { controller.fit(height: 400); window.setFrame(before, display: false) }
+        window.setFrameOrigin(NSPoint(x: 100, y: 120))
+        controller.fit(height: 110)
+        let small = window.frame
+        controller.fit(height: 360)
+        XCTAssertEqual(window.frame.height - small.height, 250, accuracy: 0.5)
+        XCTAssertEqual(window.frame.minY, 120, accuracy: 0.5)
+        XCTAssertEqual(window.frame.width, small.width, accuracy: 0.5)
+    }
+
     func testAPreparedRequestIsWhatTheChatIsAnsweredWith() async throws {
         let agent = Agent(name: "TestCoder", emoji: "🧪", systemPrompt: "You are TestCoder.", temperature: 0.25)
         dataStore.saveAgent(agent)

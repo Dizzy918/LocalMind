@@ -65,7 +65,27 @@ class BubbleWindowController: NSWindowController {
                 self?.hide()
             }
         )
-        window?.contentView = NSHostingView(rootView: rootView)
+        let content = NSHostingView(rootView: rootView)
+        // The height is set by `fit`; left to SwiftUI, the window grows
+        // downwards, off the bottom of the screen.
+        content.sizingOptions = []
+        window?.contentView = content
+    }
+
+    /// Makes the window as tall as what's in it. Its bottom edge stays where
+    /// it is, so the field doesn't move while an answer grows above it.
+    func fit(height: CGFloat) {
+        guard let window, height > 0 else { return }
+        window.contentMinSize = NSSize(width: 420, height: height)
+        window.contentMaxSize = NSSize(width: 900, height: height)
+        let content = NSRect(x: 0, y: 0, width: window.contentLayoutRect.width, height: height)
+        var frame = window.frame
+        frame.size.height = window.frameRect(forContentRect: content).height
+        // Moved near the top by hand: it grows down from there.
+        if let screen = window.screen?.visibleFrame, window.isVisible {
+            frame.origin.y = max(screen.minY, min(frame.origin.y, screen.maxY - frame.height))
+        }
+        if frame != window.frame { window.setFrame(frame, display: true) }
     }
     
     /// Hides the bubble when it's in front, summons it otherwise. This asks
