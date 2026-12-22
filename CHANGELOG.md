@@ -123,6 +123,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- With LM Studio, a chat or agent with a model of its own is measured against that model's context size, not the selected model's
 - "Deleted … Undo" under the chat list came back in every window opened later, and for the next profile to sign in, with the deleted chat's title
 - Collapsing the sidebar during a search or with a tag chosen left chats out of it with nothing to show why
 - ⌘N opens a window with a new chat when every window is closed; it did nothing. The "New LocalMind Chat" shortcut and `localmind://new` start a new chat there too, not the last one

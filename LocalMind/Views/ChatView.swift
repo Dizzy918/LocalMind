@@ -545,9 +545,9 @@ struct ChatView: View {
             if !conversation.messages.isEmpty {
                 let contextNote = TokenEstimator.contextNote(
                     tokens: tokenCounter.tokens(in: conversation.messages),
-                    window: aiManager.contextWindow,
+                    window: aiManager.contextWindow(of: chatModel),
                     isAdjustable: aiManager.currentBackend != .appleFoundationModels,
-                    server: aiManager.currentBackend == .openAICompatible && aiManager.knownWindow(of: nil) != nil
+                    server: aiManager.currentBackend == .openAICompatible && aiManager.knownWindow(of: nil, model: chatModel) != nil
                         ? aiManager.openAIServerName : nil
                 )
                 Text(tokenCountLabel)
@@ -1692,7 +1692,13 @@ struct ChatView: View {
     private var isVisionCompatible: Bool {
         // The model this conversation will actually use: its own pin, then
         // its agent's, then the global selection.
-        aiManager.supportsVision(model: conversation.modelOverride ?? currentAgent?.modelID)
+        aiManager.supportsVision(model: chatModel)
+    }
+
+    /// The model this chat asks for: its own, then its agent's. nil for the
+    /// one selected.
+    private var chatModel: String? {
+        conversation.modelOverride ?? currentAgent?.modelID
     }
     
     private var canSend: Bool {
@@ -2403,7 +2409,7 @@ struct ChatView: View {
                 attachmentTokens: pendingAttachments.reduce(0) { $0 + $1.tokenEstimate },
                 contextLength: aiManager.aiParameters.contextLength ?? 4096,
                 backend: aiManager.currentBackend,
-                serverWindow: aiManager.currentBackend == .openAICompatible ? aiManager.knownWindow(of: nil) : nil
+                serverWindow: aiManager.currentBackend == .openAICompatible ? aiManager.knownWindow(of: nil, model: chatModel) : nil
             ) {
                 VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
                     Label(warning, systemImage: "exclamationmark.triangle")

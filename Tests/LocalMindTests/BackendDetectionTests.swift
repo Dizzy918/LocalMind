@@ -116,6 +116,36 @@ final class BackendDetectionTests: XCTestCase {
         XCTAssertEqual(manager.availableOpenAIModels.map(\.id), ["m1", "m3"])
     }
 
+    func testAChatsOwnModelIsMeasuredAgainstItsOwnContextSize() async throws {
+        let server = try ScriptedHTTPServer { path in
+            switch path {
+            case "/v1/models":
+                return ScriptedHTTPServer.json(#"{"data":[{"id":"small"},{"id":"large"},{"id":"idle"}]}"#)
+            case "/api/v0/models":
+                return ScriptedHTTPServer.json(#"""
+                {"data":[
+                    {"id":"small","type":"llm","state":"loaded","loaded_context_length":4096},
+                    {"id":"large","type":"llm","state":"loaded","loaded_context_length":32768},
+                    {"id":"idle","type":"llm","state":"not-loaded"}
+                ]}
+                """#)
+            default:
+                return ScriptedHTTPServer.json(#"{"error":"no route"}"#, status: 404)
+            }
+        }
+        try server.start()
+        servers.append(server)
+        defaults.set(server.baseURL.absoluteString, forKey: "openAIServerURL")
+        defaults.set("small", forKey: "selectedOpenAIModel")
+        let manager = AIServiceManager(defaults: defaults)
+        await manager.detectAndConnect()
+
+        XCTAssertEqual(manager.contextWindow, 4096)
+        XCTAssertEqual(manager.contextWindow(of: "large"), 32768)
+        XCTAssertEqual(manager.contextWindow(of: "deleted"), 4096, "the selected model answers for it")
+        XCTAssertNil(manager.knownWindow(of: nil, model: "idle"), "not loaded, so not known")
+    }
+
     func testTheOrderModelsAreListedInIsNotAChange() {
         XCTAssertFalse(AIServiceManager.hasChanged(from: ["a", "b"], to: ["b", "a"]))
         XCTAssertTrue(AIServiceManager.hasChanged(from: ["a", "b"], to: ["a"]))
