@@ -410,6 +410,10 @@ final class AppAppearanceTests: XCTestCase {
         XCTAssertEqual(preview, "word word word word…")
         XCTAssertEqual(AnswerNotifier.preview(of: "## Plan\n- **Pack** light\n- See [the map](https://m.org)"),
                        "Plan • Pack light • See the map (https://m.org)", "no Markdown symbols")
+        var chat = Conversation(title: "Trips")
+        XCTAssertTrue(AnswerNotifier.words(for: chat, answer: "**Lisbon**.") == ("Trips", "Lisbon."))
+        chat.isTemporary = true
+        XCTAssertTrue(AnswerNotifier.words(for: chat, answer: "**Lisbon**.") == ("Temporary Chat", "Your answer is ready."))
         XCTAssertEqual(AnswerNotifier.announcement(of: "**Lisbon**, in May.", in: "Trips"), "Trips answered: Lisbon, in May.")
     }
 

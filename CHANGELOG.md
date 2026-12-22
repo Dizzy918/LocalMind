@@ -133,6 +133,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- A temporary chat’s notification no longer shows its title and answer, which macOS keeps after the chat is gone.
 - An answer being read aloud can be stopped: a button by the message box, or Esc. Asking the next question or dictating stops it too.
 - A longer question in the menu bar panel wraps onto more lines; only the end of it was in sight.
 - Temporary chats are left out of Shortcuts and the menu bar panel’s suggestions.

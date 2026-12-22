@@ -54,8 +54,7 @@ final class AnswerNotifier {
 
         guard UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true else { return }
         let content = UNMutableNotificationContent()
-        content.title = conversation.title
-        content.body = Self.preview(of: answer)
+        (content.title, content.body) = Self.words(for: conversation, answer: answer)
         content.userInfo = [Self.conversationKey: conversation.id.uuidString]
         let request = UNNotificationRequest(
             identifier: "answer-\(conversation.id.uuidString)", content: content, trigger: nil
@@ -94,6 +93,14 @@ final class AnswerNotifier {
 
     private func updateBadge() {
         NSApplication.shared.dockTile.badgeLabel = finishedWhileAway.isEmpty ? nil : String(finishedWhileAway.count)
+    }
+
+    /// macOS keeps notifications and shows them on the lock screen. For a
+    /// temporary chat it says only that the answer is there.
+    nonisolated static func words(for conversation: Conversation, answer: String) -> (title: String, body: String) {
+        conversation.isTemporary
+            ? ("Temporary Chat", "Your answer is ready.")
+            : (conversation.title, preview(of: answer))
     }
 
     /// The start of an answer on one line, without its thinking or Markdown.
