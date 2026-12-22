@@ -121,7 +121,7 @@ final class MCPBridgeTool: FoundationModels.Tool, @unchecked Sendable {
             let definition = (raw as? [String: Any]) ?? [:]
             return DynamicGenerationSchema.Property(
                 name: key,
-                description: definition["description"] as? String,
+                description: JSONSchemaType.unwrapped(definition)["description"] as? String,
                 schema: dynamicSchema(for: definition, named: "\(name)_\(key)", detailed: detailed),
                 isOptional: !required.contains(key)
             )
@@ -130,7 +130,8 @@ final class MCPBridgeTool: FoundationModels.Tool, @unchecked Sendable {
 
     /// `name` is the path to the value, since each named type in a schema
     /// needs a name of its own.
-    private static func dynamicSchema(for definition: [String: Any], named name: String, detailed: Bool) -> DynamicGenerationSchema {
+    private static func dynamicSchema(for written: [String: Any], named name: String, detailed: Bool) -> DynamicGenerationSchema {
+        let definition = JSONSchemaType.unwrapped(written)
         if detailed, let choices = definition["enum"] as? [String], !choices.isEmpty {
             return DynamicGenerationSchema(name: name, description: nil, anyOf: choices)
         }

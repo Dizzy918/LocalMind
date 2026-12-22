@@ -705,4 +705,22 @@ nonisolated enum JSONSchemaType {
         let names = (definition["type"] as? [Any])?.compactMap { $0 as? String }
         return names?.first { $0 != "null" }
     }
+
+    /// The definition with its one real choice taken in: `"anyOf": [{"type":
+    /// "integer"}, {"type": "null"}]` is how Python servers write a number
+    /// that may be left out, and `allOf` with one entry how older ones refer
+    /// to a type. Neither has a "type", so each was asked for as text.
+    /// A definition with several real choices comes back as it was.
+    static func unwrapped(_ definition: [String: Any]) -> [String: Any] {
+        guard definition["type"] == nil, definition["enum"] == nil else { return definition }
+        for key in ["anyOf", "oneOf", "allOf"] {
+            guard let choices = definition[key] as? [[String: Any]] else { continue }
+            let real = choices.filter { $0["type"] as? String != "null" }
+            guard real.count == 1 else { continue }
+            var own = definition
+            own[key] = nil
+            return unwrapped(real[0]).merging(own) { _, own in own }
+        }
+        return definition
+    }
 }

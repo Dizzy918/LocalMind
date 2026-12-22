@@ -569,6 +569,17 @@ final class JSONSchemaTypeTests: XCTestCase {
         XCTAssertNil(JSONSchemaType.name(in: ["type": ["null"]]))
         XCTAssertNil(JSONSchemaType.name(in: [:]))
     }
+
+    func testAValueThatMayBeLeftOutKeepsItsType() {
+        let number = JSONSchemaType.unwrapped(["anyOf": [["type": "integer"], ["type": "null"]], "description": "How many"])
+        XCTAssertEqual(JSONSchemaType.name(in: number), "integer")
+        XCTAssertEqual(number["description"] as? String, "How many")
+        let place = JSONSchemaType.unwrapped(["allOf": [["type": "object", "properties": ["a": ["type": "string"]]]]])
+        XCTAssertNotNil(place["properties"])
+        // Two real choices: neither is the type.
+        XCTAssertNil(JSONSchemaType.name(in: JSONSchemaType.unwrapped(["anyOf": [["type": "integer"], ["type": "string"]]])))
+        XCTAssertEqual(JSONSchemaType.unwrapped(["type": "string"]).count, 1)
+    }
 }
 
 final class MCPPastedConfigTests: XCTestCase {

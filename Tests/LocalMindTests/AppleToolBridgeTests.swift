@@ -86,7 +86,8 @@ final class AppleToolBridgeTests: XCTestCase {
                 "to": place,
                 "mode": ["type": "string", "enum": ["walk", "drive"]],
                 "stops": ["type": "array", "items": place],
-                "limit": ["type": ["integer", "null"]]
+                "limit": ["type": ["integer", "null"]],
+                "via": ["anyOf": [place, ["type": "null"]]]
             ],
             "required": ["from", "to"]
         ]
