@@ -455,23 +455,31 @@ final class MessageRobustnessTests: XCTestCase {
         XCTAssertEqual(selection.excludedCount, 0)
     }
 
-    func testTokenEstimatorCountsChineseJapaneseAndKoreanByCharacter() {
-        // About a token a character; counted by word length these came out
-        // at half that and history trimming let the context overflow.
-        XCTAssertGreaterThanOrEqual(TokenEstimator.estimate("我今天去商店买了很多水果和蔬菜"), 15)
-        XCTAssertGreaterThanOrEqual(TokenEstimator.estimate("東京タワーに行きました"), 11)
-        XCTAssertGreaterThanOrEqual(TokenEstimator.estimate("오늘 날씨가 정말 좋네요"), 10)
-        // English is unchanged.
-        XCTAssertEqual(TokenEstimator.estimate("The cat sat on the mat"), 6)
-    }
-
-    func testWordsInOtherScriptsCostMoreThanEnglishOnes() {
-        // Two or three letters a token: by word length alone this was 9.
-        XCTAssertGreaterThanOrEqual(TokenEstimator.estimate("Здравейте как мога да ви помогна днес"), 14)
-        XCTAssertGreaterThanOrEqual(TokenEstimator.estimate("Καλημέρα σας"), 5)
-        XCTAssertGreaterThan(TokenEstimator.estimate("मुझे मौसम के बारे में बताओ"), 12)
-        // Accented Latin is still counted as Latin.
-        XCTAssertEqual(TokenEstimator.estimate("été"), TokenEstimator.estimate("ete"))
+    /// Counted with the tokenizers of Qwen 3, Gemma 3, Mistral NeMo,
+    /// DeepSeek V3 and Llama 3.1: the second highest of the five.
+    func testTokenEstimatesAreCloseToRealTokenizers() {
+        let counted: [(String, Int)] = [
+            ("The cat sat on the mat", 6),
+            ("""
+             The library opens at nine and closes at six. On Fridays it stays open until eight, and the reading room \
+             upstairs can be booked for meetings by anyone who has a card.
+             """, 35),
+            ("Die Bibliothek öffnet um neun Uhr und schließt um sechs, freitags bleibt sie länger geöffnet.", 29),
+            ("let total = items.map(\\.price).reduce(0, +)\nguard total > 0 else { return nil }", 25),
+            ("id,city,date,amount\n4821,Sofia,2024-03-14,199.90\n7730,Varna,2024-11-02,45.10", 57),
+            ("Здравейте как мога да ви помогна днес", 15),
+            ("Καλημέρα σας, πώς είστε σήμερα;", 18),
+            ("मुझे मौसम के बारे में बताओ", 16),
+            ("我今天去商店买了很多水果和蔬菜", 14),
+            ("東京タワーに行きました", 6),
+            ("오늘 날씨가 정말 좋네요", 9)
+        ]
+        for (text, tokens) in counted {
+            let estimate = TokenEstimator.estimate(text)
+            XCTAssertLessThanOrEqual(abs(estimate - tokens), max(2, tokens * 3 / 10), "\(estimate), not \(tokens): \(text)")
+        }
+        XCTAssertEqual(TokenEstimator.estimate("e\u{301}te\u{301}"), TokenEstimator.estimate("\u{E9}t\u{E9}"),
+                       "however the accents are written")
     }
 
     func testTheChatTokenCountFollowsItsMessages() {
@@ -479,9 +487,9 @@ final class MessageRobustnessTests: XCTestCase {
         var messages = [ChatMessage(role: .user, content: "How do I sort a list in Python?")]
         XCTAssertEqual(counter.tokens(in: messages), TokenEstimator.estimate("How do I sort a list in Python?"))
         messages.append(ChatMessage(role: .assistant, content: "Use sorted(items)."))
-        XCTAssertEqual(counter.tokens(in: messages), TokenEstimator.estimate("How do I sort a list in Python? Use sorted(items)."))
+        XCTAssertEqual(counter.tokens(in: messages), TokenEstimator.estimate("How do I sort a list in Python?") + TokenEstimator.estimate("Use sorted(items)."))
         messages[1].content = "Call sorted(items), or items.sort() to sort in place."
-        XCTAssertEqual(counter.tokens(in: messages), TokenEstimator.estimate("How do I sort a list in Python? Call sorted(items), or items.sort() to sort in place."))
+        XCTAssertEqual(counter.tokens(in: messages), TokenEstimator.estimate("How do I sort a list in Python?") + TokenEstimator.estimate("Call sorted(items), or items.sort() to sort in place."))
         XCTAssertEqual(counter.tokens(in: []), 0)
     }
 

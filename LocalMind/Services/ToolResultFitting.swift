@@ -95,8 +95,8 @@ nonisolated enum ToolResultFitting {
         tools.reduce(0) { total, tool in
             let schema = tool.inputSchema.jsonValue
             let data = JSONSerialization.isValidJSONObject(schema) ? try? JSONSerialization.data(withJSONObject: schema) : nil
-            // JSON runs to about four characters a token.
-            return total + TokenEstimator.estimate(tool.description) + (data?.count ?? 0) / 4 + 10
+            let parameters = data.map { TokenEstimator.estimate(String(decoding: $0, as: UTF8.self)) } ?? 0
+            return total + TokenEstimator.estimate(tool.name) + TokenEstimator.estimate(tool.description) + parameters + 20
         }
     }
 

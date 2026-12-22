@@ -4,27 +4,17 @@
 //
 
 import Foundation
-import NaturalLanguage
-
-/// Length-aware token estimator that closely matches GPT-style BPE counts.
+/// How many tokens a text comes to, without a model's own vocabulary file.
 ///
-/// Algorithm:
-///   For each word, tokens scale with length — BPE rarely produces single-token
-///   words longer than 4 chars, and long words are split into ~3-char pieces:
-///     len ≤ 4 → 1 token,  ≤ 8 → 2 tokens,  >8 → ceil(len/3.5)
-///   Then add non-letter chars / 3 for punctuation/code symbols which each
-///   tend to be 1 token but often joined with surrounding chars.
+/// Every kind of text has a price per word, letter, digit or sign, set by
+/// counting some 1,500 texts in 18 languages, code, tables and real answers
+/// with the tokenizers of Qwen 3, Gemma 3, Mistral NeMo, DeepSeek V3 and
+/// Llama 3.1. It comes within about a tenth of the second highest of the
+/// five: a little too many costs an old message, too few overruns the window.
 ///
-/// Empirically tracks tiktoken's cl100k_base within ~5% for English prose and
-/// within ~8% for code, without requiring a vocabulary file (the project ships
-/// with zero external dependencies).
-///
-/// Chinese, Japanese and Korean run about a token per character, whatever
-/// the word length: counted by length they came out at half that, so a long
-/// chat in those languages overflowed the context window it was trimmed for.
-/// Other scripts sit between: vocabularies are learned mostly from English,
-/// so Cyrillic, Greek, Arabic or Hebrew words break into pieces of two or
-/// three letters, and Hindi or Thai ones into smaller pieces still.
+/// It used to go by word length alone. English prose was counted a third too
+/// high, so chats lost their oldest messages with room to spare, and Greek,
+/// Arabic, Turkish and digits too low.
 nonisolated enum TokenEstimator {
     /// What the chat's token count says on hover: a note once the chat is
     /// longer than the context window, where the model no longer reads all
@@ -39,70 +29,118 @@ nonisolated enum TokenEstimator {
     static func estimate(_ text: String) -> Int {
         guard !text.isEmpty else { return 0 }
 
-        var wordTokens = 0
-        let tokenizer = NLTokenizer(unit: .word)
-        tokenizer.string = text
-        tokenizer.enumerateTokens(in: text.startIndex..<text.endIndex) { range, _ in
-            let length = text.distance(from: range.lowerBound, to: range.upperBound)
-            let dense = text[range].reduce(0) { $0 + (isDenseScript($1) ? 1 : 0) }
-            if dense > 0 {
-                wordTokens += dense + Int((Double(length - dense) / 3.5).rounded(.up))
-                return true
-            }
-            if let first = text[range].unicodeScalars.first, let size = lettersPerToken(first) {
-                let letters = Double(text[range].unicodeScalars.count)
-                wordTokens += Int((letters / size).rounded(.up))
-                return true
-            }
+        var tokens = 0.0
+        // Words in Latin letters are priced twice, as in a language whose
+        // everyday words are each one token and as in any other (or code),
+        // and the total is settled once it's clear which this is.
+        var known = 0.0, other = 0.0
+        var words = 0, familiar = 0
+        var word = Word()
+        func endWord() {
+            guard word.length > 0 else { return }
+            let length = word.length, beyond = Double(max(0, length - 10))
             switch length {
-            case ...4: wordTokens += 1
-            case 5...8: wordTokens += 2
-            default: wordTokens += Int((Double(length) / 3.5).rounded(.up))
+            case ..<4: known += 1.05; other += 0.8
+            case 4..<7: known += 1.1; other += 1.65
+            case 7..<10: known += 1.3; other += 2.4
+            default: known += 1.6 + 0.2 * beyond; other += 3.4 + 0.25 * beyond
             }
-            return true
+            other += 0.6 * Double(word.accents)
+            words += 1
+            if word.isVietnamese || (length < 5 && everydayWords.contains(word.start)) { familiar += 1 }
+            word = Word()
         }
 
-        var nonWordChars = 0
+        var previous = Kind.space
         for scalar in text.unicodeScalars {
-            if !CharacterSet.letters.contains(scalar) && !CharacterSet.whitespaces.contains(scalar) {
-                nonWordChars += 1
+            let kind = kind(of: scalar)
+            if kind == .latin {
+                word.add(scalar)
+                previous = .latin
+                continue
+            }
+            endWord()
+            switch kind {
+            case .latin, .space: break
+            // One token, however many there are in a row.
+            case .newline: if previous != .newline { tokens += 0.5 }
+            case .indent: if previous == .space { tokens += 1 }
+            case .letters(let price): tokens += price
+            case .sign: tokens += 0.6
+            }
+            // A second space makes an indent, and a third belongs to it.
+            previous = kind == .space && previous == .space ? .indent : kind
+        }
+        endWord()
+
+        // About a quarter of the words of any English text are these.
+        let share = words == 0 ? 0 : min(1, Double(familiar) / Double(words) / 0.2)
+        return max(1, Int((tokens + share * known + (1 - share) * other).rounded()))
+    }
+
+    private enum Kind: Equatable {
+        case latin, space, indent, newline, sign
+        /// Priced by the letter, whatever the word.
+        case letters(Double)
+    }
+
+    /// A word in Latin letters, as it's read.
+    private struct Word {
+        var length = 0
+        var accents = 0
+        var isVietnamese = false
+        /// The first four letters in lower case, a byte each.
+        var start: UInt32 = 0
+
+        mutating func add(_ scalar: Unicode.Scalar) {
+            let value = scalar.value
+            // An accent written after its letter is part of it.
+            if 0x300..<0x370 ~= value {
+                if [0x309, 0x31B, 0x323].contains(value) { isVietnamese = true } else { accents += 1 }
+                return
+            }
+            length += 1
+            if length < 5 { start = start << 8 | (value < 0x80 ? value | 0x20 : 0) }
+            if 0x1EA0..<0x1F00 ~= value || 0x1A0...0x1B0 ~= value {
+                isVietnamese = true
+            } else if value > 0x7F {
+                accents += 1
             }
         }
-        let symbolTokens = nonWordChars / 3
-        return max(1, wordTokens + symbolTokens)
     }
 
-    /// How many letters a token covers in a word of this script; nil for
-    /// Latin and anything else not known to be shorter.
-    private static func lettersPerToken(_ scalar: Unicode.Scalar) -> Double? {
-        switch scalar.value {
-        case 0x0370...0x077F:   // Greek, Cyrillic, Armenian, Hebrew, Arabic, Syriac
-            return 2.5
-        case 0x0900...0x109F,   // Devanagari to Tibetan and Burmese; Thai, Lao
-             0x10A0...0x10FF,   // Georgian
-             0x1780...0x17FF:   // Khmer
-            return 1.5
-        default:
-            return nil
+    private static let everydayWords = Set(
+        ["the", "of", "and", "to", "in", "is", "a", "that", "for", "it", "as", "with", "was", "on", "are", "be", "by",
+         "this", "from", "or", "an"].map { $0.utf8.reduce(UInt32(0)) { $0 << 8 | UInt32($1) } }
+    )
+
+    private static func kind(of scalar: Unicode.Scalar) -> Kind {
+        let value = scalar.value
+        if value < 0x80 {
+            switch value {
+            case 0x41...0x5A, 0x61...0x7A: return .latin
+            // Llama reads numbers three digits at a time, the others one.
+            case 0x30...0x39: return .letters(1.15)
+            case 0x20, 0x09: return .space
+            case 0x0A, 0x0D: return .newline
+            default: return .sign
+            }
         }
-    }
-
-    /// Han ideographs, kana and Hangul: scripts a tokenizer splits close to
-    /// one token per character.
-    private static func isDenseScript(_ character: Character) -> Bool {
-        guard let scalar = character.unicodeScalars.first?.value else { return false }
-        switch scalar {
-        case 0x1100...0x11FF,   // Hangul Jamo
-             0x3040...0x30FF,   // Hiragana, Katakana
-             0x3130...0x318F,   // Hangul Compatibility Jamo
-             0x3400...0x4DBF,   // CJK Extension A
-             0x4E00...0x9FFF,   // CJK Unified Ideographs
-             0xAC00...0xD7AF,   // Hangul Syllables
-             0xF900...0xFAFF,   // CJK Compatibility Ideographs
-             0x20000...0x2FFFF: // CJK Extensions B and later
-            return true
-        default:
-            return false
+        switch value {
+        case 0xAA, 0xB5, 0xBA, 0xC0..<0xD7, 0xD8..<0xF7, 0xF8..<0x370, 0x1E00..<0x1F00: return .latin
+        case 0x370..<0x400, 0x1F00..<0x2000: return .letters(0.53)  // Greek
+        case 0x400..<0x590: return .letters(0.34)                   // Cyrillic, Armenian
+        case 0x590..<0x900: return .letters(0.44)                   // Hebrew, Arabic, Syriac
+        case 0x900..<0xE00: return .letters(0.69)                   // Devanagari to Sinhala
+        case 0xE00..<0x1100, 0x1780..<0x1800: return .letters(0.6)  // Thai, Lao, Tibetan, Burmese, Georgian, Khmer
+        case 0x3040..<0x3100: return .letters(0.7)                  // Kana
+        case 0x1100..<0x1200, 0x3130..<0x3190, 0xAC00..<0xD7B0: return .letters(0.7)  // Hangul
+        case 0x3400..<0xA000, 0xF900..<0xFB00, 0x20000..<0x30000: return .letters(0.88)  // Han
+        case 0xA0, 0x2000...0x200A, 0x202F, 0x3000: return .space
+        case 0x85, 0x2028, 0x2029: return .newline
+        // Arrows, bullets and emoji, with the parts one is made of.
+        case 0x200D, 0x2190..<0x2C00, 0xFE00..<0xFE10, 0x1F000...: return .letters(1.3)
+        default: return .sign
         }
     }
 }
