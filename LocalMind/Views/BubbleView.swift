@@ -17,6 +17,8 @@ struct BubbleView: View {
     let onClose: () -> Void
 
     @State private var inputText = ""
+    /// Which of the saved prompts offered for "/" Return takes.
+    @State private var promptChoice = 0
     @State private var attachedImageData: Data?
     /// Why the last screenshot didn't come through, shown under the header.
     @State private var screenshotNotice: String?
@@ -49,6 +51,10 @@ struct BubbleView: View {
     private var streamingContent: String {
         guard let id = selectedConversationID else { return "" }
         return generationService.streamingText(id)
+    }
+
+    private var offeredPrompts: [PromptSnippet] {
+        PromptSnippet.matching(slashCommand: inputText, in: dataStore.promptSnippets)
     }
 
     /// What there is to send: words, a screenshot, or both.
@@ -233,6 +239,10 @@ struct BubbleView: View {
                 )
             }
 
+            if !offeredPrompts.isEmpty {
+                SavedPromptList(prompts: offeredPrompts, choice: promptChoice) { inputText = $0.filledIn }
+            }
+
             // Input Area
             HStack {
                 TextField("Ask LocalMind...", text: $inputText, axis: .vertical)
@@ -243,8 +253,14 @@ struct BubbleView: View {
                     .onChange(of: inputText.isEmpty) { _, isEmpty in
                         if !isEmpty { generationService.warmUp(for: activeConversation ?? Conversation(toolType: .chat)) }
                     }
+                    .modifier(SavedPromptKeys(input: inputText, prompts: offeredPrompts, choice: $promptChoice))
                     .onSubmit {
-                        if canSend { sendMessage() }
+                        let offered = offeredPrompts
+                        if !offered.isEmpty {
+                            inputText = offered[min(promptChoice, offered.count - 1)].filledIn
+                        } else if canSend {
+                            sendMessage()
+                        }
                     }
 
                 HoverIconButton(

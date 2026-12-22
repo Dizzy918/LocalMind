@@ -184,6 +184,47 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertEqual(typed, "quick question")
     }
 
+    /// "/" in the panel offers the saved prompts, as in the chat.
+    @MainActor
+    func testTheMenuBarPanelOffersSavedPrompts() throws {
+        let app = launchApp()
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        let item = app.statusItems.firstMatch
+        guard item.waitForExistence(timeout: 5) else {
+            throw XCTSkip("No menu bar icon on this machine")
+        }
+        let message = app.textFields["Message LocalMind..."].firstMatch
+        for text in ["zebra stripes", "zebra crossing"] {
+            message.click()
+            app.typeKey("a", modifierFlags: .command)
+            app.typeText(text)
+            app.buttons["Prompt library"].firstMatch.click()
+            let save = app.buttons["Save draft"].firstMatch
+            XCTAssertTrue(save.waitForExistence(timeout: 5))
+            save.click()
+            app.typeKey(.escape, modifierFlags: [])
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        item.click()
+        let field = app.textFields["Ask LocalMind..."].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "the panel should open")
+        Thread.sleep(forTimeInterval: 1)
+        app.typeText("/zebra")
+        app.typeText("\r")
+        let first = field.value as? String ?? ""
+        app.typeKey("a", modifierFlags: .command)
+        app.typeText("/zebra")
+        app.typeKey(.downArrow, modifierFlags: [])
+        app.typeText("\r")
+        let second = field.value as? String ?? ""
+        if !first.hasPrefix("zebra") || !second.hasPrefix("zebra") { print("UI tree of the panel:\n\(app.debugDescription)") }
+        XCTAssertTrue(first.hasPrefix("zebra"), first)
+        XCTAssertTrue(second.hasPrefix("zebra"), second)
+        XCTAssertNotEqual(first, second, "↓ should choose the next prompt")
+    }
+
     @MainActor
     func testSettingsOpensAgentsTab() throws {
         let app = launchApp()

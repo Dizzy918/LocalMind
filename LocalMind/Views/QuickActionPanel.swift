@@ -44,6 +44,8 @@ struct QuickActionPanel: View {
     @Environment(\.openWindow) private var openWindow
     
     @State private var inputText = ""
+    /// Which of the saved prompts offered for "/" Return takes.
+    @State private var promptChoice = 0
     /// Shown in place of an answer: nothing on the clipboard, no backend.
     @State private var notice: String?
     @State private var showCopied = false
@@ -75,6 +77,10 @@ struct QuickActionPanel: View {
     private var currentConversation: Conversation? {
         guard let chatID, dataStore.belongsToActiveProfile(chatID) else { return nil }
         return dataStore.conversations.first { $0.id == chatID }
+    }
+
+    private var offeredPrompts: [PromptSnippet] {
+        PromptSnippet.matching(slashCommand: inputText, in: dataStore.promptSnippets)
     }
 
     private var isGenerating: Bool {
@@ -145,7 +151,13 @@ struct QuickActionPanel: View {
                     .onChange(of: inputText.isEmpty) { _, isEmpty in
                         if !isEmpty { generationService.warmUp(for: currentConversation ?? Conversation(toolType: .chat)) }
                     }
+                    .modifier(SavedPromptKeys(input: inputText, prompts: offeredPrompts, choice: $promptChoice))
                     .onSubmit {
+                        let offered = offeredPrompts
+                        if !offered.isEmpty {
+                            inputText = offered[min(promptChoice, offered.count - 1)].filledIn
+                            return
+                        }
                         guard !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
                         processInput()
                     }
@@ -190,7 +202,16 @@ struct QuickActionPanel: View {
             .background(AppTheme.Colors.backgroundSecondary)
             
             Divider().overlay(AppTheme.Colors.divider)
-            
+
+            if !offeredPrompts.isEmpty {
+                SavedPromptList(prompts: offeredPrompts, choice: promptChoice) {
+                    inputText = $0.filledIn
+                    isInputFocused = true
+                }
+                .padding(.bottom, AppTheme.Spacing.sm)
+                .background(AppTheme.Colors.backgroundPrimary)
+            }
+
             // Result area
             if !displayedResult.isEmpty || isGenerating {
                 VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {

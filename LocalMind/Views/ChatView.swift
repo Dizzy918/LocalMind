@@ -1389,7 +1389,7 @@ struct ChatView: View {
                 // "/" and part of a saved prompt's name: the prompts that
                 // match, and Return takes the first.
                 if !slashSuggestions.isEmpty {
-                    slashSuggestionList
+                    SavedPromptList(prompts: slashSuggestions, choice: slashChoice, take: takeSlashSuggestion)
                 }
                 if let notice = aiManager.cloudNotice(for: chatModel) {
                     Label(notice, systemImage: "cloud")
@@ -1694,50 +1694,6 @@ struct ChatView: View {
     /// The saved prompts offered for a "/" typed in the message box.
     private var slashSuggestions: [PromptSnippet] {
         PromptSnippet.matching(slashCommand: inputText, in: dataStore.promptSnippets)
-    }
-
-    /// ↑ and ↓ choose; only the first could be taken without the mouse.
-    private var slashSuggestionList: some View {
-        let chosen = min(slashChoice, slashSuggestions.count - 1)
-        return VStack(alignment: .leading, spacing: 2) {
-            ForEach(Array(slashSuggestions.enumerated()), id: \.element.id) { index, snippet in
-                Button {
-                    takeSlashSuggestion(snippet)
-                } label: {
-                    HStack(spacing: AppTheme.Spacing.sm) {
-                        Image(systemName: "book")
-                            .font(.system(size: 11))
-                            .foregroundStyle(AppTheme.Colors.accentPrimary)
-                        Text(snippet.title)
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(AppTheme.Colors.textPrimary)
-                            .lineLimit(1)
-                        Text(snippet.text)
-                            .font(AppTheme.Typography.captionSecondary)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                        Spacer(minLength: 0)
-                        if index == chosen {
-                            Text("↩")
-                                .font(AppTheme.Typography.captionSecondary)
-                                .foregroundStyle(AppTheme.Colors.textTertiary)
-                        }
-                    }
-                    .padding(.horizontal, AppTheme.Spacing.sm)
-                    .padding(.vertical, 4)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(index == chosen ? AppTheme.Colors.accentPrimary.opacity(0.1) : Color.clear)
-                    )
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help(snippet.text)
-                .accessibilityAddTraits(index == chosen ? .isSelected : [])
-            }
-        }
-        .padding(.horizontal, AppTheme.Spacing.sm)
-        .padding(.top, AppTheme.Spacing.sm)
     }
 
     /// The "/" and name typed are replaced by the prompt.
