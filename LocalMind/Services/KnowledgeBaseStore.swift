@@ -314,9 +314,17 @@ nonisolated enum DocumentImporter {
             return ocrText(from: cgImage)
 
         case "docx":
-            // .docx is a zip; the text lives in word/document.xml.
-            guard let xml = unzippedContents(of: url, matching: { $0.hasSuffix("word/document.xml") })?.first else { return nil }
-            return wordText(xml)
+            // .docx is a zip; the text lives in word/document.xml, or
+            // document2.xml in some that Word for the web saved.
+            guard let entries = unzippedEntries(of: url, matching: { path in
+                path == "/word/footnotes.xml" || path == "/word/endnotes.xml"
+                    || path.range(of: #"^(/.+)?/word/document\d*\.xml$"#, options: .regularExpression) != nil
+            }), let document = entries.first(where: { !$0.path.hasSuffix("notes.xml") }) else { return nil }
+            return wordText(
+                document.text,
+                footnotes: entries.first { $0.path == "word/footnotes.xml" }?.text,
+                endnotes: entries.first { $0.path == "word/endnotes.xml" }?.text
+            )
 
         case "pptx":
             // Slides in the deck's order, each with its speaker notes.
@@ -660,6 +668,38 @@ nonisolated enum DocumentImporter {
             spaced, row: #"(?s)<a:tr\b[^>]*>.*?</a:tr>"#, cell: #"(?s)<a:tc\b.*?</a:tc>"#, paragraphEnd: "</a:p>"
         ) { "<a:p><a:r><a:t>\($0)</a:t></a:r></a:p>" }
         return strippingMarkup(tables, paragraphBreaks: ["</a:p>"], tagsSeparateWords: false)
+    }
+
+    /// A Word document's text with its footnotes and endnotes, which are kept
+    /// in files of their own and used to be left out. Each is marked where it
+    /// belongs, "[1]", and listed under that number at the end.
+    static func wordText(_ document: String, footnotes: String?, endnotes: String?) -> String? {
+        var notes: [String] = []
+        var marked = document
+        for (kind, file) in [("footnote", footnotes), ("endnote", endnotes)] {
+            guard let file else { continue }
+            var written: [String: String] = [:]
+            for note in matches(of: #"(?s)<w:\#(kind)\b[^>]*(?<!/)>.*?</w:\#(kind)>"#, in: file) {
+                let start = note.components(separatedBy: ">")[0]
+                guard let id = SpreadsheetText.attributeValues(in: start)["w:id"], let text = wordText(note) else { continue }
+                written[id] = text.replacingOccurrences(of: "\n", with: " ")
+            }
+            // Numbered in the order the text mentions them.
+            var numbers: [String: Int] = [:]
+            let reference = #"<w:\#(kind)Reference\b[^>]*>"#
+            for mention in matches(of: reference, in: marked) {
+                guard let id = SpreadsheetText.attributeValues(in: mention)["w:id"],
+                      numbers[id] == nil, let text = written[id] else { continue }
+                notes.append("[\(notes.count + 1)] \(text)")
+                numbers[id] = notes.count
+            }
+            marked = replacingMatches(of: reference, in: marked) { mention in
+                guard let id = SpreadsheetText.attributeValues(in: mention)["w:id"], let number = numbers[id] else { return mention }
+                return "<w:t>[\(number)]</w:t>"
+            }
+        }
+        guard let body = wordText(marked) else { return nil }
+        return notes.isEmpty ? body : body + "\n\nNotes:\n" + notes.joined(separator: "\n")
     }
 
     /// The text of a Word document's document.xml. A word is often split

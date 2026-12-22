@@ -120,6 +120,28 @@ final class DocumentFormatTests: XCTestCase {
         XCTAssertEqual(text.components(separatedBy: .newlines), ["Hello world", "Name Value", "kept", "3"])
     }
 
+    func testWordFootnotesAndEndnotesAreRead() throws {
+        // Named document2.xml, as some files from Word for the web are.
+        let document = """
+        <w:document><w:body><w:p><w:r><w:t>Rent rises yearly</w:t></w:r><w:r><w:footnoteReference w:id="3"/></w:r>\
+        <w:r><w:t>, by law</w:t></w:r><w:r><w:endnoteReference w:id="1"/></w:r></w:p>\
+        <w:p><w:r><w:t>Pets</w:t></w:r><w:r><w:footnoteReference w:id="2"/></w:r></w:p></w:body></w:document>
+        """
+        let footnotes = """
+        <w:footnotes><w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>\
+        <w:footnote w:id="2"><w:p><w:r><w:footnoteRef/></w:r><w:r><w:t>Cats only.</w:t></w:r></w:p></w:footnote>\
+        <w:footnote w:id="3"><w:p><w:r><w:t>At most 3%.</w:t></w:r></w:p></w:footnote></w:footnotes>
+        """
+        let endnotes = "<w:endnotes><w:endnote w:id=\"1\"><w:p><w:r><w:t>Act 12.</w:t></w:r></w:p></w:endnote></w:endnotes>"
+        let url = try archive(named: "lease.docx", [
+            "word/document2.xml": document, "word/footnotes.xml": footnotes, "word/endnotes.xml": endnotes
+        ])
+        let text = try XCTUnwrap(DocumentImporter.extractText(from: url))
+        XCTAssertEqual(text.components(separatedBy: .newlines).filter { !$0.isEmpty }, [
+            "Rent rises yearly[1], by law[3]", "Pets[2]", "Notes:", "[1] At most 3%.", "[2] Cats only.", "[3] Act 12."
+        ])
+    }
+
     func testWordTextBoxesComeOnceWithoutTheirPosition() throws {
         let document = """
         <w:document><w:body><w:p><w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing>\
