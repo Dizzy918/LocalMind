@@ -21,6 +21,12 @@ final class ModelPullModel {
     private(set) var fraction: Double?
     var errorMessage: String?
 
+    private let keepAwake: KeepAwake
+
+    init(keepAwake: KeepAwake = .shared) {
+        self.keepAwake = keepAwake
+    }
+
     private var task: Task<Void, Never>?
     /// The pull that owns the progress: a cancelled pull finishes after its
     /// replacement started and must not clear the new one's progress.
@@ -49,9 +55,12 @@ final class ModelPullModel {
         fraction = nil
         let id = UUID()
         pullID = id
+        // A download takes long enough for the Mac to fall asleep over it.
+        keepAwake.jobStarted()
 
         task = Task {
             defer {
+                keepAwake.jobEnded()
                 if pullID == id {
                     isPulling = false
                     pullID = nil

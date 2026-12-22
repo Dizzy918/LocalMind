@@ -1161,7 +1161,11 @@ final class KnowledgeBaseStore {
     @discardableResult
     func addDocument(name: String, text: String, collection: String? = nil, sourcePath: String? = nil, fileModifiedAt: Date? = nil, webAddress: String? = nil, onlyWhileSynced: Bool = false) async -> Int {
         indexingJobs += 1
-        defer { indexingJobs -= 1 }
+        KeepAwake.shared.jobStarted()
+        defer {
+            indexingJobs -= 1
+            KeepAwake.shared.jobEnded()
+        }
 
         let documentID = UUID()
         let pieces = EmbeddingService.chunk(text)
@@ -1427,7 +1431,11 @@ final class KnowledgeBaseStore {
         guard await target.probe() else { return ReindexSummary() }
 
         indexingJobs += 1
-        defer { indexingJobs -= 1 }
+        KeepAwake.shared.jobStarted()
+        defer {
+            indexingJobs -= 1
+            KeepAwake.shared.jobEnded()
+        }
 
         var summary = ReindexSummary()
         var rebuilt: [UUID: [KnowledgeChunk]] = [:]

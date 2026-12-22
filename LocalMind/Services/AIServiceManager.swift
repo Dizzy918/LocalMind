@@ -338,10 +338,13 @@ final class AIServiceManager {
     /// starved exactly the way a probe during chat is.
     func beginRequest() {
         activeRequests += 1
+        KeepAwake.shared.jobStarted()
     }
 
     func endRequest() {
-        activeRequests = max(0, activeRequests - 1)
+        guard activeRequests > 0 else { return }
+        activeRequests -= 1
+        KeepAwake.shared.jobEnded()
     }
 
     /// Runs tool calls and returns their results paired with the originating

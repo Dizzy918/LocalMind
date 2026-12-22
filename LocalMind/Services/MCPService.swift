@@ -623,6 +623,8 @@ final class MCPService {
         // command was cut at 500 characters with only "…" to say so.
         let preview = Self.previewArguments(arguments, limit: 1_200)
         let requestID = UUID()
+        KeepAwake.shared.startedWaitingForAnswer()
+        defer { KeepAwake.shared.gotAnswer() }
         return await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
                 // Guard against a double-resume if both a button and the alert's

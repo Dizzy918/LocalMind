@@ -125,6 +125,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- The Mac no longer goes to sleep in the middle of a model download, a long answer or indexing documents while nobody is using it. The screen can still turn off.
 - A pipeline that stopped or failed part-way can carry on from that step, instead of running every step again
 - The menu bar panel lets you choose the model with LM Studio and other servers too, not only with Ollama
 - Agent teams: Synthesize can be run again, and a verdict or synthesis that comes back empty says so. Long tool results in teams and pipelines are cut to what a model in LM Studio can read, as in chats.
