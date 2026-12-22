@@ -152,6 +152,43 @@ nonisolated struct LexicalIndex: Sendable {
         }
     }
 
+    /// The words of `query` worth looking for. "What about it?" after a
+    /// longer question brought up whatever passage also said "what about",
+    /// ahead of the one with the product's name in it. A question made of
+    /// nothing else is still searched as it is.
+    static func searchTerms(in query: String) -> Set<String> {
+        let all = Set(tokenize(query))
+        let telling = all.subtracting(commonWords)
+        return telling.isEmpty ? all : telling
+    }
+
+    /// Words questions are built from, in English and Bulgarian. Words that
+    /// can be the subject too ("may", "will", "it" for IT) aren't here.
+    private static let commonWords = Set([
+        "an", "the", "and", "or", "but", "of", "to", "in", "on", "at", "by", "for", "from", "with", "about", "as",
+        "is", "are", "was", "were", "be", "been", "am", "do", "does", "did", "has", "have", "had",
+        "can", "could", "should", "would", "what", "which", "who", "whom", "whose", "when", "where", "why", "how",
+        "this", "that", "these", "those", "there", "here", "you", "your", "he", "she", "they", "them", "their",
+        "my", "me", "we", "our", "its", "if", "then", "than", "so", "please", "tell",
+        "какво", "какъв", "каква", "какви", "кой", "коя", "кое", "кои", "кога", "къде", "как", "защо", "колко",
+        "на", "за", "от", "до", "по", "със", "във", "при", "и", "или", "но", "че", "да", "не", "ли", "се", "си",
+        "съм", "са", "сме", "сте", "е", "беше", "има", "ми", "ти", "му", "ни", "ви", "им", "той", "тя", "то", "те",
+        "този", "тази", "това", "тези", "ако", "ще", "моля", "кажи"
+    ].map { $0.folding(options: .diacriticInsensitive, locale: nil) }) // as the tokens are: "той" is "тои"
+
+    /// The ids in `scores` best first, without those that come nowhere near
+    /// the best. Fusing goes by rank alone, so a passage sharing one
+    /// everyday word counted for nearly as much as the one with them all.
+    static func ranking(of scores: [UUID: Double]) -> [UUID] {
+        let floor = (scores.values.max() ?? 0) * 0.15
+        return scores
+            .filter { $0.value >= floor }
+            // Equal scores by id: a dictionary's order changes from run to
+            // run, and with it which passages a question brought up.
+            .sorted { $0.value == $1.value ? $0.key.uuidString < $1.key.uuidString : $0.value > $1.value }
+            .map(\.key)
+    }
+
     /// What another form of a word counts for, next to the word itself.
     private static let otherFormWeight = 0.5
 
@@ -181,7 +218,7 @@ nonisolated struct LexicalIndex: Sendable {
     /// "договорът" in a question to "договора" in a document.
     func scores(for query: String, anyForm: Bool = false) -> [UUID: Double] {
         guard !entries.isEmpty, averageLength > 0 else { return [:] }
-        let terms = Set(Self.tokenize(query)).map { forms(of: $0, anyForm: anyForm) }
+        let terms = Self.searchTerms(in: query).map { forms(of: $0, anyForm: anyForm) }
         guard !terms.isEmpty else { return [:] }
 
         let totalDocuments = Double(entries.count)

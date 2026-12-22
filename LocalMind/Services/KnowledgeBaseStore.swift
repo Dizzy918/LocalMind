@@ -1638,11 +1638,7 @@ final class KnowledgeBaseStore {
         // Apple's on-device vectors only know English: for a question in any
         // other language they put passages at random beside the right ones.
         if otherLanguage, embedderID == "apple", !lexicalScores.isEmpty { vectorRanking = [] }
-        let lexicalRanking = lexicalScores
-            // Equal scores by id: a dictionary's order changes from run to run,
-            // and with it which passages the same question brought up.
-            .sorted { $0.value == $1.value ? $0.key.uuidString < $1.key.uuidString : $0.value > $1.value }
-            .map(\.key)
+        let lexicalRanking = LexicalIndex.ranking(of: lexicalScores)
 
         let fused = RankFusion.reciprocalRank([vectorRanking, lexicalRanking])
         guard !fused.isEmpty else { return [] }

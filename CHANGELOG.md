@@ -128,6 +128,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Document search goes by the words that say what a question is about: passages that only share "what about" or "how is the" with it no longer push the right one out
 - Model sizes and download progress are counted the way Ollama and Finder count them: a model listed as a 5.2 GB download no longer turns into 4.9 GB once it starts, and small files no longer read 0.0 GB
 - One damaged automation or tool server in the saved list no longer takes the others with it; the original is kept aside
 - The Google option on the sign-in screen says plainly that it makes a local profile and does not sign in to Google.

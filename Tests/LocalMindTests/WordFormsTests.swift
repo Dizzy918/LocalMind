@@ -30,4 +30,28 @@ final class WordFormsTests: XCTestCase {
         XCTAssertEqual(Set(scores.keys), [exact, form])
         XCTAssertGreaterThan(scores[exact] ?? 0, scores[form] ?? 0)
     }
+
+    func testQuestionWordsDontOutrankTheSubject() {
+        XCTAssertEqual(LexicalIndex.searchTerms(in: "What is the warranty on the Nimbus?"), ["warranty", "nimbus"])
+        XCTAssertEqual(LexicalIndex.searchTerms(in: "Колко струва това и какво има той в него?"), ["струва", "него"])
+        XCTAssertEqual(LexicalIndex.searchTerms(in: "What about this?"), ["what", "about", "this"], "all there is to go by")
+
+        // The follow-up that lost its document: several notes made of
+        // the same everyday words, among many about something else.
+        let boiler = UUID()
+        var documents = [(id: boiler, text: "The Nimbus boiler carries a seven year warranty. Repairs go through Halvorsen Heating.")]
+        for index in 0..<6 {
+            documents.append((UUID(), "What about it? Note \(index): and what about the garden, the cat and the weather."))
+        }
+        for index in 0..<60 { documents.append((UUID(), "Quarterly figures number \(index), region north.")) }
+        let query = "How long is the warranty on the Nimbus boiler, and who does the repairs when it breaks down in winter?\nWhat about it?"
+        let ranking = LexicalIndex.ranking(of: LexicalIndex(documents: documents).scores(for: query))
+        XCTAssertEqual(ranking, [boiler])
+    }
+
+    func testPassagesNearTheBestAreKept() {
+        let best = UUID(), close = UUID(), far = UUID()
+        XCTAssertEqual(LexicalIndex.ranking(of: [far: 1, close: 5, best: 10]), [best, close])
+        XCTAssertEqual(LexicalIndex.ranking(of: [:]), [])
+    }
 }
