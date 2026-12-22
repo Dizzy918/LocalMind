@@ -67,6 +67,15 @@ final class AppleToolBridgeTests: XCTestCase {
         XCTAssertTrue(prompt.hasSuffix("And this?"))
     }
 
+    func testAppleErrorsSayWhatWouldHelp() throws {
+        guard #available(macOS 26.0, *) else { throw XCTSkip("Needs macOS 26") }
+        let context = LanguageModelSession.GenerationError.Context(debugDescription: "internal")
+        let language = AppleFoundationModelService.readableError(LanguageModelSession.GenerationError.unsupportedLanguageOrLocale(context))
+        XCTAssertTrue(language.localizedDescription.contains("language"), language.localizedDescription)
+        let assets = AppleFoundationModelService.readableError(LanguageModelSession.GenerationError.assetsUnavailable(context))
+        XCTAssertTrue((assets as? AIServiceError)?.recoverySuggestion?.contains("System Settings") == true)
+    }
+
     func testNestedObjectsAndChoicesCanBeDescribed() throws {
         guard #available(macOS 26.0, *) else { throw XCTSkip("Needs macOS 26") }
         let place: [String: Any] = ["type": "object", "properties": ["name": ["type": "string"]], "required": ["name"]]

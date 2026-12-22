@@ -126,6 +126,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- A chat in a language Apple Intelligence does not support (Bulgarian, say) explains that and suggests another model, instead of showing macOS's own error. So do its model still downloading and macOS limiting requests.
 - Documents in Bulgarian, German and other languages the on-device model does not know are found by any form of a word: a question about "договорът" now finds "договора". Fewer unrelated passages come up beside them.
 - Short follow-up questions ("And how much is it?") are looked up in your documents together with the question before them. By their own words they found nothing on the subject, and the answer lost the document the one before it had read.
 - Limiting a project to specific collections: a long list of them scrolls instead of pushing Save off the screen. Choosing none says that all documents are searched, for agents too.

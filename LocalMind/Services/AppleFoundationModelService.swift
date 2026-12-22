@@ -232,12 +232,30 @@ final class AppleFoundationModelService: AIServiceProtocol, @unchecked Sendable 
         guard let generationError = error as? LanguageModelSession.GenerationError else { return error }
         switch generationError {
         case .exceededContextWindowSize:
-            return AIServiceError.generationFailed(
-                "This conversation is longer than Apple Intelligence can read at once (about \(contextWindow) tokens). Start a new chat to continue."
+            return AIServiceError.cannotAnswer(
+                "This conversation is longer than Apple Intelligence can read at once (about \(contextWindow) tokens).",
+                tip: "Start a new chat to continue."
             )
         case .guardrailViolation:
-            return AIServiceError.generationFailed(
-                "Apple Intelligence declined this request because its safety guardrails flagged it."
+            return AIServiceError.cannotAnswer(
+                "Apple Intelligence declined this request because its safety guardrails flagged it.",
+                tip: "Try rephrasing your message, or switch to another model."
+            )
+        case .unsupportedLanguageOrLocale:
+            // The system's own words say neither why nor what would help.
+            return AIServiceError.cannotAnswer(
+                "Apple Intelligence doesn't support this chat's language.",
+                tip: "Ask in one it does, such as English, or switch to a model on Ollama or LM Studio."
+            )
+        case .assetsUnavailable:
+            return AIServiceError.cannotAnswer(
+                "Apple Intelligence's model isn't ready on this Mac.",
+                tip: "It may still be downloading. Check Apple Intelligence in System Settings, then try again."
+            )
+        case .rateLimited:
+            return AIServiceError.cannotAnswer(
+                "macOS is limiting Apple Intelligence just now.",
+                tip: "Wait a moment, then try again with LocalMind in front."
             )
         default:
             return error

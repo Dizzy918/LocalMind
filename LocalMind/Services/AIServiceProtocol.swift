@@ -288,6 +288,9 @@ nonisolated enum AIServiceError: Error, LocalizedError {
     case networkError(String)
     case timeout
     case noBackendAvailable
+    /// A failure with advice of its own. Told that the chat is too long for
+    /// the model, people were then told to try rephrasing.
+    case cannotAnswer(String, tip: String)
 
     var errorDescription: String? {
         switch self {
@@ -298,6 +301,7 @@ nonisolated enum AIServiceError: Error, LocalizedError {
         case .networkError(let msg): return "Network Error: \(msg)"
         case .timeout: return "Request timed out. The model may be loading — try again in a moment."
         case .noBackendAvailable: return "No AI backend is connected. Start Ollama or another local server."
+        case .cannotAnswer(let msg, _): return msg
         }
     }
 
@@ -310,6 +314,7 @@ nonisolated enum AIServiceError: Error, LocalizedError {
         case .networkError: return "Check that the server URL is correct and the server is reachable."
         case .timeout: return "The model may still be loading into memory. Wait a moment and try again."
         case .noBackendAvailable: return "Start Ollama (ollama serve) or the LM Studio server (also used by LM Studio Bionic), then the app will connect automatically."
+        case .cannotAnswer(_, let tip): return tip
         }
     }
 }
