@@ -30,7 +30,7 @@ final class EmailTextTests: XCTestCase {
         """)
     }
 
-    func testThePlainVersionIsReadAndAttachmentsAreLeftOut() {
+    func testThePlainVersionIsReadAndAttachmentsAreNamed() {
         let email = """
         From: Ana <ana@example.com>
         Subject: Report
@@ -61,8 +61,33 @@ final class EmailTextTests: XCTestCase {
         """
         XCTAssertEqual(
             EmailText.text(from: Data(email.utf8)),
-            "From: Ana <ana@example.com>\nSubject: Report\n\nThe numbers are attached."
+            "From: Ana <ana@example.com>\nSubject: Report\nAttachments (not included here): q3.pdf\n\nThe numbers are attached."
         )
+    }
+
+    func testAttachmentNamesInOtherAlphabetsAreRead() throws {
+        let email = """
+        Subject: Files
+        Content-Type: multipart/mixed; boundary=b
+
+        --b
+        Content-Type: text/plain
+
+        Two files.
+        --b
+        Content-Type: application/pdf
+        Content-Disposition: attachment; filename*=UTF-8''%D0%A4%D0%B0%D0%BA%D1%82%D1%83%D1%80%D0%B0.pdf
+
+        x
+        --b
+        Content-Type: application/zip; name="=?UTF-8?B?w7xiZXIuemlw?="
+
+        x
+        --b--
+        """
+        let text = try XCTUnwrap(EmailText.text(from: Data(email.utf8)))
+        XCTAssertTrue(text.contains("Attachments (not included here): Фактура.pdf, über.zip"), text)
+        XCTAssertTrue(text.hasSuffix("Two files."), text)
     }
 
     func testAnHTMLOnlyEmailIsReadAsText() {

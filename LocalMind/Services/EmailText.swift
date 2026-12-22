@@ -7,7 +7,7 @@
 //  its body. MIME is unpacked: the plain-text version of a message is chosen
 //  over its HTML twin, base64 and quoted-printable bodies are decoded in their
 //  own character sets, encoded headers ("=?UTF-8?B?…?=") are read, forwarded
-//  messages are included, and attachments are left out.
+//  messages are included, and attachments are named but not read.
 //
 
 import Foundation
@@ -29,6 +29,10 @@ nonisolated enum EmailText {
                 lines.append("\(name): \(decodedHeader(value))")
             }
         }
+        // Named, though not read: "the numbers are attached" left the model
+        // guessing at numbers it had never been given.
+        let attached = attachmentNames(in: message, depth: depth)
+        if !attached.isEmpty { lines.append("Attachments (not included here): " + attached.joined(separator: ", ")) }
         let body = bodyText(of: message, depth: depth)
         guard !lines.isEmpty || body != nil else { return nil }
         let text = ([lines.joined(separator: "\n")] + [body].compactMap { $0 })
@@ -99,6 +103,31 @@ nonisolated enum EmailText {
             result[headerValue[nameRange].lowercased()] = String(headerValue[valueRange])
         }
         return result
+    }
+
+    /// The names of the files attached to a message, not those of messages
+    /// forwarded in it, which list their own.
+    private static func attachmentNames(in part: Part, depth: Int) -> [String] {
+        guard depth < 8 else { return [] }
+        let (type, parameters) = part.contentType
+        if part.isAttachment || type.hasPrefix("application/") {
+            return [fileName(of: part)].compactMap { $0 }
+        }
+        guard type.hasPrefix("multipart/"), let boundary = parameters["boundary"] else { return [] }
+        return subparts(of: part.body, boundary: boundary).flatMap { attachmentNames(in: Part(raw: $0), depth: depth + 1) }
+    }
+
+    /// "filename", "filename*" (percent-encoded, after its character set) or
+    /// the older "name" beside the type.
+    private static func fileName(of part: Part) -> String? {
+        let disposition = Self.parameters(in: part.header("content-disposition") ?? "")
+        if let encoded = disposition["filename*"] {
+            let pieces = encoded.components(separatedBy: "'")
+            if pieces.count == 3, let name = pieces[2].removingPercentEncoding, !name.isEmpty { return name }
+        }
+        guard let name = disposition["filename"] ?? part.contentType.parameters["name"] else { return nil }
+        let decoded = decodedHeader(name).trimmingCharacters(in: .whitespaces)
+        return decoded.isEmpty ? nil : decoded
     }
 
     private static func bodyText(of part: Part, depth: Int) -> String? {

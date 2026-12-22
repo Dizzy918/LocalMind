@@ -125,6 +125,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- A saved email says which files were attached to it, so an answer doesn't guess at what was in them
 - Documents: older Word files (.doc), Safari web archives, .docm, .pptm, .tif and .gif files can be added and attached, and every page of a scanned TIFF is read, not just the first
 - A filled-in PDF form is read with what was filled in, along with text and comments added to the page; it was read as an empty form
 - OpenDocument files: text deleted with tracked changes is no longer read as part of the document, and a footnote no longer cuts its sentence in two
