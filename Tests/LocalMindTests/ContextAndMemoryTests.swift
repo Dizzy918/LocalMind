@@ -158,6 +158,16 @@ final class ChatMemoryStoreTests: XCTestCase {
         XCTAssertTrue(summary.hasPrefix("User: Which region grew fastest?"), summary)
     }
 
+    func testAnAnswerAboutTheThinkTagStaysWhole() {
+        for text in ["`<think>` opens the reasoning.", "```\n<think>\n```\nThat's the format."] {
+            XCTAssertNil(text.separatingThinkBlocks.reasoning)
+            XCTAssertEqual(text.strippingThinkBlocks, text)
+        }
+        let (reasoning, answer) = "<think>They mean the tag.</think>It's `<think>`, see?".separatingThinkBlocks
+        XCTAssertEqual(reasoning, "They mean the tag.")
+        XCTAssertEqual(answer, "It's `<think>`, see?")
+    }
+
     func testAThinkTagOpenedInThePromptIsStillReasoning() {
         let (reasoning, answer) = "Let me count.\n\n</think>\n\nThere are 3.".separatingThinkBlocks
         XCTAssertEqual(reasoning, "Let me count.")

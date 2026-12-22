@@ -87,4 +87,29 @@ final class MathTextTests: XCTestCase {
         let nested = String(repeating: "{", count: 1_900) + "x=1" + String(repeating: "}", count: 1_900)
         XCTAssertEqual(MathText.plain(in: "\\[" + nested + "\\]"), "x=1")
     }
+
+    func testChemistryIsWritten() {
+        XCTAssertEqual(MathText.plain(in: #"$\ce{H2SO4 + 2NaOH -> Na2SO4 + 2H2O}$"#), "H₂SO₄ + 2NaOH → Na₂SO₄ + 2H₂O")
+        XCTAssertEqual(MathText.plain(in: #"$\ce{SO4^2-}$ and $\ce{Na+}$"#), "SO₄²⁻ and Na⁺")
+        XCTAssertEqual(MathText.plain(in: #"$\ce{Ca(OH)2}$"#), "Ca(OH)₂")
+    }
+
+    func testMoreOfWhatModelsWriteIsRead() {
+        let written = [
+            #"$x \not\in A$"#: "x ∉ A",
+            #"$\textcolor{red}{x+1}$"#: "x+1",
+            #"$A \xrightarrow{k_1} B$"#: "A –k₁→ B",
+            #"$X_n \stackrel{d}{\to} X$"#: "Xₙ →ᵈ X",
+            #"$\| v \|$"#: "‖ v ‖",
+            #"$100\%$"#: "100%",
+            #"$O(n\log n)$"#: "O(n log n)",
+            #"$\operatorname{rank}(A)$"#: "rank(A)",
+            #"$\langle u,v\rangle$"#: "⟨u,v⟩",
+            #"$x = \pm 1$"#: "x = ±1",
+            #"$\nabla \times E$"#: "∇ × E",
+            #"$\lim_{x\to 0}\frac{\sin x}{x}$"#: "lim_(x → 0) (sin x)/x",
+        ]
+        for (source, expected) in written { XCTAssertEqual(MathText.plain(in: source), expected, source) }
+        XCTAssertEqual(MathText.plain(in: "$5 to $10, or 20% off"), "$5 to $10, or 20% off")
+    }
 }

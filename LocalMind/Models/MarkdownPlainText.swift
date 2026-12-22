@@ -59,6 +59,7 @@ nonisolated enum MarkdownPlainText {
 
     /// One line of prose.
     private static func proseLine(_ line: String) -> String {
+        guard !line.isEmpty else { return "" }
         let indent = String(line.prefix(while: { $0 == " " || $0 == "\t" }))
         var body = String(line.dropFirst(indent.count))
 
@@ -135,6 +136,9 @@ nonisolated enum MarkdownPlainText {
     }
 
     private static func replacing(_ rules: [(pattern: String, template: String)], in text: String) -> String {
+        // Most lines have no marks in them, and going over each with every
+        // rule made copying a long answer slow.
+        guard text.contains(where: { "*_~[<&\\".contains($0) }) else { return text }
         var result = hidingEscapes(in: text)
         for (pattern, template) in rules {
             result = result.replacingOccurrences(of: pattern, with: template, options: .regularExpression)

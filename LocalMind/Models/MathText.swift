@@ -189,7 +189,7 @@ nonisolated enum MathText {
         let content = source.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !content.isEmpty else { return false }
         if delimiter == .dollar, content.contains(where: { "€£¥".contains($0) }) { return false }
-        if content.range(of: #"\\[A-Za-z{]"#, options: .regularExpression) != nil { return true }
+        if content.range(of: #"\\[A-Za-z{|]"#, options: .regularExpression) != nil { return true }
         // Words make it a sentence between two prices: "$5 now or 10$".
         if delimiter != .display,
            content.range(of: #"[A-Za-z]{4,}|\b(or|and|to|for|the|is|of|per|vs|now|but)\b"#, options: .regularExpression) != nil { return false }
@@ -197,8 +197,10 @@ nonisolated enum MathText {
         // "\[x\]" is a box someone didn't want ticked.
         guard delimiter != .display else { return false }
         // "n", "x + 1", "f(x)", but not "\(optional\)".
+        // "100\%", with the escape a formula needs.
+        let bare = content.replacingOccurrences(of: "\\%", with: "")
         return content.count <= 40
-            && content.allSatisfy { ($0.isASCII && ($0.isLetter || $0.isNumber)) || " +-*/<>|,.'()!:".contains($0) }
+            && bare.allSatisfy { ($0.isASCII && ($0.isLetter || $0.isNumber)) || " +-*/<>|,.'()!:".contains($0) }
     }
 
     // MARK: - Writing them out
@@ -208,7 +210,9 @@ nonisolated enum MathText {
         text.components(separatedBy: "\n")
             .map { line in
                 line.replacingOccurrences(of: " {2,}", with: " ", options: .regularExpression)
-                    .replacingOccurrences(of: #"(?<=[(\[]) | (?=[)\],])"#, with: "", options: .regularExpression)
+                    .replacingOccurrences(of: #"(?<=[(\[⟨⌊⌈]) |(?<=[∂∇∀∃∄¬∠]) (?![×·])| (?=[)\],⟩⌋⌉])"#, with: "", options: .regularExpression)
+                    // A sign in front of a number, not between two.
+                    .replacingOccurrences(of: #"(^\s*|[(=,]\s*)([±∓]) "#, with: "$1$2", options: .regularExpression)
                     .trimmingCharacters(in: .whitespaces)
             }
             .filter { !$0.isEmpty }
@@ -242,6 +246,8 @@ nonisolated enum MathText {
         private var environments: [String] = []
         /// Whether there was a command it doesn't know.
         private(set) var metUnknown = false
+        /// Whether the command just read was the name of a function.
+        private var wroteName = false
 
         init(_ text: String) { source = Array(text) }
 
@@ -257,7 +263,12 @@ nonisolated enum MathText {
                 }
                 switch character {
                 case "\\":
-                    result += command()
+                    wroteName = false
+                    let written = command()
+                    // "n log n", not "nlog n".
+                    if wroteName, let last = result.last, last.isLetter || last.isNumber || last == ")" { result += " " }
+                    wroteName = false
+                    result += written
                 case "{":
                     result += argument()
                 case "}":
@@ -327,7 +338,8 @@ nonisolated enum MathText {
             let wanted = content.filter { $0 != " " }
             let written = wanted.compactMap { table[$0] }
             if written.count == wanted.count { return String(written) }
-            return content.count == 1 ? "\(mark)\(content)" : "\(mark)(\(content))"
+            if content.count == 1 { return "\(mark)\(content)" }
+            return "\(mark)(\(content))" + (next == "\\" ? " " : "")
         }
 
         private mutating func command() -> String {
@@ -372,11 +384,14 @@ nonisolated enum MathText {
             case "text", "textbf", "textit", "textrm", "textsf", "texttt", "mbox":
                 return rawArgument()
             case "mathrm", "mathbf", "mathit", "mathsf", "mathtt", "mathcal", "mathscr", "mathfrak",
-                 "boldsymbol", "bm", "boxed", "underbrace", "overbrace", "underline", "fbox", "phantom":
+                 "boldsymbol", "bm", "boxed", "underbrace", "overbrace", "underline", "fbox", "phantom",
+                 "cancel", "bcancel", "xcancel", "mathop", "mathrel", "mathbin", "mathord":
                 return argument()
             case "operatorname":
                 if next == "*" { index += 1 }
-                return spacedName(rawArgument())
+                let name = rawArgument()
+                wroteName = true
+                return spacedName(name)
             case "mathbb":
                 return String(rawArgument().map { MathText.blackboard[$0] ?? $0 })
             case "hat", "widehat", "bar", "overline", "vec", "overrightarrow", "tilde", "widetilde", "dot", "ddot":
@@ -390,6 +405,40 @@ nonisolated enum MathText {
             case "big", "Big", "bigg", "Bigg", "bigl", "bigr", "Bigl", "Bigr", "biggl", "biggr", "Biggl", "Biggr",
                  "displaystyle", "textstyle", "scriptstyle", "limits", "nolimits", "nonumber", "notag", "hline":
                 return ""
+            case "color", "textcolor":
+                _ = rawArgument()
+                return name == "color" ? "" : argument()
+            case "stackrel", "overset", "underset":
+                let mark = argument().trimmingCharacters(in: .whitespaces)
+                let base = argument()
+                if mark == "?", base.trimmingCharacters(in: .whitespaces) == "=" { return " ≟ " }
+                let written = MathText.scripted(mark, raised: name != "underset") ?? (name == "underset" ? "_(\(mark))" : "^(\(mark))")
+                // " → " keeps its spaces outside.
+                let end = base.lastIndex { $0 != " " }.map { base.index(after: $0) } ?? base.endIndex
+                return String(base[..<end]) + written + String(base[end...])
+            case "xrightarrow", "xleftarrow":
+                if next == "[" {
+                    index += 1
+                    _ = sequence(until: "]")
+                }
+                let over = argument().trimmingCharacters(in: .whitespaces)
+                if over.isEmpty { return name == "xrightarrow" ? " → " : " ← " }
+                return name == "xrightarrow" ? " –\(over)→ " : " ←\(over)– "
+            case "not":
+                // The stroke joins the sign before it: "=" becomes "≠".
+                let sign = argument().trimmingCharacters(in: .whitespaces)
+                return sign.isEmpty ? "" : " " + (sign + "\u{338}").precomposedStringWithCanonicalMapping + " "
+            case "ce":
+                return MathText.chemistry(rawArgument())
+            case "SI", "qty":
+                let amount = rawArgument()
+                return "\(amount) \(argument().trimmingCharacters(in: .whitespaces))"
+            case "num", "si", "unit":
+                return argument()
+            case "hspace", "vspace":
+                if next == "*" { index += 1 }
+                _ = rawArgument()
+                return " "
             case "label":
                 _ = rawArgument()
                 return ""
@@ -407,7 +456,10 @@ nonisolated enum MathText {
             case "pmod":
                 return " (mod \(argument()))"
             default:
-                if MathText.functions.contains(name) { return spacedName(name) }
+                if MathText.functions.contains(name) {
+                    wroteName = true
+                    return spacedName(name)
+                }
                 if let relation = MathText.relations[name] { return " \(relation) " }
                 if let symbol = MathText.symbols[name] { return symbol }
                 metUnknown = true
@@ -435,6 +487,40 @@ nonisolated enum MathText {
         let rest = text.drop { $0 == "√" }
         guard let first = rest.first, first.isLetter || first.isNumber else { return false }
         return rest.dropFirst().allSatisfy { scripts.contains($0) }
+    }
+
+    /// What's in `\ce{…}`: "H2SO4" is H₂SO₄, "SO4^2-" is SO₄²⁻ and "->" an
+    /// arrow.
+    static func chemistry(_ source: String) -> String {
+        var text = source
+        for (written, arrow) in [("<=>", " ⇌ "), ("<->", " ↔ "), ("->", " → "), ("<-", " ← ")] {
+            text = text.replacingOccurrences(of: written, with: arrow)
+        }
+        let characters = Array(text)
+        var result = ""
+        var index = 0
+        /// Whether a number here counts atoms, rather than molecules.
+        var followsElement = false
+        while index < characters.count {
+            let character = characters[index]
+            index += 1
+            if character == "^" {
+                while index < characters.count, "0123456789+-".contains(characters[index]) {
+                    result += scripted(String(characters[index]), raised: true) ?? ""
+                    index += 1
+                }
+            } else if character == "_" {
+                followsElement = true
+            } else if followsElement, character.isASCII, character.isNumber {
+                result += scripted(String(character), raised: false) ?? String(character)
+            } else if followsElement, "+-".contains(character), index == characters.count || characters[index] == " " {
+                result += scripted(String(character), raised: true) ?? String(character)
+            } else {
+                result.append(character)
+                followsElement = character.isLetter || character == ")" || character == "]"
+            }
+        }
+        return result
     }
 
     // MARK: - Characters

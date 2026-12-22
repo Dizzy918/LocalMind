@@ -125,6 +125,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- An answer that mentions the `<think>` tag in code is no longer cut off there
+- Formulas: chemistry (`\ce`), crossed-out and coloured terms, arrows with a label, `\not`, percentages and more are written out instead of shown as LaTeX
 - Copy as Plain Text, Siri and reading aloud leave out the backslashes Markdown uses (`snake\_case`), and write `&amp;` as "&"
 - Answers with a little HTML in them (`H<sub>2</sub>O`, `<br>`) show it formatted, not as tags
 - A saved email says which files were attached to it, so an answer doesn't guess at what was in them

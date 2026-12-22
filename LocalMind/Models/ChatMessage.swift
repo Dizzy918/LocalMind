@@ -336,7 +336,14 @@ nonisolated extension String {
         var answer = ""
         var reasoningParts: [String] = []
         var rest = self[...]
-        while let open = rest.range(of: "<think>") {
+        var searched = rest.startIndex
+        while let open = rest.range(of: "<think>", range: searched..<rest.endIndex) {
+            // An answer about the tag, in `code`: everything after it used
+            // to vanish into the reasoning.
+            if Self.endsInCode(answer + rest[rest.startIndex..<open.lowerBound]) {
+                searched = open.upperBound
+                continue
+            }
             answer += rest[rest.startIndex..<open.lowerBound]
             if let close = rest.range(of: "</think>", range: open.upperBound..<rest.endIndex) {
                 reasoningParts.append(String(rest[open.upperBound..<close.lowerBound]))
@@ -346,12 +353,18 @@ nonisolated extension String {
                 rest = rest[rest.endIndex...]
                 break
             }
+            searched = rest.startIndex
         }
         answer += rest
         let reasoning = reasoningParts.joined(separator: "\n\n")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return (reasoning.isEmpty ? nil : reasoning,
                 answer.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    /// Whether what follows `text` is inside a code span or block.
+    private nonisolated static func endsInCode(_ text: String) -> Bool {
+        text.hasSuffix("`") && !text.hasSuffix("```") || !(text.components(separatedBy: "```").count - 1).isMultiple(of: 2)
     }
 
     /// Some chat templates put the opening `<think>` in the prompt, so the
