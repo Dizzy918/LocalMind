@@ -29,6 +29,8 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
     var isRecording = false
     var audioLevel: Float = 0
     var transcribedText = ""
+    /// The recording's text so far, across the recognizer starting over.
+    @ObservationIgnored private var dictation = DictatedText()
     var isTranscriptionFinal = false
     var errorMessage: String?
 
@@ -279,6 +281,7 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
 
         isTranscriptionFinal = false
         transcribedText = ""
+        dictation = DictatedText()
         errorMessage = nil
         let recording = UUID()
         recordingID = recording
@@ -323,7 +326,8 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
                 let isFinal = result.isFinal
                 Task { @MainActor [weak self] in
                     guard let self, self.recordingID == recording else { return }
-                    self.transcribedText = text
+                    self.dictation.update(text, at: Date())
+                    if self.transcribedText != self.dictation.text { self.transcribedText = self.dictation.text }
                     if isFinal {
                         self.isTranscriptionFinal = true
                         self.cleanupAudioEngine()

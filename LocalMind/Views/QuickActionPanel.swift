@@ -261,26 +261,27 @@ struct QuickActionPanel: View {
                             inputText = "What are the key takeaways and action items from this conversation?"
                             processInput()
                         }
-                    } else {
-                        // Fallback actions if there's no chat history
-                        quickHint("Summarize copied text", icon: "doc.text") {
-                            if let clipboard = getClipboard() {
-                                inputText = "Summarize this: " + clipboard
-                                processInput()
-                            } else {
-                                notice = Self.nothingCopied
-                            }
+                    }
+                    // These went away for good after the first chat.
+                    quickHint("Summarize copied text", icon: "doc.on.clipboard") {
+                        if let clipboard = getClipboard() {
+                            inputText = "Summarize this: " + clipboard
+                            processInput()
+                        } else {
+                            notice = Self.nothingCopied
                         }
-                        
-                        quickHint("Fix clipboard grammar", icon: "text.badge.checkmark") {
-                            if let clipboard = getClipboard() {
-                                inputText = "Fix the grammar and spelling of this text: " + clipboard
-                                processInput()
-                            } else {
-                                notice = Self.nothingCopied
-                            }
+                    }
+
+                    quickHint("Fix copied text\u{2019}s grammar", icon: "text.badge.checkmark") {
+                        if let clipboard = getClipboard() {
+                            inputText = "Fix the grammar and spelling of this text: " + clipboard
+                            processInput()
+                        } else {
+                            notice = Self.nothingCopied
                         }
-                        
+                    }
+
+                    if recentConversation == nil {
                         quickHint("Draft a polite reply", icon: "envelope") {
                             inputText = "Draft a polite reply to this: "
                             isInputFocused = true
