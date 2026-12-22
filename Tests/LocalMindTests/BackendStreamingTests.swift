@@ -342,6 +342,25 @@ final class OllamaStreamingTests: XCTestCase {
         XCTAssertTrue(server.receivedBodies.last?.contains(#""tool_name":"weather""#) ?? false)
     }
 
+    func testWhatWasThoughtBeforeAToolCallGoesBackAsThinking() async throws {
+        server = try ScriptedHTTPServer(handler: { _, _, _ in
+            ScriptedHTTPServer.json(#"{"message":{"role":"assistant","content":"","thinking":"Look it up."},"done":true}"#)
+        })
+        try server.start()
+        let url = server.baseURL
+        let service = await MainActor.run { OllamaService(baseURL: url, model: "m") }
+        var call = ChatMessage(role: .assistant, content: "<think>Look it up.</think>")
+        call.toolCalls = [AIToolCall(id: "1", name: "weather", arguments: "{}")]
+        for messages in [hello, hello + [call]] {
+            for try await _ in service.streamChat(
+                messages: messages, systemPrompt: nil, modelOverride: nil, parameters: nil, tools: nil
+            ) {}
+        }
+        let body = try XCTUnwrap(server.receivedBodies.last)
+        XCTAssertTrue(body.contains(#""thinking":"Look it up.""#), body)
+        XCTAssertFalse(body.contains("<think>") || body.contains("u003c"), body)
+    }
+
     func testWhatAModelCanDoIsAskedOnce() async throws {
         server = try ScriptedHTTPServer(handler: { path, _, body in
             guard path == "/api/show" else {

@@ -458,6 +458,28 @@ final class OpenAIWireTests: XCTestCase {
         XCTAssertEqual(result.calls.map(\.name), ["lookup"])
     }
 
+    func testReasoningGoesBackInTheFieldItCameIn() async throws {
+        for field in ["reasoning", "reasoning_content"] {
+            let service = try startServer { _ in ScriptedHTTPServer.sse([
+                #"{"choices":[{"delta":{"\#(field)":"I should look it up."}}]}"#
+            ]) }
+            var call = ChatMessage(role: .assistant, content: "<think>I should look it up.</think>One moment.")
+            call.toolCalls = [AIToolCall(id: "c1", name: "lookup", arguments: "{}")]
+            let question = ChatMessage(role: .user, content: "go")
+            for messages in [[question], [question, call]] {
+                _ = try await collect(service.streamChat(
+                    messages: messages, systemPrompt: nil, modelOverride: nil, parameters: nil, tools: nil
+                ))
+            }
+            let body = try XCTUnwrap(server.receivedBodies.last)
+            let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any])
+            let sent = try XCTUnwrap((object["messages"] as? [[String: Any]])?.last)
+            XCTAssertEqual(sent[field] as? String, "I should look it up.")
+            XCTAssertEqual(sent["content"] as? String, "One moment.")
+            server.stop()
+        }
+    }
+
     func testOneShotGenerationReturnsTheAnswerOnly() async throws {
         // Titles are taken from the first line of a one-shot reply; with the
         // reasoning included that line was "<think>".

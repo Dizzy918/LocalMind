@@ -72,6 +72,13 @@ actor OllamaService: AIServiceProtocol {
     private var thinkingModels: Set<String> = []
     private func thinks(_ model: String) -> Bool { thinkingModels.contains(model) }
 
+    /// Models whose thinking has come in a field of its own. What they thought
+    /// before calling a tool goes back to them the same way: it used to go
+    /// back as "<think>" in the answer, which gpt-oss takes for words it said.
+    private var sendingThoughts: Set<String> = []
+    private func sendsThoughts(_ model: String) -> Bool { sendingThoughts.contains(model) }
+    private func noteThoughts(from model: String) { sendingThoughts.insert(model) }
+
     /// Models already asked about, by digest, whatever they said.
     private var askedAbout: Set<String> = []
 
@@ -166,6 +173,14 @@ actor OllamaService: AIServiceProtocol {
                     // reads a long prompt, which can take minutes on its own.
                     request.timeoutInterval = 300
 
+                    let actualModel: String
+                    if let modelOverride {
+                        actualModel = modelOverride
+                    } else {
+                        actualModel = await self.getModel()
+                    }
+                    let sendsThoughts = await self.sendsThoughts(actualModel)
+
                     var ollamaMessages: [[String: Any]] = []
 
                     if let systemPrompt {
@@ -189,6 +204,11 @@ actor OllamaService: AIServiceProtocol {
                         // takes arguments as a JSON object (not a string), so
                         // decode our stored string form back into one.
                         if let toolCalls = msg.toolCalls, !toolCalls.isEmpty {
+                            let split = msg.content.separatingThinkBlocks
+                            if sendsThoughts, let thought = split.reasoning {
+                                msgDict["thinking"] = thought
+                                msgDict["content"] = split.answer
+                            }
                             msgDict["tool_calls"] = toolCalls.map { call -> [String: Any] in
                                 let argsObject = call.arguments.data(using: .utf8)
                                     .flatMap { try? JSONSerialization.jsonObject(with: $0) } ?? [:]
@@ -207,12 +227,6 @@ actor OllamaService: AIServiceProtocol {
                         ollamaMessages.append(msgDict)
                     }
 
-                    let actualModel: String
-                    if let modelOverride {
-                        actualModel = modelOverride
-                    } else {
-                        actualModel = await self.getModel()
-                    }
                     await self.noteUse(of: actualModel)
 
                     var body: [String: Any] = [
@@ -297,6 +311,7 @@ actor OllamaService: AIServiceProtocol {
                     }
 
                     var reasoning = ReasoningTagger()
+                    var notedThoughts = sendsThoughts
 
                     for try await line in bytes.serverLines {
                         if Task.isCancelled { break }
@@ -321,6 +336,10 @@ actor OllamaService: AIServiceProtocol {
                             // reasoning in its own field.
                             let thought = reasoning.reasoning(message.thinking ?? "")
                             if !thought.isEmpty {
+                                if !notedThoughts {
+                                    notedThoughts = true
+                                    await self.noteThoughts(from: actualModel)
+                                }
                                 continuation.yield(.text(thought))
                             }
 

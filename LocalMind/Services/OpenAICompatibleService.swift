@@ -65,6 +65,13 @@ actor OpenAICompatibleService: AIServiceProtocol {
         listed.contains { ["llamacpp", "vllm"].contains($0.ownedBy) }
     }
 
+    /// The field the server sends a model's reasoning in, once it has: what
+    /// was thought before calling a tool goes back in the same one. It went
+    /// back as "<think>" in the answer, and DeepSeek's service turns away a
+    /// tool's result that comes without the reasoning that led to it.
+    private var reasoningField: String?
+    private func noteReasoningField(_ name: String) { reasoningField = name }
+
     private func streamUsageEnabled() -> Bool { requestsStreamUsage }
     private func disableStreamUsage() { requestsStreamUsage = false }
 
@@ -324,6 +331,7 @@ actor OpenAICompatibleService: AIServiceProtocol {
                     // reads a long prompt, which can take minutes on its own.
                     request.timeoutInterval = 300
 
+                    let reasoningField = await self.reasoningField
                     var apiMessages: [[String: Any]] = []
 
                     if let systemPrompt {
@@ -342,6 +350,11 @@ actor OpenAICompatibleService: AIServiceProtocol {
                         // An assistant turn that requested tools carries them so
                         // the follow-up round has coherent context.
                         if let toolCalls = msg.toolCalls, !toolCalls.isEmpty {
+                            let split = msg.content.separatingThinkBlocks
+                            if let reasoningField, let thought = split.reasoning {
+                                msgDict[reasoningField] = thought
+                                msgDict["content"] = split.answer
+                            }
                             msgDict["tool_calls"] = toolCalls.map { call in
                                 [
                                     "id": call.id,
@@ -487,6 +500,7 @@ actor OpenAICompatibleService: AIServiceProtocol {
                     // empty names and truncated JSON.
                     var assembler = OpenAIToolCallAssembler()
                     var reasoning = ReasoningTagger()
+                    var knownField = reasoningField
                     // What came outside any frame: the whole answer as one
                     // JSON document, from a server that doesn't stream. It
                     // used to be skipped, and the answer was blank.
@@ -539,6 +553,11 @@ actor OpenAICompatibleService: AIServiceProtocol {
                         // Reasoning split out by the server comes first.
                         let thought = reasoning.reasoning(delta.reasoningContent ?? delta.reasoning ?? "")
                         if !thought.isEmpty {
+                            let field = delta.reasoningContent?.isEmpty == false ? "reasoning_content" : "reasoning"
+                            if knownField != field {
+                                knownField = field
+                                await self.noteReasoningField(field)
+                            }
                             continuation.yield(.text(thought))
                         }
 

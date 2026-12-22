@@ -130,6 +130,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- When a thinking model uses a tool, what it thought before goes back to it as thinking, not as part of its answer.
 - Apple Intelligence fills in a tool's optional numbers, switches and nested details as what they are. Many servers write "may be left out" in a way that had them asked for as text.
 - Tools whose nested arguments are described by reference, as most Python and TypeScript servers do, are spelled out for the model. Local models were told such an argument takes anything, and called the tool with something it refused.
 - Checking that a hosted model service is still there no longer downloads its whole model list every ten seconds.
