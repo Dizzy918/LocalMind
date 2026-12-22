@@ -17,6 +17,8 @@ struct ProfileSettingsView: View {
     @State private var confirmingDeleteProfile = false
 
     @State private var personalContextDraft: String = ""
+    /// Whose Personal Context the draft is.
+    @State private var draftProfileID: UserProfile.ID?
     @State private var displayNameDraft: String = ""
     @State private var importerOpen = false
     @State private var saveStatus = ""
@@ -50,6 +52,12 @@ struct ProfileSettingsView: View {
         }
         .formStyle(.grouped)
         .onAppear { hydrate() }
+        // Leaving with edits not saved lost them without a word. Not another
+        // profile's, when it's the profile that changed.
+        .onDisappear {
+            guard isPersonalContextDirty, let draftProfileID, draftProfileID == profile?.id else { return }
+            profileStore.updateCurrentPersonalContext(personalContextDraft)
+        }
         .onChange(of: profileStore.currentProfileID) { _, _ in hydrate() }
         .sheet(isPresented: $importerOpen) {
             MemoryImporterSheet(profileStore: profileStore) { newContext in
@@ -71,6 +79,7 @@ struct ProfileSettingsView: View {
     }
 
     private func hydrate() {
+        draftProfileID = profile?.id
         personalContextDraft = profile?.personalContext ?? ""
         displayNameDraft = profile?.displayName ?? ""
     }
