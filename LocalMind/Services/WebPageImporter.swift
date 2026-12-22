@@ -54,11 +54,26 @@ nonisolated enum WebPageImporter {
     static func webAddress(from input: String) -> URL? {
         var text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !text.contains(where: \.isWhitespace) else { return nil }
-        if !text.contains("://") { text = "https://" + text }
+        if !text.contains("://") {
+            // "name@example.com" is someone's email, not a page.
+            guard !text.contains("@") else { return nil }
+            text = (isOnLocalNetwork(text) ? "http://" : "https://") + text
+        }
         guard let url = URL(string: text),
               let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
               let host = url.host, host.contains(".") || host == "localhost" else { return nil }
         return url
+    }
+
+    /// Whether an address typed without its scheme is on this Mac or the
+    /// network around it, where servers seldom have a certificate: https
+    /// was tried for "localhost:3000", and failed.
+    private static func isOnLocalNetwork(_ address: String) -> Bool {
+        let host = address.prefix { !":/?#".contains($0) }.lowercased()
+        if host == "localhost" || host.hasSuffix(".local") { return true }
+        let parts = host.split(separator: ".", omittingEmptySubsequences: false).map { UInt8($0) }
+        guard parts.count == 4, let first = parts[0], let second = parts[1], parts[2] != nil, parts[3] != nil else { return false }
+        return first == 127 || first == 10 || (first == 192 && second == 168) || (first == 172 && (16...31).contains(second))
     }
 
     /// Several addresses at once, separated by spaces, commas or new lines,

@@ -125,6 +125,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Ollama, LM Studio or a web page on another Mac in your network, at a `.local` name or a private address, is no longer at risk of being refused by macOS for not using https. Addresses on the internet still need https.
+- Adding a page from this Mac or your own network (`localhost:3000`, `192.168.1.20`) uses http when you leave it out, as those servers do
 - An answer that mentions the `<think>` tag in code is no longer cut off there
 - Formulas: chemistry (`\ce`), crossed-out and coloured terms, arrows with a label, `\not`, percentages and more are written out instead of shown as LaTeX
 - Copy as Plain Text, Siri and reading aloud leave out the backslashes Markdown uses (`snake\_case`), and write `&amp;` as "&"

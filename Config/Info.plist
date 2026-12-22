@@ -15,6 +15,16 @@
 			</array>
 		</dict>
 	</array>
+	<!-- Ollama, LM Studio or a page on another Mac at home is plain http at a
+	     .local name or a private address. macOS refuses those from an app
+	     that doesn't ask. Everything on the internet still has to be https. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>LocalMind connects to AI servers and pages on your own network when you give it their address.</string>
 	<!-- Sparkle auto-updates: the feed is the appcast attached to the latest
 	     GitHub release (a stable redirect URL). Update integrity: Developer ID
 	     code-signing chain plus an EdDSA signature on every appcast entry. The
