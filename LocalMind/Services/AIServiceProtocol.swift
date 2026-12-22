@@ -137,11 +137,16 @@ protocol AIServiceProtocol: Sendable {
     /// ahead of a question being typed. Fails without a word: the question
     /// will load it, and say what's wrong.
     func warmUp(model: String?, contextLength: Int?) async
+
+    /// Returns true once `model`, already asked something, is in memory;
+    /// false when the server doesn't say.
+    func waitUntilLoaded(model: String?, contextLength: Int?) async -> Bool
 }
 
 extension AIServiceProtocol {
     func offersTools(to model: String?) async -> Bool { true }
     func warmUp(model: String?, contextLength: Int?) async {}
+    func waitUntilLoaded(model: String?, contextLength: Int?) async -> Bool { false }
 }
 
 /// Token counts reported by the backend itself. Preferred over

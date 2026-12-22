@@ -495,8 +495,14 @@ actor OllamaService: AIServiceProtocol {
     /// Asked for no words, Ollama only loads the model. With the window the
     /// question will ask for: another size would load it twice.
     func warmUp(model: String?, contextLength: Int?) async {
+        _ = await waitUntilLoaded(model: model, contextLength: contextLength)
+    }
+
+    /// Ollama answers that once the model is loaded, at once if it is. Its
+    /// list of running models has one still loading in it too.
+    func waitUntilLoaded(model: String?, contextLength: Int?) async -> Bool {
         let model = model ?? selectedModel
-        guard !model.isEmpty, !OllamaModel.isCloudName(model) else { return }
+        guard !model.isEmpty, !OllamaModel.isCloudName(model) else { return false }
         noteUse(of: model)
         var body: [String: Any] = [
             "model": model,
@@ -510,7 +516,8 @@ actor OllamaService: AIServiceProtocol {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.timeoutInterval = 300
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
-        _ = try? await URLSession.shared.data(for: request)
+        let response = try? await URLSession.shared.data(for: request).1
+        return (response as? HTTPURLResponse)?.statusCode == 200
     }
 
     /// Asks Ollama to let go of the models this app loaded now, rather than

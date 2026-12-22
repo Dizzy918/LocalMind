@@ -303,6 +303,17 @@ actor OpenAICompatibleService: AIServiceProtocol {
         _ = try? await URLSession.shared.data(for: request)
     }
 
+    /// LM Studio's own listing says when it's done loading.
+    func waitUntilLoaded(model: String?, contextLength: Int?) async -> Bool {
+        let model = model ?? selectedModel
+        while !Task.isCancelled {
+            guard let entry = await lmStudioListing()?.first(where: { $0.id == model }), let state = entry.state else { return false }
+            if state == "loaded" { return true }
+            try? await Task.sleep(for: .seconds(1))
+        }
+        return false
+    }
+
     /// Loaded chat models first, tool-capable ones before those (the app's
     /// tools only work with them). Never an embedding model.
     nonisolated static func preferredChatModel(from models: [LMStudioModel]) -> String? {

@@ -89,6 +89,22 @@ final class ChatGenerationService {
         /// tools it has run — for when it's stopped or fails part-way. Tools
         /// run real programs, and stopping used to erase the record of them.
         var details = AnswerDetails()
+        /// The server asked and what it was asked with; nil while the
+        /// question is still being put together.
+        var asked: Asked?
+    }
+
+    struct Asked {
+        let service: any AIServiceProtocol
+        let model: String?
+        let contextLength: Int?
+    }
+
+    /// Returns true once the model writing the chat's answer is in memory,
+    /// false when that can't be told.
+    func waitUntilLoaded(_ conversationID: UUID) async -> Bool {
+        guard let asked = live[conversationID]?.asked else { return false }
+        return await asked.service.waitUntilLoaded(model: asked.model, contextLength: asked.contextLength)
     }
 
     /// In-flight generations by conversation ID. Empty entry = nothing running.
@@ -864,6 +880,9 @@ final class ChatGenerationService {
         if !retrievedSources.isEmpty { live[conversationID]?.details.sources = retrievedSources }
 
         let generationStart = Date()
+        live[conversationID]?.asked = Asked(
+            service: service, model: effectiveModel, contextLength: request.parameters.contextLength
+        )
 
         do {
             // Streams the answer and runs any MCP tools the model calls,

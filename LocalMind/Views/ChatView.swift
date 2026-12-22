@@ -3337,7 +3337,7 @@ private struct StreamingAnswerView: View {
                             Circle()
                                 .fill(AppTheme.Colors.accentPrimary.opacity(0.12))
                         }
-                    TypingIndicator()
+                    FirstWordWait(generationService: generationService, conversationID: conversationID)
                     Spacer()
                 }
             } else {

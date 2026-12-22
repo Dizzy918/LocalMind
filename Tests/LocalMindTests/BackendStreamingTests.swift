@@ -328,6 +328,16 @@ final class OllamaStreamingTests: XCTestCase {
         XCTAssertNil(sent["prompt"])
         XCTAssertNotNil(sent["keep_alive"])
         XCTAssertEqual((sent["options"] as? [String: Any])?["num_ctx"] as? Int, 8192)
+        let isLoaded = await service.waitUntilLoaded(model: nil, contextLength: 8192)
+        XCTAssertTrue(isLoaded)
+        let isCloudLoaded = await service.waitUntilLoaded(model: "gpt-oss:120b-cloud", contextLength: 8192)
+        XCTAssertFalse(isCloudLoaded, "nothing to tell about it")
+    }
+
+    func testWhatAnAnswerWaitsForIsSaidInWords() {
+        XCTAssertEqual(FirstWordWait.Stage.loading.text(model: "google/gemma-3-12b", seconds: 12), "Loading gemma-3-12b… 12 s")
+        XCTAssertEqual(FirstWordWait.Stage.waiting.text(model: nil, seconds: 75), "Waiting for the model… 1 min 15 s")
+        XCTAssertEqual(FirstWordWait.Stage.reading.text(model: "qwen3.5:9b", seconds: 4), "Reading your message… 4 s")
     }
 
     func testOnlyAModelLMStudioHasntLoadedIsAskedForAWord() async throws {
@@ -350,6 +360,10 @@ final class OllamaStreamingTests: XCTestCase {
         let asked = server.receivedBodies.filter { $0.contains("max_tokens") }
         XCTAssertEqual(asked.count, 1)
         XCTAssertTrue(asked.first?.contains("idle") == true)
+        let isReady = await service.waitUntilLoaded(model: nil, contextLength: nil)
+        XCTAssertTrue(isReady)
+        let isUnknownReady = await service.waitUntilLoaded(model: "elsewhere", contextLength: nil)
+        XCTAssertFalse(isUnknownReady)
     }
 
     func testAModelThatCantUseToolsAnswersWithoutThem() async throws {
