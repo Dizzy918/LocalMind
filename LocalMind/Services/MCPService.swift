@@ -544,7 +544,7 @@ final class MCPService {
                         enabledTools.append(MCPTool(
                             name: exposedName,
                             description: tool.description,
-                            inputSchema: tool.inputSchema
+                            inputSchema: AnyCodable(ToolSchema.inlined(tool.inputSchema.jsonValue))
                         ))
                     }
                 } catch {

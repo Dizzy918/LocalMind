@@ -130,6 +130,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Tools whose nested arguments are described by reference, as most Python and TypeScript servers do, are spelled out for the model. Local models were told such an argument takes anything, and called the tool with something it refused.
 - Checking that a hosted model service is still there no longer downloads its whole model list every ten seconds.
 - LocalMind no longer connects to a website running on this Mac because it answers on the port llama.cpp uses, and it says when a server is still loading its model.
 - Naming a chat, summaries and other short background answers no longer wait for a thinking model to think on llama.cpp and vLLM, as on Ollama.
