@@ -636,17 +636,19 @@ nonisolated struct OllamaModel: Identifiable, Decodable, Sendable {
     }
 
     private var families: Set<String> {
-        Set(((details?.families ?? []) + [details?.family].compactMap { $0 }).map { $0.lowercased() })
+        var names = details?.families ?? []
+        if let family = details?.family { names.append(family) }
+        return Set(names.map { $0.lowercased() })
     }
 
     /// What sets the model apart, as Ollama says it, for the models list.
     var abilities: [(icon: String, label: String)] {
         let listed = capabilities ?? []
-        return [
-            ("vision", "eye", "Reads pictures"),
-            ("tools", "wrench.and.screwdriver", "Uses tools"),
-            ("thinking", "brain", "Thinks before answering")
-        ].filter { listed.contains($0.0) }.map { (icon: $0.1, label: $0.2) }
+        var found: [(icon: String, label: String)] = []
+        if listed.contains("vision") { found.append((icon: "eye", label: "Reads pictures")) }
+        if listed.contains("tools") { found.append((icon: "wrench.and.screwdriver", label: "Uses tools")) }
+        if listed.contains("thinking") { found.append((icon: "brain", label: "Thinks before answering")) }
+        return found
     }
 
     /// Whether this model only makes embeddings and can't answer.

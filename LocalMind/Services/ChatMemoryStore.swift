@@ -294,14 +294,19 @@ final class ChatMemoryStore {
         // language were never recalled, or the wrong ones were.
         if Self.isInAnotherLanguage(query) {
             return await Task.detached(priority: .userInitiated) {
-                candidates
-                    .filter { $0.conversationID != conversationID }
-                    .filter { allowed?.contains($0.conversationID) ?? true }
-                    .map { (entry: $0, score: LexicalIndex.overlap(of: query, with: $0.text)) }
-                    .filter { $0.score >= 0.5 }
-                    .sorted { $0.score == $1.score ? $0.entry.updatedAt > $1.entry.updatedAt : $0.score > $1.score }
-                    .prefix(topK)
-                    .map { ChatMemoryHit(title: $0.entry.title, text: $0.entry.text, date: $0.entry.updatedAt) }
+                var scored: [(score: Double, hit: ChatMemoryHit)] = []
+                for entry in candidates where entry.conversationID != conversationID {
+                    if let allowed, !allowed.contains(entry.conversationID) { continue }
+                    let score = LexicalIndex.overlap(of: query, with: entry.text)
+                    guard score >= 0.5 else { continue }
+                    scored.append((score, ChatMemoryHit(title: entry.title, text: entry.text, date: entry.updatedAt)))
+                }
+                // Equally good matches: the newer one first.
+                scored.sort { first, second in
+                    if first.score != second.score { return first.score > second.score }
+                    return first.hit.date > second.hit.date
+                }
+                return scored.prefix(topK).map(\.hit)
             }.value
         }
         guard await provider.probe(), let queryVector = await provider.embed(query) else { return [] }
