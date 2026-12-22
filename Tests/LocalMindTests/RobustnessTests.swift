@@ -243,7 +243,7 @@ final class StoreRobustnessTests: XCTestCase {
         encoder.dateEncodingStrategy = .iso8601
         let data = try encoder.encode(convo)
 
-        XCTAssertNotNil(DataStore.decodeConversationExport(data))
+        XCTAssertNotNil(ExportedList<Conversation>(data))
         XCTAssertEqual(store.importConversations(from: data), 1)
         XCTAssertEqual(store.conversations.first { $0.id == convo.id }?.messages.first?.content, "hello")
     }
@@ -319,8 +319,8 @@ final class StoreRobustnessTests: XCTestCase {
     }
 
     func testDecodeRejectsNonExports() {
-        XCTAssertNil(DataStore.decodeConversationExport(Data("{\"a\":1}".utf8)))
-        XCTAssertEqual(DataStore.decodeConversationExport(Data("[]".utf8))?.count, 0)
+        XCTAssertNil(ExportedList<Conversation>(Data("{\"a\":1}".utf8)))
+        XCTAssertEqual(ExportedList<Conversation>(Data("[]".utf8))?.items.count, 0)
     }
 
     // MARK: - Deletion

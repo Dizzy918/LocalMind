@@ -743,14 +743,14 @@ struct SettingsView: View {
                 importStatus = "Couldn't open the file: \(error.localizedDescription)"
                 return
             }
-            guard DataStore.decodeConversationExport(data) != nil else {
+            guard let file = ExportedList<Conversation>(data) else {
                 importStatus = "Could not parse the file — is it a LocalMind export?"
                 return
             }
-            let count = dataStore.importConversations(from: data)
-            importStatus = count == 0
+            let count = dataStore.importConversations(file.items)
+            importStatus = (count == 0
                 ? "Nothing new — every conversation in this file is already here."
-                : "Imported \(count) conversation\(count == 1 ? "" : "s")."
+                : "Imported \(count) conversation\(count == 1 ? "" : "s").") + file.leftOut
         }
     }
 

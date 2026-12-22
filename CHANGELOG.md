@@ -125,6 +125,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Importing chats, agents or pipelines brings in everything that can be read and says how many entries could not. One damaged entry used to turn away the whole file.
 - Search in a library indexed with Ollama finds the right passages more often: `nomic-embed-text` expects to be told which text is a question and which is a passage, and wasn't. New libraries do this from the start, and "Rebuild index" moves an existing one over.
 - Ollama quitting partway through a switch of embedding model no longer deletes the documents the switch hadn't reached; the library stays as it was. A long document whose indexing was cut off the same way is no longer added in part.
 - Settings → Memory: "Forget everything" stays forgotten. The next launch used to remember all your past chats again. It also asks first.

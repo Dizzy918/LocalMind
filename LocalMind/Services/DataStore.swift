@@ -432,8 +432,11 @@ final class DataStore {
     /// is replaced only if the incoming `updatedAt` is newer.
     @discardableResult
     func importConversations(from data: Data) -> Int {
-        guard let imported = Self.decodeConversationExport(data) else { return 0 }
+        ExportedList<Conversation>(data).map { importConversations($0.items) } ?? 0
+    }
 
+    @discardableResult
+    func importConversations(_ imported: [Conversation]) -> Int {
         var added = 0
         let me = activeProfileID()
         for var incoming in imported {
@@ -475,20 +478,6 @@ final class DataStore {
             }
         }
         return added
-    }
-
-    /// Decodes a conversation export: an array (Export All) or a single chat
-    /// (the chat menu's JSON export), in either date format. The chat menu
-    /// writes ISO 8601 dates, which a plain decoder rejects, so its exports
-    /// could never be imported back. nil when the data isn't an export.
-    static func decodeConversationExport(_ data: Data) -> [Conversation]? {
-        let iso = JSONDecoder()
-        iso.dateDecodingStrategy = .iso8601
-        for decoder in [JSONDecoder(), iso] {
-            if let many = try? decoder.decode([Conversation].self, from: data) { return many }
-            if let one = try? decoder.decode(Conversation.self, from: data) { return [one] }
-        }
-        return nil
     }
 
     func deleteAllConversations() {
@@ -1172,26 +1161,11 @@ final class DataStore {
     /// Returns how many agents were added or updated.
     @discardableResult
     func importAgents(from data: Data) -> Int {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        var imported: [Agent] = []
-        if let many = try? decoder.decode([Agent].self, from: data) {
-            imported = many
-        } else if let one = try? decoder.decode(Agent.self, from: data) {
-            imported = [one]
-        } else {
-            // Fall back to the default date strategy so files produced by
-            // JSONEncoder() without ISO dates also import.
-            let plain = JSONDecoder()
-            if let many = try? plain.decode([Agent].self, from: data) {
-                imported = many
-            } else if let one = try? plain.decode(Agent.self, from: data) {
-                imported = [one]
-            } else {
-                return 0
-            }
-        }
+        ExportedList<Agent>(data).map { importAgents($0.items) } ?? 0
+    }
 
+    @discardableResult
+    func importAgents(_ imported: [Agent]) -> Int {
         for agent in imported {
             saveAgent(agent)
         }
@@ -1316,25 +1290,11 @@ final class DataStore {
     /// run with the default assistant until the agents are imported too.
     @discardableResult
     func importPipelines(from data: Data) -> Int {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        var imported: [AgentPipeline] = []
-        if let many = try? decoder.decode([AgentPipeline].self, from: data) {
-            imported = many
-        } else if let one = try? decoder.decode(AgentPipeline.self, from: data) {
-            imported = [one]
-        } else {
-            // Fall back to the default date strategy, mirroring importAgents.
-            let plain = JSONDecoder()
-            if let many = try? plain.decode([AgentPipeline].self, from: data) {
-                imported = many
-            } else if let one = try? plain.decode(AgentPipeline.self, from: data) {
-                imported = [one]
-            } else {
-                return 0
-            }
-        }
+        ExportedList<AgentPipeline>(data).map { importPipelines($0.items) } ?? 0
+    }
 
+    @discardableResult
+    func importPipelines(_ imported: [AgentPipeline]) -> Int {
         for pipeline in imported {
             savePipeline(pipeline)
         }

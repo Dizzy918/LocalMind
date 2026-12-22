@@ -401,10 +401,12 @@ struct AgentSettingsView: View {
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
             guard let data = contents(of: url) else { return }
-            let count = dataStore.importAgents(from: data)
-            showStatus(count > 0
-                ? "Imported \(count) agent\(count == 1 ? "" : "s")."
-                : "That file doesn't contain any agents.")
+            guard let file = ExportedList<Agent>(data), !file.items.isEmpty else {
+                showStatus("That file doesn't contain any agents.")
+                return
+            }
+            let count = dataStore.importAgents(file.items)
+            showStatus("Imported \(count) agent\(count == 1 ? "" : "s")." + file.leftOut)
         }
     }
 
@@ -426,10 +428,12 @@ struct AgentSettingsView: View {
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
             guard let data = contents(of: url) else { return }
-            let count = dataStore.importPipelines(from: data)
-            showStatus(count > 0
-                ? "Imported \(count) pipeline\(count == 1 ? "" : "s")."
-                : "That file doesn't contain any pipelines.")
+            guard let file = ExportedList<AgentPipeline>(data), !file.items.isEmpty else {
+                showStatus("That file doesn't contain any pipelines.")
+                return
+            }
+            let count = dataStore.importPipelines(file.items)
+            showStatus("Imported \(count) pipeline\(count == 1 ? "" : "s")." + file.leftOut)
         }
     }
 }
