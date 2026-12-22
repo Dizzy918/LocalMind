@@ -262,7 +262,8 @@ final class OllamaStreamingTests: XCTestCase {
                 : ScriptedHTTPServer.json(#"{"message":{"role":"assistant","content":"Hello"},"done":true}"#)
         })
         try server.start()
-        let service = OllamaService(baseURL: server.baseURL, model: "gemma3:4b")
+        let url = server.baseURL
+        let service = await MainActor.run { OllamaService(baseURL: url, model: "gemma3:4b") }
         let tool = AITool(id: "search", name: "search", description: "Searches", inputSchema: AnyCodable(["type": "object"]))
         for _ in 0..<2 {
             var text = ""
@@ -286,7 +287,8 @@ final class OllamaStreamingTests: XCTestCase {
             return ScriptedHTTPServer.json(#"{"message":{"role":"assistant","content":"Trip"},"done":true}"#)
         })
         try server.start()
-        let service = OllamaService(baseURL: server.baseURL, model: "qwen3:8b")
+        let url = server.baseURL
+        let service = await MainActor.run { OllamaService(baseURL: url, model: "qwen3:8b") }
         _ = await service.capabilities(of: ["qwen3:8b", "picky:1b"].map { OllamaModel(name: $0, size: nil, digest: nil) })
 
         let title = try await service.generateOnce(prompt: "Title?", systemPrompt: nil, modelOverride: nil, parameters: nil, tools: nil)
@@ -313,7 +315,9 @@ final class OllamaStreamingTests: XCTestCase {
         call.toolCalls = [AIToolCall(id: "1", name: "weather", arguments: "{}")]
         var result = ChatMessage(role: .tool, content: "Sunny")
         result.toolCallID = "1"
-        for try await _ in OllamaService(baseURL: server.baseURL, model: "m").streamChat(
+        let url = server.baseURL
+        let plain = await MainActor.run { OllamaService(baseURL: url, model: "m") }
+        for try await _ in plain.streamChat(
             messages: [ChatMessage(role: .user, content: "hi"), call, result],
             systemPrompt: nil, modelOverride: nil, parameters: nil, tools: nil
         ) {}
@@ -331,7 +335,8 @@ final class OllamaStreamingTests: XCTestCase {
                 : ScriptedHTTPServer.json(#"{"capabilities":["completion","vision"]}"#)
         })
         try server.start()
-        let service = OllamaService(baseURL: server.baseURL, model: "gemma3:4b")
+        let url = server.baseURL
+        let service = await MainActor.run { OllamaService(baseURL: url, model: "gemma3:4b") }
         let models = ["gemma3:4b", "nomic-embed-text:latest", "old:7b"].map { OllamaModel(name: $0, size: nil, digest: "d-\($0)") }
         let known = await service.capabilities(of: models)
         XCTAssertEqual(known, ["gemma3:4b": ["completion", "vision"], "nomic-embed-text:latest": ["embedding"]])

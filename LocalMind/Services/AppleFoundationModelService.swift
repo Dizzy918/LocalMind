@@ -181,7 +181,7 @@ final class AppleFoundationModelService: AIServiceProtocol, @unchecked Sendable 
     init() {}
 
     /// The on-device model's context window, prompt and answer together.
-    static let contextWindow = 4096
+    nonisolated static let contextWindow = 4096
 
     // MARK: - Availability
 

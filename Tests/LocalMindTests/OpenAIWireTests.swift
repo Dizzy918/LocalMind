@@ -303,7 +303,8 @@ final class OpenAIWireTests: XCTestCase {
                 : ScriptedHTTPServer.json(Self.wholeAnswer)
         })
         try server.start()
-        let service = OpenAICompatibleService(baseURL: server.baseURL, model: "test-model", displayName: "Scripted")
+        let url = server.baseURL
+        let service = await MainActor.run { OpenAICompatibleService(baseURL: url, model: "test-model", displayName: "Scripted") }
         let result = try await collect(service.streamChat(
             messages: [ChatMessage(role: .user, content: "hi")],
             systemPrompt: nil, modelOverride: nil, parameters: nil, tools: nil
@@ -318,7 +319,8 @@ final class OpenAIWireTests: XCTestCase {
                 : ScriptedHTTPServer.sse([#"{"choices":[{"delta":{"content":"fine"}}]}"#])
         })
         try server.start()
-        let service = OpenAICompatibleService(baseURL: server.baseURL, model: "test-model", displayName: "Scripted")
+        let url = server.baseURL
+        let service = await MainActor.run { OpenAICompatibleService(baseURL: url, model: "test-model", displayName: "Scripted") }
         let tool = AITool(id: "read", name: "read", description: "Read a file", inputSchema: AnyCodable(["type": "object"]))
         let result = try await collect(service.streamChat(
             messages: [ChatMessage(role: .user, content: "hi")],
