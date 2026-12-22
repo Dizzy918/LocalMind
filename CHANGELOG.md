@@ -132,6 +132,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- A fast model no longer has the whole answer drawn again for every word: new text is shown up to twenty times a second, which keeps long answers smooth.
 - Half an answer from a server that crashed part way no longer passes for a whole one: the chat says it was cut off and keeps what came.
 - The File menu listed Close twice, and the View menu had a second set of tab items that belong to macOS rather than to chats. File → Close All Windows (⌥⌘W) stays, and with tabs on ⇧⌘W closes the window.
 - The menu bar panel grows with an answer; it showed three lines of a long one.

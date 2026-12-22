@@ -98,6 +98,8 @@ final class ChatGenerationService {
     /// which only ask whether a chat is answering, were drawn again with
     /// every word of every answer.
     private(set) var liveText: [UUID: String] = [:]
+    /// What feeds `liveText`, a batch at a time.
+    @ObservationIgnored private var pacers: [UUID: TextPacer] = [:]
 
     /// Conversations whose generation finished while the user was elsewhere.
     /// The sidebar shows these with an unread dot; ChatView clears its own
@@ -178,6 +180,7 @@ final class ChatGenerationService {
     private func endLive(_ conversationID: UUID) {
         live[conversationID] = nil
         liveText[conversationID] = nil
+        pacers.removeValue(forKey: conversationID)?.discard()
     }
 
     func isStreaming(_ conversationID: UUID) -> Bool {
@@ -264,6 +267,10 @@ final class ChatGenerationService {
         }
         live[conversationID] = LiveGeneration()
         liveText[conversationID] = ""
+        pacers.removeValue(forKey: conversationID)?.discard()
+        pacers[conversationID] = TextPacer { [weak self] text in
+            self?.liveText[conversationID]? += text
+        }
         let runID = UUID()
         runIDs[conversationID] = runID
         tasks[conversationID] = Task {
@@ -287,6 +294,7 @@ final class ChatGenerationService {
         tasks[conversationID]?.cancel()
         tasks[conversationID] = nil
         runIDs[conversationID] = nil
+        pacers[conversationID]?.flush()
 
         if let state = live[conversationID],
            case let split = (liveText[conversationID] ?? "").separatingThinkBlocks, !split.answer.isEmpty,
@@ -763,9 +771,8 @@ final class ChatGenerationService {
                     self.live[conversationID]?.details.toolRuns = earlier + runs
                 },
                 onDelta: { delta in
-                    if self.live[conversationID] != nil {
-                        self.liveText[conversationID, default: ""] += delta
-                    }
+                    // Nor are its last words the new one's.
+                    if !Task.isCancelled { self.pacers[conversationID]?.add(delta) }
                 }
             )
             // The persisted answer excludes the live tool markers — the
@@ -861,6 +868,7 @@ final class ChatGenerationService {
                 }
                 // What it had written before the connection dropped is kept as
                 // the version before the failure; it used to vanish with it.
+                pacers[conversationID]?.flush()
                 let details = live[conversationID]?.details ?? AnswerDetails()
                 let split = (liveText[conversationID] ?? "").separatingThinkBlocks
                 let written = Self.withoutToolMarkers(split.answer)

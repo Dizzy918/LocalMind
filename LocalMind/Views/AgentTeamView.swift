@@ -52,6 +52,7 @@ struct AgentTeamView: View {
     @State private var synthesisText = ""
     @State private var isSynthesizing = false
     @State private var synthesisTask: Task<Void, Never>?
+    @State private var synthesisPacer: TextPacer?
 
     // Debate: 1 = first answers, 2+ = revision rounds where each agent has
     // seen (and argued against) the others' previous answers.
@@ -59,6 +60,7 @@ struct AgentTeamView: View {
     @State private var verdictText = ""
     @State private var isJudging = false
     @State private var judgeTask: Task<Void, Never>?
+    @State private var judgePacer: TextPacer?
 
     @State private var confirmingClose = false
     @FocusState private var promptFocused: Bool
@@ -538,10 +540,12 @@ struct AgentTeamView: View {
         // into the cleared panels.
         synthesisTask?.cancel()
         synthesisTask = nil
+        synthesisPacer?.flush()
         isSynthesizing = false
         synthesisText = ""
         judgeTask?.cancel()
         judgeTask = nil
+        judgePacer?.flush()
         isJudging = false
         verdictText = ""
 
@@ -640,6 +644,9 @@ struct AgentTeamView: View {
             let model = aiManager.model(for: agent, on: service)
             details.modelUsed = model ?? aiManager.defaultModelLabel(for: service.backend)
             let started = Date()
+            let pacer = TextPacer { text in
+                if runs[agent.id]?.id == runID { runs[agent.id]?.text += text }
+            }
 
             do {
                 // Streams the answer and runs any tools the agent calls,
@@ -655,10 +662,9 @@ struct AgentTeamView: View {
                     // What a tool returns is cut to fit, as in a chat.
                     serverWindow: await aiManager.loadedWindow(of: model, on: service),
                     shouldContinue: { !Task.isCancelled },
-                    onDelta: { delta in
-                        if runs[agent.id]?.id == runID { runs[agent.id]?.text += delta }
-                    }
+                    onDelta: { pacer.add($0) }
                 )
+                pacer.flush()
                 if !Task.isCancelled, runs[agent.id]?.id == runID {
                     let parts = outcome.text.separatingThinkBlocks
                     let seconds = Date().timeIntervalSince(started)
@@ -682,6 +688,7 @@ struct AgentTeamView: View {
                     }
                 }
             } catch {
+                pacer.flush()
                 if !Task.isCancelled, runs[agent.id]?.id == runID {
                     runs[agent.id]?.error = AIServiceError.message(for: error)
                 }
@@ -731,6 +738,8 @@ struct AgentTeamView: View {
         the call in under 100 words, noting anything the winner still got wrong.
         """
 
+        let pacer = TextPacer { verdictText += $0 }
+        judgePacer = pacer
         judgeTask = Task {
             aiManager.beginRequest()
             defer { aiManager.endRequest() }
@@ -743,16 +752,17 @@ struct AgentTeamView: View {
                     tools: nil
                 ) {
                     if Task.isCancelled { break }
-                    if case .text(let text) = chunk { verdictText += text }
+                    if case .text(let text) = chunk { pacer.add(text) }
                 }
             } catch {
                 if !Task.isCancelled {
-                    verdictText += "\n\n⚠️ \(AIServiceError.message(for: error))"
+                    pacer.add("\n\n⚠️ \(AIServiceError.message(for: error))")
                 }
             }
             // Cancelled: cancelAll has reset the state, and a new verdict may
             // already be streaming — this tail mustn't touch it.
             guard !Task.isCancelled else { return }
+            pacer.flush()
             verdictText = Self.finished(verdictText)
             isJudging = false
         }
@@ -772,9 +782,11 @@ struct AgentTeamView: View {
         runTasks = [:]
         synthesisTask?.cancel()
         synthesisTask = nil
+        synthesisPacer?.flush()
         isSynthesizing = false
         judgeTask?.cancel()
         judgeTask = nil
+        judgePacer?.flush()
         isJudging = false
         for id in runs.keys { runs[id]?.isStreaming = false }
     }
@@ -799,6 +811,8 @@ struct AgentTeamView: View {
         \(answers.joined(separator: "\n\n"))
         """
 
+        let pacer = TextPacer { synthesisText += $0 }
+        synthesisPacer = pacer
         synthesisTask = Task {
             aiManager.beginRequest()
             defer { aiManager.endRequest() }
@@ -811,14 +825,15 @@ struct AgentTeamView: View {
                     tools: nil
                 ) {
                     if Task.isCancelled { break }
-                    if case .text(let text) = chunk { synthesisText += text }
+                    if case .text(let text) = chunk { pacer.add(text) }
                 }
             } catch {
                 if !Task.isCancelled {
-                    synthesisText += "\n\n⚠️ \(AIServiceError.message(for: error))"
+                    pacer.add("\n\n⚠️ \(AIServiceError.message(for: error))")
                 }
             }
             guard !Task.isCancelled else { return }
+            pacer.flush()
             synthesisText = Self.finished(synthesisText)
             isSynthesizing = false
         }

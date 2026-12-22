@@ -2967,6 +2967,7 @@ struct ModelCompareView: View {
     @State private var didFail = false
     @State private var altDetails = AnswerDetails()
     @State private var genTask: Task<Void, Never>?
+    @State private var altPacer: TextPacer?
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.md) {
@@ -3065,7 +3066,10 @@ struct ModelCompareView: View {
 
     private func generate() {
         genTask?.cancel()
+        altPacer?.discard()
         altContent = ""
+        let pacer = TextPacer { altContent += $0 }
+        altPacer = pacer
         isGenerating = true
         didFinish = false
         didFail = false
@@ -3095,14 +3099,15 @@ struct ModelCompareView: View {
                     tools: nil
                 ) {
                     if Task.isCancelled { break }
-                    if case .text(let text) = chunk { altContent += text }
+                    if case .text(let text) = chunk { pacer.add(text) }
                 }
             } catch {
                 if Task.isCancelled { return }
-                altContent += "\n\n⚠️ \(AIServiceError.message(for: error))"
+                pacer.add("\n\n⚠️ \(AIServiceError.message(for: error))")
                 didFail = true
             }
             if Task.isCancelled { return }
+            pacer.flush()
             isGenerating = false
             didFinish = true
         }

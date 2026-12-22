@@ -542,6 +542,9 @@ struct PipelineRunnerView: View {
                 )
                 stepInputs[index] = userContent
                 let started = Date()
+                let pacer = TextPacer { text in
+                    if activeRunID == runID { stepOutputs[index] += text }
+                }
 
                 let parameters: AIParameters = {
                     var params = aiManager.aiParameters
@@ -565,10 +568,9 @@ struct PipelineRunnerView: View {
                         tools: aiManager.tools(for: agent),
                         serverWindow: loadedWindow,
                         shouldContinue: { !Task.isCancelled },
-                        onDelta: { delta in
-                            if activeRunID == runID { stepOutputs[index] += delta }
-                        }
+                        onDelta: { pacer.add($0) }
                     )
+                    pacer.flush()
                     // Stopped mid-step: that's the user's doing, not an empty step.
                     if Task.isCancelled || activeRunID != runID { break }
                     // Keep the clean text for the next step; the markers the
@@ -588,6 +590,7 @@ struct PipelineRunnerView: View {
                         )
                     )
                 } catch {
+                    pacer.flush()
                     if !Task.isCancelled, activeRunID == runID {
                         runError = AIServiceError.message(for: error)
                     }
