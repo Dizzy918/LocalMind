@@ -114,7 +114,7 @@ struct UsageInsightsView: View {
             if let busiest = insights.busiestDay {
                 statTile("Busiest day",
                          value: busiest.day.formatted(date: .abbreviated, time: .omitted),
-                         footnote: "\(busiest.messages) messages")
+                         footnote: busiest.messages == 1 ? "1 message" : "\(busiest.messages) messages")
             }
         }
     }

@@ -40,7 +40,7 @@ final class ModelPullModel {
         refresh: @escaping @MainActor () async -> Void,
         onFinished: @escaping @MainActor () -> Void
     ) -> Bool {
-        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = Self.modelName(from: name)
         guard !name.isEmpty, !isPulling else { return false }
         modelName = name
         isPulling = true
@@ -87,6 +87,31 @@ final class ModelPullModel {
         pullID = nil
         isPulling = false
         status = ""
+    }
+
+    /// The model named by what was pasted: its name, the command a web page
+    /// gives for it ("ollama run qwen3:8b"), or its page's address on
+    /// ollama.com or Hugging Face. Only a bare name used to work.
+    nonisolated static func modelName(from input: String) -> String {
+        var words = input.split(whereSeparator: \.isWhitespace).map(String.init)
+        if words.first == "$" { words.removeFirst() }
+        if words.count > 2, words[0] == "ollama", ["run", "pull"].contains(words[1]) {
+            return words.dropFirst(2).first { !$0.hasPrefix("-") } ?? ""
+        }
+        let name = words.joined(separator: " ")
+        guard let url = URL(string: name), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              let host = url.host()?.lowercased() else { return name }
+        let path = url.path().split(separator: "/").map(String.init)
+        switch host {
+        case "ollama.com", "www.ollama.com":
+            guard path.count > 1 else { return name }
+            // ollama.com/library/qwen3, or ollama.com/someone/model.
+            return path[0] == "library" ? path[1] : path[0] + "/" + path[1]
+        case "huggingface.co", "www.huggingface.co", "hf.co":
+            return path.count > 1 ? "hf.co/" + path[0] + "/" + path[1] : name
+        default:
+            return name
+        }
     }
 
     nonisolated static func gigabytes(_ bytes: Int64) -> String {

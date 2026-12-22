@@ -117,6 +117,9 @@ struct SettingsView: View {
             }
             
             UsageInsightsView(dataStore: dataStore)
+                // Starts over for the next person: left open, it went on
+                // showing the last one's numbers.
+                .id(profileStore.currentProfile?.id)
                 .tabItem { Label(SettingsTab.usage.rawValue, systemImage: SettingsTab.usage.icon) }
                 .tag(SettingsTab.usage)
 

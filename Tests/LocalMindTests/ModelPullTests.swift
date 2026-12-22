@@ -69,6 +69,23 @@ final class ModelPullTests: XCTestCase {
         XCTAssertNil(model.errorMessage)
     }
 
+    func testAPastedCommandOrPageNamesItsModel() {
+        let cases = [
+            " qwen3:8b\n": "qwen3:8b",
+            "ollama run qwen3:8b": "qwen3:8b",
+            "$ ollama pull --insecure llama3.2 ": "llama3.2",
+            "ollama": "ollama",
+            "https://ollama.com/library/gemma3:4b": "gemma3:4b",
+            "https://ollama.com/library/qwen3/tags": "qwen3",
+            "https://ollama.com/someone/model": "someone/model",
+            "https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF?library=ollama": "hf.co/bartowski/Llama-3.2-3B-Instruct-GGUF",
+            "hf.co/bartowski/Llama-3.2-3B-Instruct-GGUF:Q8_0": "hf.co/bartowski/Llama-3.2-3B-Instruct-GGUF:Q8_0",
+        ]
+        for (pasted, name) in cases {
+            XCTAssertEqual(ModelPullModel.modelName(from: pasted), name)
+        }
+    }
+
     func testABlankNameStartsNothing() {
         let model = ModelPullModel()
         XCTAssertFalse(model.start("  ", pull: { _ in Progress.makeStream().stream }, refresh: {}, onFinished: {}))

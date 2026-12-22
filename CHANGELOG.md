@@ -123,6 +123,10 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Settings → Usage left open while switching profiles showed the last profile's numbers
+- Settings → Providers → Pull takes what you paste: `ollama run qwen3:8b`, or a model's page on ollama.com or Hugging Face
+- Focus Timer: when the model couldn't suggest a goal, a canned one was shown as its suggestion; it says why instead
+- The menu bar panel's Copy no longer includes a reasoning model's thinking or the note a stopped answer ends with
 - Duplicating an agent twice gives the copies different names, and an agent or pipeline file that can't be opened says why
 - Long answers in an Agent Team debate, verdict or synthesis, and long drafts between pipeline steps, are cut to fit the model, which used to lose the question instead
 - Personal Context edits are kept when Settings moves to another tab before Save is clicked

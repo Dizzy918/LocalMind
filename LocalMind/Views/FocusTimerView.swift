@@ -17,6 +17,9 @@ struct FocusTimerView: View {
 
     @State private var customMinutes: Int = 25
     @State private var aiGoal = ""
+    /// Why there's no suggestion. A canned goal used to stand in for one,
+    /// under "AI Suggestion".
+    @State private var goalNotice: String?
     @State private var isGeneratingGoal = false
     @State private var goalContext = ""
 
@@ -252,7 +255,14 @@ struct FocusTimerView: View {
                     .lineLimit(2...4)
                     .disabled(timerActive)
                 
-                if !aiGoal.isEmpty {
+                if let goalNotice {
+                    Label(goalNotice, systemImage: "exclamationmark.triangle")
+                        .font(AppTheme.Typography.caption)
+                        .foregroundStyle(AppTheme.Colors.accentOrange)
+                }
+
+                // Not once the clock runs: the session has its goal by then.
+                if !aiGoal.isEmpty, !timerActive {
                     VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
                         Text("AI Suggestion:")
                             .font(AppTheme.Typography.captionSecondary)
@@ -356,6 +366,7 @@ struct FocusTimerView: View {
         
         isGeneratingGoal = true
         aiGoal = ""
+        goalNotice = nil
         
         Task {
             aiManager.beginRequest()
@@ -376,9 +387,10 @@ struct FocusTimerView: View {
                     tools: nil
                 )
                 // Reasoning models think out loud first; keep only the goal.
-                aiGoal = FocusSession.cleanedGoal(from: reply) ?? "Focus deeply on your most important task."
+                aiGoal = FocusSession.cleanedGoal(from: reply) ?? ""
+                if aiGoal.isEmpty { goalNotice = "The model had no suggestion. Try again, or say what you're working on." }
             } catch {
-                aiGoal = "Focus deeply on your most important task."
+                goalNotice = "No suggestion: \(error.localizedDescription)"
             }
             
             isGeneratingGoal = false

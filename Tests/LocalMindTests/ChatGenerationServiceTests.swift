@@ -626,6 +626,8 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertEqual(QuickActionPanel.lastReply(in: chat), "You: Hi\n\n(No answer yet)")
         chat.messages.append(ChatMessage(role: .assistant, content: "Hello"))
         XCTAssertEqual(QuickActionPanel.lastReply(in: chat), "Hello")
+        chat.messages.append(ChatMessage(role: .assistant, content: "<think>Hm.</think>Hi again"))
+        XCTAssertEqual(QuickActionPanel.lastReply(in: chat), "Hi again")
         XCTAssertEqual(QuickActionPanel.lastReply(in: Conversation()), "")
     }
 

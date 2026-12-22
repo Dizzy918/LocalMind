@@ -77,7 +77,14 @@ struct QuickActionPanel: View {
     /// waiting for one.
     static func lastReply(in conversation: Conversation) -> String {
         guard let last = conversation.messages.last else { return "" }
-        return last.role == .user ? "You: \(last.content)\n\n(No answer yet)" : last.content
+        return last.role == .user ? "You: \(last.content)\n\n(No answer yet)" : last.content.strippingThinkBlocks
+    }
+
+    /// The answer as Copy takes it, without a stopped answer's note, which
+    /// used to be pasted along with it.
+    private var copiedResult: String {
+        guard notice == nil, let last = currentConversation?.messages.last, last.role == .assistant else { return displayedResult }
+        return ConversationExport.copiedText(of: last).strippingThinkBlocks
     }
 
     var body: some View {
@@ -162,9 +169,9 @@ struct QuickActionPanel: View {
                             Button {
                                 #if os(macOS)
                                 NSPasteboard.general.clearContents()
-                                NSPasteboard.general.setString(displayedResult, forType: .string)
+                                NSPasteboard.general.setString(copiedResult, forType: .string)
                                 #else
-                                UIPasteboard.general.string = displayedResult
+                                UIPasteboard.general.string = copiedResult
                                 #endif
                                 
                                 showCopied = true
@@ -185,7 +192,7 @@ struct QuickActionPanel: View {
                                 Button("Copy as Plain Text") {
                                     NSPasteboard.general.clearContents()
                                     NSPasteboard.general.setString(
-                                        MarkdownPlainText.convert(displayedResult), forType: .string)
+                                        MarkdownPlainText.convert(copiedResult), forType: .string)
                                 }
                             }
                         }
