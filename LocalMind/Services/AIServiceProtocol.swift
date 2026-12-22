@@ -132,10 +132,16 @@ protocol AIServiceProtocol: Sendable {
     /// Whether tools offered to `model` (nil: the selected one) are passed
     /// on. False once the server has refused them for it.
     func offersTools(to model: String?) async -> Bool
+
+    /// Has the server load `model` (nil: the selected one) into memory now,
+    /// ahead of a question being typed. Fails without a word: the question
+    /// will load it, and say what's wrong.
+    func warmUp(model: String?, contextLength: Int?) async
 }
 
 extension AIServiceProtocol {
     func offersTools(to model: String?) async -> Bool { true }
+    func warmUp(model: String?, contextLength: Int?) async {}
 }
 
 /// Token counts reported by the backend itself. Preferred over

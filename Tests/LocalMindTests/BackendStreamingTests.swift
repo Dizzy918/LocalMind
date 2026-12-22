@@ -318,6 +318,40 @@ final class OllamaStreamingTests: XCTestCase {
         XCTAssertEqual(text, "Hello")
     }
 
+    func testWarmingUpLoadsTheModelWithoutAskingItAnything() async throws {
+        let service = try startServer(lines: [#"{"done":true,"done_reason":"load"}"#])
+        await service.warmUp(model: nil, contextLength: 8192)
+        await service.warmUp(model: "gpt-oss:120b-cloud", contextLength: 8192)
+        XCTAssertEqual(server.receivedBodies.count, 1, "a cloud model has nothing to load")
+        let sent = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(server.receivedBodies[0].utf8)) as? [String: Any])
+        XCTAssertEqual(sent["model"] as? String, "test-model")
+        XCTAssertNil(sent["prompt"])
+        XCTAssertNotNil(sent["keep_alive"])
+        XCTAssertEqual((sent["options"] as? [String: Any])?["num_ctx"] as? Int, 8192)
+    }
+
+    func testOnlyAModelLMStudioHasntLoadedIsAskedForAWord() async throws {
+        server = try ScriptedHTTPServer(handler: { path, _, _ in
+            switch path {
+            case "/api/v0/models":
+                return ScriptedHTTPServer.json(#"{"data":[{"id":"idle","type":"llm","state":"not-loaded"},{"id":"ready","type":"llm","state":"loaded"}]}"#)
+            case "/v1/chat/completions":
+                return ScriptedHTTPServer.json(#"{"choices":[]}"#)
+            default:
+                return ScriptedHTTPServer.json(#"{"error":"no route"}"#, status: 404)
+            }
+        })
+        try server.start()
+        let url = server.baseURL
+        let service = await MainActor.run { OpenAICompatibleService(baseURL: url, model: "ready", displayName: "LM Studio") }
+        await service.warmUp(model: nil, contextLength: nil)
+        XCTAssertFalse(server.receivedBodies.contains { $0.contains("max_tokens") }, "it's in memory already")
+        await service.warmUp(model: "idle", contextLength: nil)
+        let asked = server.receivedBodies.filter { $0.contains("max_tokens") }
+        XCTAssertEqual(asked.count, 1)
+        XCTAssertTrue(asked.first?.contains("idle") == true)
+    }
+
     func testAModelThatCantUseToolsAnswersWithoutThem() async throws {
         server = try ScriptedHTTPServer(handler: { _, _, body in
             body.contains("\"tools\"")

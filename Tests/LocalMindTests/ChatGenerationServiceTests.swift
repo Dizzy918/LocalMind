@@ -69,6 +69,14 @@ final class MockAIService: AIServiceProtocol, @unchecked Sendable {
 
     func checkAvailability() async -> Bool { true }
 
+    private var _warmUps: [Int?] = []
+    /// The context window each warm-up asked for.
+    var warmUps: [Int?] { lock.withLock { _warmUps } }
+
+    func warmUp(model: String?, contextLength: Int?) async {
+        lock.withLock { _warmUps.append(contextLength) }
+    }
+
     func streamChat(messages: [ChatMessage], systemPrompt: String?, modelOverride: String?, parameters: AIParameters?, tools: [AITool]?) -> AsyncThrowingStream<AIStreamChunk, Error> {
         lock.lock()
         _streamCalls.append(StreamCall(
@@ -163,6 +171,32 @@ final class ChatGenerationServiceTests: XCTestCase {
         generationService = nil
         mock = nil
         super.tearDown()
+    }
+
+    // MARK: Getting the model ready
+
+    private func waitForWarmUps(_ count: Int) async {
+        for _ in 0..<200 where mock.warmUps.count < count { try? await Task.sleep(nanoseconds: 10_000_000) }
+    }
+
+    func testTypingLoadsTheModelOnceInAWhile() async {
+        let conversation = makeConversation()
+        let start = Date()
+        for second in 0..<5 {
+            generationService.warmUp(for: conversation, at: start.addingTimeInterval(Double(second)), memoryIsShort: false)
+        }
+        await waitForWarmUps(1)
+        generationService.warmUp(for: conversation, at: start.addingTimeInterval(300), memoryIsShort: false)
+        await waitForWarmUps(2)
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(mock.warmUps.count, 2, "not once per key pressed")
+        XCTAssertEqual(mock.warmUps.first, aiManager.aiParameters.contextLength, "another window would load it twice")
+    }
+
+    func testNothingIsLoadedWhenMemoryIsShort() async {
+        generationService.warmUp(for: makeConversation(), memoryIsShort: true)
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertTrue(mock.warmUps.isEmpty)
     }
 
     // MARK: Helpers

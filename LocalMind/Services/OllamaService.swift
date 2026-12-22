@@ -492,6 +492,27 @@ actor OllamaService: AIServiceProtocol {
         modelsUsed.insert(model)
     }
 
+    /// Asked for no words, Ollama only loads the model. With the window the
+    /// question will ask for: another size would load it twice.
+    func warmUp(model: String?, contextLength: Int?) async {
+        let model = model ?? selectedModel
+        guard !model.isEmpty, !OllamaModel.isCloudName(model) else { return }
+        noteUse(of: model)
+        var body: [String: Any] = [
+            "model": model,
+            "keep_alive": OllamaKeepAlive.value(from: UserDefaults.standard.string(forKey: OllamaKeepAlive.storageKey))
+        ]
+        if let contextLength {
+            body["options"] = ["num_ctx": self.contextLength(of: model, requested: contextLength)]
+        }
+        var request = URLRequest(url: baseURL.appendingPathComponent("api/generate"))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.timeoutInterval = 300
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        _ = try? await URLSession.shared.data(for: request)
+    }
+
     /// Asks Ollama to let go of the models this app loaded now, rather than
     /// when their keep-alive runs out. A model still answering is freed once
     /// it's done; the next message loads it again.

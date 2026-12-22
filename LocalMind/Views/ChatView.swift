@@ -327,6 +327,7 @@ struct ChatView: View {
         }
         .onChange(of: inputText) { _, newValue in
             slashChoice = 0
+            if !newValue.isEmpty { generationService.warmUp(for: conversation) }
             // Capture the conversation id NOW, not inside the task. If the
             // user switches chats within the 2s debounce window, the binding
             // will resolve to a different conversation by the time the task

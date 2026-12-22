@@ -142,6 +142,9 @@ struct QuickActionPanel: View {
                     .font(AppTheme.Typography.body)
                     .foregroundStyle(AppTheme.Colors.textPrimary)
                     .focused($isInputFocused)
+                    .onChange(of: inputText.isEmpty) { _, isEmpty in
+                        if !isEmpty { generationService.warmUp(for: currentConversation ?? Conversation(toolType: .chat)) }
+                    }
                     .onSubmit {
                         guard !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
                         processInput()

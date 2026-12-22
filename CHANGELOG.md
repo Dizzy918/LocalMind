@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- The model starts loading when you start typing, in the main window, the Bubble and the menu bar panel, so the first answer comes sooner. Works with Ollama and LM Studio; skipped while another answer is being written or memory is short.
 - Start LM Studio from LocalMind, its local server included, with one click; opening it used to leave the server off. First-run setup offers it too, instead of asking for Ollama as well.
 - Open files and folders with LocalMind from the Finder (right-click → Open With) or by dropping them on its Dock icon: they go in a new chat.
 - Voice Mode and Auto-read start with an answer’s first sentence, while the rest is still being written.

@@ -286,6 +286,23 @@ actor OpenAICompatibleService: AIServiceProtocol {
     /// The one of those that answered.
     private var nativeListingPath: String?
 
+    /// LM Studio loads a model when it's first asked something, so it's asked
+    /// for a single word. Only when LM Studio says the model is there and not
+    /// loaded: other servers have theirs ready, or charge for each word.
+    func warmUp(model: String?, contextLength: Int?) async {
+        let model = model ?? selectedModel
+        guard let listing = await lmStudioListing(),
+              listing.contains(where: { $0.id == model && $0.state == "not-loaded" }) else { return }
+        var request = Self.request("v1/chat/completions", baseURL: baseURL, apiKey: apiKey)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.timeoutInterval = 300
+        request.httpBody = try? JSONSerialization.data(withJSONObject: [
+            "model": model, "messages": [["role": "user", "content": "Hi"]], "max_tokens": 1, "stream": false
+        ] as [String: Any])
+        _ = try? await URLSession.shared.data(for: request)
+    }
+
     /// Loaded chat models first, tool-capable ones before those (the app's
     /// tools only work with them). Never an embedding model.
     nonisolated static func preferredChatModel(from models: [LMStudioModel]) -> String? {

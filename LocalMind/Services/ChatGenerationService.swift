@@ -219,6 +219,31 @@ final class ChatGenerationService {
         live.values.filter(\.isStreaming).count
     }
 
+    /// When each model was last asked to get ready.
+    private var warmedUp: [String: Date] = [:]
+
+    /// Has the model that will answer `conversation` loaded while the question
+    /// is being typed. A model that isn't in memory takes from a few seconds
+    /// to a minute to load, all of it spent waiting after pressing Return.
+    func warmUp(for conversation: Conversation, at now: Date = Date(), memoryIsShort: Bool? = nil) {
+        // Loading one model can push out another that's in the middle of an
+        // answer, and with memory short, neither has room.
+        guard activeGenerationCount == 0, !(memoryIsShort ?? MemoryPressureMonitor.shared.isUnderPressure) else { return }
+        // Who answers is decided by the question where that's automatic.
+        let agent = conversation.autoRouteAgent ? nil : assignedAgent(for: conversation)
+        let chosen = conversation.modelOverride.flatMap { aiManager.allAvailableModelIDs.contains($0) ? $0 : nil }
+        let backend = chosen == nil ? agent?.backend : nil
+        let answering = backend ?? aiManager.currentBackend
+        let key = "\(answering.rawValue) \(chosen ?? agent?.modelID ?? aiManager.defaultModelLabel(for: answering) ?? "")"
+        if let last = warmedUp[key], now.timeIntervalSince(last) < 120 { return }
+        warmedUp[key] = now
+        let contextLength = aiManager.aiParameters.contextLength
+        Task {
+            guard let service = await aiManager.service(matching: backend) else { return }
+            await service.warmUp(model: chosen ?? aiManager.model(for: agent, on: service), contextLength: contextLength)
+        }
+    }
+
     /// Whether a detected backend can serve a generation right now. Lets
     /// callers that fire autonomously (scheduled runs) hold off instead of
     /// burning their attempt on a guaranteed "no backend" failure.

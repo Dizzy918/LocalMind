@@ -226,6 +226,9 @@ struct BubbleView: View {
                     .font(AppTheme.Typography.body)
                     .lineLimit(1...5)
                     .focused($inputIsFocused)
+                    .onChange(of: inputText.isEmpty) { _, isEmpty in
+                        if !isEmpty { generationService.warmUp(for: activeConversation ?? Conversation(toolType: .chat)) }
+                    }
                     .onSubmit {
                         if canSend { sendMessage() }
                     }
