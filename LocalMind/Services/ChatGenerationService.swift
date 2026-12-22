@@ -538,9 +538,13 @@ final class ChatGenerationService {
     /// instructions, documents, memories, and the messages that fit. Shared
     /// with Compare Models, whose alternative used to be asked without the
     /// documents the original had read. nil when cancelled meanwhile.
-    /// `toolTokens` is what the tools offered along with it take up.
+    /// `toolTokens` is what the tools offered along with it take up, and
+    /// `serverWindow` the context size the server loaded the model with, if
+    /// it says. LM Studio's was taken to be the app's own setting: a model
+    /// loaded with 32K got 4K of the chat, and one with less was overrun.
     func prepare(
-        _ conversation: Conversation, agent: Agent?, backend: AIBackend, assistant: String? = nil, toolTokens: Int = 0
+        _ conversation: Conversation, agent: Agent?, backend: AIBackend, assistant: String? = nil, toolTokens: Int = 0,
+        serverWindow: Int? = nil
     ) async -> PreparedRequest? {
         let lastUserMessage = conversation.messages.last(where: { $0.role == .user })?.content ?? ""
         var systemPrompt = resolvedSystemPrompt(for: conversation, agent: agent, assistant: assistant)
@@ -594,6 +598,7 @@ final class ChatGenerationService {
         if let temperature = conversation.temperatureOverride ?? agent?.temperature {
             effectiveParameters.temperature = temperature
         }
+        if let serverWindow { effectiveParameters.contextLength = serverWindow }
         // Apple's on-device model reads about 4K tokens whatever the setting
         // says; budgeting for more sent prompts it rejected outright.
         if backend == .appleFoundationModels {
@@ -710,14 +715,16 @@ final class ChatGenerationService {
 
         // Their descriptions are read with the chat and take thousands of
         // tokens with a few servers on. They weren't counted, so the oldest
-        // messages were dropped by Ollama without being summarized. Other
-        // servers' windows are unknown, and often far larger.
+        // messages were dropped by Ollama without being summarized. Unless
+        // it says, another server's window is unknown, and often far larger.
+        let serverWindow = await aiManager.loadedWindow(of: effectiveModel, on: service)
         var toolTokens = 0
-        if let tools, service.backend != .openAICompatible, await service.offersTools(to: effectiveModel) {
+        if let tools, service.backend != .openAICompatible || serverWindow != nil, await service.offersTools(to: effectiveModel) {
             toolTokens = ToolResultFitting.cost(of: tools)
         }
         guard var request = await prepare(
-            conversation, agent: agent, backend: service.backend, assistant: assistant, toolTokens: toolTokens
+            conversation, agent: agent, backend: service.backend, assistant: assistant, toolTokens: toolTokens,
+            serverWindow: serverWindow
         ) else { return }
         if service.backend == aiManager.currentBackend, aiManager.isKnownNotToSeePictures(effectiveModel) {
             request.messages = Self.withoutEarlierPictures(request.messages)
@@ -742,6 +749,7 @@ final class ChatGenerationService {
                 modelOverride: effectiveModel,
                 parameters: request.parameters,
                 tools: tools,
+                serverWindow: serverWindow,
                 shouldContinue: { !Task.isCancelled },
                 onToolRuns: { runs in
                     // A stopped run's last tool can finish after a new run

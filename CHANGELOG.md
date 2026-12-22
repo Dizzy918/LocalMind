@@ -123,6 +123,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- LM Studio: chats are fitted to the context size the model is loaded with, when LM Studio says; a model loaded with 32K was sent only 4K of the chat unless you changed a setting to match
 - Tables with many columns scroll sideways instead of squeezing their words apart, and a long list of pipelines in Settings → Agents scrolls
 - A duplicate of a duplicated chat is named "Trip copy 2", not "Trip copy copy"
 - Gemma and Mistral models on LM Studio or llama.cpp could refuse every message in a chat once it grew past what's sent to the model, or after one answer had failed

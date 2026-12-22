@@ -581,6 +581,8 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertEqual(request.parameters.temperature, 0.9, "the chat's own creativity comes before its agent's")
         XCTAssertTrue(request.sources.isEmpty)
 
+        let served = await generationService.prepare(conversation, agent: agent, backend: .openAICompatible, serverWindow: 32_768)
+        XCTAssertEqual(served?.parameters.contextLength, 32_768, "what the server loaded it with, not the app's setting")
         let apple = await generationService.prepare(conversation, agent: agent, backend: .appleFoundationModels)
         XCTAssertLessThanOrEqual(try XCTUnwrap(apple?.parameters.contextLength), 4096)
     }

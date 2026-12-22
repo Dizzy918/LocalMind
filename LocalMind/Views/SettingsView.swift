@@ -565,7 +565,7 @@ struct SettingsView: View {
                         Text("64K tokens").tag(65536)
                         Text("128K tokens").tag(131072)
                     }
-                    Text("How much the model reads at once: the conversation, document excerpts, attached files and memories. Bigger windows use more memory; 64K and 128K suit models made for long text (Llama 3.1, Qwen 2.5 and newer) on a Mac with plenty of it. Ollama applies this directly; LM Studio and other servers use the size the model was loaded with, and LocalMind fits the conversation to this budget either way.")
+                    Text("How much the model reads at once: the conversation, document excerpts, attached files and memories. Bigger windows use more memory; 64K and 128K suit models made for long text (Llama 3.1, Qwen 2.5 and newer) on a Mac with plenty of it. Ollama applies this directly; LM Studio uses the size the model was loaded with, and LocalMind goes by that when it says; for other servers it fits the conversation to this.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

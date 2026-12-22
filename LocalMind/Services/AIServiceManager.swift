@@ -54,6 +54,21 @@ final class AIServiceManager {
     /// "vlm", "embeddings"), by id. nil for servers that don't say.
     private(set) var openAIModelTypes: [String: String]?
 
+    /// How many tokens each model LM Studio has loaded reads at once, by id;
+    /// empty for servers that don't say.
+    private(set) var openAIModelWindows: [String: Int] = [:]
+
+    /// The context size `model` is loaded with on `service`, asked for anew
+    /// since it changes whenever the model is loaded again. nil when the
+    /// server doesn't say, and for the other backends.
+    func loadedWindow(of model: String?, on service: any AIServiceProtocol) async -> Int? {
+        guard let server = service as? OpenAICompatibleService,
+              let listing = await server.nativeModelListing() else { return nil }
+        let windows = LMStudioModel.windows(in: listing)
+        if openAIService === server { openAIModelWindows = windows }
+        return windows[model ?? selectedOpenAIModel]
+    }
+
     /// The user's preferred backend, persisted in `UserDefaults`.
     ///
     /// Setting this triggers an immediate re-detection so the UI stays in sync.
@@ -123,15 +138,17 @@ final class AIServiceManager {
     /// 4K whatever the setting says.
     var contextWindow: Int {
         let setting = aiParameters.contextLength ?? 4096
+        if currentBackend == .openAICompatible { return openAIModelWindows[selectedOpenAIModel] ?? setting }
         return currentBackend == .appleFoundationModels ? min(setting, 4096) : setting
     }
 
     /// How many tokens a model on `backend` reads at once, where LocalMind
-    /// decides it or knows it; nil for a server that has its own setting.
+    /// decides it or knows it; nil for a server that doesn't say.
     func knownWindow(of backend: AIBackend?) -> Int? {
         switch backend ?? currentBackend {
         case .ollama: return aiParameters.contextLength ?? 4096
         case .appleFoundationModels: return min(aiParameters.contextLength ?? 4096, 4096)
+        case .openAICompatible: return openAIModelWindows[selectedOpenAIModel]
         default: return nil
         }
     }
@@ -393,6 +410,7 @@ final class AIServiceManager {
         parameters: AIParameters,
         tools: [AITool]?,
         maxToolRounds: Int = 5,
+        serverWindow: Int? = nil,
         shouldContinue: @escaping () -> Bool = { true },
         onToolRuns: ([ToolRun]) -> Void = { _ in },
         onDelta: (String) -> Void
@@ -438,10 +456,10 @@ final class AIServiceManager {
         /// the cap is reached, so the model has to answer in words.
         var offeredTools = tools
 
-        /// The conversation with tool results cut to what Ollama's window
-        /// holds. Other servers use a window LocalMind can't know.
+        /// The conversation with tool results cut to what the window holds:
+        /// Ollama's, or `serverWindow` where another server says.
         func fitted() -> [ChatMessage] {
-            guard round > 0, service.backend == .ollama, let window = parameters.contextLength else { return working }
+            guard round > 0, let window = service.backend == .ollama ? parameters.contextLength : serverWindow else { return working }
             return ToolResultFitting.fitted(
                 working,
                 promptTokens: TokenEstimator.estimate(systemPrompt) + ToolResultFitting.cost(of: offeredTools ?? []),
@@ -871,6 +889,7 @@ final class AIServiceManager {
             availableModels = []
             availableOpenAIModels = []
             openAIModelTypes = nil
+            openAIModelWindows = [:]
         }
 
         guard isCurrent() else { return }
@@ -1204,6 +1223,7 @@ final class AIServiceManager {
             // models aren't its.
             guard openAIService === service else { return }
             availableOpenAIModels = listed
+            openAIModelWindows = LMStudioModel.windows(in: native ?? [])
             openAIModelTypes = native.map { listing in
                 Dictionary(listing.compactMap { model in model.type.map { (model.id, $0) } },
                            uniquingKeysWith: { first, _ in first })
@@ -1226,6 +1246,7 @@ final class AIServiceManager {
             guard openAIService === service else { return }
             availableOpenAIModels = []
             openAIModelTypes = nil
+            openAIModelWindows = [:]
         }
     }
 }

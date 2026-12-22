@@ -104,6 +104,9 @@ final class ComposerAttachmentTests: XCTestCase {
         XCTAssertEqual(apple?.contains("use a model on Ollama"), true)
         // Another server's window is the one it loaded the model with.
         XCTAssertNil(ComposerAttachment.contextWarning(attachmentTokens: 90_000, contextLength: 4096, backend: .openAICompatible))
+        let loaded = ComposerAttachment.contextWarning(attachmentTokens: 90_000, contextLength: 4096, backend: .openAICompatible, serverWindow: 32_768)
+        XCTAssertEqual(loaded?.contains("Load the model with a longer context"), true)
+        XCTAssertNil(ComposerAttachment.contextWarning(attachmentTokens: 9_000, contextLength: 4096, backend: .openAICompatible, serverWindow: 32_768))
         XCTAssertEqual(ComposerAttachment.roundedThousands(640), "640")
         XCTAssertEqual(ComposerAttachment.roundedThousands(8192), "8K")
 

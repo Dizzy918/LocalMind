@@ -546,7 +546,9 @@ struct ChatView: View {
                 let contextNote = TokenEstimator.contextNote(
                     tokens: tokenCounter.tokens(in: conversation.messages),
                     window: aiManager.contextWindow,
-                    isAdjustable: aiManager.currentBackend != .appleFoundationModels
+                    isAdjustable: aiManager.currentBackend != .appleFoundationModels,
+                    server: aiManager.currentBackend == .openAICompatible && aiManager.knownWindow(of: nil) != nil
+                        ? aiManager.openAIServerName : nil
                 )
                 Text(tokenCountLabel)
                     .font(AppTheme.Typography.captionSecondary)
@@ -2400,7 +2402,8 @@ struct ChatView: View {
             if let warning = ComposerAttachment.contextWarning(
                 attachmentTokens: pendingAttachments.reduce(0) { $0 + $1.tokenEstimate },
                 contextLength: aiManager.aiParameters.contextLength ?? 4096,
-                backend: aiManager.currentBackend
+                backend: aiManager.currentBackend,
+                serverWindow: aiManager.currentBackend == .openAICompatible ? aiManager.knownWindow(of: nil) : nil
             ) {
                 VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
                     Label(warning, systemImage: "exclamationmark.triangle")
@@ -3039,8 +3042,9 @@ struct ModelCompareView: View {
             }
             // Asked as the chat asks: with the documents the original had
             // read, and only the messages that fit.
+            let serverWindow = await aiManager.loadedWindow(of: model, on: service)
             guard let prepared = await generationService.prepare(
-                request.conversation, agent: request.agent, backend: service.backend
+                request.conversation, agent: request.agent, backend: service.backend, serverWindow: serverWindow
             ), !Task.isCancelled else { return }
             if !prepared.sources.isEmpty { altDetails.sources = prepared.sources }
             aiManager.beginRequest()

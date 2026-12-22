@@ -100,13 +100,16 @@ nonisolated struct ComposerAttachment: Identifiable, Equatable, Codable, Sendabl
 
     /// A note under the chips when files are longer than the model reads at
     /// once, which otherwise only showed as an answer about part of them.
-    /// nil when they fit, or for a server whose window LocalMind can't know.
-    static func contextWarning(attachmentTokens: Int, contextLength: Int, backend: AIBackend) -> String? {
+    /// nil when they fit, or for a server that doesn't say what it is.
+    static func contextWarning(attachmentTokens: Int, contextLength: Int, backend: AIBackend, serverWindow: Int? = nil) -> String? {
         let window: Int
         switch backend {
         case .ollama: window = contextLength
         case .appleFoundationModels: window = min(contextLength, 4096)
-        case .openAICompatible, .none: return nil
+        case .openAICompatible:
+            guard let serverWindow else { return nil }
+            window = serverWindow
+        case .none: return nil
         }
         // What's left once the answer has room, as when the chat is sent.
         guard attachmentTokens > max(512, window - 1024) else { return nil }
@@ -114,6 +117,9 @@ nonisolated struct ComposerAttachment: Identifiable, Equatable, Codable, Sendabl
         let knowledgeBase = "the knowledge base, which sends only the passages a question needs"
         if backend == .appleFoundationModels {
             return "\(size) Add them to \(knowledgeBase), or use a model on Ollama."
+        }
+        if backend == .openAICompatible {
+            return "\(size) Load the model with a longer context in its server, or add them to \(knowledgeBase)."
         }
         return "\(size) Raise the context window in Settings → Chat → Generation Parameters, or add them to \(knowledgeBase)."
     }

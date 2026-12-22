@@ -39,6 +39,10 @@ actor OpenAICompatibleService: AIServiceProtocol {
     /// is never asked again.
     private var requestsStreamUsage = true
 
+    /// Set once the server has answered that it has no native listing: it's
+    /// looked at before every answer, and only LM Studio has one.
+    private var lacksNativeListing = false
+
     /// Models refused with tools, which aren't offered them again.
     private var modelsWithoutTools: Set<String> = []
 
@@ -150,11 +154,13 @@ actor OpenAICompatibleService: AIServiceProtocol {
     /// with its type (llm, vlm, embeddings) and load state. nil on servers
     /// that don't offer it.
     func nativeModelListing() async -> [LMStudioModel]? {
+        guard !lacksNativeListing else { return nil }
         var request = Self.request("api/v0/models", baseURL: baseURL, apiKey: apiKey)
         request.timeoutInterval = 3
-        guard let (data, response) = try? await URLSession.shared.data(for: request),
-              (response as? HTTPURLResponse)?.statusCode == 200,
-              let listing = try? JSONDecoder().decode(LMStudioModelsResponse.self, from: data) else { return nil }
+        guard let (data, response) = try? await URLSession.shared.data(for: request) else { return nil }
+        let status = (response as? HTTPURLResponse)?.statusCode
+        if status == 404 { lacksNativeListing = true }
+        guard status == 200, let listing = try? JSONDecoder().decode(LMStudioModelsResponse.self, from: data) else { return nil }
         return listing.data
     }
 
@@ -663,6 +669,22 @@ nonisolated struct LMStudioModel: Decodable, Sendable {
     let type: String?
     let state: String?
     let capabilities: [String]?
+    /// The context size it's loaded with, on LM Studio versions that say.
+    var loadedContextLength: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case id, type, state, capabilities
+        case loadedContextLength = "loaded_context_length"
+    }
+
+    /// Each loaded model's context size, by id.
+    static func windows(in listing: [LMStudioModel]) -> [String: Int] {
+        var windows: [String: Int] = [:]
+        for model in listing where model.state == "loaded" {
+            if let size = model.loadedContextLength, size > 0 { windows[model.id] = size }
+        }
+        return windows
+    }
 }
 
 nonisolated struct LMStudioModelsResponse: Decodable, Sendable {

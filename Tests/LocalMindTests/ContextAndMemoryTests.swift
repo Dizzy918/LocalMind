@@ -659,5 +659,19 @@ final class RollingSummaryInvalidationTests: XCTestCase {
         XCTAssertNotNil(note)
         XCTAssertTrue(note?.contains("8K") == true, note ?? "")
         XCTAssertNil(TokenEstimator.contextNote(tokens: 9_000, window: 0))
+        let served = TokenEstimator.contextNote(tokens: 9_000, window: 4_096, server: "LM Studio")
+        XCTAssertTrue(served?.contains("context window LM Studio loaded the model with") == true, served ?? "")
+    }
+
+    func testLMStudioSaysHowLongAContextAModelWasLoadedWith() throws {
+        let json = #"""
+        {"data": [
+            {"id": "a", "type": "llm", "state": "loaded", "max_context_length": 131072, "loaded_context_length": 32768},
+            {"id": "b", "type": "llm", "state": "not-loaded", "max_context_length": 131072},
+            {"id": "c", "type": "llm", "state": "loaded", "max_context_length": 8192}
+        ]}
+        """#
+        let listing = try JSONDecoder().decode(LMStudioModelsResponse.self, from: Data(json.utf8))
+        XCTAssertEqual(LMStudioModel.windows(in: listing.data), ["a": 32768])
     }
 }
