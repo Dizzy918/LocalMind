@@ -264,6 +264,62 @@ nonisolated struct ReasoningTagger: Sendable {
     }
 }
 
+/// Turns other models' marks around their reasoning into `<think>` ones.
+///
+/// Servers that know a model take its marks out. One that doesn't passes
+/// them on as text: Mistral's `[THINK]`, Gemma's `<|channel>thought` and the
+/// channels of gpt-oss, and the whole of the reasoning stood in the answer.
+/// Only marks that begin the reply count, so an answer about them is left be.
+nonisolated struct ReasoningMarks: Sendable {
+    private static let marks = [
+        (open: "[THINK]", close: "[/THINK]"),
+        (open: "<|channel>thought", close: "<channel|>"),
+        (open: "<|channel|>analysis<|message|>", close: "<|end|><|start|>assistant<|channel|>final<|message|>"),
+        (open: "<thinking>", close: "</thinking>")
+    ]
+
+    private enum State: Equatable {
+        case start, reasoning(until: String), answer
+    }
+    private var state = State.start
+    /// Text that could be the first part of a mark, until more has come.
+    private var held = ""
+
+    /// What to show for the next piece of the reply; empty while it can't
+    /// be told what the piece is.
+    mutating func read(_ fragment: String) -> String {
+        guard state != .answer else { return fragment }
+        held += fragment
+        if state == .start {
+            let text = held.drop(while: \.isWhitespace)
+            if let mark = Self.marks.first(where: { text.hasPrefix($0.open) }) {
+                state = .reasoning(until: mark.close)
+                held = String(text.dropFirst(mark.open.count))
+                return "<think>" + read("")
+            }
+            if Self.marks.contains(where: { $0.open.hasPrefix(text) }) { return "" }
+            state = .answer
+        }
+        guard case .reasoning(let close) = state else { return finish() }
+        if let range = held.range(of: close) {
+            let thought = held[..<range.lowerBound], rest = held[range.upperBound...]
+            state = .answer
+            held = ""
+            return thought + "</think>" + rest
+        }
+        // The mark can come in pieces: what may be its beginning waits.
+        let kept = (1..<close.count).last { held.hasSuffix(close.prefix($0)) } ?? 0
+        defer { held = String(held.suffix(kept)) }
+        return String(held.dropLast(kept))
+    }
+
+    /// What was still held when the reply ended.
+    mutating func finish() -> String {
+        defer { held = "" }
+        return held
+    }
+}
+
 /// A chunk of streaming response from an AI model.
 nonisolated enum AIStreamChunk: Sendable {
     case text(String)

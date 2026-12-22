@@ -515,6 +515,7 @@ actor OpenAICompatibleService: AIServiceProtocol {
                     // empty names and truncated JSON.
                     var assembler = OpenAIToolCallAssembler()
                     var reasoning = ReasoningTagger()
+                    var marks = ReasoningMarks()
                     var knownField = reasoningField
                     // What came outside any frame: the whole answer as one
                     // JSON document, from a server that doesn't stream. It
@@ -581,7 +582,7 @@ actor OpenAICompatibleService: AIServiceProtocol {
                             assembler.ingest(toolCalls)
                         }
 
-                        let answer = reasoning.answer(delta.content ?? "")
+                        let answer = reasoning.answer(marks.read(delta.content ?? ""))
                         if !answer.isEmpty {
                             continuation.yield(.text(answer))
                         }
@@ -599,7 +600,7 @@ actor OpenAICompatibleService: AIServiceProtocol {
                                 let message = choice.message
                                 let thought = reasoning.reasoning(message.reasoningContent ?? message.reasoning ?? "")
                                 if !thought.isEmpty { continuation.yield(.text(thought)) }
-                                let answer = reasoning.answer(message.content ?? "")
+                                let answer = reasoning.answer(marks.read(message.content ?? ""))
                                 if !answer.isEmpty { continuation.yield(.text(answer)) }
                                 // Not numbered here, as streamed ones are.
                                 assembler.ingest((message.toolCalls ?? []).enumerated().map { index, call in
@@ -608,7 +609,7 @@ actor OpenAICompatibleService: AIServiceProtocol {
                             }
                         }
                     }
-                    let closing = reasoning.close()
+                    let closing = reasoning.answer(marks.finish()) + reasoning.close()
                     if !closing.isEmpty {
                         continuation.yield(.text(closing))
                     }

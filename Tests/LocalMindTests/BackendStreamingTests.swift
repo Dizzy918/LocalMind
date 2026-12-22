@@ -49,6 +49,36 @@ final class ReasoningTaggerTests: XCTestCase {
     }
 }
 
+final class ReasoningMarksTests: XCTestCase {
+
+    /// `reply` read whole, and a character at a time.
+    private func read(_ reply: String) -> [String] {
+        [[reply], reply.map(String.init)].map { pieces in
+            var marks = ReasoningMarks()
+            return pieces.map { marks.read($0) }.joined() + marks.finish()
+        }
+    }
+
+    func testOtherModelsReasoningIsToldFromTheAnswer() {
+        let replies = [
+            "[THINK]Two and two.[/THINK]Four.",
+            "<|channel>thoughtTwo and two.<channel|>Four.",
+            "<|channel|>analysis<|message|>Two and two.<|end|><|start|>assistant<|channel|>final<|message|>Four.",
+            "\n<thinking>Two and two.</thinking>Four."
+        ]
+        for reply in replies {
+            XCTAssertEqual(read(reply), Array(repeating: "<think>Two and two.</think>Four.", count: 2), reply)
+        }
+        XCTAssertEqual(read("[THINK]Still going"), Array(repeating: "<think>Still going", count: 2))
+    }
+
+    func testOrdinaryRepliesAreLeftAlone() {
+        for reply in ["Four.", "", "[THINK", "[1] is a list.", "Mistral writes [THINK] before it thinks.", " <b>Hi</b>", "<think>A</think>B"] {
+            XCTAssertEqual(read(reply), [reply, reply])
+        }
+    }
+}
+
 final class ServerErrorTextTests: XCTestCase {
 
     func testCommonErrorShapes() {
