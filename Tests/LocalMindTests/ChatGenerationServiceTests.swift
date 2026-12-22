@@ -173,6 +173,63 @@ final class ChatGenerationServiceTests: XCTestCase {
         super.tearDown()
     }
 
+    // MARK: Messages sent while an answer is being written
+
+    func testAMessageSentDuringAnAnswerGoesWhenItsDone() async {
+        mock.chunkDelayNanos = 30_000_000
+        let conversation = makeConversation()
+        generationService.start(conversationID: conversation.id)
+        generationService.sendNext(ChatMessage(role: .user, content: "And then?"), in: conversation.id)
+        generationService.sendNext(ChatMessage(role: .user, content: "Briefly."), in: conversation.id)
+        await generationService.waitUntilFinished(conversation.id)
+
+        let messages = storedConversation(conversation.id)?.messages ?? []
+        XCTAssertEqual(messages.map(\.role), [.user, .assistant, .user, .assistant])
+        XCTAssertEqual(messages.dropFirst(2).first?.content, "And then?\n\nBriefly.")
+        XCTAssertEqual(mock.streamCalls.count, 2)
+        XCTAssertNil(generationService.waiting[conversation.id])
+    }
+
+    func testAMessageWaitingBehindAStoppedAnswerComesBack() async {
+        mock.chunkDelayNanos = 50_000_000
+        let conversation = makeConversation()
+        generationService.start(conversationID: conversation.id)
+        generationService.sendNext(ChatMessage(role: .user, content: "Next"), in: conversation.id)
+        generationService.stop(conversationID: conversation.id)
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        XCTAssertFalse(generationService.isStreaming(conversation.id))
+        XCTAssertNil(generationService.waiting[conversation.id])
+        XCTAssertEqual(generationService.takeReturned(in: conversation.id)?.content, "Next")
+        XCTAssertFalse(storedConversation(conversation.id)?.messages.contains { $0.content == "Next" } ?? true)
+    }
+
+    func testAMessageWaitingBehindAFailureIsntSent() async {
+        mock.errorToThrow = AIServiceError.serverError("model crashed")
+        let conversation = makeConversation()
+        generationService.start(conversationID: conversation.id)
+        generationService.sendNext(ChatMessage(role: .user, content: "Next"), in: conversation.id)
+        await generationService.waitUntilFinished(conversation.id)
+        XCTAssertEqual(generationService.takeReturned(in: conversation.id)?.content, "Next")
+        XCTAssertEqual(storedConversation(conversation.id)?.messages.count, 2)
+    }
+
+    func testAWaitingMessageIsADraftAfterQuitting() throws {
+        let suite = "WaitingDraft-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let conversation = makeConversation()
+        let file = ComposerAttachment(name: "notes.txt", fullText: "one")
+        generationService.sendNext(
+            ChatMessage(role: .user, content: ComposerAttachment.message(text: "Read this", attachments: [file])), in: conversation.id
+        )
+        defaults.set("half typed", forKey: DataStore.draftKey(for: conversation.id))
+        generationService.keepWaitingAsDrafts(in: defaults)
+        XCTAssertEqual(defaults.string(forKey: DataStore.draftKey(for: conversation.id)), "Read this\n\nhalf typed")
+        let saved = try XCTUnwrap(defaults.data(forKey: DataStore.draftAttachmentsKey(for: conversation.id)))
+        XCTAssertEqual(try JSONDecoder().decode([ComposerAttachment].self, from: saved).map(\.name), ["notes.txt"])
+        XCTAssertTrue(generationService.waiting.isEmpty)
+    }
+
     // MARK: Getting the model ready
 
     private func waitForWarmUps(_ count: Int) async {

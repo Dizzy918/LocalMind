@@ -172,6 +172,8 @@ final class ChatGenerationService {
         runIDs[conversationID] = nil
         endLive(conversationID)
         pendingVariants[conversationID] = nil
+        waiting[conversationID] = nil
+        returned[conversationID] = nil
         unseenFinished.remove(conversationID)
     }
 
@@ -300,17 +302,93 @@ final class ChatGenerationService {
         runIDs[conversationID] = runID
         tasks[conversationID] = Task {
             await run(conversationID: conversationID, oneShotModel: oneShotModel, assistant: assistant)
-            if runIDs[conversationID] == runID {
-                tasks[conversationID] = nil
-                runIDs[conversationID] = nil
+            guard runIDs[conversationID] == runID else { return }
+            if waiting[conversationID] != nil {
+                // The answer is seen, and read aloud to its end, before the
+                // next question comes under it.
+                try? await Task.sleep(for: .milliseconds(300))
+                guard runIDs[conversationID] == runID else { return }
             }
+            tasks[conversationID] = nil
+            runIDs[conversationID] = nil
+            sendWaiting(in: conversationID)
         }
     }
 
-    /// Returns once the conversation's current generation has finished, or
-    /// at once when none is running.
+    // MARK: - Messages sent while an answer is being written
+
+    /// The message that goes once the answer being written is done, by chat.
+    private(set) var waiting: [UUID: ChatMessage] = [:]
+    /// Those whose answer was stopped or failed first, to go back in the
+    /// message box.
+    private(set) var returned: [UUID: ChatMessage] = [:]
+
+    /// Keeps `message` to be sent after the current answer. A second one
+    /// joins the first: they are answered together.
+    func sendNext(_ message: ChatMessage, in conversationID: UUID) {
+        waiting[conversationID] = waiting[conversationID].map { Self.joined($0, message) } ?? message
+    }
+
+    func takeWaiting(in conversationID: UUID) -> ChatMessage? { waiting.removeValue(forKey: conversationID) }
+    func takeReturned(in conversationID: UUID) -> ChatMessage? { returned.removeValue(forKey: conversationID) }
+
+    /// Both messages as one: files first, then what was typed, in order.
+    nonisolated static func joined(_ first: ChatMessage, _ second: ChatMessage) -> ChatMessage {
+        let parts = [first, second].map { ComposerAttachment.split($0.content) }
+        let typed = parts.map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        var both = ChatMessage(role: .user, content: ComposerAttachment.message(
+            text: typed.joined(separator: "\n\n"), attachments: parts.flatMap(\.attachments)
+        ))
+        both.images = Array((first.images + second.images).prefix(ChatMessage.maximumImages))
+        return both
+    }
+
+    private func returnWaiting(in conversationID: UUID) {
+        if let message = waiting.removeValue(forKey: conversationID) { returned[conversationID] = message }
+    }
+
+    private func sendWaiting(in conversationID: UUID) {
+        guard waiting[conversationID] != nil else { return }
+        guard var conversation = dataStore.conversations.first(where: { $0.id == conversationID }) else {
+            waiting[conversationID] = nil
+            return
+        }
+        // It would most likely fail the same way.
+        guard conversation.messages.last?.isFailureNotice != true, let message = takeWaiting(in: conversationID) else {
+            returnWaiting(in: conversationID)
+            return
+        }
+        conversation.messages.append(message)
+        conversation.updatedAt = Date()
+        dataStore.saveConversation(conversation)
+        start(conversationID: conversationID)
+    }
+
+    /// LocalMind is quitting: what was still to be sent is in the message box
+    /// next time.
+    func keepWaitingAsDrafts(in defaults: UserDefaults = .standard) {
+        for (id, message) in returned.merging(waiting, uniquingKeysWith: { Self.joined($0, $1) }) {
+            guard let conversation = dataStore.conversations.first(where: { $0.id == id }), !conversation.isTemporary else { continue }
+            let parts = ComposerAttachment.split(message.content)
+            let typed = [parts.text, defaults.string(forKey: DataStore.draftKey(for: id)) ?? ""].filter { !$0.isEmpty }
+            defaults.set(typed.joined(separator: "\n\n"), forKey: DataStore.draftKey(for: id))
+            let filesKey = DataStore.draftAttachmentsKey(for: id)
+            if !parts.attachments.isEmpty, defaults.data(forKey: filesKey) == nil {
+                defaults.set(try? JSONEncoder().encode(parts.attachments), forKey: filesKey)
+            }
+            let picturesKey = DataStore.draftImageKey(for: id)
+            if !message.images.isEmpty, defaults.object(forKey: picturesKey) == nil {
+                defaults.set(message.images, forKey: picturesKey)
+            }
+        }
+        waiting = [:]
+        returned = [:]
+    }
+
+    /// Returns once the conversation has nothing left to answer, or at once
+    /// when nothing is running.
     func waitUntilFinished(_ conversationID: UUID) async {
-        await tasks[conversationID]?.value
+        while let task = tasks[conversationID] { await task.value }
     }
 
     /// Cancels a conversation's in-flight generation, keeping any partial
@@ -347,6 +425,7 @@ final class ChatGenerationService {
         }
         pendingVariants[conversationID] = nil
         endLive(conversationID)
+        returnWaiting(in: conversationID)
     }
 
     // MARK: - Automation
@@ -479,7 +558,8 @@ final class ChatGenerationService {
         // answer mustn't stand in for one that never came.
         let messages = dataStore.conversations.first { $0.id == id }?.messages ?? []
         let asked = messages.firstIndex { $0.id == questionID } ?? messages.endIndex
-        let reply = messages[asked...].last { $0.role == .assistant }
+        // Nor may the answer to a message that was waiting behind this one.
+        let reply = messages[asked...].dropFirst().prefix { $0.role != .user }.last { $0.role == .assistant }
         // Stopped in the app, what it had written, without the note.
         let answer = reply?.forModel.content ?? ""
 

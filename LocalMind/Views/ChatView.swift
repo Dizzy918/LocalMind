@@ -277,6 +277,7 @@ struct ChatView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
             saveDraftNow()
+            generationService.keepWaitingAsDrafts()
         }
         .onReceive(NotificationCenter.default.publisher(for: .findInConversation)) { note in
             // The chat was already open when it was picked from a search.
@@ -1421,6 +1422,9 @@ struct ChatView: View {
                     .padding(.horizontal, AppTheme.Spacing.md)
                     .padding(.top, AppTheme.Spacing.md)
                 }
+                WaitingMessageRow(
+                    generationService: generationService, conversationID: conversation.id, takeBack: takeBack
+                )
                 if !attachedImages.isEmpty { attachedPictures }
                 if !pendingAttachments.isEmpty {
                     attachmentChips
@@ -1527,10 +1531,12 @@ struct ChatView: View {
                         let offered = slashSuggestions
                         if !offered.isEmpty {
                             takeSlashSuggestion(offered[min(slashChoice, offered.count - 1)])
-                        } else if canSend {
+                        } else if canSend || canSendNext {
                             sendMessage()
                         }
                     }
+
+                    if canSendNext { SendNextButton(action: sendMessage) }
 
                     // Send button — icon must contrast with accentPrimary which
                     // is white in dark mode and black in light mode.
@@ -1556,7 +1562,8 @@ struct ChatView: View {
                     .help(isStreaming ? "Stop (Esc)" : "Send (⌘↩)")
                     .accessibilityLabel(isStreaming ? "Stop" : "Send")
                     .disabled(!canSend && !isStreaming)
-                    .keyboardShortcut(.return, modifiers: .command)
+                    // With a message typed, ⌘Return sends it next.
+                    .keyboardShortcut(canSendNext ? nil : KeyboardShortcut(.return, modifiers: .command))
                     .symbolEffect(.bounce, value: isStreaming)
                 }
                 .padding(.horizontal, AppTheme.Spacing.md)
@@ -1770,21 +1777,35 @@ struct ChatView: View {
     }
     
     private var canSend: Bool {
-        let hasText = !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let hasImage = !attachedImages.isEmpty
-        
-        return (hasText || hasImage || !pendingAttachments.isEmpty)
-        && !isStreaming
-        && aiManager.currentService != nil
+        hasSomethingToSend && !isStreaming && aiManager.currentService != nil
+    }
+
+    /// Something typed while an answer is being written.
+    private var canSendNext: Bool { isStreaming && hasSomethingToSend }
+
+    private var hasSomethingToSend: Bool {
+        !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !attachedImages.isEmpty || !pendingAttachments.isEmpty
+    }
+
+    /// A message that was waiting, back in the message box above whatever is
+    /// there by now.
+    private func takeBack(_ message: ChatMessage) {
+        let parts = ComposerAttachment.split(message.content)
+        let typed = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
+        inputText = [parts.text, typed].filter { !$0.isEmpty }.joined(separator: "\n\n")
+        pendingAttachments = parts.attachments + pendingAttachments
+        attachedImages = Array((message.images + attachedImages).prefix(ChatMessage.maximumImages))
+        isInputFocused = true
     }
     
     private func sendMessage() {
-        guard canSend else { return }
+        guard canSend || canSendNext else { return }
         
         // Stop dictation gracefully if user sends while still speaking
         voiceManager.stopRecording()
         // Nor is the last answer read on over the next question.
-        voiceManager.stopSpeaking()
+        if !isStreaming { voiceManager.stopSpeaking() }
         
         let content = ComposerAttachment.message(text: inputText, attachments: pendingAttachments)
         let finalContent = content.isEmpty && !attachedImages.isEmpty
@@ -1792,19 +1813,25 @@ struct ChatView: View {
         
         var userMessage = ChatMessage(role: .user, content: finalContent)
         userMessage.images = attachedImages
-        conversation.messages.append(userMessage)
-        conversation.updateTitleIfNeeded()
-        conversation.updatedAt = Date()
-        // Picked up again: back in the list, under Today.
-        conversation.isArchived = false
-        
+        let goesNext = isStreaming
+        if goesNext {
+            generationService.sendNext(userMessage, in: conversation.id)
+        } else {
+            conversation.messages.append(userMessage)
+            conversation.updateTitleIfNeeded()
+            conversation.updatedAt = Date()
+            // Picked up again: back in the list, under Today.
+            conversation.isArchived = false
+        }
+
         inputText = ""
         attachedImages = []
         hasTooManyPictures = false
         pendingAttachments = []
         historyOffset = 0
         clearDraft()
-        
+        if goesNext { return }
+
         dataStore.saveConversation(conversation)
 
         let isFirstMessage = conversation.messages.filter({ $0.role == .user }).count == 1

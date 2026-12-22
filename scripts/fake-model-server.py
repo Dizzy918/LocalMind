@@ -107,7 +107,7 @@ class Handler(BaseHTTPRequestHandler):
             piece = word if i == 0 else " " + word
             event(json.dumps({"object": "chat.completion.chunk", "model": MODEL,
                               "choices": [{"index": 0, "delta": {"content": piece}, "finish_reason": None}]}))
-            time.sleep(0.02)
+            time.sleep(2 if question == "Take your time" else 0.02)
         event(json.dumps({"object": "chat.completion.chunk", "model": MODEL,
                           "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}))
         event("[DONE]")

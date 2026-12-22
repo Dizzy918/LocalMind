@@ -347,6 +347,40 @@ final class LocalMindUITests: XCTestCase {
         }
     }
 
+    /// Return while an answer is being written keeps the message until it's
+    /// done, then sends it.
+    @MainActor
+    func testAMessageTypedDuringAnAnswerGoesNext() throws {
+        guard ProcessInfo.processInfo.environment["LOCALMIND_FAKE_MODEL"] == "1" else {
+            throw XCTSkip("Needs scripts/fake-model-server.py running; CI starts it")
+        }
+        let app = launchApp(settings: [
+            "-preferredBackend", "OpenAI Compatible",
+            "-openAIServerURL", "http://localhost:1234",
+        ])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        let field = app.textFields["Message LocalMind..."].firstMatch
+        let send = app.buttons["Send"].firstMatch
+        field.click()
+        field.typeText("Take your time")
+        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: send)
+        waitForExpectations(timeout: 20)
+        field.typeText("\r")
+        XCTAssertTrue(app.buttons["Stop"].firstMatch.waitForExistence(timeout: 5), "the answer should be on its way")
+        app.typeText("Say hello\r")
+        guard app.buttons["Remove waiting message"].firstMatch.waitForExistence(timeout: 5) else {
+            print("UI tree without a waiting message:\n\(app.debugDescription)")
+            return XCTFail("the message should be shown waiting")
+        }
+        let reply = "Hello from the test model."
+        let answers = app.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", reply, reply))
+        expectation(for: NSPredicate(format: "count >= 2"), evaluatedWith: answers)
+        waitForExpectations(timeout: 40)
+        XCTAssertFalse(app.buttons["Remove waiting message"].firstMatch.exists)
+    }
+
     /// A message sent while the chat is scrolled up brings the chat to its
     /// answer. The animated scroll there never settled: the app froze.
     @MainActor
