@@ -51,8 +51,9 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 
 ## 2. Shortcuts / App Intents (5 min)
 
-- [ ] Open **Shortcuts.app** → search "LocalMind". Three actions appear: Ask
-      LocalMind, Search LocalMind Documents, New LocalMind Chat.
+- [ ] Open **Shortcuts.app** → search "LocalMind". Five actions appear: Ask
+      LocalMind, Search LocalMind Documents, Add Web Page to LocalMind, New
+      LocalMind Chat, Open LocalMind Chat.
 - [ ] Run **Ask LocalMind** with a prompt. It returns text you can pipe into
       another action — not just opening the app.
 - [ ] Set **Save to History** off, run it again: no new conversation appears in
@@ -82,6 +83,12 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 - [ ] **Switch embedding model** (Apple ↔ Ollama, needs `nomic-embed-text`
       pulled) and rebuild. Your documents survive the switch — this used to
       require deleting them all.
+- [ ] Switch again and quit Ollama partway: it says the model stopped
+      answering, and every document is still there.
+- [ ] Ask something about a document, then a short follow-up ("and how much is
+      it?"): the second answer cites the same document.
+- [ ] Add a big folder: the window stays responsive, and **Stop** ends the
+      import after the file it's on.
 - [ ] **Collections menu.** Rename a collection an agent uses; the agent's
       editor shows the new name ticked. Rename it to another collection's name:
       the two merge. Ungroup one, then delete one with its documents.
@@ -232,6 +239,12 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 - [ ] Restart it. The app reconnects on its own within a few seconds.
 - [ ] Pin an agent to a backend that isn't the active one and ask it something.
       It should answer via that backend.
+
+- [ ] A model server on another machine: enter `http://` and its address in
+      Settings → Providers. macOS asks to use the local network; once allowed,
+      its models are listed.
+- [ ] While a long answer is written, `pmset -g assertions` lists LocalMind;
+      a minute after it's done, it doesn't.
 
 ## 7. Windows, menu bar, restore (3 min)
 

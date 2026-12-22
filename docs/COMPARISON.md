@@ -6,7 +6,7 @@ An honest comparison with the other ways to run AI locally on a Mac. Every app b
 
 |  | LocalMind | LM Studio | Msty | Jan | Open WebUI |
 |---|---|---|---|---|---|
-| Native macOS app | ✅ Swift/SwiftUI | ✅ (Electron-free) | ❌ Electron | ❌ Electron | ❌ browser |
+| Native macOS app | ✅ Swift/SwiftUI | ❌ Electron | ❌ Electron | ❌ Tauri | ❌ browser |
 | Runs models itself | ❌ uses Ollama/LM Studio/Apple | ✅ | ✅ bundled | ✅ | ❌ uses Ollama |
 | Apple Intelligence backend | ✅ | ❌ | ❌ | ❌ | ❌ |
 | Documents w/ cited answers (RAG) | ✅ + OCR, watched folders | ✅ basic | ✅ | ✅ basic | ✅ |
