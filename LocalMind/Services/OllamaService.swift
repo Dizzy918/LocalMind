@@ -52,6 +52,9 @@ actor OllamaService: AIServiceProtocol {
 
     /// Capabilities already asked for, by digest: they don't change.
     private var knownCapabilities: [String: [String]] = [:]
+    /// Models Ollama says think before answering.
+    private var thinkingModels: Set<String> = []
+    private func thinks(_ model: String) -> Bool { thinkingModels.contains(model) }
 
     /// What each of `models` can do, by name, from `/api/show`. Those it
     /// doesn't say it for are left out.
@@ -83,6 +86,7 @@ actor OllamaService: AIServiceProtocol {
         for model in models {
             guard let listed = knownCapabilities[model.digest ?? model.name] else { continue }
             byName[model.name] = listed
+            if listed.contains("thinking") { thinkingModels.insert(model.name) }
             // Known up front, a model isn't sent tools only to refuse them.
             if listed.contains("tools") {
                 modelsWithoutTools.remove(model.name)
@@ -108,6 +112,19 @@ actor OllamaService: AIServiceProtocol {
         parameters: AIParameters?,
         tools: [AITool]?
     ) -> AsyncThrowingStream<AIStreamChunk, Error> {
+        stream(messages: messages, systemPrompt: systemPrompt, modelOverride: modelOverride,
+               parameters: parameters, tools: tools, skipsThinking: false)
+    }
+
+    /// `skipsThinking` asks a thinking model to answer straight away.
+    private nonisolated func stream(
+        messages: [ChatMessage],
+        systemPrompt: String?,
+        modelOverride: String?,
+        parameters: AIParameters?,
+        tools: [AITool]?,
+        skipsThinking: Bool
+    ) -> AsyncThrowingStream<AIStreamChunk, Error> {
         let baseURL = self.baseURL
 
         return AsyncThrowingStream { continuation in
@@ -128,11 +145,18 @@ actor OllamaService: AIServiceProtocol {
                         ollamaMessages.append(["role": "system", "content": systemPrompt])
                     }
 
+                    var toolNames: [String: String] = [:]
                     for msg in messages {
                         var msgDict: [String: Any] = [
                             "role": msg.role.rawValue,
                             "content": msg.content,
                         ]
+                        // Which tool a result is from: with several called at
+                        // once the model had only their order to go by.
+                        for call in msg.toolCalls ?? [] { toolNames[call.id] = call.name }
+                        if msg.role == .tool, let name = msg.toolCallID.flatMap({ toolNames[$0] }) {
+                            msgDict["tool_name"] = name
+                        }
                         // An assistant turn that requested tools carries them back
                         // so the follow-up round has coherent context. Ollama
                         // takes arguments as a JSON object (not a string), so
@@ -205,11 +229,24 @@ actor OllamaService: AIServiceProtocol {
                         body["options"] = options
                     }
 
+                    if skipsThinking, await self.thinks(actualModel) {
+                        // gpt-oss can only be told to think less.
+                        body["think"] = actualModel.contains("gpt-oss") ? "low" : false
+                    }
+
                     request.httpBody = try encodeChatRequestBody(body)
 
                     var (bytes, response) = try await URLSession.shared.bytes(for: request)
                     var status = (response as? HTTPURLResponse)?.statusCode ?? 0
                     var errorBody = status == 200 ? "" : try await Self.errorBody(of: bytes)
+
+                    if status == 400, body["think"] != nil {
+                        body.removeValue(forKey: "think")
+                        request.httpBody = try encodeChatRequestBody(body)
+                        (bytes, response) = try await URLSession.shared.bytes(for: request)
+                        status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                        errorBody = status == 200 ? "" : try await Self.errorBody(of: bytes)
+                    }
 
                     // Many models can't use tools, and Ollama refuses the
                     // whole message when it's offered them: with an MCP
@@ -421,7 +458,12 @@ actor OllamaService: AIServiceProtocol {
     nonisolated func generateOnce(prompt: String, systemPrompt: String?, modelOverride: String?, parameters: AIParameters?, tools: [AITool]?) async throws -> String {
         var result = ""
         let messages = [ChatMessage(role: .user, content: prompt)]
-        for try await chunk in streamChat(messages: messages, systemPrompt: systemPrompt, modelOverride: modelOverride, parameters: parameters, tools: tools) {
+        // Nor is the thinking worth waiting for: a name for a chat took a
+        // thinking model as long as an answer.
+        for try await chunk in stream(
+            messages: messages, systemPrompt: systemPrompt, modelOverride: modelOverride,
+            parameters: parameters, tools: tools, skipsThinking: true
+        ) {
             if case .text(let text) = chunk {
                 result += text
             }

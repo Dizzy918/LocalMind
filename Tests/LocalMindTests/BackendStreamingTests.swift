@@ -277,6 +277,49 @@ final class OllamaStreamingTests: XCTestCase {
         XCTAssertEqual(server.receivedBodies.count, 3, "the second message isn't refused first")
     }
 
+    func testNamingAChatDoesntWaitForAThinkingModelToThink() async throws {
+        server = try ScriptedHTTPServer(handler: { path, _, body in
+            if path == "/api/show" { return ScriptedHTTPServer.json(#"{"capabilities":["completion","thinking"]}"#) }
+            if body.contains("picky"), body.contains("\"think\"") {
+                return ScriptedHTTPServer.json(#"{"error":"think value false is not supported"}"#, status: 400)
+            }
+            return ScriptedHTTPServer.json(#"{"message":{"role":"assistant","content":"Trip"},"done":true}"#)
+        })
+        try server.start()
+        let service = OllamaService(baseURL: server.baseURL, model: "qwen3:8b")
+        _ = await service.capabilities(of: ["qwen3:8b", "picky:1b"].map { OllamaModel(name: $0, size: nil, digest: nil) })
+
+        let title = try await service.generateOnce(prompt: "Title?", systemPrompt: nil, modelOverride: nil, parameters: nil, tools: nil)
+        XCTAssertEqual(title, "Trip")
+        XCTAssertTrue(server.receivedBodies.last?.contains(#""think":false"#) ?? false)
+
+        // One that won't have it is asked again without.
+        let other = try await service.generateOnce(prompt: "Title?", systemPrompt: nil, modelOverride: "picky:1b", parameters: nil, tools: nil)
+        XCTAssertEqual(other, "Trip")
+
+        // A chat's answer is left to think.
+        for try await _ in service.streamChat(
+            messages: [ChatMessage(role: .user, content: "hi")], systemPrompt: nil, modelOverride: nil, parameters: nil, tools: nil
+        ) {}
+        XCTAssertFalse(server.receivedBodies.last?.contains("think") ?? true)
+    }
+
+    func testAToolsResultNamesTheTool() async throws {
+        server = try ScriptedHTTPServer(handler: { _, _, _ in
+            ScriptedHTTPServer.json(#"{"message":{"role":"assistant","content":"Hello"},"done":true}"#)
+        })
+        try server.start()
+        var call = ChatMessage(role: .assistant, content: "")
+        call.toolCalls = [AIToolCall(id: "1", name: "weather", arguments: "{}")]
+        var result = ChatMessage(role: .tool, content: "Sunny")
+        result.toolCallID = "1"
+        for try await _ in OllamaService(baseURL: server.baseURL, model: "m").streamChat(
+            messages: [ChatMessage(role: .user, content: "hi"), call, result],
+            systemPrompt: nil, modelOverride: nil, parameters: nil, tools: nil
+        ) {}
+        XCTAssertTrue(server.receivedBodies.last?.contains(#""tool_name":"weather""#) ?? false)
+    }
+
     func testWhatAModelCanDoIsAskedOnce() async throws {
         server = try ScriptedHTTPServer(handler: { path, _, body in
             guard path == "/api/show" else {
