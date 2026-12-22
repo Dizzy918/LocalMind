@@ -191,8 +191,10 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
         replace("^[ \\t]*>[ \\t]?", with: "", lines: true)                           // quotes
         replace("^[ \\t]*[-*+][ \\t]+\\[[xX]\\][ \\t]+", with: "Done: ", lines: true)      // ticked tasks
         replace("^[ \\t]*[-*+][ \\t]+\\[ \\][ \\t]+", with: "", lines: true)              // open tasks
-        replace("^[ \\t]*([-*+]|\\d+[.)])[ \\t]+", with: "", lines: true)            // list markers
+        replace("^[ \\t]*([-*+•]|\\d+[.)])[ \\t]+", with: "", lines: true)            // list markers
         text = MarkdownPlainText.withoutEmphasis(text)
+        // A blank to fill in is a pause, not "underscore, underscore…".
+        replace("(?<!\\w)_{2,}(?!\\w)", with: "…")
         replace("https?://\\S+", with: "link")                                 // bare URLs
         text = withoutEmoji(text)
         replace("\\n{3,}", with: "\n\n")

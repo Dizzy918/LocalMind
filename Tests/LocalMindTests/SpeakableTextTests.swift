@@ -15,6 +15,11 @@ final class SpeakableTextTests: XCTestCase {
         VoiceManager.speakableText(from: markdown)
     }
 
+    func testABlankToFillInIsAPause() {
+        XCTAssertEqual(spoken("• I _____ a student."), "I … a student.")
+        XCTAssertEqual(spoken("Name: ____ Date: ____"), "Name: … Date: …")
+    }
+
     /// The numbers that point to an answer's sources aren't words of it.
     func testSourceNumbersAreNotRead() {
         XCTAssertEqual(spoken("Paris [1]. Lyon[2][3], Nice[1, 2] and Metz [^4]."), "Paris. Lyon, Nice and Metz.")
