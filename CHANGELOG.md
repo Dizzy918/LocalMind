@@ -123,6 +123,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Tables with many columns scroll sideways instead of squeezing their words apart, and a long list of pipelines in Settings → Agents scrolls
+- A duplicate of a duplicated chat is named "Trip copy 2", not "Trip copy copy"
 - Gemma and Mistral models on LM Studio or llama.cpp could refuse every message in a chat once it grew past what's sent to the model, or after one answer had failed
 - An answer stopped after a tool ran was saved with its "🔧" line, which the model then copied in later answers
 - Automatic agent choice could pick "Writer" when the model had said "Copywriter"

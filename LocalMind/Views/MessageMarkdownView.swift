@@ -574,7 +574,24 @@ struct MarkdownTableView: View {
     @Environment(\.revealedText) private var revealedText
     @Environment(\.messageTextSize) private var textSize
 
+    /// Narrower than this and a column breaks its words apart.
+    private static let narrowestColumn: CGFloat = 64
+
+    /// Every column in the width there is, or, when that leaves them too
+    /// narrow to read, a wider table to scroll sideways: ten columns in a
+    /// small window showed a letter or two on each line.
     var body: some View {
+        let columns = CGFloat(max(table.header.count, 1))
+        ViewThatFits(in: .horizontal) {
+            grid
+                .frame(minWidth: 0, idealWidth: columns * Self.narrowestColumn, maxWidth: .infinity)
+            ScrollView(.horizontal) {
+                grid.frame(width: columns * 110)
+            }
+        }
+    }
+
+    private var grid: some View {
         Grid(alignment: .topLeading, horizontalSpacing: 0, verticalSpacing: 0) {
             GridRow {
                 ForEach(Array(table.header.enumerated()), id: \.offset) { column, cell in

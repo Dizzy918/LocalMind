@@ -219,33 +219,46 @@ struct AgentSettingsView: View {
                     .font(AppTheme.Typography.captionSecondary)
                     .foregroundStyle(.tertiary)
             } else {
-                ForEach(dataStore.pipelines) { pipeline in
-                    HStack(spacing: AppTheme.Spacing.md) {
-                        Text(pipeline.emoji)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(pipeline.name)
-                                .font(.system(size: 12, weight: .semibold))
-                            Text(pipelineSummary(pipeline))
-                                .font(AppTheme.Typography.captionSecondary)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                        Spacer()
-                        Button("Run") { runningPipeline = pipeline }
-                            .controlSize(.small)
-                        Button("Edit") { editingPipeline = pipeline }
-                            .buttonStyle(.plain)
-                            .foregroundStyle(AppTheme.Colors.accentPrimary)
-                        Button("Delete", role: .destructive) { pipelinePendingDeletion = pipeline }
-                            .buttonStyle(.plain)
-                            .foregroundStyle(AppTheme.Colors.accentRed)
-                    }
-                    .padding(AppTheme.Spacing.sm)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(AppTheme.Colors.backgroundSecondary.opacity(0.5))
-                    )
+                // More than a few pushed the agents above, and themselves,
+                // out of the window.
+                if dataStore.pipelines.count > 4 {
+                    ScrollView { pipelineRows }
+                        .frame(height: 200)
+                } else {
+                    pipelineRows
                 }
+            }
+        }
+    }
+
+    private var pipelineRows: some View {
+        VStack(spacing: AppTheme.Spacing.sm) {
+            ForEach(dataStore.pipelines) { pipeline in
+                HStack(spacing: AppTheme.Spacing.md) {
+                    Text(pipeline.emoji)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(pipeline.name)
+                            .font(.system(size: 12, weight: .semibold))
+                        Text(pipelineSummary(pipeline))
+                            .font(AppTheme.Typography.captionSecondary)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer()
+                    Button("Run") { runningPipeline = pipeline }
+                        .controlSize(.small)
+                    Button("Edit") { editingPipeline = pipeline }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(AppTheme.Colors.accentPrimary)
+                    Button("Delete", role: .destructive) { pipelinePendingDeletion = pipeline }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(AppTheme.Colors.accentRed)
+                }
+                .padding(AppTheme.Spacing.sm)
+                .background(
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(AppTheme.Colors.backgroundSecondary.opacity(0.5))
+                )
             }
         }
     }

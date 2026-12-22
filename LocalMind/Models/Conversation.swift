@@ -204,6 +204,14 @@ nonisolated struct Conversation: Identifiable, Codable, Sendable {
         return name.isEmpty ? nil : name
     }
 
+    /// "Trip copy", then "Trip copy 2" for a copy of that; it was
+    /// "Trip copy copy".
+    nonisolated static func copyTitle(for title: String) -> String {
+        guard let mark = title.range(of: #" copy( \d{1,4})?$"#, options: .regularExpression) else { return title + " copy" }
+        let number = Int(title[mark].split(separator: " ").last ?? "") ?? 1
+        return "\(title[..<mark.lowerBound]) copy \(number + 1)"
+    }
+
     /// A new chat holding this one's messages — all of them, or those up to
     /// and including `messageID` — with the same agent, model, prompt, tags
     /// and project, so a conversation can go two ways without losing either.
@@ -216,7 +224,7 @@ nonisolated struct Conversation: Identifiable, Codable, Sendable {
             kept = Array(messages[...index])
         }
         var copy = Conversation(
-            title: title + " copy",
+            title: Self.copyTitle(for: title),
             messages: kept,
             toolType: toolType,
             customToolID: customToolID,
