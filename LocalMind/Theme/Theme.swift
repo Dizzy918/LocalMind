@@ -12,12 +12,16 @@ import AppKit
 /// `bestMatch(from:)` instead of a direct name comparison so it handles
 /// every dark variant macOS may report (darkAqua, accessibilityHighContrast
 /// variants, etc.) — the previous `$0.name == .darkAqua` check missed those.
-private func adaptiveColor(light: NSColor, dark: NSColor) -> Color {
+///
+/// `lightContrast` and `darkContrast` take over when Increase Contrast is on
+/// in System Settings, which used to change nothing here.
+private func adaptiveColor(light: NSColor, dark: NSColor, lightContrast: NSColor? = nil, darkContrast: NSColor? = nil) -> Color {
     Color(nsColor: NSColor(name: nil) { appearance in
         let match = appearance.bestMatch(from: [.aqua, .darkAqua, .vibrantDark, .vibrantLight])
+        let increased = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
         switch match {
-        case .darkAqua, .vibrantDark: return dark
-        default: return light
+        case .darkAqua, .vibrantDark: return increased ? darkContrast ?? dark : dark
+        default: return increased ? lightContrast ?? light : light
         }
     })
 }
@@ -39,16 +43,30 @@ enum AppTheme {
         static let accentSecondary = adaptiveColor(light: NSColor(white: 0.3, alpha: 1.0), dark: NSColor(white: 0.7, alpha: 1.0))
         static let accentGreen = adaptiveColor(light: NSColor(white: 0.15, alpha: 1.0), dark: NSColor(white: 0.85, alpha: 1.0))
         static let accentOrange = adaptiveColor(light: NSColor(white: 0.4, alpha: 1.0), dark: NSColor(white: 0.6, alpha: 1.0))
-        static let accentRed = adaptiveColor(light: NSColor(white: 0.5, alpha: 1.0), dark: NSColor(white: 0.5, alpha: 1.0))
+        static let accentRed = adaptiveColor(light: NSColor(white: 0.41, alpha: 1.0), dark: NSColor(white: 0.5, alpha: 1.0))
 
-        // Text
+        // Text. Each reads at 4.5:1 or better on every background above
+        // (ThemeContrastTests); timestamps, captions and hints were as low
+        // as 2.4:1 in light mode.
         static let textPrimary = adaptiveColor(light: .black, dark: .white)
-        static let textSecondary = adaptiveColor(light: NSColor(white: 0.4, alpha: 1.0), dark: NSColor(white: 0.6, alpha: 1.0))
-        static let textTertiary = adaptiveColor(light: NSColor(white: 0.6, alpha: 1.0), dark: NSColor(white: 0.38, alpha: 1.0))
+        static let textSecondary = adaptiveColor(
+            light: NSColor(white: 0.33, alpha: 1.0), dark: NSColor(white: 0.62, alpha: 1.0),
+            lightContrast: NSColor(white: 0.2, alpha: 1.0), darkContrast: NSColor(white: 0.8, alpha: 1.0)
+        )
+        static let textTertiary = adaptiveColor(
+            light: NSColor(white: 0.41, alpha: 1.0), dark: NSColor(white: 0.51, alpha: 1.0),
+            lightContrast: NSColor(white: 0.28, alpha: 1.0), darkContrast: NSColor(white: 0.72, alpha: 1.0)
+        )
 
         // Borders & Dividers
-        static let border = adaptiveColor(light: NSColor(white: 0.0, alpha: 0.1), dark: NSColor(white: 1.0, alpha: 0.1))
-        static let divider = adaptiveColor(light: NSColor(white: 0.0, alpha: 0.08), dark: NSColor(white: 1.0, alpha: 0.08))
+        static let border = adaptiveColor(
+            light: NSColor(white: 0.0, alpha: 0.1), dark: NSColor(white: 1.0, alpha: 0.1),
+            lightContrast: NSColor(white: 0.0, alpha: 0.5), darkContrast: NSColor(white: 1.0, alpha: 0.5)
+        )
+        static let divider = adaptiveColor(
+            light: NSColor(white: 0.0, alpha: 0.08), dark: NSColor(white: 1.0, alpha: 0.08),
+            lightContrast: NSColor(white: 0.0, alpha: 0.4), darkContrast: NSColor(white: 1.0, alpha: 0.4)
+        )
 
         // Code blocks. Fixed black overlays read well on dark but turned the
         // light theme's header mid-gray, with gray text on it.
@@ -76,8 +94,14 @@ enum AppTheme {
         )
 
         // Status
-        static let statusOnline = Color(red: 0.2, green: 0.84, blue: 0.4)
-        static let statusOffline = Color(red: 0.9, green: 0.25, blue: 0.25)
+        static let statusOnline = adaptiveColor(
+            light: NSColor(srgbRed: 0, green: 0.47, blue: 0.2, alpha: 1),
+            dark: NSColor(srgbRed: 0.2, green: 0.84, blue: 0.4, alpha: 1)
+        )
+        static let statusOffline = adaptiveColor(
+            light: NSColor(srgbRed: 0.78, green: 0.13, blue: 0.13, alpha: 1),
+            dark: NSColor(srgbRed: 0.95, green: 0.35, blue: 0.35, alpha: 1)
+        )
         static let statusChecking = adaptiveColor(light: NSColor(white: 0.4, alpha: 1.0), dark: NSColor(white: 0.6, alpha: 1.0))
     }
     
@@ -144,8 +168,14 @@ enum AppTheme {
         static let quick = Animation.easeOut(duration: 0.15)
         static let standard = Animation.easeInOut(duration: 0.25)
         static let smooth = Animation.easeInOut(duration: 0.35)
-        static let spring = Animation.spring(response: 0.4, dampingFraction: 0.8)
-        static let bouncy = Animation.spring(response: 0.35, dampingFraction: 0.6)
+        static var spring: Animation { moving(.spring(response: 0.4, dampingFraction: 0.8)) }
+        static var bouncy: Animation { moving(.spring(response: 0.35, dampingFraction: 0.6)) }
+
+        /// For what slides or springs across the window. With Reduce Motion
+        /// on it's simply there: the sidebar and tabs used to slide anyway.
+        private static func moving(_ animation: Animation) -> Animation {
+            NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? .linear(duration: 0.01) : animation
+        }
 
         // MARK: Native-feel curves
         //
@@ -157,15 +187,15 @@ enum AppTheme {
 
         /// Sidebar drawer reveal. Critically damped — no overshoot on a surface
         /// this large.
-        static let drawer = Animation.spring(response: 0.35, dampingFraction: 1.0)
+        static var drawer: Animation { moving(.spring(response: 0.35, dampingFraction: 1.0)) }
 
         /// Tabs entering and leaving the strip. Slightly faster than the drawer:
         /// small surfaces read as sluggish at the same duration.
-        static let tab = Animation.spring(response: 0.28, dampingFraction: 0.9)
+        static var tab: Animation { moving(.spring(response: 0.28, dampingFraction: 0.9)) }
 
         /// The active-tab highlight sliding between tabs. A touch of give here
         /// is the one place it flatters rather than distracts.
-        static let tabHighlight = Animation.spring(response: 0.3, dampingFraction: 0.82)
+        static var tabHighlight: Animation { moving(.spring(response: 0.3, dampingFraction: 0.82)) }
 
         /// Crossfade when swapping the whole chat pane. Kept short — a long fade
         /// on a full-pane swap reads as lag, not polish.

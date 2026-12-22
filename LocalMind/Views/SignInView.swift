@@ -376,7 +376,7 @@ struct SignInView: View {
                 Spacer()
                 Image(systemName: "chevron.right")
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(AppTheme.Colors.textTertiary)
             }
             .padding(.horizontal, AppTheme.Spacing.md)
             .frame(height: 44)

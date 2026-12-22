@@ -146,12 +146,12 @@ struct AutomationsSettingsView: View {
                     if let last = run.lastRunDate {
                         Text("last ran \(last.formatted(.relative(presentation: .named)))")
                             .font(AppTheme.Typography.captionSecondary)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(AppTheme.Colors.textTertiary)
                     }
                     if let next = ScheduleService.nextRun(run, after: Date(), calendar: .current) {
                         Text(next <= Date() ? "due now" : "next \(Self.nextRunLabel(next))")
                             .font(AppTheme.Typography.captionSecondary)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(AppTheme.Colors.textTertiary)
                     }
                 }
             }
@@ -219,10 +219,14 @@ struct ScheduledRunEditorView: View {
     }
 
     /// Weekday menu options in Calendar numbering (1 = Sunday … 7 = Saturday),
-    /// using the system's localized standalone names.
-    private var weekdayNames: [(number: Int, name: String)] {
-        let symbols = Calendar.current.standaloneWeekdaySymbols
-        return symbols.enumerated().map { ($0.offset + 1, $0.element) }
+    /// using the system's localized standalone names, from the day this Mac's
+    /// week starts on. It always began with Sunday.
+    static func weekdayNames(calendar: Calendar) -> [(number: Int, name: String)] {
+        let symbols = calendar.standaloneWeekdaySymbols
+        return (0..<symbols.count).map { offset in
+            let number = (calendar.firstWeekday - 1 + offset) % symbols.count + 1
+            return (number, symbols[number - 1])
+        }
     }
 
     var body: some View {
@@ -265,7 +269,7 @@ struct ScheduledRunEditorView: View {
 
                 if frequency == .weekly {
                     Picker("On", selection: $weekday) {
-                        ForEach(weekdayNames, id: \.number) { day in
+                        ForEach(Self.weekdayNames(calendar: .current), id: \.number) { day in
                             Text(day.name).tag(day.number)
                         }
                     }

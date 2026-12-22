@@ -245,7 +245,7 @@ struct ModelManagerView: View {
             HStack {
                 Text("Downloading and removing models happens in \(aiManager.openAIServerName) itself — the OpenAI API doesn't manage model files.")
                     .font(AppTheme.Typography.captionSecondary)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(AppTheme.Colors.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 Button("Refresh") {

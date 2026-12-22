@@ -217,7 +217,7 @@ struct AgentSettingsView: View {
             if dataStore.pipelines.isEmpty {
                 Text("No pipelines yet — try Writer drafts → Critic reviews → Writer revises.")
                     .font(AppTheme.Typography.captionSecondary)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(AppTheme.Colors.textTertiary)
             } else {
                 // More than a few pushed the agents above, and themselves,
                 // out of the window.

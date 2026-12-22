@@ -123,6 +123,9 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Small gray text (timestamps, captions, hints) and the green and red status words are dark enough to read in light mode, and light enough in dark mode
+- Increase Contrast and Reduce Motion in System Settings apply: stronger lines and text, and a sidebar and tabs that don't slide
+- An automation's weekday menu starts with the first day of your week, not always Sunday
 - A PDF, Word, Excel or PowerPoint file that needs a password says so when it's attached or added, and e-book chapters that aren't UTF-8 are read
 - E-books and HTML emails are read a heading, paragraph and list item to a line, with words and sentences whole
 - Web pages added to Your Documents or attached keep table columns apart, words with formatting inside whole (H2O, not "H 2 O"), and sentences in one piece when the page's source wraps them

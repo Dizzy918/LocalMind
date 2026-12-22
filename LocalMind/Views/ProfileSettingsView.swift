@@ -117,7 +117,7 @@ struct ProfileSettingsView: View {
                             .font(.callout).foregroundStyle(.secondary)
                     }
                     Text(methodLabel(profile.signInMethod))
-                        .font(.caption).foregroundStyle(.tertiary)
+                        .font(.caption).foregroundStyle(AppTheme.Colors.textTertiary)
 
                     if profile.avatarImageData != nil {
                         Button("Remove photo") {

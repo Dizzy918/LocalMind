@@ -96,7 +96,7 @@ struct VoiceModeView: View {
 
             Text("Tap the orb to \(orbHelp.lowercased()) · Esc to end")
                 .font(AppTheme.Typography.captionSecondary)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(AppTheme.Colors.textTertiary)
         }
         .padding(AppTheme.Spacing.xl)
         .frame(width: 420, height: 460)

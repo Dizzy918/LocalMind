@@ -434,20 +434,20 @@ struct KnowledgeBaseView: View {
                      ? "Currently indexed with \(store.embedderLabel). Rebuilding re-embeds your documents into the selected model — your library is kept."
                      : "Indexed with \(store.embedderLabel).")
                     .font(AppTheme.Typography.captionSecondary)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(AppTheme.Colors.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             if let rebuildSummary {
                 Text(rebuildSummary)
                     .font(AppTheme.Typography.captionSecondary)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(AppTheme.Colors.textTertiary)
             }
 
             if embeddingProvider == "ollama" {
                 Text("Needs Ollama running with the model pulled: `ollama pull nomic-embed-text`. Falls back to on-device if it's unavailable.")
                     .font(AppTheme.Typography.captionSecondary)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(AppTheme.Colors.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

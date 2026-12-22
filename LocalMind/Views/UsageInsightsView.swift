@@ -173,13 +173,13 @@ struct UsageInsightsView: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label.uppercased())
                 .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(AppTheme.Colors.textTertiary)
             Text(value)
                 .font(.system(size: 18, weight: .semibold, design: .rounded))
             if let footnote {
                 Text(footnote)
                     .font(.system(size: 9))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(AppTheme.Colors.textTertiary)
                     .lineLimit(1)
             }
         }

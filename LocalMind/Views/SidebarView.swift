@@ -1255,7 +1255,7 @@ struct SidebarView: View {
                         }
                         Text(signInMethodLabel(profile.signInMethod))
                             .font(.caption2)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(AppTheme.Colors.textTertiary)
                     }
                 }
 

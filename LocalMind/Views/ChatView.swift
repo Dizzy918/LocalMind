@@ -1577,7 +1577,7 @@ struct ChatView: View {
             if inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Text("Type something in the message box to save it here.")
                     .font(AppTheme.Typography.captionSecondary)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(AppTheme.Colors.textTertiary)
             } else {
                 HStack(spacing: AppTheme.Spacing.sm) {
                     TextField("Title (optional)", text: $newSnippetTitle)
@@ -1596,7 +1596,7 @@ struct ChatView: View {
                 }
                 Text("Saves what's currently typed in the message box.")
                     .font(AppTheme.Typography.captionSecondary)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(AppTheme.Colors.textTertiary)
             }
         }
         .padding(AppTheme.Spacing.lg)

@@ -743,7 +743,7 @@ struct MCPLogSheet: View {
                                 HStack(alignment: .top, spacing: 8) {
                                     Text(timeString(line.timestamp))
                                         .font(.system(size: 10, design: .monospaced))
-                                        .foregroundStyle(.tertiary)
+                                        .foregroundStyle(AppTheme.Colors.textTertiary)
                                         .frame(width: 60, alignment: .leading)
                                     Text(line.text)
                                         .font(.system(size: 11, design: .monospaced))
@@ -947,7 +947,7 @@ struct MCPAuditLogView: View {
                     Spacer()
                     Text(record.timestamp.formatted(date: .omitted, time: .standard))
                         .font(AppTheme.Typography.captionSecondary)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(AppTheme.Colors.textTertiary)
                 }
                 Text(record.detail)
                     .font(AppTheme.Typography.captionSecondary)
