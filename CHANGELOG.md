@@ -128,6 +128,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Remembering past chats in Bulgarian and other languages goes by what a question is about; "what was that…" alone no longer brings back unrelated chats
 - Your Documents: more than a few watched folders scroll instead of pushing the documents out of the window, and counts read "1 document", not "1 document(s)"
 - Document search goes by the words that say what a question is about: passages that only share "what about" or "how is the" with it no longer push the right one out
 - Model sizes and download progress are counted the way Ollama and Finder count them: a model listed as a 5.2 GB download no longer turns into 4.9 GB once it starts, and small files no longer read 0.0 GB

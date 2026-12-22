@@ -111,7 +111,9 @@ nonisolated struct LexicalIndex: Sendable {
     /// "проект") that are there too. 0 unless at least two are, since one
     /// shared word says little.
     static func overlap(of query: String, with text: String) -> Double {
-        let wanted = tellingWords(in: query)
+        // "What was that about …" is in half of all chats: words like these
+        // alone used to bring back whichever used them too.
+        let wanted = tellingWords(in: query, besides: commonWords)
         guard wanted.count > 1 else { return 0 }
         let present = tellingWords(in: text)
         let starts = Set(present.map { $0.prefix(4) })
@@ -123,8 +125,9 @@ nonisolated struct LexicalIndex: Sendable {
         return found > 1 ? Double(found) / Double(wanted.count) : 0
     }
 
-    private static func tellingWords(in text: String) -> Set<String> {
+    private static func tellingWords(in text: String, besides ignored: Set<String> = []) -> Set<String> {
         Set(tokenize(text).compactMap { token in
+            if ignored.contains(token) { return nil }
             // Pairs of characters stand in for words in these scripts.
             if token.contains(where: isUnspacedScript) { return token.count > 1 ? token : nil }
             return token.count < 4 ? nil : String(token.prefix(5))
@@ -162,8 +165,9 @@ nonisolated struct LexicalIndex: Sendable {
         return telling.isEmpty ? all : telling
     }
 
-    /// Words questions are built from, in English and Bulgarian. Words that
-    /// can be the subject too ("may", "will", "it" for IT) aren't here.
+    /// Words questions are built from, in English, Bulgarian and some of
+    /// the languages beside them. Words that can be the subject too ("may",
+    /// "will", "it" for IT), in English or another, aren't here.
     private static let commonWords = Set([
         "an", "the", "and", "or", "but", "of", "to", "in", "on", "at", "by", "for", "from", "with", "about", "as",
         "is", "are", "was", "were", "be", "been", "am", "do", "does", "did", "has", "have", "had",
@@ -173,7 +177,16 @@ nonisolated struct LexicalIndex: Sendable {
         "какво", "какъв", "каква", "какви", "кой", "коя", "кое", "кои", "кога", "къде", "как", "защо", "колко",
         "на", "за", "от", "до", "по", "със", "във", "при", "и", "или", "но", "че", "да", "не", "ли", "се", "си",
         "съм", "са", "сме", "сте", "е", "беше", "има", "ми", "ти", "му", "ни", "ви", "им", "той", "тя", "то", "те",
-        "този", "тази", "това", "тези", "ако", "ще", "моля", "кажи"
+        "този", "тази", "това", "тези", "ако", "ще", "моля", "кажи",
+        "който", "която", "което", "които", "може", "можеш", "трябва", "искам", "нещо", "беше", "бяха", "така", "също",
+        "само", "още", "тук", "там", "когато", "защото", "между", "около", "през", "след", "преди", "разкажи",
+        "что", "какой", "какая", "какое", "какие", "когда", "где", "почему", "сколько", "это", "этот", "эта", "эти",
+        "для", "или", "можно", "нужно", "есть", "был", "была", "было", "были", "чтобы", "если",
+        "wann", "warum", "welche", "welcher", "welches", "wieviel", "nicht", "eine", "einen", "einer", "einem", "haben",
+        "kann", "sind", "wird", "dass", "oder", "aber", "diese", "dieser", "dieses", "und", "der", "das", "ist",
+        "quel", "quelle", "quels", "quelles", "pourquoi", "combien", "dans", "avec", "cette", "sont", "des", "une",
+        "cuando", "donde", "cual", "cuanto", "cuantos", "porque", "para", "este", "esto", "sobre", "tiene", "una",
+        "quando", "quale", "quali", "quanto", "perche", "questo", "questa", "sono", "della", "delle"
     ].map { $0.folding(options: .diacriticInsensitive, locale: nil) }) // as the tokens are: "той" is "тои"
 
     /// The ids in `scores` best first, without those that come nowhere near

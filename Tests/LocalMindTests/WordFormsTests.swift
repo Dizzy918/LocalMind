@@ -49,6 +49,12 @@ final class WordFormsTests: XCTestCase {
         XCTAssertEqual(ranking, [boiler])
     }
 
+    func testEverydayWordsAloneDontRecallAChat() {
+        XCTAssertEqual(LexicalIndex.overlap(of: "Какво беше това, което трябва да купя?", with: "Какво беше това, което трябва да видя?"), 0)
+        XCTAssertEqual(LexicalIndex.overlap(of: "Какво беше името на хотела в Порто?", with: "Хотелът в Порто се казва Лисабон, името му е ново."), 1)
+        XCTAssertEqual(LexicalIndex.searchTerms(in: "Wann läuft der Vertrag aus und warum?"), ["lauft", "vertrag", "aus"])
+    }
+
     func testPassagesNearTheBestAreKept() {
         let best = UUID(), close = UUID(), far = UUID()
         XCTAssertEqual(LexicalIndex.ranking(of: [far: 1, close: 5, best: 10]), [best, close])
