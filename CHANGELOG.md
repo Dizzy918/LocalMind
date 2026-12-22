@@ -131,6 +131,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- An answer in which a model gets stuck repeating "[" no longer freezes the chat.
 - CSV files with a stray quotation mark keep all their rows, one with a title above the table finds its separator, and Jupyter notebooks from before 2015 can be read.
 - Long OpenDocument files (from LibreOffice, for one) are read in seconds; a book-length one could take hours. Text boxes, footers and picture descriptions no longer run into the words beside them.
 - Subtitles keep spoken lines that begin with "NOTE", and those with no blank line between them.

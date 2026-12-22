@@ -178,8 +178,8 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
         }
         // An address may have brackets in it: ".../Mars_(planet)".
         let address = "\\([^()]*(?:\\([^()]*\\)[^()]*)*\\)"
-        replace("!\\[([^\\]]*)\\]" + address, with: "$1")                    // images → alt text
-        replace("\\[([^\\]]+)\\]" + address, with: "$1")                     // links → their text
+        replace("!\\[([^\\]]{0,2000})\\]" + address, with: "$1")                    // images → alt text
+        replace("\\[([^\\]]{1,2000})\\]" + address, with: "$1")                     // links → their text
         replace("`([^`\\n]*)`", with: "$1")                                    // inline code
         replace("^[ \\t]*\\|?[ \\t]*:?-{3,}[-:| \\t]*(\\n|$)", with: "", lines: true) // rules, table separators
         replace("^[ \\t]*(\\*[ \\t]*){3,}(\\n|$)", with: "", lines: true)            // *** rules

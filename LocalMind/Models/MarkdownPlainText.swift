@@ -136,14 +136,16 @@ nonisolated enum MarkdownPlainText {
     }
 
     private static let replacements: [(pattern: String, template: String)] = [
-        // Images keep their description.
-        (#"!\[([^\]]*)\]\([^()]*(?:\([^()]*\)[^()]*)*\)"#, "$1"),
+        // Images keep their description. Its length has a limit, here and
+        // below, or a run of opening brackets, which a small model can get
+        // stuck writing, was searched to its end from each of them.
+        (#"!\[([^\]]{0,2000})\]\([^()]*(?:\([^()]*\)[^()]*)*\)"#, "$1"),
         // A link whose text is its address is just the address.
         (#"\[(https?://[^\]\s]+)\]\(\1\)"#, "$1"),
-        (#"\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)"#, "$1 ($2)"),
-        (#"\[([^\]]+)\]\(<([^<>]+)>(?:\s+"[^"]*")?\)"#, "$1 ($2)"),
+        (#"\[([^\]]{1,2000})\]\(([^)\s]+)(?:\s+"[^"]*")?\)"#, "$1 ($2)"),
+        (#"\[([^\]]{1,2000})\]\(<([^<>]+)>(?:\s+"[^"]*")?\)"#, "$1 ($2)"),
         (#"<(https?://[^>\s]+|[^<>@\s]+@[^<>@\s]+\.[^<>@\s]+)>"#, "$1"),
-    ] + emphasis
+    ]
 
     /// Bold, italic and struck-through text.
     private static let emphasis: [(pattern: String, template: String)] = [
@@ -160,7 +162,8 @@ nonisolated enum MarkdownPlainText {
     ]
 
     private static func spans(_ text: String) -> String {
-        replacing(replacements, in: text)
+        // No rule for links has anything to find without "](" or "<".
+        replacing(text.contains("](") || text.contains("<") ? replacements + emphasis : emphasis, in: text)
     }
 
     /// `text` with only its emphasis markers taken out.

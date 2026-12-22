@@ -422,12 +422,13 @@ struct MessageMarkdownView: View {
     /// text and image blocks. The src can be an http(s) URL or a `data:` URI.
     /// One inside `code` is an example of how to write it, and stays text.
     private nonisolated static func splitTextAndImages(_ text: String) -> [MarkdownBlock] {
+        guard text.contains("!["), text.contains("](") else { return [.text(text)] }
         // The address may hold a pair of brackets of its own ("Mars_(planet).png"),
         // and the picture may be a link, as badges are: "[![alt](src)](page)".
         // Written so that a picture of several megabytes, all in the address,
         // doesn't exhaust the matcher.
         let balanced = #"[^()]*(?:\([^()]*\)[^()]*)*"#
-        let picture = #"!\[([^\]]*)\]\(((?=[^)])"# + balanced + #")\)"#
+        let picture = #"!\[([^\]]{0,2000})\]\(((?=[^)])"# + balanced + #")\)"#
         let address = #"\("# + balanced + #"\)"#
         let pattern = #"`[^`\n]+`|\["# + picture + #"\]"# + address + "|" + picture
         guard let regex = try? NSRegularExpression(pattern: pattern) else {

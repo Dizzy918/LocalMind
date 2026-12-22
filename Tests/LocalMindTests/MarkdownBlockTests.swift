@@ -104,4 +104,16 @@ final class MarkdownBlockTests: XCTestCase {
         XCTAssertEqual(MessageMarkdownView.parse(code), [.code(language: "", code: "[1]\n[1]: https://a.org")])
         XCTAssertEqual(MessageMarkdownView.parse("[1]: https://a.org"), [.text("[1]: https://a.org")])
     }
+
+    /// A small model can get stuck on one character, and the answer is parsed
+    /// again as each piece of it arrives.
+    func testARunOfBracketsIsReadQuickly() {
+        let start = Date()
+        for run in ["[", "!["] {
+            let text = String(repeating: run, count: 20_000 / run.count)
+            XCTAssertEqual(MarkdownPlainText.convert(text), text)
+            XCTAssertEqual(MessageMarkdownView.parse(text).count, 1)
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(start), 5)
+    }
 }
