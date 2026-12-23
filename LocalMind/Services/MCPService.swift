@@ -419,6 +419,8 @@ final class MCPService {
             Task { @MainActor in await self?.refreshTools() }
         }
 
+        await client.setOnQuestion { question in await MCPQuestionDesk.shared.ask(question) }
+
         do {
             try await client.connect()
             // Another connect for this server (a retry, the user's Reconnect,

@@ -182,9 +182,10 @@ actor MCPClient: Sendable {
     private nonisolated let httpSession: URLSession = {
         let cfg = URLSessionConfiguration.ephemeral
         // How long nothing may arrive. The timeouts above are the ones that
-        // count; these must only not be shorter.
-        cfg.timeoutIntervalForRequest = 310
-        cfg.timeoutIntervalForResource = 600
+        // count; these must only not be shorter, and nothing arrives while
+        // someone thinks about a tool's question.
+        cfg.timeoutIntervalForRequest = 1_800
+        cfg.timeoutIntervalForResource = 3_600
         return URLSession(configuration: cfg)
     }()
     /// POSTs being sent, each dropped once it's done.
@@ -216,6 +217,22 @@ actor MCPClient: Sendable {
         self.onToolsChanged = handler
     }
 
+    /// Asks the person what a server wants to know while a tool runs. Without
+    /// one, servers are told not to ask.
+    private var onQuestion: (@Sendable (MCPQuestion) async -> MCPQuestion.Answer)?
+    /// Questions on screen or waiting to be, by the server's own ID for each.
+    private var questions: [JSONRPCID: Task<Void, Never>] = [:]
+    private var lastAnswered = Date.distantPast
+    /// The tool calls the server hasn't answered yet.
+    private var runningTools: Set<JSONRPCID> = []
+    /// The last message that asked for something, as it came: the order of
+    /// its fields is lost once it's read.
+    private var lastAsking = ""
+
+    func setOnQuestion(_ handler: @escaping @Sendable (MCPQuestion) async -> MCPQuestion.Answer) {
+        self.onQuestion = handler
+    }
+
     init(config: MCPServerConfig) {
         self.config = config
         self.transport = config.transport
@@ -237,6 +254,7 @@ actor MCPClient: Sendable {
         }
         for task in httpInFlight.values { task.cancel() }
         for task in pendingTimeouts.values { task.cancel() }
+        for task in questions.values { task.cancel() }
     }
 
     var connectionState: MCPConnectionState {
@@ -437,9 +455,25 @@ actor MCPClient: Sendable {
             params["arguments"] = AnyCodable(arguments)
         }
 
-        let response = try await sendRequest(method: "tools/call", params: params, timeout: toolTimeout)
-        let result = try Self.result(of: response, method: "tools/call")
-        if let question = MCPStateless.unansweredQuestion(in: result.jsonValue) { throw MCPError.serverError(question) }
+        var response = try await sendRequest(method: "tools/call", params: params, timeout: toolTimeout)
+        var result = try Self.result(of: response, method: "tools/call")
+        // It wants to know more first: ask, and run it again with the
+        // answers. Not without end, should a server never be satisfied.
+        var rounds = 0
+        while let question = MCPStateless.unansweredQuestion(in: result.jsonValue) {
+            rounds += 1
+            guard rounds <= 10, let asking = result.jsonValue as? [String: Any],
+                  let answers = await self.answers(to: asking["inputRequests"] as? [String: Any] ?? [:]) else {
+                throw MCPError.serverError(question)
+            }
+            try Task.checkCancellation()
+            // Nothing asked, only "try again": give it a moment.
+            if answers.isEmpty { try await Task.sleep(for: .seconds(1)) }
+            params["inputResponses"] = answers.isEmpty ? nil : AnyCodable(answers)
+            params["requestState"] = asking["requestState"].map(AnyCodable.init)
+            response = try await sendRequest(method: "tools/call", params: params, timeout: toolTimeout)
+            result = try Self.result(of: response, method: "tools/call")
+        }
         let data = try encoder.encode(result)
         let callResponse = try decoder.decode(MCPCallToolResponse.self, from: data)
         // The tool ran and failed. Its text says why; throwing marks the call
@@ -451,6 +485,25 @@ actor MCPClient: Sendable {
             throw MCPError.serverError(text.isEmpty ? "The tool reported an error." : text)
         }
         return callResponse.content
+    }
+
+    /// The answers to what a tool of the newest protocol asks for before it
+    /// can go on. nil when there's something among it that can't be asked.
+    private func answers(to requests: [String: Any]) async -> [String: Any]? {
+        guard !requests.isEmpty else { return [:] }
+        guard let onQuestion else { return nil }
+        var asked: [(key: String, question: MCPQuestion)] = []
+        for (key, request) in requests.sorted(by: { $0.key < $1.key }) {
+            guard let request = request as? [String: Any], request["method"] as? String == "elicitation/create",
+                  var question = MCPQuestion(
+                    server: config.name, params: request["params"] as? [String: Any] ?? [:], raw: lastAsking
+                  ) else { return nil }
+            question.asksWhenDone = true
+            asked.append((key, question))
+        }
+        var answers: [String: Any] = [:]
+        for (key, question) in asked { answers[key] = question.result(await onQuestion(question)) }
+        return answers
     }
 
     /// A response's result, or the server's own error when it sent one. The
@@ -702,18 +755,55 @@ actor MCPClient: Sendable {
         // read as the answer to whichever of ours had the same id, resolving
         // it with nothing, and the server never got its reply.
         if let method = envelope.method {
-            if let id = envelope.id {
+            let params = (try? decoder.decode(JSONRPCNotification.self, from: data))?.params ?? [:]
+            if let id = envelope.id, method == "elicitation/create", onQuestion != nil {
+                answerQuestion(id: id, params: params.mapValues(\.jsonValue), raw: line)
+            } else if let id = envelope.id {
                 await answerServerRequest(id: id, method: method)
             } else {
-                handleNotification(method: method)
+                handleNotification(method: method, params: params)
             }
-        } else if let response = try? decoder.decode(JSONRPCResponse.self, from: data) {
+            return
+        }
+        if line.contains("\"inputRequests\"") { lastAsking = line }
+        if let response = try? decoder.decode(JSONRPCResponse.self, from: data) {
             await handleResponse(response)
         }
     }
 
+    /// Asks the person, away from the reader: it goes on reading meanwhile.
+    private func answerQuestion(id: JSONRPCID, params: [String: Any], raw: String) {
+        let question = MCPQuestion(server: config.name, params: params, raw: raw)
+        guard let question, let onQuestion else {
+            let refusal = JSONRPCError(code: -32602, message: "LocalMind can't show this question", data: nil)
+            Task { await self.send(JSONRPCResponse(jsonrpc: "2.0", id: id, result: nil, error: refusal)) }
+            return
+        }
+        // A window out of nowhere, for no tool anyone ran, isn't answered.
+        let isExpected = !runningTools.isEmpty
+        questions[id] = Task { [weak self] in
+            let answer = isExpected ? await onQuestion(question) : .cancel
+            await self?.answered(id, question, with: answer)
+        }
+    }
+
+    private func answered(_ id: JSONRPCID, _ question: MCPQuestion, with answer: MCPQuestion.Answer) async {
+        // Taken back by the server, or by stopping the tool that asked.
+        guard questions.removeValue(forKey: id) != nil else { return }
+        lastAnswered = Date()
+        await send(JSONRPCResponse(jsonrpc: "2.0", id: id, result: AnyCodable(question.result(answer)), error: nil))
+    }
+
+    private func withdrawQuestions() {
+        for task in questions.values { task.cancel() }
+        questions.removeAll()
+    }
+
     private func answerServerRequest(id: JSONRPCID, method: String) async {
-        let reply = Self.reply(toServerRequest: method, id: id)
+        await send(Self.reply(toServerRequest: method, id: id))
+    }
+
+    private func send(_ reply: JSONRPCResponse) async {
         guard let data = try? encoder.encode(reply),
               let json = String(data: data, encoding: .utf8) else { return }
         try? await writeToTransport(json + "\n")
@@ -769,9 +859,21 @@ actor MCPClient: Sendable {
         }
     }
 
-    private func handleNotification(method: String) {
-        if method == "notifications/tools/list_changed" {
+    private func handleNotification(method: String, params: [String: AnyCodable]) {
+        switch method {
+        case "notifications/tools/list_changed":
             onToolsChanged?()
+        case "notifications/cancelled":
+            // The server no longer wants an answer to its question.
+            let id: JSONRPCID
+            switch params["requestId"]?.jsonValue {
+            case let number as Int: id = .number(number)
+            case let text as String: id = .string(text)
+            default: return
+            }
+            questions.removeValue(forKey: id)?.cancel()
+        default:
+            break
         }
     }
 
@@ -792,7 +894,7 @@ actor MCPClient: Sendable {
 
         let params: [String: AnyCodable] = [
             "protocolVersion": AnyCodable(request.protocolVersion),
-            "capabilities": AnyCodable([String: Any]()),
+            "capabilities": AnyCodable(MCPStateless.capabilities(answersQuestions: onQuestion != nil)),
             "clientInfo": AnyCodable(["name": request.clientInfo.name, "version": request.clientInfo.version])
         ]
 
@@ -832,12 +934,17 @@ actor MCPClient: Sendable {
         if isStateless {
             headers = statelessHeaders(method: method, params: params ?? [:])
             params = params ?? [:]
-            params?["_meta"] = AnyCodable(MCPStateless.meta(clientVersion: "1.0.0"))
+            params?["_meta"] = AnyCodable(MCPStateless.meta(clientVersion: "1.0.0", answersQuestions: onQuestion != nil))
         }
         let request = JSONRPCRequest(id: id, method: method, params: params)
         let data = try encoder.encode(request)
         let jsonString = String(data: data, encoding: .utf8)! + "\n"
 
+        if method == "tools/call" { runningTools.insert(id) }
+        defer {
+            // What it asked is of no use once nothing runs.
+            if runningTools.remove(id) != nil, runningTools.isEmpty { withdrawQuestions() }
+        }
         try await writeToTransport(jsonString, requestID: id, headers: headers)
 
         return try await withTaskCancellationHandler {
@@ -899,6 +1006,18 @@ actor MCPClient: Sendable {
     /// Fails a single in-flight request that outran its timeout, cleaning up
     /// both maps so nothing leaks. No-op if the response already arrived.
     private func timeoutRequest(_ id: JSONRPCID, method: String, seconds: Double) async {
+        // The time someone takes to answer the tool's question isn't the
+        // tool's: it gets its full time again after.
+        let sinceAnswer = Date().timeIntervalSince(lastAnswered)
+        if runningTools.contains(id), pendingRequests[id] != nil, !questions.isEmpty || sinceAnswer < seconds {
+            let wait = questions.isEmpty ? seconds - sinceAnswer : seconds
+            pendingTimeouts[id] = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(max(wait, 0.05) * 1_000_000_000))
+                if Task.isCancelled { return }
+                await self?.timeoutRequest(id, method: method, seconds: seconds)
+            }
+            return
+        }
         pendingTimeouts.removeValue(forKey: id)
         guard let continuation = pendingRequests.removeValue(forKey: id) else { return }
         // Deliberately doesn't assert *why*. The old wording blamed a missing

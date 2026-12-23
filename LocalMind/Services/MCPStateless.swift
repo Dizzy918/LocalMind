@@ -18,12 +18,17 @@ nonisolated enum MCPStateless {
     static let unsupportedVersionCode = -32022
 
     /// What every request carries in its `_meta`.
-    static func meta(clientVersion: String) -> [String: Any] {
+    static func meta(clientVersion: String, answersQuestions: Bool = false) -> [String: Any] {
         [
             "io.modelcontextprotocol/protocolVersion": version,
             "io.modelcontextprotocol/clientInfo": ["name": "LocalMind", "version": clientVersion],
-            "io.modelcontextprotocol/clientCapabilities": [String: Any]()
+            "io.modelcontextprotocol/clientCapabilities": capabilities(answersQuestions: answersQuestions)
         ]
+    }
+
+    /// What LocalMind offers a server, in every version of the protocol.
+    static func capabilities(answersQuestions: Bool) -> [String: Any] {
+        answersQuestions ? ["elicitation": ["form": [String: Any](), "url": [String: Any]()]] : [:]
     }
 
     /// A tool's argument that is also sent as a header.
@@ -123,12 +128,12 @@ nonisolated enum MCPStateless {
     }
 
     /// What a server that asks something back wanted to know, for the error
-    /// its tool call ends with: LocalMind has no way to answer it.
+    /// its tool call ends with when LocalMind has no way to answer it.
     static func unansweredQuestion(in result: Any) -> String? {
         guard let result = result as? [String: Any], result["resultType"] as? String == "input_required" else { return nil }
         let requests = (result["inputRequests"] as? [String: Any])?.values.compactMap { $0 as? [String: Any] } ?? []
         let messages = requests.compactMap { ($0["params"] as? [String: Any])?["message"] as? String }.sorted()
-        return "The tool needs more information, which LocalMind can't give it yet"
+        return "The tool needs more information, which LocalMind can't give it"
             + (messages.isEmpty ? "." : ": \(messages.joined(separator: " "))")
     }
 }

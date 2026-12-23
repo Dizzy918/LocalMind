@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- MCP tools can ask you something while they run: a small window names the server and shows its question as fields to fill in, choices to pick, or a page to open in your browser. Tools that needed to know more used to fail. Works with servers on the older versions of the protocol and on the newest
 - Saved prompts in the Bubble and the menu bar panel too: type / and part of a name, choose with ↑ and ↓, and Return puts it in. With `{{clipboard}}` in a prompt, copied text goes along.
 - When an answer takes a while to begin, the chat, the Bubble and the menu bar panel say why: the model is being loaded, or is reading your message, and for how long.
 - A question whose answer was stopped before its first word, or cut off by quitting, has an Answer Now button; ⌘R does the same.

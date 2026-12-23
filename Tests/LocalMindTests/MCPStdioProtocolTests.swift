@@ -166,6 +166,121 @@ final class MCPStdioProtocolTests: XCTestCase {
         await client.disconnect()
     }
 
+    /// Runs `ask`, whose server asks for a name, or two, before it answers.
+    private func runAsking(_ script: String, tool: String = "ask", timeout: Double = 60,
+                           answer: @escaping @Sendable (MCPQuestion) async -> MCPQuestion.Answer) async throws -> String {
+        try script.write(to: scriptDir.appendingPathComponent("server.py"), atomically: true, encoding: .utf8)
+        let client = MCPClient(config: MCPServerConfig(
+            name: "Asking",
+            transport: .stdio(command: "/usr/bin/python3", args: ["-u", scriptDir.appendingPathComponent("server.py").path], env: nil),
+            enabled: true
+        ))
+        await client.setOnQuestion(answer)
+        try await client.connect()
+        await client.setRequestTimeout(timeout)
+        do {
+            let content = try await client.callTool(name: tool, arguments: [:])
+            await client.disconnect()
+            return content.compactMap(\.text).joined()
+        } catch {
+            await client.disconnect()
+            throw error
+        }
+    }
+
+    /// Asks in the middle of a call, with a request of its own whose ID is
+    /// one of ours, and answers with what it was told.
+    private static let askingScript = #"""
+    import sys, json
+
+    def send(obj):
+        sys.stdout.write(json.dumps(obj) + "\n")
+        sys.stdout.flush()
+
+    call = None
+    offered = None
+    for line in sys.stdin:
+        msg = json.loads(line)
+        rid, method = msg.get("id"), msg.get("method")
+        if method == "initialize":
+            offered = msg["params"]["capabilities"]
+            send({"jsonrpc": "2.0", "id": rid, "result": {
+                "protocolVersion": "2025-06-18", "capabilities": {"tools": {}},
+                "serverInfo": {"name": "asking", "version": "1"}}})
+        elif method == "tools/call":
+            call = rid
+            if "elicitation" not in offered:
+                send({"jsonrpc": "2.0", "id": call, "result": {"content": [{"type": "text", "text": "not offered"}]}})
+                continue
+            send({"jsonrpc": "2.0", "id": rid, "method": "elicitation/create", "params": {
+                "message": "Who are you?", "requestedSchema": {"type": "object", "properties": {
+                    "name": {"type": "string"}, "age": {"type": "integer"}}, "required": ["name"]}}})
+        elif method is None and "result" in msg:
+            send({"jsonrpc": "2.0", "id": call, "result": {
+                "content": [{"type": "text", "text": json.dumps(msg["result"], sort_keys=True)}]}})
+    """#
+
+    func testAServersQuestionIsAnsweredWhileItsToolRuns() async throws {
+        let told = try await runAsking(Self.askingScript) { question in
+            guard question.server == "Asking", question.message == "Who are you?",
+                  case .form(let fields) = question.content, fields.map(\.name) == ["name", "age"] else { return .decline }
+            return .accept(["name": .text("Mona"), "age": .text("30")])
+        }
+        XCTAssertEqual(told, #"{"action": "accept", "content": {"age": 30, "name": "Mona"}}"#)
+    }
+
+    /// The tool isn't given up on because its question took a while.
+    func testTheTimeToAnswerIsntTheTools() async throws {
+        let told = try await runAsking(Self.askingScript, timeout: 1) { _ in
+            try? await Task.sleep(for: .seconds(2.5))
+            return .decline
+        }
+        XCTAssertEqual(told, #"{"action": "decline"}"#)
+    }
+
+    func testStoppingTheToolTakesItsQuestionBack() async throws {
+        let asked = expectation(description: "asked")
+        let withdrawn = expectation(description: "withdrawn")
+        let run = Task {
+            try await runAsking(Self.askingScript) { _ in
+                asked.fulfill()
+                try? await Task.sleep(for: .seconds(30))
+                if Task.isCancelled { withdrawn.fulfill() }
+                return .cancel
+            }
+        }
+        await fulfillment(of: [asked], timeout: 20)
+        run.cancel()
+        await fulfillment(of: [withdrawn], timeout: 10)
+        do {
+            _ = try await run.value
+            XCTFail("the call went on")
+        } catch {
+            XCTAssertTrue(error is CancellationError, "\(error)")
+        }
+    }
+
+    /// The newest protocol: the call ends with the question, and is made
+    /// again with the answer and what the server wants to be reminded of.
+    func testAToolThatEndsWithAQuestionIsRunAgainWithTheAnswer() async throws {
+        let script = Self.statelessScript.replacingOccurrences(of: """
+            else:
+                out = {"result": {"resultType": "input_required", "inputRequests": {
+        """, with: """
+            elif "inputResponses" in msg["params"]:
+                p = msg["params"]
+                out = {"result": {"resultType": "complete", "content": [
+                    {"type": "text", "text": p["requestState"] + " " + json.dumps(p["inputResponses"], sort_keys=True)}]}}
+            elif "elicitation" not in meta["io.modelcontextprotocol/clientCapabilities"]:
+                out = {"error": {"code": -1, "message": "can't ask"}}
+            else:
+                out = {"result": {"resultType": "input_required", "requestState": "s1", "inputRequests": {
+        """)
+        XCTAssertNotEqual(script, Self.statelessScript)
+        let told = try await runAsking(script) { $0.asksWhenDone && $0.message == "Which folder?" ? .accept([:]) : .cancel }
+        XCTAssertEqual(told, #"s1 {"a": {"action": "accept", "content": {}}}"#)
+    }
+
     func testToolReportedFailureIsAnError() async throws {
         let client = try await connect()
         do {
