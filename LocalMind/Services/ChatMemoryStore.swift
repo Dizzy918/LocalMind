@@ -192,13 +192,20 @@ final class ChatMemoryStore {
 
     /// Drops everything remembered from one conversation (called on delete).
     func forget(conversationID: UUID) {
+        forget(conversationIDs: [conversationID])
+    }
+
+    /// The same for several, writing the index once.
+    func forget(conversationIDs ids: Set<UUID>) {
         moment += 1
-        forgottenAt[conversationID] = moment
         let before = entries.count
-        entries.removeAll { $0.conversationID == conversationID }
-        indexedExchangeCounts[conversationID] = nil
-        contentSignatures[conversationID] = nil
-        forgottenUntil[conversationID] = nil
+        entries.removeAll { ids.contains($0.conversationID) }
+        for id in ids {
+            forgottenAt[id] = moment
+            indexedExchangeCounts[id] = nil
+            contentSignatures[id] = nil
+            forgottenUntil[id] = nil
+        }
         if entries.count != before { save() }
     }
 

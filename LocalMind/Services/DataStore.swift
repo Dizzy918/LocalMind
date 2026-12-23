@@ -47,7 +47,14 @@ final class DataStore {
         let draftAttachments: Any?
         let draftImage: Any?
         var deletedAt = Date()
+        /// Chats deleted along with it, when several were chosen.
+        var others: [DeletedConversation] = []
         var id: UUID { conversation.id }
+
+        /// The title in quotes, or "5 chats".
+        var name: String {
+            others.isEmpty ? "\"\(conversation.title)\"" : "\(others.count + 1) chats"
+        }
     }
 
     /// How long the sidebar offers to undo a delete, in seconds.
@@ -378,51 +385,65 @@ final class DataStore {
     /// Deletes a chat. With `undoable`, it's kept in `recentlyDeleted` until
     /// the next delete or `forgetRecentlyDeleted()`, for `undoDelete()`.
     func deleteConversation(_ conversation: Conversation, undoable: Bool = false) {
+        deleteConversations([conversation], undoable: undoable)
+    }
+
+    /// Deletes several chats at once; with `undoable`, one Undo brings them
+    /// all back.
+    func deleteConversations(_ doomed: [Conversation], undoable: Bool = false) {
+        guard !doomed.isEmpty else { return }
+        let ids = Set(doomed.map(\.id))
         if undoable {
-            recentlyDeleted = DeletedConversation(
-                conversation: stored(conversation),
-                draft: defaults.object(forKey: Self.draftKey(for: conversation.id)),
-                draftAttachments: defaults.object(forKey: Self.draftAttachmentsKey(for: conversation.id)),
-                draftImage: defaults.object(forKey: Self.draftImageKey(for: conversation.id))
-            )
-        } else if recentlyDeleted?.id == conversation.id {
+            let kept = doomed.map { conversation in
+                DeletedConversation(
+                    conversation: stored(conversation),
+                    draft: defaults.object(forKey: Self.draftKey(for: conversation.id)),
+                    draftAttachments: defaults.object(forKey: Self.draftAttachmentsKey(for: conversation.id)),
+                    draftImage: defaults.object(forKey: Self.draftImageKey(for: conversation.id))
+                )
+            }
+            recentlyDeleted = kept[0]
+            recentlyDeleted?.others = Array(kept.dropFirst())
+        } else if let deleted = recentlyDeleted, ids.contains(deleted.id) {
             recentlyDeleted = nil
         }
-        conversations.removeAll { $0.id == conversation.id }
-        // Unsent text typed into a deleted chat shouldn't outlive it.
-        defaults.removeObject(forKey: Self.draftKey(for: conversation.id))
-        defaults.removeObject(forKey: Self.draftAttachmentsKey(for: conversation.id))
-        defaults.removeObject(forKey: Self.draftImageKey(for: conversation.id))
-
-        enqueueRemoval(of: conversation.id)
+        conversations.removeAll { ids.contains($0.id) }
+        for id in ids {
+            // Unsent text typed into a deleted chat shouldn't outlive it.
+            defaults.removeObject(forKey: Self.draftKey(for: id))
+            defaults.removeObject(forKey: Self.draftAttachmentsKey(for: id))
+            defaults.removeObject(forKey: Self.draftImageKey(for: id))
+            enqueueRemoval(of: id)
+        }
 
         // Deleting a chat must also delete what the memory index remembers of
         // it — otherwise "deleted" conversations would keep resurfacing.
-        let deletedID = conversation.id
         Task { @MainActor in
-            ChatMemoryStore.shared.forget(conversationID: deletedID)
+            ChatMemoryStore.shared.forget(conversationIDs: ids)
         }
-        onConversationsDeleted?([deletedID])
+        onConversationsDeleted?(doomed.map(\.id))
     }
 
-    /// Brings back the chat last deleted with `undoable`, with its draft, and
-    /// lets memory index it again. Returns its ID.
+    /// Brings back what was last deleted with `undoable`, with its drafts, and
+    /// lets memory index it again. Returns the ID of the (first) chat.
     @discardableResult
     func undoDelete() -> UUID? {
         guard let deleted = recentlyDeleted else { return nil }
         recentlyDeleted = nil
-        let conversation = deleted.conversation
-        restore(conversation)
-        if let draft = deleted.draft {
-            defaults.set(draft, forKey: Self.draftKey(for: conversation.id))
+        for one in [deleted] + deleted.others {
+            let conversation = one.conversation
+            restore(conversation)
+            if let draft = one.draft {
+                defaults.set(draft, forKey: Self.draftKey(for: conversation.id))
+            }
+            if let attachments = one.draftAttachments {
+                defaults.set(attachments, forKey: Self.draftAttachmentsKey(for: conversation.id))
+            }
+            if let image = one.draftImage {
+                defaults.set(image, forKey: Self.draftImageKey(for: conversation.id))
+            }
         }
-        if let attachments = deleted.draftAttachments {
-            defaults.set(attachments, forKey: Self.draftAttachmentsKey(for: conversation.id))
-        }
-        if let image = deleted.draftImage {
-            defaults.set(image, forKey: Self.draftImageKey(for: conversation.id))
-        }
-        return conversation.id
+        return deleted.id
     }
 
     /// Lets go of the chat Undo could bring back.
@@ -534,7 +555,7 @@ final class DataStore {
         if let deleted = recentlyDeleted, deleted.conversation.profileID == profileID {
             recentlyDeleted = nil
         }
-        for conversation in owned { deleteConversation(conversation) }
+        deleteConversations(owned)
         return owned.count
     }
 
@@ -811,6 +832,15 @@ final class DataStore {
         // Unpinning while archiving keeps the sidebar clean
         if updated.isArchived { updated.isPinned = false }
         saveConversation(updated)
+    }
+
+    /// Archives the chats, or takes them all out of the archive.
+    func setArchived(_ archived: Bool, for chosen: [Conversation]) {
+        for conversation in chosen where stored(conversation).isArchived != archived { toggleArchive(conversation) }
+    }
+
+    func setPinned(_ pinned: Bool, for chosen: [Conversation]) {
+        for conversation in chosen where stored(conversation).isPinned != pinned { togglePin(conversation) }
     }
 
     // MARK: - Pagination

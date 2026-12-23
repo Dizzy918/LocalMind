@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Several chats can be selected in the sidebar, with ⌘-click and ⇧-click, to delete, archive, pin, tag or move to a project together; one Undo brings back all that were deleted.
 - Saved prompts can have blanks, like `{{language}}`: the first is selected when the prompt goes in, so you type over it, and Tab goes to the next.
 - A saved prompt can be edited; it had to be deleted and saved again.
 - Automations can run on several days of the week, or once a month (on a date or the last day).
