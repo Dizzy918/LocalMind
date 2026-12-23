@@ -151,6 +151,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Text files saved as UTF-16 without a byte-order mark, as some Windows programs do, are read. They came through garbled.
 - Small print in scanned PDFs is read better: pages were looked at in too low a resolution.
 - A question sent while its file was still being read went without the file. It now waits for it, and says so; × beside the file’s name calls it off. Several files being read each show, and a recording says “Listening”. Reading also goes on while you look at another chat; it was thrown away.
 - With your documents or remembered chats on, a follow-up question in a long chat is answered sooner: what was found for it no longer goes before the whole chat, which made the model read all of it again each time.

@@ -411,6 +411,20 @@ final class TextDecodingTests: XCTestCase {
         XCTAssertEqual(DocumentImporter.decodeText(data), "café – “q”")
     }
 
+    /// Some Windows tools leave the mark out; it came through with a NUL
+    /// after every letter.
+    func testUTF16WithoutItsMarkIsRead() {
+        let text = "Datum;Betrag\n01.02.2024;Fünf Äpfel\n"
+        XCTAssertEqual(DocumentImporter.decodeText(text.data(using: .utf16LittleEndian)!), text)
+        XCTAssertEqual(DocumentImporter.decodeText(text.data(using: .utf16BigEndian)!), text)
+    }
+
+    func testASmallBinaryFileIsNotText() {
+        XCTAssertNil(DocumentImporter.decodeText(Data([0, 1, 2, 0])))
+        XCTAssertNil(DocumentImporter.decodeText(Data([0x4D, 0x5A, 0, 0, 3, 0, 0, 0, 4, 0, 0, 0])))
+        XCTAssertEqual(DocumentImporter.decodeText(Data("plain".utf8)), "plain")
+    }
+
     func testUTF16WithByteOrderMarkIsRead() {
         let data = "Résumé".data(using: .utf16)!  // includes a BOM
         XCTAssertEqual(DocumentImporter.decodeText(data), "Résumé")

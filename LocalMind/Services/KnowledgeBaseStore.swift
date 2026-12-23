@@ -322,13 +322,26 @@ nonisolated enum DocumentImporter {
     }
 
     static func decodeText(_ data: Data) -> String? {
+        // NULs are good UTF-8, so these came through as text: a small binary
+        // file as noise, and UTF-16 without its mark with a NUL after every
+        // letter.
+        let sample = data.prefix(4096)
+        let evens = sample.indices.filter { sample[$0] == 0 && ($0 - sample.startIndex) % 2 == 0 }.count
+        let odds = sample.count { $0 == 0 } - evens
+        if sample.count >= 8, data.count % 2 == 0 {
+            let most = sample.count * 3 / 8 // three quarters of the high bytes
+            if odds >= most, evens == 0 { return String(data: data, encoding: .utf16LittleEndian) }
+            if evens >= most, odds == 0 { return String(data: data, encoding: .utf16BigEndian) }
+        }
+        let hasMark = data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF])
+        if evens + odds > max(1, sample.count / 100), !hasMark { return nil }
+
         if var text = String(data: data, encoding: .utf8) {
             if text.hasPrefix("\u{FEFF}") { text.removeFirst() }
             return text
         }
         // UTF-16 announces itself with a byte-order mark.
-        if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]),
-           let text = String(data: data, encoding: .utf16) {
+        if hasMark, let text = String(data: data, encoding: .utf16) {
             return text
         }
         // NUL bytes mean binary data with a text extension: not text.
