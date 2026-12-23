@@ -889,6 +889,41 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertFalse(remove.exists, "the file went with the question")
     }
 
+    /// What's typed in the message box goes along to an agent team, which
+    /// takes files too. It opened empty, and took only text.
+    @MainActor
+    func testAnAgentTeamTakesTheMessageAndAFile() throws {
+        guard ProcessInfo.processInfo.environment["LOCALMIND_FAKE_MODEL"] == "1" else {
+            throw XCTSkip("Needs scripts/fake-model-server.py running; CI starts it")
+        }
+        let app = launchApp(settings: [
+            "-preferredBackend", "OpenAI Compatible",
+            "-openAIServerURL", "http://localhost:1234",
+        ])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        Thread.sleep(forTimeInterval: 4) // for the server to be found
+        app.typeText("What is this about?")
+        app.buttons["Ask multiple agents"].firstMatch.click()
+        let run = app.sheets.buttons["Run"].firstMatch
+        XCTAssertTrue(run.waitForExistence(timeout: 5))
+        XCTAssertTrue(run.isEnabled, "the message should have come along")
+
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.writeObjects([someFile as NSURL])
+        app.typeKey("v", modifierFlags: .command)
+        XCTAssertTrue(app.buttons["Remove \(someFile.lastPathComponent)"].firstMatch.waitForExistence(timeout: 15), "the file should wait with the prompt")
+        run.click()
+        let reply = "Hello from the test model."
+        let answer = app.sheets.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", reply, reply)).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 30), "the answers should appear")
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "Tool team file"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     /// Return while an answer is being written keeps the message until it's
     /// done, then sends it.
     @MainActor

@@ -374,6 +374,8 @@ struct ChatView: View {
             AgentTeamView(
                 aiManager: aiManager,
                 dataStore: dataStore,
+                prompt: inputText,
+                files: RequestFiles(images: attachedImages, attachments: pendingAttachments),
                 onClose: { showingAgentTeam = false }
             )
         }
@@ -382,6 +384,8 @@ struct ChatView: View {
                 pipeline: pipeline,
                 aiManager: aiManager,
                 dataStore: dataStore,
+                request: inputText,
+                files: RequestFiles(images: attachedImages, attachments: pendingAttachments),
                 onClose: { runningPipeline = nil }
             )
         }

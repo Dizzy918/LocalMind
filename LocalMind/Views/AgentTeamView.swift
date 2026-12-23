@@ -41,11 +41,15 @@ struct AgentTeamView: View {
     /// "Use my documents" goes for a team as it does for a chat. The button for
     /// it stands right beside "Ask multiple agents", and the team ignored it.
     @AppStorage("useKnowledgeBase") private var documentsOn = false
-    @State private var prompt = ""
+    @State private var prompt: String
     /// What the answers on screen were asked. The next question typed into
     /// the field used to stand in for it in a debate, a verdict, a synthesis
     /// and "Continue as chat".
     @State private var askedQuestion = ""
+    @State private var askedImages: [Data] = []
+    /// Files that go to every agent with the prompt.
+    @State private var files: RequestFiles
+    @State private var isTargetedByDrop = false
     // Agents captured at launch time — editing the selection mid-run must not
     // reshuffle the columns.
     @State private var runAgents: [Agent] = []
@@ -81,8 +85,20 @@ struct AgentTeamView: View {
         !runAgents.isEmpty && !isRunning
     }
 
+    /// With what's in the message box it's opened from, if anything is.
+    init(
+        aiManager: AIServiceManager, dataStore: DataStore,
+        prompt: String = "", files: RequestFiles? = nil, onClose: @escaping () -> Void
+    ) {
+        self.aiManager = aiManager
+        self.dataStore = dataStore
+        self.onClose = onClose
+        _prompt = State(initialValue: prompt)
+        _files = State(initialValue: files ?? RequestFiles())
+    }
+
     private var canRun: Bool {
-        !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        (!prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !files.isEmpty)
             && !selectedAgentIDs.isEmpty
             && !isRunning
             && aiManager.currentService != nil
@@ -121,7 +137,17 @@ struct AgentTeamView: View {
             }
             promptFocused = true
         }
-        .onDisappear { cancelAll() }
+        .modifier(TakesFiles(files: files, isTargeted: $isTargetedByDrop) { promptFocused = true })
+        .overlay {
+            if isTargetedByDrop {
+                RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusLarge)
+                    .stroke(AppTheme.Colors.accentPrimary, lineWidth: 2)
+            }
+        }
+        .onDisappear {
+            cancelAll()
+            files.readings.clear()
+        }
         // Esc closes a sheet by itself, past the question Close asks.
         .interactiveDismissDisabled(hasAnswers)
     }
@@ -214,7 +240,24 @@ struct AgentTeamView: View {
     // MARK: - Prompt
 
     private var promptRow: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            promptField
+            RequestFilesRow(files: files) { if canRun { run() } }
+        }
+    }
+
+    private var promptField: some View {
         HStack(alignment: .center, spacing: AppTheme.Spacing.sm) {
+            HoverIconButton(
+                systemName: "paperclip",
+                baseColor: AppTheme.Colors.textSecondary,
+                hoverColor: AppTheme.Colors.accentPrimary,
+                helpText: "Attach files or a folder"
+            ) {
+                AttachmentReadings.pick().forEach { files.attach($0) }
+                promptFocused = true
+            }
+
             TextField("Ask all selected agents…", text: $prompt, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(AppTheme.Typography.body)
@@ -516,14 +559,15 @@ struct AgentTeamView: View {
     // MARK: - Actions
 
     private func run() {
-        guard aiManager.currentService != nil else { return }
+        guard aiManager.currentService != nil, files.readyToSend() else { return }
         cancelAll()
 
-        let question = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        let question = files.message(with: prompt)
         let agents = selectedAgentIDs.compactMap { id in dataStore.agents.first { $0.id == id } }
         guard !question.isEmpty, !agents.isEmpty else { return }
 
         askedQuestion = question
+        askedImages = files.images
         runAgents = agents
         runs = [:]
         round = 1
@@ -565,9 +609,10 @@ struct AgentTeamView: View {
             // All of it has to fit what this agent's model reads at once.
             let window = aiManager.knownWindow(of: agent.backend, model: agent.modelID)
             let documents = looksInDocuments(agent) ? (window ?? 0) / 4 : 0
+            let asked = Self.shortened(question, beside: previous.map(\.answer), window: window)
             let texts = ToolResultFitting.sharing(
                 previous.map(\.answer),
-                promptTokens: TokenEstimator.estimate(question) + TokenEstimator.estimate(agent.systemPrompt) + documents + 150,
+                promptTokens: TokenEstimator.estimate(asked) + TokenEstimator.estimate(agent.systemPrompt) + documents + 150,
                 window: window
             )
             let answers = zip(previous, texts).map { (agent: $0.agent, answer: $1) }
@@ -577,7 +622,7 @@ struct AgentTeamView: View {
                 .map { "[\($0.agent.name)]:\n\($0.answer)" }
                 .joined(separator: "\n\n")
             let debatePrompt = """
-            The question under debate: \(question)
+            The question under debate: \(asked)
 
             Your previous answer:
             \(own)
@@ -591,6 +636,14 @@ struct AgentTeamView: View {
             """
             launchAgentTask(agent: agent, userContent: debatePrompt, searchedWith: question)
         }
+    }
+
+    /// The question with its files cut to leave the answers their room, which
+    /// is half of what the model reads if they need as much.
+    private static func shortened(_ question: String, beside answers: [String], window: Int?) -> String {
+        guard let window else { return question }
+        let taken = answers.reduce(0) { $0 + TokenEstimator.estimate($1) }
+        return ToolResultFitting.fittingFiles(in: question, promptTokens: min(taken, window / 2) + 400, window: window)
     }
 
     /// Streams one agent's answer to `userContent` into its column. Shared by
@@ -656,6 +709,12 @@ struct AgentTeamView: View {
             }
             let model = aiManager.model(for: agent, on: service)
             details.modelUsed = model ?? aiManager.defaultModelLabel(for: service.backend)
+            let window = await aiManager.loadedWindow(of: model, on: service)
+            var message = ChatMessage(role: .user, content: ToolResultFitting.fittingFiles(
+                in: userContent, promptTokens: TokenEstimator.estimate(systemPrompt),
+                window: window ?? aiManager.knownWindow(of: service.backend, model: model)
+            ))
+            message.images = askedImages
             let started = Date()
             let pacer = TextPacer { text in
                 if runs[agent.id]?.id == runID { runs[agent.id]?.text += text }
@@ -667,13 +726,13 @@ struct AgentTeamView: View {
                 // arena runs tools without a per-agent approval prompt).
                 let outcome = try await aiManager.streamChatWithTools(
                     service: service,
-                    messages: [ChatMessage(role: .user, content: userContent)],
+                    messages: [message],
                     systemPrompt: systemPrompt,
                     modelOverride: model,
                     parameters: parameters,
                     tools: tools,
                     // What a tool returns is cut to fit, as in a chat.
-                    serverWindow: await aiManager.loadedWindow(of: model, on: service),
+                    serverWindow: window,
                     shouldContinue: { !Task.isCancelled },
                     onDelta: { pacer.add($0) }
                 )
@@ -743,7 +802,7 @@ struct AgentTeamView: View {
     /// An impartial moderator reads all answers and declares a winner.
     private func moderatorVerdict() {
         guard let service = aiManager.currentService, !isJudging else { return }
-        let question = askedQuestion
+        let question = Self.shortened(askedQuestion, beside: runs.values.map(\.text), window: aiManager.knownWindow(of: nil))
         let answers = quotedAnswers(to: question).map { "[\($0.name)]:\n\($0.text)" }
         guard answers.count >= 2 else { return }
 
@@ -814,7 +873,7 @@ struct AgentTeamView: View {
 
     private func synthesize() {
         guard let service = aiManager.currentService, !isSynthesizing else { return }
-        let question = askedQuestion
+        let question = Self.shortened(askedQuestion, beside: runs.values.map(\.text), window: aiManager.knownWindow(of: nil))
         let answers = quotedAnswers(to: question).map { "### \($0.name)\n\($0.text)" }
         guard answers.count >= 2 else { return }
 
@@ -864,6 +923,8 @@ struct AgentTeamView: View {
     /// asks the main window to open it so the user can keep talking.
     private func continueAsChat(agent: Agent, answer: String) {
         let question = askedQuestion
+        var asked = ChatMessage(role: .user, content: question)
+        asked.images = askedImages
         // Labelled with the agent, like the answers that follow; it used to
         // read "LocalMind" above the agent's own words.
         var reply = ChatMessage(role: .assistant, content: answer)
@@ -874,7 +935,7 @@ struct AgentTeamView: View {
         var conversation = Conversation(
             title: Conversation.provisionalTitle(from: question) ?? "New Conversation",
             messages: [
-                ChatMessage(role: .user, content: question),
+                asked,
                 reply
             ],
             toolType: .chat,
@@ -896,7 +957,7 @@ struct AgentTeamView: View {
         }
         guard !answers.isEmpty else { return }
         let conversation = Self.conversation(
-            question: askedQuestion, answers: answers, verdict: verdictText, synthesis: synthesisText
+            question: askedQuestion, images: askedImages, answers: answers, verdict: verdictText, synthesis: synthesisText
         )
         dataStore.saveConversation(conversation)
         NotificationCenter.default.post(name: .openConversation, object: conversation.id)
@@ -905,11 +966,14 @@ struct AgentTeamView: View {
 
     static func conversation(
         question: String,
+        images: [Data] = [],
         answers: [(agent: Agent, text: String, details: AnswerDetails)],
         verdict: String,
         synthesis: String
     ) -> Conversation {
-        var messages = [ChatMessage(role: .user, content: question)]
+        var asked = ChatMessage(role: .user, content: question)
+        asked.images = images
+        var messages = [asked]
         for answer in answers {
             var reply = ChatMessage(role: .assistant, content: answer.text)
             reply.details = answer.details

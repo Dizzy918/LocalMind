@@ -26,6 +26,21 @@ final class ToolResultFittingTests: XCTestCase {
         XCTAssertEqual(ToolResultFitting.sharing([], promptTokens: 10, window: 4096), [])
     }
 
+    func testAFileIsCutToLeaveTheQuestionItsRoom() {
+        let file = ComposerAttachment(name: "Museum.txt", fullText: page)
+        let message = ComposerAttachment.message(text: "When does it open?", attachments: [file])
+        let fitted = ToolResultFitting.fittingFiles(in: message, promptTokens: 300, window: 4096)
+        XCTAssertTrue(fitted.hasSuffix("When does it open?"))
+        XCTAssertTrue(fitted.contains("Museum.txt"))
+        XCTAssertTrue(fitted.contains("Cut short"))
+        XCTAssertLessThan(TokenEstimator.estimate(fitted) + 300, 4096 - 900)
+
+        XCTAssertEqual(ToolResultFitting.fittingFiles(in: message, promptTokens: 300, window: nil), message)
+        XCTAssertEqual(ToolResultFitting.fittingFiles(in: page, promptTokens: 300, window: 4096), page, "words are never cut")
+        let short = ComposerAttachment.message(text: "Why?", attachments: [ComposerAttachment(name: "a.txt", fullText: "Because.")])
+        XCTAssertEqual(ToolResultFitting.fittingFiles(in: short, promptTokens: 300, window: 4096), short)
+    }
+
     private func tokens(_ messages: [ChatMessage]) -> Int {
         messages.reduce(0) { $0 + TokenEstimator.estimate($1.content) }
     }

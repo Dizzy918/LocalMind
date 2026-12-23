@@ -82,6 +82,22 @@ nonisolated enum ToolResultFitting {
         return shared
     }
 
+    /// `message` with its attached files cut to the room `promptTokens`
+    /// leaves in `window`, and its words kept whole.
+    static func fittingFiles(in message: String, promptTokens: Int, window: Int?) -> String {
+        let parts = ComposerAttachment.split(message)
+        guard window != nil, !parts.attachments.isEmpty else { return message }
+        let texts = parts.attachments.map(\.text)
+        let fitted = sharing(
+            texts, promptTokens: promptTokens + TokenEstimator.estimate(parts.text) + 20 * texts.count, window: window
+        )
+        guard fitted != texts else { return message }
+        return ComposerAttachment.message(
+            text: parts.text,
+            attachments: zip(parts.attachments, fitted).map { ComposerAttachment(name: $0.name, fullText: $1) }
+        )
+    }
+
     /// The start of `text`, about `tokens` long, with a note that it was cut.
     static func clipped(_ text: String, toTokens tokens: Int, note: String = ToolResultFitting.note) -> String {
         let total = quickEstimate(text)

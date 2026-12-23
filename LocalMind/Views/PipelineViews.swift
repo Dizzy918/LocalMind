@@ -219,10 +219,14 @@ struct PipelineRunnerView: View {
     let dataStore: DataStore
     let onClose: () -> Void
 
-    @State private var input = ""
+    @State private var input: String
     /// What the steps on screen worked on: the field may have been edited
     /// since, and "Open as chat" saved the edit as the question.
     @State private var askedRequest = ""
+    @State private var askedImages: [Data] = []
+    /// Files the pipeline works on.
+    @State private var files: RequestFiles
+    @State private var isTargetedByDrop = false
     @State private var stepOutputs: [String] = []
     /// Tools each step ran, so a pipeline isn't a black box when a step
     /// depends on a tool that failed or returned something unexpected.
@@ -248,6 +252,19 @@ struct PipelineRunnerView: View {
     @State private var runTask: Task<Void, Never>?
     @State private var confirmingClose = false
     @FocusState private var inputFocused: Bool
+
+    /// With what's in the message box it's started from, if anything is.
+    init(
+        pipeline: AgentPipeline, aiManager: AIServiceManager, dataStore: DataStore,
+        request: String = "", files: RequestFiles? = nil, onClose: @escaping () -> Void
+    ) {
+        self.pipeline = pipeline
+        self.aiManager = aiManager
+        self.dataStore = dataStore
+        self.onClose = onClose
+        _input = State(initialValue: request)
+        _files = State(initialValue: files ?? RequestFiles())
+    }
 
     private var hasRun: Bool { !stepOutputs.isEmpty }
     /// A run stopped or failed part-way still has the steps before that,
@@ -289,6 +306,15 @@ struct PipelineRunnerView: View {
             }
 
             HStack(spacing: AppTheme.Spacing.sm) {
+                HoverIconButton(
+                    systemName: "paperclip",
+                    baseColor: AppTheme.Colors.textSecondary,
+                    hoverColor: AppTheme.Colors.accentPrimary,
+                    helpText: "Attach files or a folder"
+                ) {
+                    AttachmentReadings.pick().forEach { files.attach($0) }
+                    inputFocused = true
+                }
                 TextField("What should the pipeline work on?", text: $input, axis: .vertical)
                     .textFieldStyle(.roundedBorder)
                     .lineLimit(1...4)
@@ -312,6 +338,10 @@ struct PipelineRunnerView: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(!canRun)
                 }
+            }
+
+            VStack(alignment: .leading, spacing: 0) {
+                RequestFilesRow(files: files) { if canRun { run() } }
             }
 
             Divider()
@@ -371,7 +401,17 @@ struct PipelineRunnerView: View {
         .onAppear { inputFocused = true }
         // Esc closes a sheet by itself, past the question Close asks.
         .interactiveDismissDisabled(isRunning || hasOutput)
-        .onDisappear { runTask?.cancel() }
+        .modifier(TakesFiles(files: files, isTargeted: $isTargetedByDrop) { inputFocused = true })
+        .overlay {
+            if isTargetedByDrop {
+                RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusLarge)
+                    .stroke(AppTheme.Colors.accentPrimary, lineWidth: 2)
+            }
+        }
+        .onDisappear {
+            runTask?.cancel()
+            files.readings.clear()
+        }
     }
 
     private var stepsSummary: String {
@@ -382,7 +422,7 @@ struct PipelineRunnerView: View {
     }
 
     private var canRun: Bool {
-        !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        (!input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !files.isEmpty)
             && !pipeline.steps.isEmpty
             && !isRunning
             && aiManager.currentService != nil
@@ -476,6 +516,8 @@ struct PipelineRunnerView: View {
     /// Runs the steps from `start` on. Past the first, the ones before keep
     /// what they wrote, and the request stays the one they worked on.
     private func run(from start: Int = 0) {
+        // It goes with the files, once they're read.
+        guard start > 0 || files.readyToSend() else { return }
         runTask?.cancel()
         runError = nil
         unfinishedStep = nil
@@ -489,8 +531,9 @@ struct PipelineRunnerView: View {
         expandedInputs = []
         isRunning = true
         AnswerNotifier.shared.runStarted()
-        let request = start > 0 ? askedRequest : input.trimmingCharacters(in: .whitespacesAndNewlines)
+        let request = start > 0 ? askedRequest : files.message(with: input)
         askedRequest = request
+        if start == 0 { askedImages = files.images }
         let runID = UUID()
         activeRunID = runID
         let personalContext = ProfileStore.currentBackground()
@@ -532,19 +575,26 @@ struct PipelineRunnerView: View {
                 // could be more than the model reads, which lost the request.
                 let model = aiManager.model(for: agent, on: service)
                 let loadedWindow = await aiManager.loadedWindow(of: model, on: service)
+                let window = loadedWindow ?? aiManager.knownWindow(of: service.backend, model: model)
+                let fixed = TokenEstimator.estimate(systemPrompt) + TokenEstimator.estimate(step.instruction) + 50
+                // The files of the request make room for the draft first.
+                let draft = index == 0 ? 0 : min(TokenEstimator.estimate(previousOutput), (window ?? 0) / 2)
+                let given = ToolResultFitting.fittingFiles(in: request, promptTokens: fixed + draft, window: window)
                 let handedOn = index == 0 ? previousOutput : ToolResultFitting.sharing(
                     [previousOutput],
-                    promptTokens: TokenEstimator.estimate(systemPrompt) + TokenEstimator.estimate(request)
-                        + TokenEstimator.estimate(step.instruction) + 50,
-                    window: loadedWindow ?? aiManager.knownWindow(of: service.backend, model: model)
+                    promptTokens: fixed + TokenEstimator.estimate(given),
+                    window: window
                 )[0]
                 let userContent = AgentPipeline.stepPrompt(
                     index: index,
-                    request: request,
+                    request: given,
                     previousOutput: handedOn,
                     instruction: step.instruction
                 )
                 stepInputs[index] = userContent
+                var message = ChatMessage(role: .user, content: userContent)
+                // The first step looks at the pictures; the rest have what it wrote.
+                if index == 0 { message.images = askedImages }
                 let started = Date()
                 let pacer = TextPacer { text in
                     if activeRunID == runID { stepOutputs[index] += text }
@@ -565,7 +615,7 @@ struct PipelineRunnerView: View {
                     // searching.
                     let outcome = try await aiManager.streamChatWithTools(
                         service: service,
-                        messages: [ChatMessage(role: .user, content: userContent)],
+                        messages: [message],
                         systemPrompt: systemPrompt,
                         modelOverride: model,
                         parameters: parameters,
@@ -635,7 +685,9 @@ struct PipelineRunnerView: View {
     /// output as an attributed assistant message — and opens it.
     private func saveAsChat() {
         let request = askedRequest
-        var messages = [ChatMessage(role: .user, content: request)]
+        var asked = ChatMessage(role: .user, content: request)
+        asked.images = askedImages
+        var messages = [asked]
         for (index, step) in pipeline.steps.enumerated() where index < stepOutputs.count && !stepOutputs[index].isEmpty {
             let agent = dataStore.agent(withID: step.agentID)
             var message = ChatMessage(role: .assistant, content: stepOutputs[index])

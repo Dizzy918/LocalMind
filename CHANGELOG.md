@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Agent teams and pipelines take files, folders, web links and pictures, and open with what’s in the message box.
 - The bubble, agent teams, pipelines and Compare Models show an answer’s sources, as chats do.
 - A PDF or PowerPoint file attached to a message is read with its page and slide numbers, so “what’s on page 12?” and “which slide has the budget?” have answers. Sources from a presentation name the slide.
 - Answers from your documents say which passage each point comes from, as “[2]”; click the number to read that passage where you are.

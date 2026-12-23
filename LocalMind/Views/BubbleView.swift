@@ -20,9 +20,8 @@ struct BubbleView: View {
     @State private var inputText = ""
     /// Which of the saved prompts offered for "/" Return takes.
     @State private var promptChoice = 0
-    @State private var attachedImages: [Data] = []
     /// Files dropped on the bubble or pasted, read and waiting to be sent.
-    @State private var attachments: [ComposerAttachment] = []
+    @State private var files = RequestFiles(readings: .bubble)
     @State private var isTargetedByDrop = false
     /// Why the last screenshot didn't come through, shown under the header.
     @State private var screenshotNotice: String?
@@ -72,12 +71,10 @@ struct BubbleView: View {
         }
     }
 
-    private var readings: AttachmentReadings { .bubble }
-
     /// What there is to send: words, pictures, files.
     private var canSend: Bool {
         !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            || !attachedImages.isEmpty || !attachments.isEmpty
+            || !files.isEmpty
     }
 
     /// The answer as shown. Until its first word, and while a reasoning
@@ -177,7 +174,7 @@ struct BubbleView: View {
 
                 HoverIconButton(
                     systemName: "camera.viewfinder",
-                    baseColor: !attachedImages.isEmpty ? AppTheme.Colors.accentPrimary : AppTheme.Colors.textSecondary,
+                    baseColor: !files.images.isEmpty ? AppTheme.Colors.accentPrimary : AppTheme.Colors.textSecondary,
                     hoverColor: AppTheme.Colors.accentPrimary,
                     helpText: "Take Screenshot",
                     action: takeScreenshot
@@ -227,9 +224,7 @@ struct BubbleView: View {
 
             // Beside the field it goes with; over the answer it looked like
             // part of that.
-            AttachmentReadingRow(readings: readings, settle: settleReadings)
-            if !attachedImages.isEmpty { attachedPictures }
-            if !attachments.isEmpty { attachedFiles }
+            RequestFilesRow(files: files, send: sendMessage)
 
             if let sendNotice {
                 Text(sendNotice)
@@ -287,12 +282,6 @@ struct BubbleView: View {
             .background(AppTheme.Colors.backgroundSecondary.opacity(0.8))
         }
         .background(AppTheme.Colors.backgroundPrimary)
-        .background {
-            Button("") { paste() }
-                .keyboardShortcut("v", modifiers: .command)
-                .opacity(0)
-                .accessibilityHidden(true)
-        }
         // Summoned by the hotkey to type a question — the field has to be
         // ready for it, not wait for a click.
         .onReceive(NotificationCenter.default.publisher(for: .bubbleDidShow)) { _ in
@@ -312,9 +301,8 @@ struct BubbleView: View {
         // What one person was asking isn't left there for the next.
         .onReceive(NotificationCenter.default.publisher(for: .profileSignedOut)) { _ in
             inputText = ""
-            attachedImages = []
-            attachments = []
-            readings.clear()
+            files.removeAll()
+            files.readings.clear()
             screenshotNotice = nil
             sendNotice = nil
             pickedConversationID = nil
@@ -324,11 +312,7 @@ struct BubbleView: View {
             RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusLarge)
                 .stroke(isTargetedByDrop ? AppTheme.Colors.accentPrimary : AppTheme.Colors.divider, lineWidth: isTargetedByDrop ? 2 : 1)
         )
-        .onDrop(of: [.fileURL, .image, .url], isTargeted: $isTargetedByDrop) { providers in
-            AttachmentReadings.take(providers, file: attachFile, page: readings.readWebPage, picture: { image in
-                if let image { attach(image) }
-            })
-        }
+        .modifier(TakesFiles(files: files, isTargeted: $isTargetedByDrop) { inputIsFocused = true })
         // Its own height, and the window's with it.
         .fixedSize(horizontal: false, vertical: true)
         .onGeometryChange(for: CGFloat.self, of: \.size.height) { BubbleWindowController.shared.fit(height: $0) }
@@ -336,127 +320,13 @@ struct BubbleView: View {
         .ignoresSafeArea()
     }
 
-    private var attachedPictures: some View {
-        HStack(spacing: AppTheme.Spacing.sm) {
-            ForEach(Array(attachedImages.enumerated()), id: \.offset) { index, data in
-                // Decoded once, not on every keystroke in the field.
-                if let image = DecodedImageCache.shared.image(
-                    forKey: "composer-" + DecodedImageCache.fingerprint(of: data), make: { NSImage(data: data) }
-                ) {
-                    Image(nsImage: image)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(maxWidth: 110, maxHeight: 60)
-                        .cornerRadius(AppTheme.Dimensions.cornerRadiusSmall)
-                        .accessibilityLabel(attachedImages.count == 1 ? "Attached image" : "Attached image \(index + 1)")
-                        .overlay(alignment: .topTrailing) {
-                            removeButton(attachedImages.count == 1 ? "Remove image" : "Remove image \(index + 1)") {
-                                attachedImages.removeAll { $0 == data }
-                            }
-                            .offset(x: 5, y: -5)
-                        }
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, AppTheme.Spacing.md)
-        .padding(.top, AppTheme.Spacing.md)
-    }
-
-    private var attachedFiles: some View {
-        VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
-            ForEach(attachments) { attachment in
-                HStack(spacing: AppTheme.Spacing.sm) {
-                    Image(systemName: "doc.text")
-                        .foregroundStyle(AppTheme.Colors.accentPrimary)
-                        .accessibilityHidden(true)
-                    Text(attachment.name)
-                        .font(AppTheme.Typography.caption)
-                        .foregroundStyle(AppTheme.Colors.textPrimary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Text(attachment.sizeLabel)
-                        .font(AppTheme.Typography.captionSecondary)
-                        .foregroundStyle(.secondary)
-                    Spacer(minLength: 0)
-                    removeButton("Remove \(attachment.name)") {
-                        attachments.removeAll { $0.id == attachment.id }
-                    }
-                }
-            }
-        }
-        .padding(.horizontal, AppTheme.Spacing.md)
-        .padding(.top, AppTheme.Spacing.md)
-    }
-
-    private func removeButton(_ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: "xmark.circle.fill")
-                .font(.system(size: 14))
-                .symbolRenderingMode(.palette)
-                .foregroundStyle(AppTheme.Colors.backgroundPrimary, AppTheme.Colors.textSecondary)
-        }
-        .buttonStyle(.plain)
-        .help(label)
-        .accessibilityLabel(label)
-    }
-
-    /// ⌘V. A copied picture goes with the question, as a screenshot taken
-    /// here does; pasting one did nothing. Anything with text is pasted as text.
-    private func paste() {
-        let pasteboard = NSPasteboard.general
-        if let files = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
-           !files.isEmpty {
-            files.forEach(attachFile)
-        } else if pasteboard.string(forType: .string) == nil,
-           let image = pasteboard.readObjects(forClasses: [NSImage.self], options: nil)?.first as? NSImage {
-            attach(image)
-        } else {
-            NSApp.sendAction(#selector(NSText.paste(_:)), to: nil, from: nil)
-        }
-    }
-
-    /// A file dropped or copied: pictures are looked at, the rest is read as
-    /// in the main window. The bubble took only screenshots.
-    private func attachFile(at url: URL) {
-        let type = try? url.resourceValues(forKeys: [.contentTypeKey]).contentType
-        if type?.conforms(to: .image) == true, let image = ModelImage.picture(at: url) {
-            attach(image)
-        } else {
-            inputIsFocused = true
-            readings.readDocument(at: url)
-        }
-    }
-
     private func pickFiles() {
         // The bubble comes up over other apps without bringing LocalMind
         // forward; the panel to pick files in would open behind them.
         NSApp.activate(ignoringOtherApps: true)
-        AttachmentReadings.pick().forEach { attachFile(at: $0) }
+        AttachmentReadings.pick().forEach { files.attach($0) }
         BubbleWindowController.shared.window?.makeKey()
         inputIsFocused = true
-    }
-
-    private func attach(_ image: NSImage) {
-        guard let data = ModelImage.jpegData(from: image) else { return }
-        attach(data)
-    }
-
-    private func attach(_ picture: Data) {
-        guard !attachedImages.contains(picture), attachedImages.count < ChatMessage.maximumImages else { return }
-        attachedImages.append(picture)
-        inputIsFocused = true
-    }
-
-    /// Puts what has been read with the message, and sends it if it was
-    /// waiting for that.
-    private func settleReadings() {
-        for attachment in readings.takeArrived() {
-            attachments = ComposerAttachment.adding(attachment, to: attachments)
-        }
-        guard readings.sendsWhenRead, readings.waiting.isEmpty else { return }
-        readings.sendsWhenRead = false
-        sendMessage()
     }
 
     private func screenshotNoticeView(_ notice: String) -> some View {
@@ -517,7 +387,7 @@ struct BubbleView: View {
             panel?.makeKey()
             inputIsFocused = true
             if let data {
-                attach(ModelImage.jpegData(from: data) ?? data)
+                files.attach(ModelImage.jpegData(from: data) ?? data)
             } else {
                 screenshotNotice = "The screenshot couldn't be taken. Check LocalMind's Screen Recording access in Privacy & Security."
             }
@@ -550,15 +420,9 @@ struct BubbleView: View {
     private func sendMessage() {
         guard canSend else { return }
         // It goes with the files, once they're read.
-        guard readings.waiting.isEmpty else {
-            readings.sendsWhenRead = true
-            return
-        }
-        readings.sendsWhenRead = false
-        let content = ComposerAttachment.message(text: inputText, attachments: attachments)
-        var message = ChatMessage(role: .user, content: content.isEmpty
-            ? "Please describe \(attachedImages.count == 1 ? "this image" : "these images")." : content)
-        message.images = attachedImages
+        guard files.readyToSend() else { return }
+        var message = ChatMessage(role: .user, content: files.message(with: inputText))
+        message.images = files.images
         // Return while an answer streams sends it once that's done, as in
         // the main window.
         if isStreaming, let id = selectedConversationID {
@@ -615,8 +479,7 @@ struct BubbleView: View {
 
     private func clearInput() {
         inputText = ""
-        attachedImages = []
-        attachments = []
+        files.removeAll()
     }
 
     /// A message that was waiting, back in the field.
@@ -624,8 +487,8 @@ struct BubbleView: View {
         let typed = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
         let parts = ComposerAttachment.split(message.content)
         inputText = [parts.text, typed].filter { !$0.isEmpty }.joined(separator: "\n\n")
-        attachments = parts.attachments + attachments
-        attachedImages = Array((message.images + attachedImages).prefix(ChatMessage.maximumImages))
+        files.attachments = parts.attachments + files.attachments
+        files.images = Array((message.images + files.images).prefix(ChatMessage.maximumImages))
         inputIsFocused = true
     }
 
