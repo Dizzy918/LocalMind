@@ -650,8 +650,20 @@ struct SidebarView: View {
                 .compactMap { $0 }.joined(separator: ", ")
         )
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .dropDestination(for: String.self) { payloads, _ in
-            moveDroppedConversations(payloads, toProject: project.id)
+        .dropDestination(for: ProjectDrop.self) { items, _ in
+            var files: [URL] = []
+            var chats: [String] = []
+            for item in items {
+                switch item {
+                case .file(let url): if url.isFileURL { files.append(url) }
+                case .chats(let payload): chats.append(payload)
+                }
+            }
+            if !files.isEmpty, KnowledgeBaseStore.shared.isAvailable {
+                project.add(files, in: dataStore)
+                return true
+            }
+            return moveDroppedConversations(chats, toProject: project.id)
         } isTargeted: { targeted in
             if targeted {
                 dropTargetProjectID = project.id

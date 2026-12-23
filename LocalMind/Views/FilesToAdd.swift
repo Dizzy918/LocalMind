@@ -3,6 +3,7 @@
 //  LocalMind
 //
 
+import CoreTransferable
 import SwiftUI
 
 /// A project or an agent, with the files its answers draw on.
@@ -57,8 +58,25 @@ extension FilesOwner {
     /// Asks for files and adds them.
     func addPickedFiles(in dataStore: DataStore) {
         let files = KnowledgeBaseView.pickedFiles(title: "Add files to \(name)")
-        guard !files.isEmpty else { return }
+        if !files.isEmpty { add(files, in: dataStore) }
+    }
+
+    func add(_ files: [URL], in dataStore: DataStore) {
         Task { await KnowledgeBaseStore.shared.imports.add(files, to: .shared, for: self, in: dataStore) }
+    }
+}
+
+/// What can be dropped on a project in the sidebar: files, which its chats
+/// then answer from, and chats, which move there.
+nonisolated enum ProjectDrop: Transferable {
+    case file(URL)
+    /// As ConversationDrag writes them.
+    case chats(String)
+
+    static var transferRepresentation: some TransferRepresentation {
+        // Files first: one dragged from the Finder can be had as text too.
+        ProxyRepresentation(importing: { (url: URL) in ProjectDrop.file(url) })
+        ProxyRepresentation(importing: { (text: String) in ProjectDrop.chats(text) })
     }
 }
 
