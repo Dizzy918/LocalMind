@@ -64,6 +64,12 @@ struct AskLocalMindIntent: AppIntent {
     var conversation: ConversationEntity?
 
     @Parameter(
+        title: "Project",
+        description: "Start the chat in this project, with its files, context and agent. A chat picked above keeps its own."
+    )
+    var project: ProjectEntity?
+
+    @Parameter(
         title: "Files",
         description: "Documents, pictures or recordings to ask about, such as the files a Quick Action was run on."
     )
@@ -73,6 +79,7 @@ struct AskLocalMindIntent: AppIntent {
         Summary("Ask LocalMind \(\.$prompt)") {
             \.$files
             \.$conversation
+            \.$project
             \.$agentName
             \.$keepInHistory
             \.$plainText
@@ -100,7 +107,8 @@ struct AskLocalMindIntent: AppIntent {
             images: read.pictures,
             agentName: agentName,
             keepInHistory: keepInHistory,
-            continuing: conversation?.id
+            continuing: conversation?.id,
+            projectID: try project?.current().id
         )
         // What Siri shows or reads out is always plain: it would say the
         // asterisks.
@@ -126,8 +134,15 @@ struct SearchKnowledgeBaseIntent: AppIntent {
     @Parameter(title: "Number of Passages", default: 4, inclusiveRange: (1, 10))
     var limit: Int
 
+    @Parameter(
+        title: "Project",
+        description: "Search only this project's files. Leave empty to search all your documents."
+    )
+    var project: ProjectEntity?
+
     static var parameterSummary: some ParameterSummary {
         Summary("Search LocalMind documents for \(\.$query)") {
+            \.$project
             \.$limit
         }
     }
@@ -141,7 +156,10 @@ struct SearchKnowledgeBaseIntent: AppIntent {
         await AppServices.waitUntilReady(needsBackend: false)
         guard AppServices.isReadyForAutomation else { throw AutomationIntentError.notReady }
 
-        let hits = await KnowledgeBaseStore.shared.retrieve(trimmed, topK: limit)
+        let collections = try project?.current().knowledgeCollections ?? []
+        // No collections would be all of them.
+        if project != nil, collections.isEmpty { return .result(value: []) }
+        let hits = await KnowledgeBaseStore.shared.retrieve(trimmed, topK: limit, collections: collections)
         // Each passage names its document so the result is usable on its own
         // once it's out of the app and in a note or a message.
         let passages = hits.map { "\($0.place): \($0.text)" }
@@ -286,8 +304,15 @@ struct AddFilesIntent: AppIntent {
     )
     var collection: String?
 
+    @Parameter(
+        title: "Project",
+        description: "Add them to this project's files, for its chats to answer from, instead of to a collection."
+    )
+    var project: ProjectEntity?
+
     static var parameterSummary: some ParameterSummary {
         Summary("Add \(\.$files) to LocalMind documents") {
+            \.$project
             \.$collection
         }
     }
@@ -296,25 +321,74 @@ struct AddFilesIntent: AppIntent {
     func perform() async throws -> some IntentResult & ReturnsValue<[String]> {
         await AppServices.waitUntilReady(needsBackend: false)
         guard AppServices.isReadyForAutomation else { throw AutomationIntentError.notReady }
-        let group = collection?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let owner = try project?.current()
+        let store = KnowledgeBaseStore.shared
+        let named = collection?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let group = owner.map { DocumentImport.collection(for: $0, existing: store.collections) }
+            ?? (named?.isEmpty == false ? named : nil)
         var added: [String] = []
         for file in files {
             try Task.checkCancellation()
             try await IntentFileReader.onDisk(file) { url in
                 let text = try await IntentFileReader.text(of: url, named: file.filename, keepingPages: true)
-                guard await KnowledgeBaseStore.shared.addDocument(
-                    name: file.filename, text: text, collection: group?.isEmpty == false ? group : nil,
+                guard await store.addDocument(
+                    name: file.filename, text: text, collection: group,
                     // Not the copy of a file the shortcut made: that's gone in a moment.
                     addedFrom: file.fileURL?.path
                 ) > 0 else {
                     throw AutomationIntentError.couldNotRead(file.filename, "The embedding model isn't available right now.")
                 }
                 added.append(file.filename)
+                if let owner, let group { AppServices.dataStore?.keep(group, forOwner: owner.id) }
             }
         }
         // As adding them in the app does: documents are only useful switched on.
-        if !added.isEmpty { UserDefaults.standard.set(true, forKey: "useKnowledgeBase") }
+        // A project uses its files whatever the switch says.
+        if !added.isEmpty, owner == nil { UserDefaults.standard.set(true, forKey: "useKnowledgeBase") }
         return .result(value: added)
+    }
+}
+
+// MARK: - Projects
+
+/// A project, as Shortcuts lists and searches them: the signed-in profile's.
+nonisolated struct ProjectEntity: AppEntity, Sendable {
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Project"
+    static let defaultQuery = ProjectEntityQuery()
+
+    let id: UUID
+    let name: String
+
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
+
+    /// The project as it is now. A shortcut keeps the one it was made with,
+    /// which may be gone.
+    @MainActor
+    func current() throws -> Project {
+        guard let project = AppServices.dataStore?.projectsForActiveProfile.first(where: { $0.id == id }) else {
+            throw AutomationIntentError.noSuchProject
+        }
+        return project
+    }
+}
+
+nonisolated struct ProjectEntityQuery: EntityStringQuery {
+    func entities(for identifiers: [UUID]) async throws -> [ProjectEntity] {
+        await Self.projects().filter { identifiers.contains($0.id) }
+    }
+
+    func entities(matching string: String) async throws -> [ProjectEntity] {
+        await Self.projects().filter { $0.name.localizedStandardContains(string) }
+    }
+
+    func suggestedEntities() async throws -> [ProjectEntity] { await Self.projects() }
+
+    private static func projects() async -> [ProjectEntity] {
+        await AppServices.waitUntilReady(needsBackend: false, timeout: .seconds(5))
+        return await MainActor.run {
+            guard AppServices.isReadyForAutomation else { return [] }
+            return (AppServices.dataStore?.projectsForActiveProfile ?? []).map { ProjectEntity(id: $0.id, name: $0.name) }
+        }
     }
 }
 
@@ -433,6 +507,7 @@ enum AutomationIntentError: Error, CustomLocalizedStringResourceConvertible {
     case couldNotRead(String, String)
     case tooManyPictures
     case noSuchChat
+    case noSuchProject
 
     var localizedStringResource: LocalizedStringResource {
         switch self {
@@ -450,6 +525,8 @@ enum AutomationIntentError: Error, CustomLocalizedStringResourceConvertible {
             return "One question takes up to \(ChatMessage.maximumImages) pictures."
         case .noSuchChat:
             return "That chat isn't in LocalMind any more, or belongs to another profile."
+        case .noSuchProject:
+            return "That project isn't in LocalMind any more, or belongs to another profile."
         }
     }
 }

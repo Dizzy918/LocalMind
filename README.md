@@ -383,9 +383,10 @@ All settings are available in the app's Settings panel (`Cmd + ,`):
 
 ### Automation & integration
 
-- **Shortcuts** — five actions; Ask and Search, unlike the URL scheme, hand the result *back* to your shortcut:
-  - **Ask LocalMind** — prompt (plus an optional agent) in, the answer out, so it can feed the next step. Runs through the normal pipeline, so it gets the agent's persona, your knowledge base, memory, and tools. "Save to History" is on by default; turn it off for shortcuts that run on a loop.
-  - **Search LocalMind Documents** — returns the passages that match, without generating an answer
+- **Shortcuts** — six actions; Ask and Search, unlike the URL scheme, hand the result *back* to your shortcut:
+  - **Ask LocalMind** — prompt (plus an optional project, chat, agent or files) in, the answer out, so it can feed the next step. Runs through the normal pipeline, so it gets the agent's persona, your knowledge base, memory, and tools. "Save to History" is on by default; turn it off for shortcuts that run on a loop.
+  - **Search LocalMind Documents** — returns the passages that match, without generating an answer; pick a project to search only its files
+  - **Add Files to LocalMind** — adds files to your documents, a collection or a project
   - **Add Web Page to LocalMind** — downloads a page once and adds its text to your documents, optionally into a collection
   - **Open LocalMind Chat** — opens one of your chats, picked by name
   - **New LocalMind Chat** — opens a fresh conversation

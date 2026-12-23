@@ -1204,6 +1204,19 @@ final class ChatGenerationServiceTests: XCTestCase {
                       "the model is sent what came before")
     }
 
+    func testAutomationCanAskInAProject() async throws {
+        let agent = Agent(name: "Editor", emoji: "✏️", systemPrompt: "You edit prose.")
+        dataStore.saveAgent(agent)
+        let project = Project(name: "Book", agentID: agent.id, systemPrompt: "The book is set in Kyoto.")
+        dataStore.saveProject(project)
+        mock.chunks = ["In autumn."]
+        _ = try await generationService.generateForAutomation(prompt: "When is chapter two?", projectID: project.id)
+        XCTAssertEqual(dataStore.conversations.first { $0.messages.last?.content == "In autumn." }?.projectID, project.id)
+        let sent = try XCTUnwrap(mock.streamCalls.first?.systemPrompt)
+        XCTAssertTrue(sent.contains("set in Kyoto"))
+        XCTAssertTrue(sent.contains("You edit prose."))
+    }
+
     func testAskingInAChatThatsGoneFails() async {
         mock.chunks = ["unused"]
         do {

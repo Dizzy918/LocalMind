@@ -66,6 +66,9 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       another action — not just opening the app.
 - [ ] Set **Save to History** off, run it again: no new conversation appears in
       the sidebar.
+- [ ] Pick a **Project** in Ask, Search and Add Files: the chat is made there,
+      only its files are searched, and the added file shows in Your Documents
+      with the project's name.
 - [ ] Run **Ask LocalMind** with an agent name that exists. The answer should
       carry that agent's persona.
 - [ ] Settings → Providers → Ollama → Keep in memory: **5 minutes**. Ask
