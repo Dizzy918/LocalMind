@@ -53,7 +53,7 @@ struct ProjectEditorView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(existing == nil ? "New Project" : "Edit Project")
                     .font(AppTheme.Typography.title2)
-                Text("Chats in a project inherit its agent, knowledge collections, and context — change them here and every chat inside follows.")
+                Text("Chats in a project inherit its agent, files and context — change them here and every chat inside follows.")
                     .font(AppTheme.Typography.captionSecondary)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -93,7 +93,7 @@ struct ProjectEditorView: View {
 
                 let collections = KnowledgeBaseStore.shared.collections
                 if !collections.isEmpty {
-                    Toggle("Limit knowledge to specific collections", isOn: $restrictCollections)
+                    Toggle("Keep to some of your collections", isOn: $restrictCollections)
                     if restrictCollections {
                         CollectionChoice(collections: collections, selected: $selectedCollections)
                     }
