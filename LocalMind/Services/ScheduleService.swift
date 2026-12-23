@@ -61,6 +61,9 @@ nonisolated struct ScheduledRun: Identifiable, Codable, Sendable, Hashable {
     /// arrives: a daily run left a chat in the sidebar for every day. nil for
     /// runs made before there was a choice, which keep them all.
     var archivesRead: Bool?
+    /// The project its chats are made in, with that project's instructions
+    /// and files; nil for none.
+    var projectID: UUID?
 
     init(
         id: UUID = UUID(),
@@ -380,7 +383,9 @@ final class ScheduleService {
             messages: [ChatMessage(role: .user, content: prompt)],
             toolType: .chat,
             emoji: "⏰",
-            agentID: run.agentID
+            agentID: run.agentID,
+            // One since deleted leaves its chats among the others.
+            projectID: dataStore.project(withID: run.projectID)?.id
         )
         dataStore.saveConversation(conversation)
         generationService.start(conversationID: conversation.id)
@@ -388,7 +393,7 @@ final class ScheduleService {
         let previous = lastChat(of: runs[index])
         runs[index].lastChatID = conversation.id
         persist()
-        if runs[index].archivesRead == true, let previous, isDoneWith(previous) {
+        if runs[index].archivesRead == true, let previous, isDoneWith(previous, madeIn: run.projectID) {
             dataStore.setArchived(true, for: [previous])
         }
     }
@@ -405,12 +410,12 @@ final class ScheduleService {
     }
 
     /// Read, and nothing done with it: not one gone on with, pinned, put in
-    /// a project, or with a message begun in it.
-    private func isDoneWith(_ chat: Conversation) -> Bool {
+    /// another project, or with a message begun in it.
+    private func isDoneWith(_ chat: Conversation, madeIn projectID: UUID?) -> Bool {
         chat.messages.count(where: { $0.role == .user }) == 1
             && chat.messages.last?.role == .assistant
             && !generationService.isStreaming(chat.id) && !generationService.hasUnseenReply(chat.id)
-            && !chat.isPinned && chat.projectID == nil && !dataStore.hasDraft(chat.id)
+            && !chat.isPinned && (chat.projectID == nil || chat.projectID == projectID) && !dataStore.hasDraft(chat.id)
     }
 
     // MARK: - Persistence

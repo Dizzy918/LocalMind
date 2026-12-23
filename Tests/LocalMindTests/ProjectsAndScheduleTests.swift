@@ -825,6 +825,37 @@ final class ScheduleServiceLifecycleTests: XCTestCase {
         XCTAssertEqual(isArchived(last), false, "as before for older ones")
     }
 
+    func testARunInAProjectAnswersThere() async throws {
+        let mock = MockAIService()
+        mock.chunks = ["Done"]
+        aiManager.setServiceForTesting(mock)
+        dataStore.defaults.set(UUID().uuidString, forKey: "activeProfileID")
+        let project = Project(name: "House")
+        dataStore.saveProject(project)
+        var made = ScheduledRun(name: "Morning", prompt: "hi")
+        made.projectID = project.id
+        made.archivesRead = true
+        service.save(made)
+
+        func answer() async throws -> Conversation {
+            service.runNow(service.runs[0])
+            let id = try XCTUnwrap(service.runs[0].lastChatID)
+            for _ in 0..<200 where generationService.isStreaming(id) || service.lastChat(of: service.runs[0])?.messages.count != 2 {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            return try XCTUnwrap(service.lastChat(of: service.runs[0]))
+        }
+        let first = try await answer()
+        XCTAssertEqual(first.projectID, project.id)
+        generationService.markSeen(first.id)
+        _ = try await answer()
+        XCTAssertEqual(dataStore.conversations.first { $0.id == first.id }?.isArchived, true)
+
+        dataStore.deleteProject(project)
+        let loose = try await answer()
+        XCTAssertNil(loose.projectID)
+    }
+
     func testADueRunFiresOnceADayAndOnlyForItsProfile() throws {
         let mock = MockAIService()
         mock.chunks = ["Done"]

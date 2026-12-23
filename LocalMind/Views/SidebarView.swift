@@ -468,7 +468,8 @@ struct SidebarView: View {
                 icon: ToolType.chat.icon,
                 displayName: "Chat",
                 isSelected: selectedSelection == .chat,
-                isCompact: isCompact
+                isCompact: isCompact,
+                unread: unread(in: .chat)
             ) {
                 withAnimation(AppTheme.Animations.spring) {
                     selectedSelection = .chat
@@ -486,7 +487,8 @@ struct SidebarView: View {
                     icon: customTool.icon,
                     displayName: customTool.name,
                     isSelected: selectedSelection == .customTool(customTool.id),
-                    isCompact: isCompact
+                    isCompact: isCompact,
+                    unread: unread(in: .customTool(customTool.id))
                 ) {
                     withAnimation(AppTheme.Animations.spring) {
                         selectedSelection = .customTool(customTool.id)
@@ -499,6 +501,17 @@ struct SidebarView: View {
         .padding(.bottom, AppTheme.Spacing.md)
     }
     
+    /// Chats with a new answer in a section that isn't showing: those of the
+    /// one that is have their own dots in the list.
+    private func unread(in selection: SidebarSelection) -> Int {
+        let unseen = generationService.unseenFinished
+        guard !unseen.isEmpty, selection != selectedSelection else { return 0 }
+        return dataStore.conversations.count(where: {
+            unseen.contains($0.id) && !$0.isArchived && SidebarSelection(for: $0) == selection
+                && dataStore.belongsToActiveProfile($0.id)
+        })
+    }
+
     // MARK: - Projects
 
     @ViewBuilder
@@ -579,6 +592,7 @@ struct SidebarView: View {
 
     private func projectRow(_ project: Project) -> some View {
         let isSelected = selectedSelection == .project(project.id)
+        let newReplies = unread(in: .project(project.id))
         return Button {
             withAnimation(AppTheme.Animations.spring) {
                 selectedSelection = .project(project.id)
@@ -595,6 +609,7 @@ struct SidebarView: View {
                         .foregroundStyle(isSelected ? AppTheme.Colors.textPrimary : AppTheme.Colors.textSecondary)
                         .lineLimit(1)
                     Spacer()
+                    if newReplies > 0 { UnreadDot() }
                     let count = dataStore.conversationCount(inProject: project.id)
                     if let adding = KnowledgeBaseStore.shared.imports.label(forOwner: project.id) {
                         ProgressView().controlSize(.mini)
@@ -608,6 +623,9 @@ struct SidebarView: View {
                             .foregroundStyle(AppTheme.Colors.textTertiary)
                     }
                 }
+            }
+            .overlay(alignment: .topTrailing) {
+                if isCompact, newReplies > 0 { UnreadDot() }
             }
             .padding(.horizontal, isCompact ? AppTheme.Spacing.xs : AppTheme.Spacing.md)
             .padding(.vertical, 5)
@@ -627,7 +645,10 @@ struct SidebarView: View {
         .buttonStyle(.plain)
         // Collapsed, the row is only its emoji.
         .accessibilityLabel(project.name)
-        .accessibilityValue(chatCountLabel(dataStore.conversationCount(inProject: project.id)))
+        .accessibilityValue(
+            [chatCountLabel(dataStore.conversationCount(inProject: project.id)), UnreadDot.spoken(newReplies)]
+                .compactMap { $0 }.joined(separator: ", ")
+        )
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .dropDestination(for: String.self) { payloads, _ in
             moveDroppedConversations(payloads, toProject: project.id)

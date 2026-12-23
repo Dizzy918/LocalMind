@@ -1316,6 +1316,8 @@ struct ToolButton: View {
     let displayName: String
     let isSelected: Bool
     var isCompact: Bool = false
+    /// Chats under it with an answer not looked at yet.
+    var unread: Int = 0
     let action: () -> Void
     
     @State private var isHovered = false
@@ -1339,7 +1341,11 @@ struct ToolButton: View {
                         .lineLimit(1)
                     
                     Spacer()
+                    if unread > 0 { UnreadDot() }
                 }
+            }
+            .overlay(alignment: .topTrailing) {
+                if isCompact, unread > 0 { UnreadDot() }
             }
             .padding(.horizontal, isCompact ? AppTheme.Spacing.xs : AppTheme.Spacing.md)
             .padding(.vertical, AppTheme.Spacing.sm)
@@ -1359,12 +1365,28 @@ struct ToolButton: View {
         // Collapsed, the row is only an icon: VoiceOver would read the
         // symbol's name instead of the tool's.
         .accessibilityLabel(displayName)
+        .accessibilityValue(UnreadDot.spoken(unread) ?? "")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .onHover { hovering in
             withAnimation(AppTheme.Animations.quick) {
                 isHovered = hovering
             }
         }
+    }
+}
+
+/// Marks a section of the sidebar with an unread answer in it: one that came
+/// in a project went unseen until the project happened to be opened.
+struct UnreadDot: View {
+    var body: some View {
+        Circle()
+            .fill(AppTheme.Colors.accentPrimary)
+            .frame(width: 7, height: 7)
+            .accessibilityHidden(true)
+    }
+
+    nonisolated static func spoken(_ count: Int) -> String? {
+        count == 0 ? nil : count == 1 ? "1 new reply" : "\(count) new replies"
     }
 }
 

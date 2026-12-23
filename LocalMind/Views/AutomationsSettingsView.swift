@@ -150,6 +150,12 @@ struct AutomationsSettingsView: View {
                             .font(AppTheme.Typography.captionSecondary)
                             .foregroundStyle(AppTheme.Colors.textTertiary)
                     }
+                    if let project = dataStore.project(withID: run.projectID) {
+                        Text("in \(project.name)")
+                            .font(AppTheme.Typography.captionSecondary)
+                            .foregroundStyle(AppTheme.Colors.textTertiary)
+                            .lineLimit(1)
+                    }
                     if let last = run.lastRunDate {
                         Text("last ran \(last.formatted(.relative(presentation: .named)))")
                             .font(AppTheme.Typography.captionSecondary)
@@ -213,6 +219,7 @@ struct ScheduledRunEditorView: View {
     @State private var name: String
     @State private var prompt: String
     @State private var agentID: UUID?
+    @State private var projectID: UUID?
     @State private var time: Date
     @State private var frequency: ScheduledRun.Frequency
     @State private var weekdays: Set<Int>
@@ -235,6 +242,9 @@ struct ScheduledRunEditorView: View {
         // actually answer, the default assistant.
         _agentID = State(initialValue: run?.agentID.flatMap { id in
             dataStore.agents.contains { $0.id == id } ? id : nil
+        })
+        _projectID = State(initialValue: run?.projectID.flatMap { id in
+            dataStore.projectsForActiveProfile.contains { $0.id == id } ? id : nil
         })
         // On today's date: hour and minute alone make a date in year 1, when
         // time zones were local mean time, offset by odd minutes and seconds.
@@ -284,10 +294,21 @@ struct ScheduledRunEditorView: View {
                 }
 
                 Picker("Agent", selection: $agentID) {
-                    Text("Default assistant").tag(UUID?.none)
+                    // What the project's own chats get, too.
+                    Text(projectAgent.map { "The project\u{2019}s: \($0.name)" } ?? "Default assistant").tag(UUID?.none)
                     ForEach(dataStore.agents) { agent in
                         Text("\(agent.emoji) \(agent.name)").tag(Optional(agent.id))
                     }
+                }
+
+                if !dataStore.projectsForActiveProfile.isEmpty {
+                    Picker("Project", selection: $projectID) {
+                        Text("None").tag(UUID?.none)
+                        ForEach(dataStore.projectsForActiveProfile) { project in
+                            Text("\(project.emoji) \(project.name)").tag(Optional(project.id))
+                        }
+                    }
+                    .help("Its answers go in this project, and draw on the project\u{2019}s files and context")
                 }
 
                 DatePicker("Time", selection: $time, displayedComponents: .hourAndMinute)
@@ -338,6 +359,10 @@ struct ScheduledRunEditorView: View {
         .frame(width: 460)
     }
 
+    private var projectAgent: Agent? {
+        dataStore.agent(withID: dataStore.project(withID: projectID)?.agentID)
+    }
+
     /// One day of a weekly run. The last one chosen stays on: a run with no
     /// day would never fire.
     private func dayToggle(_ number: Int, name: String) -> some View {
@@ -370,6 +395,7 @@ struct ScheduledRunEditorView: View {
         }
         run.prompt = trimmedPrompt
         run.agentID = agentID
+        run.projectID = projectID
         run.hour = components.hour ?? 9
         run.minute = components.minute ?? 0
         run.frequency = frequency

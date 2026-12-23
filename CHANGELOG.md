@@ -8,6 +8,8 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- An automation can run in a project: its answers go there, and draw on the project’s files and context.
+- Chat, projects and tools in the sidebar have a dot when there’s a new answer in them.
 - Projects have files: add them while making a project, or right-click it → **Add Files…**, and its chats answer from those.
 - Renaming a project or an agent renames its files’ collection, and deleting one can delete its files from Your Documents too.
 - A new chat in a project shows the project’s name and files.
