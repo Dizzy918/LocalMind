@@ -159,6 +159,11 @@ final class ChatGenerationService {
             .compactMap(UUID.init(uuidString:))
         let live = Set(dataStore.conversations.map(\.id))
         unseenFinished = Set(stored.filter(live.contains))
+        // What was still to be sent goes back in the message box.
+        if let data = dataStore.defaults.data(forKey: Self.unsentKey),
+           let unsent = try? JSONDecoder().decode([UUID: ChatMessage].self, from: data) {
+            returned = unsent.filter { live.contains($0.key) }
+        }
         dataStore.onConversationsDeleted = { [weak self] ids in
             for id in ids { self?.discard(conversationID: id) }
         }
@@ -334,10 +339,28 @@ final class ChatGenerationService {
     // MARK: - Messages sent while an answer is being written
 
     /// The message that goes once the answer being written is done, by chat.
-    private(set) var waiting: [UUID: ChatMessage] = [:]
+    private(set) var waiting: [UUID: ChatMessage] = [:] { didSet { saveUnsent() } }
     /// Those whose answer was stopped or failed first, to go back in the
     /// message box.
-    private(set) var returned: [UUID: ChatMessage] = [:]
+    private(set) var returned: [UUID: ChatMessage] = [:] { didSet { saveUnsent() } }
+
+    private static let unsentKey = "unsentMessages"
+
+    /// Both kinds are on disk as soon as they change. They were kept only on
+    /// quitting, by the chat on screen: one queued in another window, in the
+    /// bubble with the main window closed, or before a crash was lost.
+    private func saveUnsent() {
+        let kept = returned.merging(waiting, uniquingKeysWith: { Self.joined($0, $1) }).filter { id, _ in
+            dataStore.conversations.contains { $0.id == id && !$0.isTemporary }
+        }
+        if kept.isEmpty {
+            if dataStore.defaults.object(forKey: Self.unsentKey) != nil {
+                dataStore.defaults.removeObject(forKey: Self.unsentKey)
+            }
+        } else {
+            dataStore.defaults.set(try? JSONEncoder().encode(kept), forKey: Self.unsentKey)
+        }
+    }
 
     /// Keeps `message` to be sent after the current answer. A second one
     /// joins the first: they are answered together.
@@ -378,27 +401,6 @@ final class ChatGenerationService {
         conversation.updatedAt = Date()
         dataStore.saveConversation(conversation)
         start(conversationID: conversationID)
-    }
-
-    /// LocalMind is quitting: what was still to be sent is in the message box
-    /// next time.
-    func keepWaitingAsDrafts(in defaults: UserDefaults = .standard) {
-        for (id, message) in returned.merging(waiting, uniquingKeysWith: { Self.joined($0, $1) }) {
-            guard let conversation = dataStore.conversations.first(where: { $0.id == id }), !conversation.isTemporary else { continue }
-            let parts = ComposerAttachment.split(message.content)
-            let typed = [parts.text, defaults.string(forKey: DataStore.draftKey(for: id)) ?? ""].filter { !$0.isEmpty }
-            defaults.set(typed.joined(separator: "\n\n"), forKey: DataStore.draftKey(for: id))
-            let filesKey = DataStore.draftAttachmentsKey(for: id)
-            if !parts.attachments.isEmpty, defaults.data(forKey: filesKey) == nil {
-                defaults.set(try? JSONEncoder().encode(parts.attachments), forKey: filesKey)
-            }
-            let picturesKey = DataStore.draftImageKey(for: id)
-            if !message.images.isEmpty, defaults.object(forKey: picturesKey) == nil {
-                defaults.set(message.images, forKey: picturesKey)
-            }
-        }
-        waiting = [:]
-        returned = [:]
     }
 
     /// Returns once the conversation has nothing left to answer, or at once

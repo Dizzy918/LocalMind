@@ -213,21 +213,30 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertEqual(storedConversation(conversation.id)?.messages.count, 2)
     }
 
-    func testAWaitingMessageIsADraftAfterQuitting() throws {
-        let suite = "WaitingDraft-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+    func testAWaitingMessageIsBackAfterARelaunch() throws {
         let conversation = makeConversation()
         let file = ComposerAttachment(name: "notes.txt", fullText: "one")
         generationService.sendNext(
             ChatMessage(role: .user, content: ComposerAttachment.message(text: "Read this", attachments: [file])), in: conversation.id
         )
-        defaults.set("half typed", forKey: DataStore.draftKey(for: conversation.id))
-        generationService.keepWaitingAsDrafts(in: defaults)
-        XCTAssertEqual(defaults.string(forKey: DataStore.draftKey(for: conversation.id)), "Read this\n\nhalf typed")
-        let saved = try XCTUnwrap(defaults.data(forKey: DataStore.draftAttachmentsKey(for: conversation.id)))
-        XCTAssertEqual(try JSONDecoder().decode([ComposerAttachment].self, from: saved).map(\.name), ["notes.txt"])
-        XCTAssertTrue(generationService.waiting.isEmpty)
+        let relaunched = ChatGenerationService(dataStore: dataStore, aiManager: aiManager)
+        XCTAssertTrue(relaunched.waiting.isEmpty, "not sent on its own")
+        let message = try XCTUnwrap(relaunched.takeReturned(in: conversation.id))
+        XCTAssertEqual(ComposerAttachment.split(message.content).text, "Read this")
+        XCTAssertEqual(ComposerAttachment.split(message.content).attachments.map(\.name), ["notes.txt"])
+
+        let again = ChatGenerationService(dataStore: dataStore, aiManager: aiManager)
+        XCTAssertTrue(again.returned.isEmpty, "back only once")
+    }
+
+    func testATemporaryChatsWaitingMessageIsntWrittenToDisk() {
+        var conversation = makeConversation()
+        conversation.isTemporary = true
+        dataStore.saveConversation(conversation)
+        generationService.sendNext(ChatMessage(role: .user, content: "Between us"), in: conversation.id)
+        let relaunched = ChatGenerationService(dataStore: dataStore, aiManager: aiManager)
+        XCTAssertTrue(relaunched.returned.isEmpty)
+        XCTAssertNotNil(generationService.waiting[conversation.id])
     }
 
     // MARK: Naming

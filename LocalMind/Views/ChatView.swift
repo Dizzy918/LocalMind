@@ -277,7 +277,6 @@ struct ChatView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
             saveDraftNow()
-            generationService.keepWaitingAsDrafts()
         }
         .onReceive(NotificationCenter.default.publisher(for: .findInConversation)) { note in
             // The chat was already open when it was picked from a search.
