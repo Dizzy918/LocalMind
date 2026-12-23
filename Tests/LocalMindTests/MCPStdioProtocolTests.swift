@@ -307,6 +307,38 @@ final class MCPStdioProtocolTests: XCTestCase {
         }
     }
 
+    func testPromptsAreListedAndFilledInByTheServer() async throws {
+        let script = Self.askingScript
+            .replacingOccurrences(of: #""capabilities": {"tools": {}}"#, with: #""capabilities": {"tools": {}, "prompts": {}}"#)
+            .replacingOccurrences(of: """
+                elif method == "tools/call":
+            """, with: """
+                elif method == "prompts/list":
+                    more = (msg.get("params") or {}).get("cursor")
+                    send({"jsonrpc": "2.0", "id": rid, "result": {"prompts": [{"name": "second"}]} if more else
+                        {"prompts": [{"name": "first"}], "nextCursor": "2"}})
+                elif method == "prompts/get":
+                    p = msg["params"]
+                    send({"jsonrpc": "2.0", "id": rid, "result": {"messages": [{"role": "user", "content":
+                        {"type": "text", "text": p["name"] + " about " + p["arguments"]["topic"]}}]}})
+                elif method == "tools/call":
+            """)
+        try script.write(to: scriptDir.appendingPathComponent("server.py"), atomically: true, encoding: .utf8)
+        let client = try await connect()
+        let prompts = try await client.listPrompts()
+        XCTAssertEqual(prompts.map(\.name), ["first", "second"])
+        let text = try await client.prompt(named: "first", arguments: ["topic": "tea"])
+        XCTAssertEqual(text, "first about tea")
+        await client.disconnect()
+    }
+
+    func testAServerWithoutPromptsIsntAskedForThem() async throws {
+        let client = try await connect()
+        let prompts = try await client.listPrompts()
+        XCTAssertTrue(prompts.isEmpty)
+        await client.disconnect()
+    }
+
     func testToolReportedFailureIsAnError() async throws {
         let client = try await connect()
         do {

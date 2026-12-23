@@ -65,6 +65,13 @@ nonisolated struct MCPQuestion: Sendable, Equatable {
     /// browser. The other servers wait for that themselves.
     var asksWhenDone = false
 
+    /// A form of LocalMind's own making, for what a server's prompt needs.
+    init(server: String, message: String, fields: [Field]) {
+        self.server = server
+        self.message = message
+        content = .form(fields)
+    }
+
     // MARK: Reading
 
     /// A question from the parameters of `elicitation/create`; nil when it

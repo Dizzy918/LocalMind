@@ -436,6 +436,33 @@ actor MCPClient: Sendable {
         return tools
     }
 
+    /// The prompts the server offers, if it says it has any.
+    func listPrompts() async throws -> [MCPPrompt] {
+        guard case .connected(_, let capabilities) = state, capabilities.prompts != nil else { return [] }
+        var prompts: [MCPPrompt] = []
+        var cursor: String?
+        var seenCursors = Set<String>()
+        repeat {
+            let response = try await sendRequest(method: "prompts/list", params: cursor.map { ["cursor": AnyCodable($0)] })
+            let page = try Self.result(of: response, method: "prompts/list").jsonValue as? [String: Any] ?? [:]
+            prompts += (page["prompts"] as? [[String: Any]] ?? []).compactMap { MCPPrompt(server: config.name, $0) }
+            cursor = page["nextCursor"] as? String
+            if let next = cursor, !seenCursors.insert(next).inserted { break }
+        } while cursor != nil && seenCursors.count < 20
+        return prompts
+    }
+
+    /// A prompt's words, with `arguments` filled in by the server.
+    func prompt(named name: String, arguments: [String: String]) async throws -> String {
+        var params: [String: AnyCodable] = ["name": AnyCodable(name)]
+        if !arguments.isEmpty { params["arguments"] = AnyCodable(arguments as [String: Any]) }
+        let response = try await sendRequest(method: "prompts/get", params: params)
+        guard let text = MCPPrompt.text(of: try Self.result(of: response, method: "prompts/get").jsonValue) else {
+            throw MCPError.serverError("The prompt came back without any text.")
+        }
+        return text
+    }
+
     /// Notes which of a tool's arguments go into headers. False for a tool
     /// whose marks break the rules, which the spec says not to offer.
     private func takesHeaders(of tool: MCPTool) -> Bool {
@@ -880,7 +907,7 @@ actor MCPClient: Sendable {
 
     private func handleNotification(method: String, params: [String: AnyCodable]) {
         switch method {
-        case "notifications/tools/list_changed":
+        case "notifications/tools/list_changed", "notifications/prompts/list_changed":
             onToolsChanged?()
         case "notifications/cancelled":
             // The server no longer wants an answer to its question.
@@ -984,9 +1011,9 @@ actor MCPClient: Sendable {
     }
 
     private func statelessHeaders(method: String, params: [String: AnyCodable]) -> [String: String] {
-        let name = method == "tools/call" ? params["name"]?.jsonValue as? String : nil
+        let name = ["tools/call", "prompts/get"].contains(method) ? params["name"]?.jsonValue as? String : nil
         return MCPStateless.headers(
-            method: method, name: name, parameters: name.flatMap { headerParameters[$0] } ?? [],
+            method: method, name: name, parameters: method == "tools/call" ? name.flatMap { headerParameters[$0] } ?? [] : [],
             arguments: params["arguments"]?.jsonValue as? [String: Any] ?? [:]
         )
     }

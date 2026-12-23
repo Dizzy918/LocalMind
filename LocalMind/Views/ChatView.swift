@@ -1691,21 +1691,23 @@ struct ChatView: View {
     }
 
     /// The saved prompts offered for a "/" typed in the message box.
-    private var slashSuggestions: [PromptSnippet] {
-        PromptSnippet.matching(slashCommand: inputText, in: dataStore.promptSnippets)
+    private var slashSuggestions: [OfferedPrompt] {
+        OfferedPrompt.matching(
+            slashCommand: inputText, saved: dataStore.promptSnippets, servers: aiManager.mcpService?.availablePrompts ?? []
+        )
     }
 
     /// The "/" and name typed are replaced by the prompt.
-    private func takeSlashSuggestion(_ snippet: PromptSnippet) {
+    private func takeSlashSuggestion(_ prompt: OfferedPrompt) {
         inputText = ""
-        insertSnippet(snippet)
+        prompt.take(from: aiManager.mcpService) { insert($0) }
     }
 
     private func insertSnippet(_ snippet: PromptSnippet) {
-        let expanded = PromptSnippet.expandVariables(
-            in: snippet.text,
-            clipboard: NSPasteboard.general.string(forType: .string)
-        )
+        insert(snippet.filledIn)
+    }
+
+    private func insert(_ expanded: String) {
         if inputText.isEmpty {
             inputText = expanded
         } else {

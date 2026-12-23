@@ -26,6 +26,8 @@ final class MCPService {
     @ObservationIgnored private let usesKeychain: Bool
 
     var availableTools: [MCPTool] = []
+    /// The prompts connected servers offer, for "/" in a message box.
+    private(set) var availablePrompts: [MCPPrompt] = []
     var connectionStates: [String: MCPConnectionState] = [:]
 
     /// Maps the *exposed* tool name (server-namespaced, model-safe) back to
@@ -573,6 +575,7 @@ final class MCPService {
 
     func refreshTools() async {
         var enabledTools: [MCPTool] = []
+        var prompts: [MCPPrompt] = []
         var allByServer: [String: [MCPTool]] = [:]
         var route: [String: (serverName: String, originalName: String)] = [:]
         let ticket = toolRefreshes.issue()
@@ -584,6 +587,7 @@ final class MCPService {
         for serverName in serverNames {
             guard let client = clients[serverName] else { continue }
             if case .connected = await client.connectionState {
+                prompts += (try? await client.listPrompts()) ?? []
                 do {
                     let tools = try await client.listTools()
                     allByServer[serverName] = tools
@@ -612,8 +616,23 @@ final class MCPService {
         // this one would bring back a tool that was just turned off.
         guard toolRefreshes.isLatest(ticket) else { return }
         availableTools = enabledTools
+        availablePrompts = prompts
         toolRoute = route
         allToolsByServer = allByServer
+    }
+
+    /// A server's prompt, ready for the message box, after asking for what it
+    /// needs to know. nil when that was called off.
+    func text(of prompt: MCPPrompt) async throws -> String? {
+        guard let client = clients[prompt.server] else { throw MCPError.notConnected }
+        var arguments: [String: String] = [:]
+        if let question = prompt.question {
+            guard case .accept(let values) = await MCPQuestionDesk.shared.ask(question) else { return nil }
+            for (name, value) in values {
+                if case .text(let text) = value, !text.isEmpty { arguments[name] = text }
+            }
+        }
+        return try await client.prompt(named: prompt.name, arguments: arguments)
     }
 
     /// True when the named tool (raw, server-native) is currently exposed

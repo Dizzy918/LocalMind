@@ -9,26 +9,26 @@
 import SwiftUI
 
 struct SavedPromptList: View {
-    let prompts: [PromptSnippet]
+    let prompts: [OfferedPrompt]
     let choice: Int
-    let take: (PromptSnippet) -> Void
+    let take: (OfferedPrompt) -> Void
 
     var body: some View {
         let chosen = min(choice, prompts.count - 1)
         VStack(alignment: .leading, spacing: 2) {
-            ForEach(Array(prompts.enumerated()), id: \.element.id) { index, snippet in
+            ForEach(Array(prompts.enumerated()), id: \.element.id) { index, prompt in
                 Button {
-                    take(snippet)
+                    take(prompt)
                 } label: {
                     HStack(spacing: AppTheme.Spacing.sm) {
-                        Image(systemName: "book")
+                        Image(systemName: prompt.isSaved ? "book" : "server.rack")
                             .font(.system(size: 11))
                             .foregroundStyle(AppTheme.Colors.accentPrimary)
-                        Text(snippet.title)
+                        Text(prompt.title)
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(AppTheme.Colors.textPrimary)
                             .lineLimit(1)
-                        Text(snippet.text)
+                        Text(prompt.detail)
                             .font(AppTheme.Typography.captionSecondary)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -48,7 +48,7 @@ struct SavedPromptList: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help(snippet.text)
+                .help(prompt.detail)
                 .accessibilityAddTraits(index == chosen ? .isSelected : [])
             }
         }
@@ -61,7 +61,7 @@ struct SavedPromptList: View {
 /// prompts it offers, without moving the cursor.
 struct SavedPromptKeys: ViewModifier {
     let input: String
-    let prompts: [PromptSnippet]
+    let prompts: [OfferedPrompt]
     @Binding var choice: Int
 
     func body(content: Content) -> some View {
@@ -75,6 +75,34 @@ struct SavedPromptKeys: ViewModifier {
         guard !prompts.isEmpty else { return .ignored }
         choice = min(max(min(choice, prompts.count - 1) + step, 0), prompts.count - 1)
         return .handled
+    }
+}
+
+extension OfferedPrompt {
+    var isSaved: Bool { if case .saved = self { true } else { false } }
+
+    /// Gives `fill` the prompt's text: a saved one's at once, a server's when
+    /// it has been asked for. Nothing when that was called off or failed,
+    /// which is said in a sheet.
+    @MainActor
+    func take(from mcp: MCPService?, fill: @escaping (String) -> Void) {
+        switch self {
+        case .saved(let snippet):
+            fill(snippet.filledIn)
+        case .server(let prompt):
+            let window = NSApp.keyWindow
+            Task {
+                do {
+                    guard let mcp else { throw MCPError.notConnected }
+                    if let text = try await mcp.text(of: prompt) { fill(text) }
+                } catch {
+                    let alert = NSAlert()
+                    alert.messageText = "Couldn’t get “\(prompt.title)” from \(prompt.server)"
+                    alert.informativeText = error.localizedDescription
+                    if let window, window.isVisible { alert.beginSheetModal(for: window) } else { alert.runModal() }
+                }
+            }
+        }
     }
 }
 

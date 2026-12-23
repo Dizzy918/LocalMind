@@ -53,8 +53,18 @@ struct BubbleView: View {
         return generationService.streamingText(id)
     }
 
-    private var offeredPrompts: [PromptSnippet] {
-        PromptSnippet.matching(slashCommand: inputText, in: dataStore.promptSnippets)
+    private var offeredPrompts: [OfferedPrompt] {
+        OfferedPrompt.matching(
+            slashCommand: inputText, saved: dataStore.promptSnippets, servers: aiManager.mcpService?.availablePrompts ?? []
+        )
+    }
+
+    private func take(_ prompt: OfferedPrompt) {
+        inputText = ""
+        prompt.take(from: aiManager.mcpService) {
+            inputText = $0
+            inputIsFocused = true
+        }
     }
 
     /// What there is to send: words, a screenshot, or both.
@@ -240,7 +250,7 @@ struct BubbleView: View {
             }
 
             if !offeredPrompts.isEmpty {
-                SavedPromptList(prompts: offeredPrompts, choice: promptChoice) { inputText = $0.filledIn }
+                SavedPromptList(prompts: offeredPrompts, choice: promptChoice, take: take)
             }
 
             // Input Area
@@ -257,7 +267,7 @@ struct BubbleView: View {
                     .onSubmit {
                         let offered = offeredPrompts
                         if !offered.isEmpty {
-                            inputText = offered[min(promptChoice, offered.count - 1)].filledIn
+                            take(offered[min(promptChoice, offered.count - 1)])
                         } else if canSend {
                             sendMessage()
                         }

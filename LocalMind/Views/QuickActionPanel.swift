@@ -79,8 +79,18 @@ struct QuickActionPanel: View {
         return dataStore.conversations.first { $0.id == chatID }
     }
 
-    private var offeredPrompts: [PromptSnippet] {
-        PromptSnippet.matching(slashCommand: inputText, in: dataStore.promptSnippets)
+    private var offeredPrompts: [OfferedPrompt] {
+        OfferedPrompt.matching(
+            slashCommand: inputText, saved: dataStore.promptSnippets, servers: aiManager.mcpService?.availablePrompts ?? []
+        )
+    }
+
+    private func take(_ prompt: OfferedPrompt) {
+        inputText = ""
+        prompt.take(from: aiManager.mcpService) {
+            inputText = $0
+            isInputFocused = true
+        }
     }
 
     private var isGenerating: Bool {
@@ -155,7 +165,7 @@ struct QuickActionPanel: View {
                     .onSubmit {
                         let offered = offeredPrompts
                         if !offered.isEmpty {
-                            inputText = offered[min(promptChoice, offered.count - 1)].filledIn
+                            take(offered[min(promptChoice, offered.count - 1)])
                             return
                         }
                         guard !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
@@ -204,10 +214,7 @@ struct QuickActionPanel: View {
             Divider().overlay(AppTheme.Colors.divider)
 
             if !offeredPrompts.isEmpty {
-                SavedPromptList(prompts: offeredPrompts, choice: promptChoice) {
-                    inputText = $0.filledIn
-                    isInputFocused = true
-                }
+                SavedPromptList(prompts: offeredPrompts, choice: promptChoice, take: take)
                 .padding(.bottom, AppTheme.Spacing.sm)
                 .background(AppTheme.Colors.backgroundPrimary)
             }
