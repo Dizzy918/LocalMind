@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Attach a voice memo, a meeting or a video, or add it to your documents: what’s said in it is written down on the Mac, with the times, and you can ask about it. Needs macOS 26.
 - A light bulb beside the message box for models that think first: click it for quicker answers in that chat. Settings → Chat has the same for every chat. Works with Ollama, LM Studio, llama.cpp and vLLM.
 - A PDF, Word file, spreadsheet or other document an MCP tool sends back, or links to on its server, is read, so the model can answer from it. It was told only that something came back that isn’t text.
 - Prompts that MCP servers offer come up when you type "/", after your own saved ones, in chats, the bubble and the menu bar panel. One that needs to know something asks in a small form, and its text goes in the message box for you to read before sending

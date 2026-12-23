@@ -684,7 +684,7 @@ struct KnowledgeBaseView: View {
         let panel = NSOpenPanel()
         // Everything the importer reads. Listing only PDF and text left Word,
         // EPUB and image files greyed out, though they import fine.
-        panel.allowedContentTypes = DocumentImporter.supportedExtensions
+        panel.allowedContentTypes = DocumentImporter.pickableExtensions
             .compactMap { UTType(filenameExtension: $0) } + [.folder]
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = true

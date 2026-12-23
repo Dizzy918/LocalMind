@@ -215,7 +215,7 @@ struct SettingsView: View {
                         Text(language.name).tag(language.id)
                     }
                 }
-                .help("What dictation and Voice Mode listen for. Automatic goes by the languages in System Settings → General → Language & Region.")
+                .help("What dictation, Voice Mode and attached recordings are listened to in. Automatic goes by the languages in System Settings → General → Language & Region.")
             }
 
             Section("Notifications") {

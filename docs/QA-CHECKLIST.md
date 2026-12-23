@@ -84,6 +84,10 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 
 ## 3. Knowledge base (5 min)
 
+- [ ] On macOS 26, attach a voice memo of a minute or more to a chat: its chip
+      holds what was said, in paragraphs with times. Do the same with a video.
+      CI can't check this: its Macs have no speech recognition.
+
 - [ ] Import a folder. Documents appear with chunk counts.
 - [ ] Ask a question whose answer is in one document. The answer cites it.
 - [ ] Ask about an **exact string** — an error code, a filename, an unusual

@@ -155,6 +155,13 @@ nonisolated enum DocumentImporter {
         "proto", "graphql"
     ]
 
+    /// The above, and recordings where this Mac can write them down. Those
+    /// are read when picked themselves, not when they're in a folder:
+    /// listening to one takes a while.
+    static var pickableExtensions: Set<String> {
+        RecordingText.isAvailable ? supportedExtensions.union(RecordingText.extensions) : supportedExtensions
+    }
+
     /// Flattens a selection of files and folders into supported document URLs.
     /// Folders of installed dependencies and build output, never worth indexing.
     static let skippedFolderNames: Set<String> = [
@@ -205,7 +212,7 @@ nonisolated enum DocumentImporter {
                         }
                     }
                 }
-            } else if supportedExtensions.contains(url.pathExtension.lowercased()) {
+            } else if pickableExtensions.contains(url.pathExtension.lowercased()) {
                 result.append(url)
             }
         }
@@ -216,6 +223,7 @@ nonisolated enum DocumentImporter {
     /// actor (the store is UI state), but OCR and archive expansion are far
     /// too slow to do there — this is the variant they should call.
     static func extractTextInBackground(from url: URL) async -> String? {
+        if RecordingText.isRecording(url) { return await RecordingText.text(of: url) }
         await Task.detached(priority: .utility) {
             extractText(from: url)
         }.value

@@ -2416,7 +2416,7 @@ struct ChatView: View {
     private func pickFile() -> Bool {
         let openPanel = NSOpenPanel()
         openPanel.allowedContentTypes = [.image, .folder]
-            + DocumentImporter.supportedExtensions.compactMap { UTType(filenameExtension: $0) }
+            + DocumentImporter.pickableExtensions.compactMap { UTType(filenameExtension: $0) }
         openPanel.allowsMultipleSelection = true
         openPanel.canChooseDirectories = true
         openPanel.canCreateDirectories = false
@@ -2519,7 +2519,7 @@ struct ChatView: View {
                         ? "It’s over 50 MB, more than LocalMind reads as text. Attach part of it instead."
                         : DocumentImporter.isPasswordProtected(url)
                             ? "It needs a password to open. Save a copy without one and attach that."
-                            : nil
+                            : RecordingText.isRecording(url) ? RecordingText.failureReason : nil
                 )
                 return
             }
