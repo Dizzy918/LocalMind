@@ -575,6 +575,7 @@ struct MessageBubble: View {
                 } label: {
                     Label("Copy as Plain Text", systemImage: "doc.plaintext")
                 }
+                SaveAnswerMenu(message: message)
             }
 
             if let onQuote {

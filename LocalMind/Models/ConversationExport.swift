@@ -140,6 +140,15 @@ nonisolated enum ConversationExport {
         return output
     }
 
+    /// What to call an answer saved on its own: its first heading, or else
+    /// how it begins.
+    static func title(ofAnswer text: String) -> String {
+        let blocks = MessageMarkdownView.parse(text)
+        for case .heading(_, let heading) in blocks { return MarkdownPlainText.convert(heading) }
+        let words = MarkdownPlainText.convert(text).split(whereSeparator: \.isWhitespace).prefix(8).joined(separator: " ")
+        return words.isEmpty ? "Answer" : words
+    }
+
     /// The documents an answer drew on, each once, in the order cited — so
     /// an exported answer still says where it came from.
     static func citedSources(of message: ChatMessage) -> [MessageSource] {
@@ -149,7 +158,7 @@ nonisolated enum ConversationExport {
     }
 
     /// A web page source's address, when it's one a reader can open.
-    private static func webLink(of source: MessageSource) -> String? {
+    static func webLink(of source: MessageSource) -> String? {
         guard let address = source.webAddress, let url = URL(string: address),
               let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return nil }
         return address
@@ -161,31 +170,37 @@ nonisolated enum ConversationExport {
         return count == 0 ? nil : count
     }
 
+    /// One message: its pictures, its text and what it cites.
+    static func htmlContent(of message: ChatMessage) -> String {
+        var content = ""
+        for source in message.images.compactMap(imageDataURL) {
+            content += "<p><img src=\"\(source)\" alt=\"\"></p>\n"
+        }
+        if let file = message.attachedFileName {
+            content += "<p class=\"attachment\">📎 \(MarkdownHTML.escape(file))</p>\n"
+        }
+        content += MarkdownHTML.html(from: visibleText(of: message))
+        // As in the chat: under the answer, what its tools returned.
+        for source in (message.toolRuns ?? []).flatMap({ $0.pictures ?? [] }).compactMap(imageDataURL) {
+            content += "<p><img src=\"\(source)\" alt=\"\"></p>\n"
+        }
+        let cited = citedSources(of: message).map { source -> String in
+            let name = MarkdownHTML.escape(source.documentName)
+            return webLink(of: source).map { "<a href=\"\(MarkdownHTML.escape($0))\">\(name)</a>" } ?? name
+        }
+        if !cited.isEmpty {
+            content += "<p class=\"sources\">Sources: \(cited.joined(separator: ", "))</p>\n"
+        }
+        return content
+    }
+
     /// The messages as HTML, one block each; the page around them is the
     /// caller's.
     static func htmlBody(messages: [ChatMessage]) -> String {
         var body = ""
         for message in visibleMessages(messages) {
             let role = message.role == .user ? "user" : "assistant"
-            var content = ""
-            for source in message.images.compactMap(imageDataURL) {
-                content += "<p><img src=\"\(source)\" alt=\"\"></p>\n"
-            }
-            if let file = message.attachedFileName {
-                content += "<p class=\"attachment\">📎 \(MarkdownHTML.escape(file))</p>\n"
-            }
-            content += MarkdownHTML.html(from: visibleText(of: message))
-            // As in the chat: under the answer, what its tools returned.
-            for source in (message.toolRuns ?? []).flatMap({ $0.pictures ?? [] }).compactMap(imageDataURL) {
-                content += "<p><img src=\"\(source)\" alt=\"\"></p>\n"
-            }
-            let cited = citedSources(of: message).map { source -> String in
-                let name = MarkdownHTML.escape(source.documentName)
-                return webLink(of: source).map { "<a href=\"\(MarkdownHTML.escape($0))\">\(name)</a>" } ?? name
-            }
-            if !cited.isEmpty {
-                content += "<p class=\"sources\">Sources: \(cited.joined(separator: ", "))</p>\n"
-            }
+            let content = htmlContent(of: message)
             body += """
             <div class="message \(role)">
               <div class="role">\(MarkdownHTML.escape(speaker(for: message)))</div>
@@ -195,6 +210,63 @@ nonisolated enum ConversationExport {
             """
         }
         return body
+    }
+
+    /// The page around `htmlBody`, or around one answer without a title.
+    static func htmlPage(title: String, body: String, showsTitle: Bool = true) -> String {
+        let escapedTitle = MarkdownHTML.escape(title)
+        return """
+        <!DOCTYPE html>
+        <html lang="en">
+        <head>
+          <meta charset="utf-8">
+          <title>\(escapedTitle)</title>
+          <style>
+            /* Force light, print-friendly styling regardless of the renderer's
+               color scheme so exported PDFs are readable on paper. */
+            :root { color-scheme: light; }
+            body { font-family: -apple-system, system-ui, sans-serif; max-width: 720px; margin: 40px auto; padding: 0 20px; background: #ffffff; color: #1d1d1f; line-height: 1.6; }
+            h1 { font-weight: 600; color: #000; }
+            .message { margin: 24px 0; page-break-inside: avoid; }
+            .role { font-size: 13px; font-weight: 600; color: #6e6e73; margin-bottom: 4px; }
+            .user .content { background: #f0f3f9; padding: 12px 16px; border-radius: 12px; color: #1d1d1f; }
+            .assistant .content { padding: 4px 0; color: #1d1d1f; }
+            .content p { margin: 0 0 10px; }
+            .content > :last-child { margin-bottom: 0; }
+            h2, h3, h4, h5, h6 { margin: 16px 0 8px; line-height: 1.3; }
+            code { font-family: ui-monospace, Menlo, monospace; font-size: 0.9em; }
+            p code, .item code, td code, blockquote code { background: #f0f0f2; padding: 1px 4px; border-radius: 4px; }
+            pre { background: #f5f5f7; padding: 12px 14px; border-radius: 8px; white-space: pre-wrap; word-wrap: break-word; margin: 0 0 10px; }
+            .hl-k { color: #9b2393; }
+            .hl-s { color: #c41a16; }
+            .hl-c { color: #6e6e73; }
+            .hl-n { color: #1c00cf; }
+            .hl-a { color: #1a7f37; }
+            .hl-r { color: #c41a16; }
+            table { border-collapse: collapse; margin: 0 0 10px; }
+            th, td { border: 1px solid #d2d2d7; padding: 6px 10px; vertical-align: top; }
+            th { background: #f5f5f7; }
+            blockquote { margin: 0 0 10px; padding-left: 12px; border-left: 3px solid #d2d2d7; color: #515154; }
+            .list { margin: 0 0 10px; }
+            .item { display: flex; gap: 6px; margin: 2px 0; }
+            .marker { flex: none; min-width: 1em; color: #6e6e73; }
+            hr { border: none; border-top: 1px solid #d2d2d7; margin: 12px 0; }
+            img { max-width: 100%; max-height: 900px; }
+            .user img { max-width: 320px; border-radius: 8px; }
+            .attachment { font-size: 13px; color: #515154; }
+            .sources { font-size: 12px; color: #6e6e73; }
+            @media print {
+              body { margin: 0; padding: 24px; }
+              .message { page-break-inside: avoid; }
+            }
+          </style>
+        </head>
+        <body>
+          \(showsTitle ? "<h1>\(escapedTitle)</h1>" : "")
+          \(body)
+        </body>
+        </html>
+        """
     }
 
     /// A file name for the export: no path separators or colons, no leading

@@ -666,6 +666,11 @@ struct ChatView: View {
                     Label("HTML (.html)", systemImage: "globe")
                 }
                 Button {
+                    exportChat(as: .word)
+                } label: {
+                    Label("Word (.docx)", systemImage: "doc")
+                }
+                Button {
                     exportChat(as: .pdf)
                 } label: {
                     Label("PDF (.pdf)", systemImage: "doc.richtext")
@@ -2014,7 +2019,7 @@ struct ChatView: View {
 
     /// The raw values are what File → Export As sends.
     enum ExportFormat: String {
-        case markdown, json, plainText, html, pdf
+        case markdown, json, plainText, html, pdf, word
 
         var fileExtension: String {
             switch self {
@@ -2023,6 +2028,7 @@ struct ChatView: View {
             case .plainText: return "txt"
             case .html: return "html"
             case .pdf: return "pdf"
+            case .word: return "docx"
             }
         }
 
@@ -2033,6 +2039,7 @@ struct ChatView: View {
             case .plainText: return .plainText
             case .html: return .html
             case .pdf: return .pdf
+            case .word: return .wordDocument
             }
         }
     }
@@ -2046,6 +2053,13 @@ struct ChatView: View {
             guard response == .OK, let url = savePanel.url else { return }
             if format == .pdf {
                 self.exportPDF(to: url)
+            } else if format == .word {
+                do {
+                    try WordDocument.chat(title: conversation.title, messages: conversation.messages, paper: NSPrintInfo.shared.paperSize)
+                        .write(to: url, options: .atomic)
+                } catch {
+                    ChatExportFailure.show(error)
+                }
             } else {
                 let content: String
                 switch format {
@@ -2053,7 +2067,7 @@ struct ChatView: View {
                 case .json: content = self.renderJSON()
                 case .plainText: content = self.renderPlainText()
                 case .html: content = self.renderHTML()
-                case .pdf: return
+                case .pdf, .word: return
                 }
                 do {
                     try content.write(to: url, atomically: true, encoding: .utf8)
@@ -2096,62 +2110,10 @@ struct ChatView: View {
     }
 
     private func renderHTML() -> String {
-        let escapedTitle = conversation.title.htmlEscaped
-        let body = ConversationExport.htmlBody(messages: conversation.messages)
-        return """
-        <!DOCTYPE html>
-        <html lang="en">
-        <head>
-          <meta charset="utf-8">
-          <title>\(escapedTitle)</title>
-          <style>
-            /* Force light, print-friendly styling regardless of the renderer's
-               color scheme so exported PDFs are readable on paper. */
-            :root { color-scheme: light; }
-            body { font-family: -apple-system, system-ui, sans-serif; max-width: 720px; margin: 40px auto; padding: 0 20px; background: #ffffff; color: #1d1d1f; line-height: 1.6; }
-            h1 { font-weight: 600; color: #000; }
-            .message { margin: 24px 0; page-break-inside: avoid; }
-            .role { font-size: 13px; font-weight: 600; color: #6e6e73; margin-bottom: 4px; }
-            .user .content { background: #f0f3f9; padding: 12px 16px; border-radius: 12px; color: #1d1d1f; }
-            .assistant .content { padding: 4px 0; color: #1d1d1f; }
-            .content p { margin: 0 0 10px; }
-            .content > :last-child { margin-bottom: 0; }
-            h2, h3, h4, h5, h6 { margin: 16px 0 8px; line-height: 1.3; }
-            code { font-family: ui-monospace, Menlo, monospace; font-size: 0.9em; }
-            p code, .item code, td code, blockquote code { background: #f0f0f2; padding: 1px 4px; border-radius: 4px; }
-            pre { background: #f5f5f7; padding: 12px 14px; border-radius: 8px; white-space: pre-wrap; word-wrap: break-word; margin: 0 0 10px; }
-            .hl-k { color: #9b2393; }
-            .hl-s { color: #c41a16; }
-            .hl-c { color: #6e6e73; }
-            .hl-n { color: #1c00cf; }
-            .hl-a { color: #1a7f37; }
-            .hl-r { color: #c41a16; }
-            table { border-collapse: collapse; margin: 0 0 10px; }
-            th, td { border: 1px solid #d2d2d7; padding: 6px 10px; vertical-align: top; }
-            th { background: #f5f5f7; }
-            blockquote { margin: 0 0 10px; padding-left: 12px; border-left: 3px solid #d2d2d7; color: #515154; }
-            .list { margin: 0 0 10px; }
-            .item { display: flex; gap: 6px; margin: 2px 0; }
-            .marker { flex: none; min-width: 1em; color: #6e6e73; }
-            hr { border: none; border-top: 1px solid #d2d2d7; margin: 12px 0; }
-            img { max-width: 100%; max-height: 900px; }
-            .user img { max-width: 320px; border-radius: 8px; }
-            .attachment { font-size: 13px; color: #515154; }
-            .sources { font-size: 12px; color: #6e6e73; }
-            @media print {
-              body { margin: 0; padding: 24px; }
-              .message { page-break-inside: avoid; }
-            }
-          </style>
-        </head>
-        <body>
-          <h1>\(escapedTitle)</h1>
-          \(body)
-        </body>
-        </html>
-        """
+        ConversationExport.htmlPage(
+            title: conversation.title, body: ConversationExport.htmlBody(messages: conversation.messages)
+        )
     }
-    
 
     // MARK: - Draft Recovery
 
@@ -2516,19 +2478,6 @@ final class ConversationTokenCounter {
             cachedTokens = counted.values.reduce(0) { $0 + $1.tokens }
         }
         return cachedTokens
-    }
-}
-
-// MARK: - HTML Escaping
-
-private extension String {
-    var htmlEscaped: String {
-        self
-            .replacingOccurrences(of: "&", with: "&amp;")
-            .replacingOccurrences(of: "<", with: "&lt;")
-            .replacingOccurrences(of: ">", with: "&gt;")
-            .replacingOccurrences(of: "\"", with: "&quot;")
-            .replacingOccurrences(of: "'", with: "&#39;")
     }
 }
 

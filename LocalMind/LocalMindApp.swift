@@ -101,6 +101,7 @@ struct ChatCommands: Commands {
                 exportButton("Markdown (.md)…", format: "markdown")
                 exportButton("Plain Text (.txt)…", format: "plainText")
                 exportButton("HTML (.html)…", format: "html")
+                exportButton("Word (.docx)…", format: "word")
                 exportButton("PDF (.pdf)…", format: "pdf")
                 exportButton("JSON (.json)…", format: "json")
             }
