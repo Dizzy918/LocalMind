@@ -54,6 +54,13 @@ final class ToolPicturesTests: XCTestCase {
         XCTAssertEqual(kept[1].images, [Data([1])], "the newer of the two")
     }
 
+    func testAnExportHasTheScreenshotUnderTheAnswer() {
+        var answer = ChatMessage(role: .assistant, content: "Here it is.")
+        answer.toolRuns = [ToolRun(name: "shot", arguments: "{}", result: "ok", pictures: [Data([0xFF, 0xD8, 0xFF])])]
+        let html = ConversationExport.htmlBody(messages: [answer])
+        XCTAssertTrue(html.contains("data:image/jpeg;base64,/9j/"), html)
+    }
+
     func testARunFromBeforePicturesIsStillRead() throws {
         let old = #"{"id":"5E8F7A1C-0000-4000-8000-000000000001","name":"a","arguments":"{}","result":"r","isError":false}"#
         XCTAssertNil(try JSONDecoder().decode(ToolRun.self, from: Data(old.utf8)).pictures)

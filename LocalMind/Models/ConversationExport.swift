@@ -151,6 +151,10 @@ nonisolated enum ConversationExport {
                 content += "<p class=\"attachment\">📎 \(MarkdownHTML.escape(file))</p>\n"
             }
             content += MarkdownHTML.html(from: visibleText(of: message))
+            // As in the chat: under the answer, what its tools returned.
+            for source in (message.toolRuns ?? []).flatMap({ $0.pictures ?? [] }).compactMap(imageDataURL) {
+                content += "<p><img src=\"\(source)\" alt=\"\"></p>\n"
+            }
             let cited = citedSources(of: message).map { source -> String in
                 let name = MarkdownHTML.escape(source.documentName)
                 return webLink(of: source).map { "<a href=\"\(MarkdownHTML.escape($0))\">\(name)</a>" } ?? name
