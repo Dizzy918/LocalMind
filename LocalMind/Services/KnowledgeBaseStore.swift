@@ -328,12 +328,12 @@ nonisolated enum DocumentImporter {
         let sample = data.prefix(4096)
         let evens = sample.indices.filter { sample[$0] == 0 && ($0 - sample.startIndex) % 2 == 0 }.count
         let odds = sample.count { $0 == 0 } - evens
-        if sample.count >= 8, data.count % 2 == 0 {
+        let hasMark = data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF])
+        if sample.count >= 8, data.count % 2 == 0, !hasMark {
             let most = sample.count * 3 / 8 // three quarters of the high bytes
             if odds >= most, evens == 0 { return String(data: data, encoding: .utf16LittleEndian) }
             if evens >= most, odds == 0 { return String(data: data, encoding: .utf16BigEndian) }
         }
-        let hasMark = data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF])
         if evens + odds > max(1, sample.count / 100), !hasMark { return nil }
 
         if var text = String(data: data, encoding: .utf8) {
