@@ -108,12 +108,17 @@ struct AutomationsSettingsView: View {
         return time.formatted(date: .omitted, time: .shortened)
     }
 
-    /// "today 09:00", "tomorrow 09:00" or "Mon 09:00".
+    /// "today 09:00", "tomorrow 09:00", "Mon 09:00", or "5 Jan 09:00" once
+    /// the weekday alone could mean another week.
     private static func nextRunLabel(_ date: Date) -> String {
         let time = date.formatted(date: .omitted, time: .shortened)
         let calendar = Calendar.current
         if calendar.isDateInToday(date) { return "today \(time)" }
         if calendar.isDateInTomorrow(date) { return "tomorrow \(time)" }
+        let today = calendar.startOfDay(for: Date())
+        guard let nextWeek = calendar.date(byAdding: .day, value: 7, to: today), date < nextWeek else {
+            return "\(date.formatted(.dateTime.day().month(.abbreviated))) \(time)"
+        }
         return "\(date.formatted(.dateTime.weekday(.abbreviated))) \(time)"
     }
 
@@ -191,7 +196,8 @@ struct ScheduledRunEditorView: View {
     @State private var agentID: UUID?
     @State private var time: Date
     @State private var frequency: ScheduledRun.Frequency
-    @State private var weekday: Int
+    @State private var weekdays: Set<Int>
+    @State private var dayOfMonth: Int
 
     init(
         run: ScheduledRun?,
@@ -216,7 +222,8 @@ struct ScheduledRunEditorView: View {
             bySettingHour: run?.hour ?? 9, minute: run?.minute ?? 0, second: 0, of: Date()
         ) ?? Date())
         _frequency = State(initialValue: run?.frequency ?? .daily)
-        _weekday = State(initialValue: run?.weekday ?? 2) // Monday
+        _weekdays = State(initialValue: run?.weeklyDays ?? [2]) // Monday
+        _dayOfMonth = State(initialValue: run?.monthlyDay ?? 1)
     }
 
     /// Weekday menu options in Calendar numbering (1 = Sunday … 7 = Saturday),
@@ -272,10 +279,26 @@ struct ScheduledRunEditorView: View {
                 .pickerStyle(.segmented)
 
                 if frequency == .weekly {
-                    Picker("On", selection: $weekday) {
-                        ForEach(Self.weekdayNames(calendar: .current), id: \.number) { day in
-                            Text(day.name).tag(day.number)
+                    LabeledContent("On") {
+                        HStack(spacing: 4) {
+                            ForEach(Self.weekdayNames(calendar: .current), id: \.number) { day in
+                                dayToggle(day.number, name: day.name)
+                            }
                         }
+                    }
+                }
+
+                if frequency == .monthly {
+                    Picker("On", selection: $dayOfMonth) {
+                        ForEach(1...30, id: \.self) { day in
+                            Text("Day \(day)").tag(day)
+                        }
+                        Text("Last day").tag(31)
+                    }
+                    if dayOfMonth == 29 || dayOfMonth == 30 {
+                        Text("A shorter month runs on its last day.")
+                            .font(AppTheme.Typography.caption)
+                            .foregroundStyle(.secondary)
                     }
                 }
             }
@@ -292,6 +315,24 @@ struct ScheduledRunEditorView: View {
         }
         .padding(AppTheme.Spacing.xl)
         .frame(width: 460)
+    }
+
+    /// One day of a weekly run. The last one chosen stays on: a run with no
+    /// day would never fire.
+    private func dayToggle(_ number: Int, name: String) -> some View {
+        Toggle(Calendar.current.shortStandaloneWeekdaySymbols[number - 1], isOn: Binding(
+            get: { weekdays.contains(number) },
+            set: { isOn in
+                if isOn {
+                    weekdays.insert(number)
+                } else if weekdays.count > 1 {
+                    weekdays.remove(number)
+                }
+            }
+        ))
+        .toggleStyle(.button)
+        .controlSize(.small)
+        .accessibilityLabel(name)
     }
 
     private func save() {
@@ -311,7 +352,9 @@ struct ScheduledRunEditorView: View {
         run.hour = components.hour ?? 9
         run.minute = components.minute ?? 0
         run.frequency = frequency
-        run.weekday = frequency == .weekly ? weekday : nil
+        run.weekday = frequency == .weekly ? weekdays.min() : nil
+        run.weekdays = frequency == .weekly && weekdays.count > 1 ? weekdays.sorted() : nil
+        run.dayOfMonth = frequency == .monthly ? dayOfMonth : nil
         onSave(run)
     }
 }

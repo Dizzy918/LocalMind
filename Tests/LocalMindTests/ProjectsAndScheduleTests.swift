@@ -509,6 +509,55 @@ final class ScheduleServiceTests: XCTestCase {
         XCTAssertEqual(wednesday.map { calendar.component(.hour, from: $0) }, 9)
     }
 
+    private func day(_ day: Int, month: Int = 1, hour: Int = 10) -> Date {
+        calendar.date(from: DateComponents(year: 2026, month: month, day: day, hour: hour))!
+    }
+
+    // 5 January 2026 was a Monday.
+    func testAWeeklyRunCanHaveSeveralDays() {
+        let run = ScheduledRun(name: "Gym", prompt: "hi", frequency: .weekly, weekday: 2, weekdays: [2, 4, 6])
+        let fired = (5...11).filter { ScheduleService.isDue(run, now: day($0), calendar: calendar) }
+        XCTAssertEqual(fired, [5, 7, 9])
+    }
+
+    func testAMissedWeeklyRunIsMadeUpForOnce() {
+        var run = ScheduledRun(name: "Review", prompt: "hi", frequency: .weekly, weekday: 2, armedAt: day(1))
+        XCTAssertFalse(ScheduleService.isDue(run, now: day(4), calendar: calendar))
+        XCTAssertTrue(ScheduleService.isDue(run, now: day(7), calendar: calendar))
+        XCTAssertEqual(ScheduleService.nextRun(run, after: day(7), calendar: calendar), day(5, hour: 9))
+        run.lastRunDate = day(7)
+        XCTAssertFalse(ScheduleService.isDue(run, now: day(8), calendar: calendar))
+        XCTAssertEqual(ScheduleService.nextRun(run, after: day(8), calendar: calendar), day(12, hour: 9))
+        // On its own day it waits for its time.
+        XCTAssertFalse(ScheduleService.isDue(run, now: day(12, hour: 8), calendar: calendar))
+        XCTAssertTrue(ScheduleService.isDue(run, now: day(12), calendar: calendar))
+    }
+
+    func testAMissedDailyRunIsNotMadeUpForTheNextMorning() {
+        let run = ScheduledRun(name: "Evening", prompt: "hi", hour: 22, armedAt: day(1))
+        XCTAssertFalse(ScheduleService.isDue(run, now: day(7, hour: 8), calendar: calendar))
+    }
+
+    func testAMonthlyRunFiresOnTheLastDayOfAShorterMonth() {
+        var run = ScheduledRun(name: "Bills", prompt: "hi", frequency: .monthly, dayOfMonth: 31, armedAt: day(1))
+        XCTAssertFalse(ScheduleService.isDue(run, now: day(30), calendar: calendar))
+        XCTAssertTrue(ScheduleService.isDue(run, now: day(31), calendar: calendar))
+        run.lastRunDate = day(31)
+        XCTAssertEqual(ScheduleService.nextRun(run, after: day(31), calendar: calendar), day(28, month: 2, hour: 9))
+        XCTAssertTrue(ScheduleService.isDue(run, now: day(3, month: 3), calendar: calendar))
+    }
+
+    func testScheduleDescriptionsNameTheirDays() {
+        var english = calendar
+        english.locale = Locale(identifier: "en_US")
+        english.firstWeekday = 2
+        func text(_ run: ScheduledRun) -> String { run.frequencyDescription(calendar: english) }
+        XCTAssertEqual(text(ScheduledRun(name: "", prompt: "", frequency: .weekly)), "Weekly (Monday)")
+        XCTAssertEqual(text(ScheduledRun(name: "", prompt: "", frequency: .weekly, weekdays: [1, 6, 2])), "Weekly (Mon, Fri, Sun)")
+        XCTAssertEqual(text(ScheduledRun(name: "", prompt: "", frequency: .monthly, dayOfMonth: 15)), "Monthly (day 15)")
+        XCTAssertEqual(text(ScheduledRun(name: "", prompt: "", frequency: .monthly, dayOfMonth: 31)), "Monthly (last day)")
+    }
+
     func testLegacyRunWithoutWeekdayFieldDecodes() throws {
         // Runs saved before the weekday field existed must still decode.
         let legacy = """

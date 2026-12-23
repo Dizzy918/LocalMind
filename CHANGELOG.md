@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Automations can run on several days of the week, or once a month (on a date or the last day).
 - Copy a table from an answer, or save it as a CSV file, with the buttons that appear over it. It pastes as a table in Mail, Pages, Numbers and Excel; it couldn’t be selected whole before.
 - Preview, on HTML pages and SVG drawings a model writes: see them running in a window of their own. They load nothing from the internet unless you allow it there.
 - Summarize files from the Finder: right-click them → Services → Summarize with LocalMind.
@@ -154,6 +155,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- A weekly automation whose day went by while the Mac was off or asleep was skipped until the next week; it now runs once, the next time LocalMind is open.
 - Text files saved as UTF-16 without a byte-order mark, as some Windows programs do, are read. They came through garbled.
 - Small print in scanned PDFs is read better: pages were looked at in too low a resolution.
 - A question sent while its file was still being read went without the file. It now waits for it, and says so; × beside the file’s name calls it off. Several files being read each show, and a recording says “Listening”. Reading also goes on while you look at another chat; it was thrown away.

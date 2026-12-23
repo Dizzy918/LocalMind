@@ -15,12 +15,14 @@ nonisolated struct ScheduledRun: Identifiable, Codable, Sendable, Hashable {
         case daily
         case weekdays
         case weekly
+        case monthly
 
         var displayName: String {
             switch self {
             case .daily: return "Every day"
             case .weekdays: return "Weekdays"
             case .weekly: return "Weekly"
+            case .monthly: return "Monthly"
             }
         }
     }
@@ -37,6 +39,12 @@ nonisolated struct ScheduledRun: Identifiable, Codable, Sendable, Hashable {
     /// 7 = Saturday). Optional so runs saved before this field existed still
     /// decode; nil falls back to Monday.
     var weekday: Int?
+    /// Every day a `.weekly` run fires, when it's more than the one in
+    /// `weekday`: Monday, Wednesday and Friday took three automations.
+    var weekdays: [Int]?
+    /// Day of the month a `.monthly` run fires, 1 to 31. A month without it
+    /// fires on its last day, so 31 means the last day of every month.
+    var dayOfMonth: Int?
     var enabled: Bool
     var lastRunDate: Date?
     /// When the run was created, switched on or rescheduled. A slot earlier
@@ -57,6 +65,8 @@ nonisolated struct ScheduledRun: Identifiable, Codable, Sendable, Hashable {
         minute: Int = 0,
         frequency: Frequency = .daily,
         weekday: Int? = nil,
+        weekdays: [Int]? = nil,
+        dayOfMonth: Int? = nil,
         enabled: Bool = true,
         lastRunDate: Date? = nil,
         armedAt: Date? = nil,
@@ -70,6 +80,8 @@ nonisolated struct ScheduledRun: Identifiable, Codable, Sendable, Hashable {
         self.minute = minute
         self.frequency = frequency
         self.weekday = weekday
+        self.weekdays = weekdays
+        self.dayOfMonth = dayOfMonth
         self.enabled = enabled
         self.lastRunDate = lastRunDate
         self.armedAt = armedAt
@@ -84,23 +96,50 @@ nonisolated struct ScheduledRun: Identifiable, Codable, Sendable, Hashable {
     /// Whether `other` fires at different times than this run.
     func hasDifferentSchedule(from other: ScheduledRun) -> Bool {
         hour != other.hour || minute != other.minute
-            || frequency != other.frequency || weekday != other.weekday
+            || frequency != other.frequency || weeklyDays != other.weeklyDays
+            || monthlyDay != other.monthlyDay
+    }
+
+    /// The days a `.weekly` run fires on, Monday when none was ever chosen.
+    var weeklyDays: Set<Int> {
+        let chosen = Set((weekdays ?? []).filter { (1...7).contains($0) })
+        return chosen.isEmpty ? [weekday ?? 2] : chosen
+    }
+
+    /// The day a `.monthly` run fires on, the first when none was chosen.
+    var monthlyDay: Int {
+        min(max(dayOfMonth ?? 1, 1), 31)
     }
 
     /// Row-friendly frequency text — includes the day for weekly runs
-    /// ("Weekly (Monday)") so the list shows the full schedule.
-    var frequencyDescription: String {
-        guard frequency == .weekly else { return frequency.displayName }
-        let symbols = Calendar.current.standaloneWeekdaySymbols
-        let index = max(0, min(symbols.count - 1, (weekday ?? 2) - 1))
-        return "\(frequency.displayName) (\(symbols[index]))"
+    /// ("Weekly (Monday)", "Weekly (Mon, Wed, Fri)") and the date for monthly
+    /// ones, so the list shows the full schedule.
+    var frequencyDescription: String { frequencyDescription(calendar: .current) }
+
+    func frequencyDescription(calendar: Calendar) -> String {
+        switch frequency {
+        case .daily, .weekdays:
+            return frequency.displayName
+        case .weekly:
+            let days = weeklyDays
+            let symbols = days.count == 1 ? calendar.standaloneWeekdaySymbols : calendar.shortStandaloneWeekdaySymbols
+            // In the order of this Mac's week, which may start on Monday.
+            let names = (0..<symbols.count)
+                .map { (calendar.firstWeekday - 1 + $0) % symbols.count }
+                .filter { days.contains($0 + 1) }
+                .map { symbols[$0] }
+            return "\(frequency.displayName) (\(names.joined(separator: ", ")))"
+        case .monthly:
+            return "\(frequency.displayName) (\(monthlyDay == 31 ? "last day" : "day \(monthlyDay)"))"
+        }
     }
 }
 
 /// Fires scheduled runs while the app is open (LocalMind lives in the menu
 /// bar, so "open" is the common case). A run that was missed earlier in the
 /// day catches up on the next tick — launching at 9:47 still runs the 9:00
-/// morning briefing.
+/// morning briefing — and a weekly or monthly one whose day went by with the
+/// Mac off runs the next time LocalMind is open.
 @Observable
 @MainActor
 final class ScheduleService {
@@ -188,24 +227,49 @@ final class ScheduleService {
 
     // MARK: - Scheduling
 
-    /// Pure due-check so the logic is unit-testable: due when the scheduled
-    /// time has passed today, it hasn't already run today, and the frequency
-    /// allows today.
+    /// Pure due-check so the logic is unit-testable: due when a slot has
+    /// passed that the run hasn't fired for.
     nonisolated static func isDue(_ run: ScheduledRun, now: Date, calendar: Calendar) -> Bool {
-        guard run.enabled, fires(run, on: now, calendar: calendar) else { return false }
-        guard let scheduledToday = calendar.date(bySettingHour: run.hour, minute: run.minute, second: 0, of: now),
-              now >= scheduledToday else { return false }
-        if let armed = run.armedAt, scheduledToday < armed { return false }
-        return !hasRun(run, forSlot: scheduledToday, calendar: calendar)
+        owedSlot(run, now: now, calendar: calendar) != nil
+    }
+
+    /// The slot that has passed without the run firing, if there is one.
+    /// Today's on a day the run fires. On another day, the last one of a
+    /// weekly or monthly run: with the Mac closed that Monday, the week's
+    /// review was skipped altogether. Yesterday's daily run isn't made up
+    /// for, as the next is hours away.
+    nonisolated private static func owedSlot(_ run: ScheduledRun, now: Date, calendar: Calendar) -> Date? {
+        guard run.enabled else { return nil }
+        func owed(on day: Date) -> Date? {
+            guard let slot = calendar.date(bySettingHour: run.hour, minute: run.minute, second: 0, of: day),
+                  slot <= now else { return nil }
+            if let armed = run.armedAt, slot < armed { return nil }
+            return hasRun(run, forSlot: slot, calendar: calendar) ? nil : slot
+        }
+        if fires(run, on: now, calendar: calendar) { return owed(on: now) }
+        // Without a date it was set up or last ran, there's no telling
+        // whether an earlier day's slot was ever its to fill.
+        guard run.frequency == .weekly || run.frequency == .monthly,
+              run.armedAt != nil || run.lastRunDate != nil else { return nil }
+        let today = calendar.startOfDay(for: now)
+        for offset in 1...31 {
+            guard let day = calendar.date(byAdding: .day, value: -offset, to: today),
+                  fires(run, on: day, calendar: calendar) else { continue }
+            return owed(on: day)
+        }
+        return nil
     }
 
     /// Whether the run already fired for `slot`: once a day, unless it was
     /// rescheduled since. Moving a 9:00 run that had fired to 15:00 used to
     /// skip 15:00 that day, though the editor's new time was still ahead.
     nonisolated private static func hasRun(_ run: ScheduledRun, forSlot slot: Date, calendar: Calendar) -> Bool {
-        guard let last = run.lastRunDate, calendar.isDate(last, inSameDayAs: slot) else { return false }
+        guard let last = run.lastRunDate else { return false }
+        // A slot made up for on a later day.
+        if last >= slot { return true }
+        guard calendar.isDate(last, inSameDayAs: slot) else { return false }
         let rescheduledSince = run.armedAt.map { $0 > last } ?? false
-        return !(rescheduledSince && slot > last)
+        return !rescheduledSince
     }
 
     /// Whether the run's frequency includes the day `date` falls on.
@@ -214,17 +278,21 @@ final class ScheduleService {
         switch run.frequency {
         case .daily: return true
         case .weekdays: return weekday != 1 && weekday != 7 // not Sunday / Saturday
-        case .weekly: return weekday == (run.weekday ?? 2)
+        case .weekly: return run.weeklyDays.contains(weekday)
+        case .monthly:
+            let lastDay = calendar.range(of: .day, in: .month, for: date)?.count ?? 31
+            return calendar.component(.day, from: date) == min(run.monthlyDay, lastDay)
         }
     }
 
     /// When the run fires next, by the same rules as `isDue`: a slot that has
-    /// passed today without running is still owed and comes back as is.
+    /// passed without running is still owed and comes back as is.
     /// nil when the run is switched off.
     nonisolated static func nextRun(_ run: ScheduledRun, after now: Date, calendar: Calendar) -> Date? {
         guard run.enabled else { return nil }
+        if let owed = owedSlot(run, now: now, calendar: calendar) { return owed }
         let today = calendar.startOfDay(for: now)
-        for offset in 0...8 {
+        for offset in 0...62 {
             guard let day = calendar.date(byAdding: .day, value: offset, to: today),
                   fires(run, on: day, calendar: calendar),
                   let slot = calendar.date(bySettingHour: run.hour, minute: run.minute, second: 0, of: day)
