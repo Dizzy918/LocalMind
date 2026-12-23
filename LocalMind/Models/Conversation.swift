@@ -64,6 +64,7 @@ nonisolated struct Conversation: Identifiable, Codable, Sendable {
     var systemPromptOverride: String?  // Per-conversation prompt; nil falls back to the global default
     var modelOverride: String?         // Per-conversation model id; nil = use the globally selected model
     var temperatureOverride: Double?   // Per-conversation temperature; nil = use the global parameter
+    var thinksFirstOverride: Bool?     // Whether the model thinks before answering here; nil = as in Settings
     var agentID: UUID?                 // Assigned agent persona; nil = the default assistant
     var autoRouteAgent: Bool = false   // Auto-pick the best agent for each message (overrides agentID)
     var projectID: UUID?               // Owning project (workspace); nil = loose conversation
@@ -119,7 +120,7 @@ nonisolated struct Conversation: Identifiable, Codable, Sendable {
     enum CodingKeys: String, CodingKey {
         case id, title, messages, toolType, customToolID, emoji
         case isPinned, isArchived, systemPromptOverride, profileID, createdAt, updatedAt
-        case modelOverride, temperatureOverride, branches, agentID, autoRouteAgent
+        case modelOverride, temperatureOverride, thinksFirstOverride, branches, agentID, autoRouteAgent
         case contextSummary, summarizedMessageCount, projectID, tags
     }
 
@@ -136,6 +137,7 @@ nonisolated struct Conversation: Identifiable, Codable, Sendable {
         self.systemPromptOverride = try c.decodeIfPresent(String.self, forKey: .systemPromptOverride)
         self.modelOverride = try c.decodeIfPresent(String.self, forKey: .modelOverride)
         self.temperatureOverride = try c.decodeIfPresent(Double.self, forKey: .temperatureOverride)
+        self.thinksFirstOverride = try c.decodeIfPresent(Bool.self, forKey: .thinksFirstOverride)
         self.agentID = try c.decodeIfPresent(UUID.self, forKey: .agentID)
         self.autoRouteAgent = try c.decodeIfPresent(Bool.self, forKey: .autoRouteAgent) ?? false
         self.contextSummary = try c.decodeIfPresent(String.self, forKey: .contextSummary)
@@ -161,6 +163,7 @@ nonisolated struct Conversation: Identifiable, Codable, Sendable {
         try c.encodeIfPresent(systemPromptOverride, forKey: .systemPromptOverride)
         try c.encodeIfPresent(modelOverride, forKey: .modelOverride)
         try c.encodeIfPresent(temperatureOverride, forKey: .temperatureOverride)
+        try c.encodeIfPresent(thinksFirstOverride, forKey: .thinksFirstOverride)
         try c.encodeIfPresent(agentID, forKey: .agentID)
         if autoRouteAgent { try c.encode(autoRouteAgent, forKey: .autoRouteAgent) }
         try c.encodeIfPresent(contextSummary, forKey: .contextSummary)
@@ -240,6 +243,7 @@ nonisolated struct Conversation: Identifiable, Codable, Sendable {
             profileID: profileID,
             createdAt: now
         )
+        copy.thinksFirstOverride = thinksFirstOverride
         copy.autoRouteAgent = autoRouteAgent
         copy.tags = tags
         copy.isTemporary = isTemporary

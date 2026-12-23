@@ -636,6 +636,21 @@ struct SettingsView: View {
                 .padding(.vertical, 4)
 
                 VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
+                    Toggle("Let models think before they answer", isOn: Binding(
+                        get: { aiManager.aiParameters.thinksFirst ?? true },
+                        set: { newValue in
+                            var params = aiManager.aiParameters
+                            params.thinksFirst = newValue ? nil : false
+                            aiManager.aiParameters = params
+                        }
+                    ))
+                    Text("For models that can think first, such as Qwen 3.5 and Gemma 4: better at hard questions, slower at easy ones. The light bulb beside a chat's message box changes it for that chat.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 4)
+
+                VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
                     Picker("Response length:", selection: Binding(
                         get: { aiManager.aiParameters.maxTokens ?? 0 },
                         set: { newValue in
@@ -663,7 +678,7 @@ struct SettingsView: View {
                     Button("Restore Defaults") { aiManager.restoreDefaultParameters() }
                         .controlSize(.small)
                         .disabled(aiManager.usesDefaultParameters)
-                        .help("Puts temperature, Top-P, context window and response length back as they were")
+                        .help("Puts temperature, Top-P, context window, thinking and response length back as they were")
                 }
             }
         }

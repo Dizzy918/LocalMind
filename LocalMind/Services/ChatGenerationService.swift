@@ -787,6 +787,7 @@ final class ChatGenerationService {
         if let temperature = conversation.temperatureOverride ?? agent?.temperature {
             effectiveParameters.temperature = temperature
         }
+        if let thinksFirst = conversation.thinksFirstOverride { effectiveParameters.thinksFirst = thinksFirst }
         if let serverWindow {
             effectiveParameters.contextLength = serverWindow
         } else if backend == .openAICompatible {

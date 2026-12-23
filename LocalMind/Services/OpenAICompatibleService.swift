@@ -56,7 +56,9 @@ actor OpenAICompatibleService: AIServiceProtocol {
     private func noteNoTools(_ model: String) { modelsWithoutTools.insert(model) }
 
     /// Whether the server can be told not to let a model think first.
-    private var canSkipThinking = false
+    private(set) var canSkipThinking = false
+    /// Models LM Studio says think, and can be told not to.
+    private var modelsWithThinkingSwitch: Set<String> = []
 
     /// llama.cpp and vLLM hand `chat_template_kwargs` to the model's prompt
     /// template, where the thinking switch is, and templates without one
@@ -274,6 +276,7 @@ actor OpenAICompatibleService: AIServiceProtocol {
             let status = (response as? HTTPURLResponse)?.statusCode
             if status == 200, let models = LMStudioModel.listing(from: data) {
                 nativeListingPath = path
+                modelsWithThinkingSwitch = Set(models.filter(\.hasThinkingSwitch).map(\.id))
                 return models
             }
             if status == 404 { missing += 1 }
@@ -470,8 +473,12 @@ actor OpenAICompatibleService: AIServiceProtocol {
                         }
                     }
 
-                    if skipsThinking, await self.canSkipThinking {
-                        body["chat_template_kwargs"] = ["enable_thinking": false]
+                    if skipsThinking || parameters?.thinksFirst == false {
+                        if await self.canSkipThinking {
+                            body["chat_template_kwargs"] = ["enable_thinking": false]
+                        } else if await self.modelsWithThinkingSwitch.contains(actualModel) {
+                            body["reasoning_effort"] = "none"
+                        }
                     }
 
                     for field in await self.fieldsRefused(by: actualModel) { Self.leaveOut(field, from: &body) }
@@ -517,7 +524,7 @@ actor OpenAICompatibleService: AIServiceProtocol {
                     // message over it. The refusal names the field.
                     while status == 400 || status == 422 {
                         if errorBody.isEmpty { errorBody = try await Self.errorBody(of: bytes) }
-                        guard let field = Self.refusedField(in: errorBody), Self.leaveOut(field, from: &body) else { break }
+                        guard let field = Self.refusedField(in: errorBody, of: body), Self.leaveOut(field, from: &body) else { break }
                         await self.noteRefusal(of: field, by: actualModel)
                         request.httpBody = try encodeChatRequestBody(body)
                         (bytes, response) = try await URLSession.shared.bytes(for: request)
@@ -709,7 +716,10 @@ actor OpenAICompatibleService: AIServiceProtocol {
     /// The setting a refusal is about: `{"error": {"param": "temperature",
     /// "code": "unsupported_value"}}`. nil for one the message can't do
     /// without, and for a value that's only out of range.
-    nonisolated static func refusedField(in errorBody: String) -> String? {
+    nonisolated static func refusedField(in errorBody: String, of body: [String: Any] = [:]) -> String? {
+        // Each server words this one its own way, and an answer that was
+        // thought over beats none.
+        if body["reasoning_effort"] != nil, errorBody.lowercased().contains("reasoning") { return "reasoning_effort" }
         guard let object = try? JSONSerialization.jsonObject(with: Data(errorBody.utf8)) as? [String: Any],
               let error = object["error"] as? [String: Any],
               let field = error["param"] as? String, ["temperature", "top_p", "max_tokens"].contains(field) else { return nil }
@@ -925,6 +935,8 @@ nonisolated struct LMStudioModel: Decodable, Sendable {
     let capabilities: [String]?
     /// The context size it's loaded with, on LM Studio versions that say.
     var loadedContextLength: Int?
+    /// Whether it thinks before it answers unless told not to, and can be.
+    var hasThinkingSwitch = false
 
     enum CodingKeys: String, CodingKey {
         case id, type, state, capabilities
@@ -1035,12 +1047,14 @@ nonisolated struct LMStudioCurrentListing: Decodable, Sendable {
         var entries: [LMStudioModel] {
             let kind = type == "embedding" ? "embeddings" : type == "llm" && capabilities?.vision == true ? "vlm" : type
             let abilities = capabilities?.trainedForToolUse == true ? ["tool_use"] : []
+            let thinks = capabilities?.reasoning.map { $0.allowedOptions?.contains("off") == true && $0.standard != "off" } ?? false
             let loaded = (loadedInstances ?? []).map {
                 LMStudioModel(id: $0.id, type: kind, state: "loaded", capabilities: abilities,
-                              loadedContextLength: $0.config?.contextLength)
+                              loadedContextLength: $0.config?.contextLength, hasThinkingSwitch: thinks)
             }
             guard !loaded.contains(where: { $0.id == key }) else { return loaded }
-            return loaded + [LMStudioModel(id: key, type: kind, state: "not-loaded", capabilities: abilities)]
+            return loaded + [LMStudioModel(id: key, type: kind, state: "not-loaded", capabilities: abilities,
+                                           hasThinkingSwitch: thinks)]
         }
     }
 
@@ -1057,7 +1071,14 @@ nonisolated struct LMStudioCurrentListing: Decodable, Sendable {
     struct Capabilities: Decodable, Sendable {
         let vision: Bool?
         let trainedForToolUse: Bool?
-        enum CodingKeys: String, CodingKey { case vision, trainedForToolUse = "trained_for_tool_use" }
+        let reasoning: Reasoning?
+        enum CodingKeys: String, CodingKey { case vision, reasoning, trainedForToolUse = "trained_for_tool_use" }
+    }
+
+    struct Reasoning: Decodable, Sendable {
+        let allowedOptions: [String]?
+        let standard: String?
+        enum CodingKeys: String, CodingKey { case allowedOptions = "allowed_options", standard = "default" }
     }
 }
 

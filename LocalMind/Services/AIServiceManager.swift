@@ -57,6 +57,25 @@ final class AIServiceManager {
     /// How many tokens each model LM Studio has loaded reads at once, by id;
     /// empty for servers that don't say.
     private(set) var openAIModelWindows: [String: Int] = [:]
+    /// The models LM Studio says think, and can be told not to.
+    private var openAIModelsThatThink: Set<String> = []
+    /// Whether the server passes on that a model shouldn't think, without
+    /// saying which ones do.
+    private var openAIServerCanSkipThinking = false
+
+    /// Whether `model` (or the selected one) thinks before it answers and can
+    /// be told not to. `hasThought`: it's been seen to, in this chat.
+    func canSkipThinking(_ model: String?, hasThought: Bool) -> Bool {
+        switch currentBackend {
+        case .ollama:
+            let name = model ?? selectedOllamaModel
+            return availableModels.first { $0.name == name }?.capabilities?.contains("thinking") == true
+        case .openAICompatible:
+            return openAIModelsThatThink.contains(model ?? selectedOpenAIModel) || (openAIServerCanSkipThinking && hasThought)
+        case .appleFoundationModels, .none:
+            return false
+        }
+    }
 
     /// The most each Ollama model was made to read at once, by name.
     private(set) var ollamaContextLimits: [String: Int] = [:]
@@ -141,7 +160,8 @@ final class AIServiceManager {
     /// changes, so a call built from the defaults reloaded it once for itself
     /// and again for the next chat message.
     func parameters(temperature: Double) -> AIParameters {
-        AIParameters(temperature: temperature, topP: nil, maxTokens: nil, contextLength: aiParameters.contextLength)
+        AIParameters(temperature: temperature, topP: nil, maxTokens: nil, contextLength: aiParameters.contextLength,
+                     thinksFirst: aiParameters.thinksFirst)
     }
 
     /// The active parameters for generation, persisted in `defaults`.
@@ -1457,6 +1477,8 @@ final class AIServiceManager {
             guard openAIService === service else { return }
             availableOpenAIModels = listed
             openAIModelWindows = LMStudioModel.windows(in: native ?? [])
+            openAIModelsThatThink = Set((native ?? []).filter(\.hasThinkingSwitch).map(\.id))
+            openAIServerCanSkipThinking = OpenAICompatibleService.canSkipThinking(listed)
             openAIModelTypes = native.map { listing in
                 Dictionary(listing.compactMap { model in model.type.map { (model.id, $0) } },
                            uniquingKeysWith: { first, _ in first })

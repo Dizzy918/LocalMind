@@ -415,6 +415,13 @@ final class OllamaStreamingTests: XCTestCase {
             messages: [ChatMessage(role: .user, content: "hi")], systemPrompt: nil, modelOverride: nil, parameters: nil, tools: nil
         ) {}
         XCTAssertFalse(server.receivedBodies.last?.contains("think") ?? true)
+
+        // Unless it was asked not to.
+        for try await _ in service.streamChat(
+            messages: [ChatMessage(role: .user, content: "hi")], systemPrompt: nil, modelOverride: nil,
+            parameters: AIParameters(thinksFirst: false), tools: nil
+        ) {}
+        XCTAssertTrue(server.receivedBodies.last?.contains(#""think":false"#) ?? false)
     }
 
     func testAToolsResultNamesTheTool() async throws {

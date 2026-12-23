@@ -110,6 +110,12 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.rstrip("/") == "/v1/models":
             self._json(200, {"object": "list", "data": [{"id": MODEL, "object": "model", "owned_by": "test"}]})
+        elif self.path.rstrip("/") == "/api/v1/models":
+            # As LM Studio lists a model that thinks, and can be told not to.
+            self._json(200, {"models": [{
+                "key": MODEL, "type": "llm", "loaded_instances": [{"id": MODEL, "config": {"context_length": 8192}}],
+                "capabilities": {"vision": True, "trained_for_tool_use": True,
+                                 "reasoning": {"allowed_options": ["off", "on"], "default": "on"}}}]})
         else:
             self._json(404, {"error": {"message": "Not found: " + self.path}})
 
@@ -152,6 +158,8 @@ class Handler(BaseHTTPRequestHandler):
                                 "function": {"name": tool, "arguments": "{}"}}]}, "finish_reason": "tool_calls"}]}))
             return event("[DONE]")
         reply = REPLY
+        if last.get("content") == "Did you think?":
+            reply = "Not this time." if body.get("reasoning_effort") == "none" else "I thought it over."
         if results:
             said = str(results[-1].get("content"))
             reply = "The shop says: " + said[max(said.find("sent to"), 0):].split("\n")[0]

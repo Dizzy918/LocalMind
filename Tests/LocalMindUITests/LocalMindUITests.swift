@@ -580,4 +580,41 @@ final class LocalMindUITests: XCTestCase {
         let filled = app.textFields.matching(NSPredicate(format: "value == 'Where is parcel 42?'")).firstMatch
         XCTAssertTrue(filled.waitForExistence(timeout: 10), "the prompt should be in the message box")
     }
+
+    /// The light bulb beside the message box, for a model that thinks.
+    @MainActor
+    func testTheLightBulbStopsAModelThinkingFirst() throws {
+        guard ProcessInfo.processInfo.environment["LOCALMIND_FAKE_MODEL"] == "1" else {
+            throw XCTSkip("Needs scripts/fake-model-server.py running; CI starts it")
+        }
+        let app = launchApp(settings: [
+            "-preferredBackend", "OpenAI Compatible",
+            "-openAIServerURL", "http://localhost:1234",
+        ])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        let field = app.textFields["Message LocalMind..."].firstMatch
+        let send = app.buttons["Send"].firstMatch
+        let bulb = app.buttons["Think before answering"].firstMatch
+        XCTAssertTrue(bulb.waitForExistence(timeout: 20), "a model that thinks should have the switch")
+        func ask(expecting answer: String) {
+            field.click()
+            field.typeText("Did you think?")
+            expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: send)
+            waitForExpectations(timeout: 20)
+            send.click()
+            let text = app.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", answer, answer)).firstMatch
+            XCTAssertTrue(text.waitForExistence(timeout: 20), answer)
+        }
+        ask(expecting: "I thought it over.")
+        XCTAssertEqual(bulb.value as? String, "On")
+        bulb.click()
+        XCTAssertEqual(bulb.value as? String, "Off")
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "Tool bulb"
+        shot.lifetime = .keepAlways
+        add(shot)
+        ask(expecting: "Not this time.")
+    }
 }

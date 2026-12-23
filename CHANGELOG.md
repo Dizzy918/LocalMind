@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- A light bulb beside the message box for models that think first: click it for quicker answers in that chat. Settings → Chat has the same for every chat. Works with Ollama, LM Studio, llama.cpp and vLLM.
 - A PDF, Word file, spreadsheet or other document an MCP tool sends back, or links to on its server, is read, so the model can answer from it. It was told only that something came back that isn’t text.
 - Prompts that MCP servers offer come up when you type "/", after your own saved ones, in chats, the bubble and the menu bar panel. One that needs to know something asks in a small form, and its text goes in the message box for you to read before sending
 - A picture an MCP tool returns, such as a screenshot of a web page, is shown with the answer, and models that read pictures get to see it. It used to be thrown away. Any picture in a chat opens larger with a double-click, and can be copied or saved from its right-click menu
@@ -145,6 +146,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Naming a chat, summaries and other short background answers no longer wait for a thinking model to think in LM Studio either.
 - Find in a chat stops at every paragraph, list or table with the words, and marks the one it’s on. It went from message to message, past everything but the first in a long answer.
 - The time shown for a tool leaves out how long you took to answer its question, and a picture a tool sends as a file is shown like any other.
 - A message lined up behind an answer is back in the message box after a crash, or after quitting from the bubble with the main window closed; it used to be lost

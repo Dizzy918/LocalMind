@@ -19,6 +19,11 @@ public nonisolated struct AIParameters: Codable, Equatable, Sendable {
     /// The maximum context window size in tokens.
     public var contextLength: Int?
     
+    /// Whether a model that can think first does. nil leaves it to the model,
+    /// which is how it was for everyone: a short question to one that thinks
+    /// took a minute, with no way to ask for the answer straight away.
+    public var thinksFirst: Bool?
+
     /// Default parameters.
     public static let `default` = AIParameters(
         temperature: 0.7,
@@ -27,10 +32,11 @@ public nonisolated struct AIParameters: Codable, Equatable, Sendable {
         contextLength: 4096
     )
     
-    public init(temperature: Double = 0.7, topP: Double? = nil, maxTokens: Int? = nil, contextLength: Int? = 4096) {
+    public init(temperature: Double = 0.7, topP: Double? = nil, maxTokens: Int? = nil, contextLength: Int? = 4096, thinksFirst: Bool? = nil) {
         self.temperature = temperature
         self.topP = topP
         self.maxTokens = maxTokens
         self.contextLength = contextLength
+        self.thinksFirst = thinksFirst
     }
 }

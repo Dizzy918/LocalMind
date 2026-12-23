@@ -1470,6 +1470,8 @@ struct ChatView: View {
                         }
                         .animation(AppTheme.Animations.quick, value: voiceManager.isRecording)
 
+                        ThinkingSwitch(conversation: $conversation, aiManager: aiManager, model: chatModel)
+
                         // Once an answer was being read aloud, nothing here
                         // could stop it.
                         if voiceManager.isSpeaking {

@@ -292,7 +292,7 @@ actor OllamaService: AIServiceProtocol {
                         body["options"] = options
                     }
 
-                    if skipsThinking, await self.thinks(actualModel) {
+                    if skipsThinking || parameters?.thinksFirst == false, await self.thinks(actualModel) {
                         // gpt-oss can only be told to think less.
                         body["think"] = actualModel.contains("gpt-oss") ? "low" : false
                     }

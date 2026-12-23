@@ -573,6 +573,39 @@ final class OpenAIWireTests: XCTestCase {
         }
     }
 
+    /// LM Studio says which models think and can be told not to. One that
+    /// refuses after all is asked again without.
+    func testLMStudioIsToldNotToThinkWhereItsModelCanDoWithout() async throws {
+        func model(_ key: String, _ options: String, _ standard: String) -> String {
+            #"{"key":"\#(key)","type":"llm","capabilities":{"reasoning":{"allowed_options":[\#(options)],"default":"\#(standard)"}}}"#
+        }
+        let models = [model("gemma", #""off","on""#, "on"), model("r1", #""on""#, "on"), model("plain", #""off","on""#, "off"), model("picky", #""off","on""#, "on")]
+        server = try ScriptedHTTPServer(handler: { path, _, body in
+            if path == "/api/v1/models" { return ScriptedHTTPServer.json(#"{"models":[\#(models.joined(separator: ","))]}"#) }
+            if body.contains("picky"), body.contains("reasoning_effort") {
+                return ScriptedHTTPServer.json(#"{"error":"Invalid reasoning effort"}"#, status: 400)
+            }
+            return ScriptedHTTPServer.sse([#"{"choices":[{"delta":{"content":"Hi"}}]}"#])
+        })
+        try server.start()
+        let service = await OpenAICompatibleService(baseURL: server.baseURL, model: "gemma")
+        _ = await service.nativeModelListing()
+        func body(_ model: String, thinksFirst: Bool?) async throws -> String {
+            let text = try await collect(service.streamChat(
+                messages: [ChatMessage(role: .user, content: "hi")], systemPrompt: nil, modelOverride: model,
+                parameters: AIParameters(thinksFirst: thinksFirst), tools: nil
+            )).text
+            XCTAssertEqual(text, "Hi", model)
+            return server.receivedBodies.last ?? ""
+        }
+        let told = try await body("gemma", thinksFirst: false)
+        XCTAssertTrue(told.contains(#""reasoning_effort":"none""#), told)
+        for (model, thinksFirst) in [("gemma", nil), ("r1", false), ("plain", false), ("picky", false)] as [(String, Bool?)] {
+            let left = try await body(model, thinksFirst: thinksFirst)
+            XCTAssertFalse(left.contains("reasoning_effort"), left)
+        }
+    }
+
     func testEmptyStreamCompletesInsteadOfHanging() async throws {
         let service = try startServer { _ in ScriptedHTTPServer.sse([]) }
         let result = try await collect(service.streamChat(

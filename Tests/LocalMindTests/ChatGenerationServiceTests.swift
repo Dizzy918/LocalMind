@@ -749,6 +749,12 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertEqual(request.parameters.temperature, 0.9, "the chat's own creativity comes before its agent's")
         XCTAssertTrue(request.sources.isEmpty)
 
+        XCTAssertNil(prepared?.parameters.thinksFirst)
+        var hurried = conversation
+        hurried.thinksFirstOverride = false
+        let kept = try JSONDecoder().decode(Conversation.self, from: JSONEncoder().encode(hurried))
+        let quick = await generationService.prepare(kept, agent: agent, backend: .ollama)
+        XCTAssertEqual(quick?.parameters.thinksFirst, false)
         let served = await generationService.prepare(conversation, agent: agent, backend: .openAICompatible, serverWindow: 32_768)
         XCTAssertEqual(served?.parameters.contextLength, 32_768, "what the server loaded it with, not the app's setting")
         let apple = await generationService.prepare(conversation, agent: agent, backend: .appleFoundationModels)
