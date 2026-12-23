@@ -33,6 +33,11 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       **answers using the result**, not just a dump of raw output.
 - [ ] The answer carries a tool chip underneath. Expand it: arguments and
       result are both shown, with a duration.
+- [ ] With a browser server connected (Playwright, from the catalog), ask for a
+      screenshot of a page: the picture is shown with the answer, and a model
+      that reads pictures can say what's in it.
+- [ ] With a server that offers prompts, type "/" in the message box: they're
+      listed after the saved ones, and one that needs something asks for it.
 - [ ] **Restart the app.** Reopen that conversation — the tool chip and its
       contents are still there. (Tool runs used to vanish with the session.)
 - [ ] **Deny** a tool call when prompted. The model should say it couldn't
