@@ -226,6 +226,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.rstrip("/") != "/v1/chat/completions":
             return self._json(404, {"error": {"message": "Not found: " + self.path}})
 
+        if "teh broken" in str((body.get("messages") or [{}])[-1].get("content")):
+            return self._json(500, {"error": {"message": "The model has run out of memory."}})
+
         if not body.get("stream"):
             return self._json(200, {
                 "object": "chat.completion",
@@ -262,6 +265,12 @@ class Handler(BaseHTTPRequestHandler):
             reply = "Not this time." if body.get("reasoning_effort") == "none" else "I thought it over."
         if "BLUE PARROT" in str(last.get("content")).upper():
             reply = "The scan came along."
+        if str(last.get("content")).startswith("<text>"):
+            # The selected text to correct, from another app's Services menu.
+            text = str(last.get("content"))
+            if "slowly" in text:
+                time.sleep(6)
+            reply = "Here is the corrected text:\n\n" + text.replace("teh", "the").replace("<text>\n", "").replace("\n</text>", "")
         if results:
             said = str(results[-1].get("content"))
             reply = "The shop says: " + said[max(said.find("sent to"), 0):].split("\n")[0]

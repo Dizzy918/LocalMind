@@ -18,7 +18,7 @@ Plenty of apps run AI models on a Mac. LocalMind is what goes **on top** of them
 - ⏰ **Automations** — *"every morning at 9, summarize what's new in my documents"* — results arrive as unread conversations
 - 🧠 **Cross-chat memory** — opt-in recall of your past conversations, embedded and searched locally
 - 🎙️ **Hands-free voice mode** — speak, pause, hear the answer, repeat — recognition and speech are all on-device
-- ⌨️ **Ask from anywhere** — a global hotkey summons a floating bubble over any app; a Services menu entry sends selected text straight to a chat
+- ⌨️ **Ask from anywhere** — a global hotkey summons a floating bubble over any app; the Services menu sends selected text to a chat, or corrects it in place
 
 It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry, no account, and no cloud fallback** — every network connection the app can make is documented in [PRIVACY.md](PRIVACY.md). It works with the backends you already have: **Ollama, LM Studio, Apple Intelligence, or any OpenAI-compatible server**.
 
@@ -389,7 +389,7 @@ All settings are available in the app's Settings panel (`Cmd + ,`):
   - **Open LocalMind Chat** — opens one of your chats, picked by name
   - **New LocalMind Chat** — opens a fresh conversation
 - **URL scheme** — `localmind://ask?prompt=Summarize%20this&agent=Coder` (or `localmind://new`) from scripts or other apps; `localmind://open?id=…`, from a chat's **Copy Link**, opens that chat. Fire-and-forget: it starts the ask but returns nothing, so prefer the Shortcuts actions when you need the answer.
-- **Services menu** — select text in any app → right-click → Services → "Ask LocalMind", or "Summarize with LocalMind" for a summary of it, or of files selected in the Finder
+- **Services menu** — select text in any app → right-click → Services → "Ask LocalMind", or "Summarize with LocalMind" for a summary of it, or of files selected in the Finder; "Correct Spelling and Grammar with LocalMind" and "Rewrite More Clearly with LocalMind" change the selected text in place
 - See [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md) for building signed releases and publishing a Homebrew cask
 
 ## Running Tests

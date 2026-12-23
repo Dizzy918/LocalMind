@@ -245,6 +245,8 @@ final class ServicesProvider: NSObject {
     var onAsk: ((String) -> Void)?
     var onSummarize: ((String) -> Void)?
     var onSummarizeFiles: (([URL]) -> Void)?
+    var onRewrite: ((String, TextRewrite) async throws -> String)?
+    private let rewriter = TextRewriteRunner()
 
     @objc func askLocalMind(_ pasteboard: NSPasteboard, userData: String, error: AutoreleasingUnsafeMutablePointer<NSString>) {
         guard let text = Self.selectedText(on: pasteboard) else { return }
@@ -261,6 +263,41 @@ final class ServicesProvider: NSObject {
             onSummarizeFiles?(files)
         } else if let text = Self.selectedText(on: pasteboard) {
             onSummarize?(text)
+        }
+    }
+
+    /// "Correct Spelling and Grammar with LocalMind": the selection is
+    /// replaced by what's put on the pasteboard, and undone with ⌘Z there.
+    @objc func correctWithLocalMind(_ pasteboard: NSPasteboard, userData: String, error: AutoreleasingUnsafeMutablePointer<NSString>) {
+        replace(on: pasteboard, by: .correct, error: error)
+    }
+
+    @objc func rewriteWithLocalMind(_ pasteboard: NSPasteboard, userData: String, error: AutoreleasingUnsafeMutablePointer<NSString>) {
+        replace(on: pasteboard, by: .clearer, error: error)
+    }
+
+    private func replace(on pasteboard: NSPasteboard, by rewrite: TextRewrite, error: AutoreleasingUnsafeMutablePointer<NSString>) {
+        let formatted = FormattedRewrite.selected(on: pasteboard)
+        // As it was selected, with the spaces at its ends.
+        let selected = formatted.map(FormattedRewrite.words)
+            ?? (Self.selectedText(on: pasteboard) == nil ? nil : pasteboard.string(forType: .string))
+        let onRewrite = onRewrite
+        let result = rewriter.run(rewrite) {
+            guard let selected, !selected.allSatisfy(\.isWhitespace) else { throw TextRewriteError.nothingSelected }
+            guard let onRewrite else { throw TextRewriteError.notSignedIn }
+            return try await onRewrite(selected, rewrite)
+        }
+        switch result {
+        case .success(let text):
+            pasteboard.clearContents()
+            if let formatted { FormattedRewrite.write(FormattedRewrite.applying(text, to: formatted), to: pasteboard) }
+            pasteboard.setString(text, forType: .string)
+        case .failure(let problem):
+            // With nothing to take from it, the other app leaves its text
+            // alone. It doesn't mind the error: the selection still there was
+            // put back as plain text, without its bold words.
+            pasteboard.clearContents()
+            error.pointee = problem.localizedDescription as NSString
         }
     }
 
@@ -575,6 +612,12 @@ struct LocalMindApp: App {
                         for file in files {
                             FrontWindow.open(file, asking: files.count == 1 ? "Summarize this." : "Summarize these.")
                         }
+                    }
+                    servicesProvider.onRewrite = { text, rewrite in
+                        // The menu may have just started LocalMind.
+                        await AppServices.waitUntilReady(needsBackend: true)
+                        guard sharedProfileStore.isSignedIn else { throw TextRewriteError.notSignedIn }
+                        return try await sharedAIManager.rewrite(text, as: rewrite)
                     }
                     NSApp.servicesProvider = servicesProvider
                     NSUpdateDynamicServices()

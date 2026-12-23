@@ -398,6 +398,11 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       **Summarize with LocalMind**. A chat opens titled "Summary: …", the text
       folded as "Selected text", and a summary streams in. **Ask LocalMind**
       in the same menu sends the selection as a plain question.
+- [ ] Select a sentence with mistakes in Mail or TextEdit → right-click →
+      Services → **Correct Spelling and Grammar with LocalMind**. A small
+      window by the pointer says "Correcting…", then the sentence is replaced;
+      ⌘Z brings it back. Stop leaves it as it was, and with no model running
+      the window says so.
 - [ ] Select a PDF in the Finder → right-click → Services → **Summarize with
       LocalMind**. A new chat opens with the file and "Summarize this.", and
       sends itself once the file is read. The same with LocalMind closed.
