@@ -358,9 +358,7 @@ struct KnowledgeBaseView: View {
                 } else if let importProgress {
                     HStack(spacing: 6) {
                         ProgressView().controlSize(.small)
-                        Text((importProgress.of == 0 ? "Looking…"
-                              : importProgress.of == 1 ? "Adding…" : "Adding \(importProgress.file) of \(importProgress.of)…")
-                             + (fileProgress.map { " " + $0.formatted(.percent.precision(.fractionLength(0))) } ?? ""))
+                        Text(importLabel(importProgress))
                             .monospacedDigit()
                     }
                 } else if let rebuilding = store.rebuildProgress {
@@ -391,6 +389,13 @@ struct KnowledgeBaseView: View {
                     .help("Stop adding files; the ones already in stay")
             }
         }
+    }
+
+    private func importLabel(_ progress: (file: Int, of: Int)) -> String {
+        guard progress.of > 0 else { return "Looking…" }
+        let label = progress.of == 1 ? "Adding…" : "Adding \(progress.file) of \(progress.of)…"
+        guard let fileProgress else { return label }
+        return label + " " + fileProgress.formatted(.percent.precision(.fractionLength(0)))
     }
 
     /// Whether the picked embedder differs from what the library was indexed
