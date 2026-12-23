@@ -216,7 +216,9 @@ enum AppLaunch {
 }
 
 /// File → New Window. A view of its own, for `openWindow`: the app's
-/// `.commands` closure has no environment.
+/// `.commands` closure has no environment. Replacing `.newItem` removes
+/// AppKit's own, and the app, which carries on in the menu bar after its last
+/// window closes, then had no way to open one.
 struct NewWindowButton: View {
     @Environment(\.openWindow) private var openWindow
 
@@ -778,11 +780,6 @@ struct LocalMindApp: App {
                 }
             }
 
-            // Restores the way back to a window. Replacing `.newItem` above
-            // removed AppKit's own New Window item, and because the MenuBarExtra
-            // keeps the process alive after the last window closes, the app
-            // could end up running with no window and no way to open one —
-            // state restoration then reopens it that way on the next launch too.
             // In place of AppKit's own Close.
             CommandGroup(replacing: .saveItem) {
                 if layout == .tabbed {
