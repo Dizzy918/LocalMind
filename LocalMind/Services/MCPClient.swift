@@ -455,25 +455,27 @@ actor MCPClient: Sendable {
             params["arguments"] = AnyCodable(arguments)
         }
 
-        var response = try await sendRequest(method: "tools/call", params: params, timeout: toolTimeout)
-        var result = try Self.result(of: response, method: "tools/call")
-        // It wants to know more first: ask, and run it again with the
+        // It may want to know more first: ask, and run it again with the
         // answers. Not without end, should a server never be satisfied.
-        var rounds = 0
-        while let question = MCPStateless.unansweredQuestion(in: result.jsonValue) {
-            rounds += 1
-            guard rounds <= 10, let asking = result.jsonValue as? [String: Any],
-                  let answers = await self.answers(to: asking["inputRequests"] as? [String: Any] ?? [:]) else {
-                throw MCPError.serverError(question)
+        var response = try await sendRequest(method: "tools/call", params: params, timeout: toolTimeout)
+        for _ in 0..<10 {
+            if response.error?.code == Self.pageNeededCode {
+                guard await openPages(neededBy: response.error?.data?.jsonValue) else { break }
+            } else if let asking = response.result?.jsonValue as? [String: Any], MCPStateless.unansweredQuestion(in: asking) != nil {
+                guard let answers = await self.answers(to: asking["inputRequests"] as? [String: Any] ?? [:]) else { break }
+                // Nothing asked, only "try again": give it a moment.
+                if answers.isEmpty { try await Task.sleep(for: .seconds(1)) }
+                params["inputResponses"] = answers.isEmpty ? nil : AnyCodable(answers)
+                params["requestState"] = asking["requestState"].map(AnyCodable.init)
+            } else {
+                break
             }
             try Task.checkCancellation()
-            // Nothing asked, only "try again": give it a moment.
-            if answers.isEmpty { try await Task.sleep(for: .seconds(1)) }
-            params["inputResponses"] = answers.isEmpty ? nil : AnyCodable(answers)
-            params["requestState"] = asking["requestState"].map(AnyCodable.init)
             response = try await sendRequest(method: "tools/call", params: params, timeout: toolTimeout)
-            result = try Self.result(of: response, method: "tools/call")
         }
+        try Task.checkCancellation()
+        let result = try Self.result(of: response, method: "tools/call")
+        if let question = MCPStateless.unansweredQuestion(in: result.jsonValue) { throw MCPError.serverError(question) }
         let data = try encoder.encode(result)
         let callResponse = try decoder.decode(MCPCallToolResponse.self, from: data)
         // The tool ran and failed. Its text says why; throwing marks the call
@@ -485,6 +487,23 @@ actor MCPClient: Sendable {
             throw MCPError.serverError(text.isEmpty ? "The tool reported an error." : text)
         }
         return callResponse.content
+    }
+
+    /// The error of a tool that can't run until something was done on a web
+    /// page, such as connecting an account (protocol 2025-11-25).
+    private static let pageNeededCode = -32042
+
+    /// Shows the pages a tool needs visited first. False when one wasn't, or
+    /// can't be shown: the server's own error then says what was missing.
+    private func openPages(neededBy data: Any?) async -> Bool {
+        guard let onQuestion,
+              let pages = (data as? [String: Any])?["elicitations"] as? [[String: Any]], !pages.isEmpty else { return false }
+        for page in pages {
+            guard var question = MCPQuestion(server: config.name, params: page), case .page = question.content else { return false }
+            question.asksWhenDone = true
+            guard case .accept = await onQuestion(question) else { return false }
+        }
+        return true
     }
 
     /// The answers to what a tool of the newest protocol asks for before it

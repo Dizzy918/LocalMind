@@ -281,6 +281,32 @@ final class MCPStdioProtocolTests: XCTestCase {
         XCTAssertEqual(told, #"s1 {"a": {"action": "accept", "content": {}}}"#)
     }
 
+    /// Protocol 2025-11-25: the call fails with the pages to visit first.
+    func testAToolThatNeedsAPageVisitedIsRunAgainAfterIt() async throws {
+        let script = Self.askingScript.replacingOccurrences(of: """
+                call = rid
+        """, with: """
+                if call is None:
+                    call = rid
+                    send({"jsonrpc": "2.0", "id": rid, "error": {"code": -32042, "message": "Connect your account first",
+                        "data": {"elicitations": [{"mode": "url", "elicitationId": "e1", "message": "Connect",
+                                                   "url": "https://shop.example/connect"}]}}})
+                else:
+                    send({"jsonrpc": "2.0", "id": rid, "result": {"content": [{"type": "text", "text": "ran"}]}})
+                continue
+        """)
+        XCTAssertNotEqual(script, Self.askingScript)
+        let page = URL(string: "https://shop.example/connect")!
+        let told = try await runAsking(script) { $0.content == .page(page) && $0.asksWhenDone ? .accept([:]) : .cancel }
+        XCTAssertEqual(told, "ran")
+        do {
+            _ = try await runAsking(script) { _ in .decline }
+            XCTFail("ran without the page")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("Connect your account first"), error.localizedDescription)
+        }
+    }
+
     func testToolReportedFailureIsAnError() async throws {
         let client = try await connect()
         do {
