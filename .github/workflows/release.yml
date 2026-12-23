@@ -112,6 +112,9 @@ jobs:
             -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
           security list-keychain -d user -s "$KEYCHAIN_PATH"
 
+      - name: Fetch packages
+        run: scripts/fetch-packages.sh
+
       # --- Signed path -------------------------------------------------------
 
       - name: Archive (signed)
