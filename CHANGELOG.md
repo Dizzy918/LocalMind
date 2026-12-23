@@ -192,6 +192,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- A message being typed in one window is no longer offered as “Not sent yet” in another
 - Your Documents: after renaming or ungrouping a watched folder's collection, its next new file no longer brings the old collection back
 - Adding a file by hand that a watched folder already brings in no longer lists it twice
 - **Add to Your Documents Instead** on a file in a chat puts it where that chat looks: with its project’s or agent’s files, if it keeps to those.

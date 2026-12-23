@@ -453,8 +453,10 @@ struct ContentView: View {
             // Persisting only writes to UserDefaults — no view state is touched,
             // so it's safe to do reactively. Opening the tab is NOT: see `select`.
             persistOpenTabs()
+            noteOpenChats()
         }
         .onChange(of: openTabIDs) { _, _ in
+            noteOpenChats()
             persistOpenTabs()
         }
         .onChange(of: dataStore.conversations.count) { _, _ in
@@ -468,6 +470,7 @@ struct ContentView: View {
             // Switching into the tabbed layout mid-session: the current chat
             // becomes the first tab, so the strip is never empty.
             select(selectedConversationID)
+            noteOpenChats()
         }
         // Menu commands reach us through NotificationCenter, which delivers
         // synchronously on the poster's run-loop turn — mid-menu-dispatch, not
@@ -490,6 +493,7 @@ struct ContentView: View {
             }
         }
         .onDisappear {
+            dataStore.openChatIDs[windowToken] = nil
             if FrontWindow.token == windowToken { FrontWindow.token = nil }
             if FrontWindow.keyToken == windowToken { FrontWindow.keyToken = nil }
         }
@@ -747,7 +751,6 @@ struct ContentView: View {
                 generationService: generationService,
                 conversation: bindingForConversation(id)
             )
-            .environment(\.openTabIDs, layout == .tabbed ? Set(openTabIDs) : [])
             .id(id)
             // Switching tabs swaps the whole pane. A plain crossfade — not a
             // slide — because the panes have no spatial relationship to each
@@ -876,6 +879,11 @@ struct ContentView: View {
             select(id)
             return
         }
+    }
+
+    private func noteOpenChats() {
+        let shown = Set((layout == .tabbed ? openTabIDs : []) + [selectedConversationID].compactMap { $0 })
+        if dataStore.openChatIDs[windowToken] != shown { dataStore.openChatIDs[windowToken] = shown }
     }
 
     /// Goes on with a new chat that was typed in and not sent.

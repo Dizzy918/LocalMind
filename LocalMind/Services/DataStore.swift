@@ -39,6 +39,8 @@ final class DataStore {
     private(set) var pipelines: [AgentPipeline] = []
     /// New chats typed in and never sent, the latest last; see `noteUnsent`.
     private(set) var unsentChats: [Conversation] = []
+    /// The chats each window has open: on screen, or in a tab.
+    var openChatIDs: [UUID: Set<UUID>] = [:]
     /// The chat last deleted from the sidebar, kept so Undo can bring it back.
     private(set) var recentlyDeleted: DeletedConversation?
 

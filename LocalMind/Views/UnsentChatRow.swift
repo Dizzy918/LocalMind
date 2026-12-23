@@ -12,26 +12,13 @@ extension Notification.Name {
     static let openUnsentChat = Notification.Name("LocalMind.openUnsentChat")
 }
 
-private nonisolated struct OpenTabIDsKey: EnvironmentKey {
-    static let defaultValue: Set<UUID> = []
-}
-
-extension EnvironmentValues {
-    /// The chats this window has tabs for.
-    nonisolated var openTabIDs: Set<UUID> {
-        get { self[OpenTabIDsKey.self] }
-        set { self[OpenTabIDsKey.self] = newValue }
-    }
-}
-
 struct UnsentChatRow: View {
     let dataStore: DataStore
     /// The chat on screen, which needn't be offered.
     let current: UUID
-    @Environment(\.openTabIDs) private var openTabIDs
 
     var body: some View {
-        if let chat = dataStore.unsentChatsToOffer.first(where: { $0.id != current && !openTabIDs.contains($0.id) }) {
+        if let chat = dataStore.unsentChatsToOffer.first(where: { $0.id != current }) {
             let preview = dataStore.unsentPreview(of: chat.id)
             HStack(spacing: AppTheme.Spacing.sm) {
                 Button {

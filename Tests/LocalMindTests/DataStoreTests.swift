@@ -241,6 +241,10 @@ final class DataStoreTests: XCTestCase {
         type("secret", in: temporary)
         XCTAssertEqual(store.unsentChatsToOffer.map(\.id), [second.id, first.id])
         XCTAssertEqual(store.unsentPreview(of: first.id), "half a thought")
+        let window = UUID()
+        store.openChatIDs[window] = [second.id]
+        XCTAssertEqual(store.unsentChatsToOffer.map(\.id), [first.id], "not while it's open")
+        store.openChatIDs[window] = nil
 
         let reopened = DataStore(baseDirectoryOverride: directory, defaults: defaults)
         XCTAssertEqual(reopened.unsentChatsToOffer.map(\.id), [second.id, first.id])

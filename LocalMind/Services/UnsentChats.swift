@@ -15,10 +15,14 @@ extension DataStore {
     /// The oldest are let go past this many.
     nonisolated static let unsentChatsLimit = 10
 
-    /// Those of the profile in use, the latest first.
+    /// Those of the profile in use, the latest first. Not one that's open: a
+    /// message being typed in one window was offered in the next, and opened
+    /// there too, each window saved its own version of it.
     var unsentChatsToOffer: [Conversation] {
         let profile = defaults.string(forKey: "activeProfileID").flatMap(UUID.init(uuidString:))
-        return unsentChats.reversed().filter { $0.profileID == profile }
+        return unsentChats.reversed().filter { chat in
+            chat.profileID == profile && !openChatIDs.values.contains { $0.contains(chat.id) }
+        }
     }
 
     /// Called whenever a chat's draft is saved: a new chat is remembered
