@@ -17,13 +17,15 @@ extension Agent: FilesOwner {}
 
 @MainActor
 extension FilesOwner {
-    /// "3 documents in Thesis", or nil without files of its own.
+    /// "3 documents in Reports", or nil without files of its own. A
+    /// collection of its own name needn't be named again.
     var filesSummary: String? {
         let store = KnowledgeBaseStore.shared
         let own = Set(knowledgeCollections ?? []).intersection(store.collections)
         guard !own.isEmpty else { return nil }
         let count = own.reduce(0) { $0 + store.documentCount(inCollection: $1) }
-        return "\(KnowledgeBaseView.count(count, "document")) in \(own.sorted().formatted(.list(type: .and)))"
+        let documents = KnowledgeBaseView.count(count, "document")
+        return own == [name] ? documents : "\(documents) in \(own.sorted().formatted(.list(type: .and)))"
     }
 
     /// The collection made for its files: named after it, used by nothing
