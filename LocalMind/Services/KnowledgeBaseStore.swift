@@ -1685,9 +1685,13 @@ final class KnowledgeBaseStore {
            !extracted.isEmpty {
             return extracted
         }
-        let existing = chunks.filter { $0.documentID == document.id }.map(\.text)
-        guard !existing.isEmpty else { return nil }
-        return Self.stitch(existing)
+        let existing = text(of: document)
+        return existing.isEmpty ? nil : existing
+    }
+
+    /// What was read of a document, as answers draw on it.
+    func text(of document: KnowledgeDocument) -> String {
+        Self.stitch(chunks.filter { $0.documentID == document.id }.map(\.text))
     }
 
     /// Rejoins chunks, dropping the overlap a previous indexing run prepended.

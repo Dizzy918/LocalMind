@@ -53,6 +53,7 @@ struct KnowledgeBaseView: View {
     /// A document waiting on "Remove?": its text and embeddings go, and
     /// bringing it back means adding and indexing it again.
     @State private var documentPendingDeletion: KnowledgeDocument?
+    @State private var documentOnShow: KnowledgeDocument?
     /// A watched folder waiting on "Stop watching?": all it added goes. One
     /// click on its ✕ used to take out every document in it.
     @State private var folderPendingRemoval: String?
@@ -580,6 +581,44 @@ struct KnowledgeBaseView: View {
         }
     }
 
+    /// What can be done with a document. It was only in the right-click menu,
+    /// where few would look for "Update from Web" or a collection.
+    @ViewBuilder
+    private func actions(for document: KnowledgeDocument) -> some View {
+        Button("Show Text") { documentOnShow = document }
+        Menu("Move to collection") {
+            ForEach(store.collections, id: \.self) { collection in
+                Button(collection) { store.setCollection(collection, for: document) }
+            }
+            if !store.collections.isEmpty { Divider() }
+            Button("New collection…") {
+                newCollectionName = ""
+                collectionPromptDocument = document
+            }
+            if document.collection != nil {
+                Divider()
+                Button("Remove from collection") { store.setCollection(nil, for: document) }
+            }
+        }
+        #if os(macOS)
+        if let address = document.webAddress, let url = URL(string: address) {
+            Button("Open Web Page") { NSWorkspace.shared.open(url) }
+            // What's kept is the page as it was that day.
+            Button("Update from Web") { addWebPages([url]) }
+                .disabled(isFetchingWebPage)
+        }
+        if let path = document.sourcePath, FileManager.default.fileExists(atPath: path) {
+            Button("Show in Finder") {
+                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+            }
+        }
+        #endif
+        Divider()
+        Button("Remove…", role: .destructive) {
+            documentPendingDeletion = document
+        }
+    }
+
     private var scrollableDocuments: some View {
         ScrollView {
             LazyVStack(spacing: 6) {
@@ -618,6 +657,18 @@ struct KnowledgeBaseView: View {
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
+                        Menu {
+                            actions(for: document)
+                        } label: {
+                            Image(systemName: "ellipsis").font(.system(size: 12))
+                        }
+                        .menuStyle(.button)
+                        .buttonStyle(.plain)
+                        .menuIndicator(.hidden)
+                        .fixedSize()
+                        .foregroundStyle(.secondary)
+                        .help("Show its text, move it to a collection, and more")
+                        .accessibilityLabel("Actions for \(document.name)")
                         Button {
                             documentPendingDeletion = document
                         } label: {
@@ -633,41 +684,12 @@ struct KnowledgeBaseView: View {
                         RoundedRectangle(cornerRadius: 6)
                             .fill(AppTheme.Colors.backgroundSecondary.opacity(0.5))
                     )
-                    .contextMenu {
-                        Menu("Move to collection") {
-                            ForEach(store.collections, id: \.self) { collection in
-                                Button(collection) { store.setCollection(collection, for: document) }
-                            }
-                            if !store.collections.isEmpty { Divider() }
-                            Button("New collection…") {
-                                newCollectionName = ""
-                                collectionPromptDocument = document
-                            }
-                            if document.collection != nil {
-                                Divider()
-                                Button("Remove from collection") { store.setCollection(nil, for: document) }
-                            }
-                        }
-                        #if os(macOS)
-                        if let address = document.webAddress, let url = URL(string: address) {
-                            Button("Open Web Page") { NSWorkspace.shared.open(url) }
-                            // What's kept is the page as it was that day.
-                            Button("Update from Web") { addWebPages([url]) }
-                                .disabled(isFetchingWebPage)
-                        }
-                        if let path = document.sourcePath, FileManager.default.fileExists(atPath: path) {
-                            Button("Show in Finder") {
-                                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
-                            }
-                        }
-                        #endif
-                        Divider()
-                        Button("Remove…", role: .destructive) {
-                            documentPendingDeletion = document
-                        }
-                    }
+                    .contextMenu { actions(for: document) }
                 }
             }
+        }
+        .sheet(item: $documentOnShow) { document in
+            DocumentTextView(document: document, text: store.text(of: document)) { documentOnShow = nil }
         }
         .confirmationDialog(
             "Remove “\(documentPendingDeletion?.name ?? "this document")” from the knowledge base?",
