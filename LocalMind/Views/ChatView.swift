@@ -313,6 +313,7 @@ struct ChatView: View {
                 } else {
                     UserDefaults.standard.set(newValue, forKey: DataStore.draftKey(for: conversationID))
                 }
+                noteUnsent()
             }
         }
         .sheet(item: $comparison) { request in
@@ -1262,6 +1263,8 @@ struct ChatView: View {
                     }
                 }
 
+                UnsentChatRow(dataStore: dataStore, current: conversation.id)
+
                 if conversation.isTemporary {
                     Text(Self.temporaryNote)
                         .font(AppTheme.Typography.captionSecondary)
@@ -2193,6 +2196,12 @@ struct ChatView: View {
         } else {
             UserDefaults.standard.set(inputText, forKey: key)
         }
+        noteUnsent()
+    }
+
+    /// A new chat with something typed in it can be found again.
+    private func noteUnsent() {
+        if conversation.messages.isEmpty { dataStore.noteUnsent(conversation) }
     }
 
     private func clearDraft() {

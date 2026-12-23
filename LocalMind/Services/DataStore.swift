@@ -37,6 +37,8 @@ final class DataStore {
     private(set) var promptSnippets: [PromptSnippet] = []
     private(set) var projects: [Project] = []
     private(set) var pipelines: [AgentPipeline] = []
+    /// New chats typed in and never sent, the latest last; see `noteUnsent`.
+    private(set) var unsentChats: [Conversation] = []
     /// The chat last deleted from the sidebar, kept so Undo can bring it back.
     private(set) var recentlyDeleted: DeletedConversation?
 
@@ -152,6 +154,7 @@ final class DataStore {
             MainActor.assumeIsolated {
                 self?.deleteFocusSessions(ownedBy: id)
                 self?.deleteProjects(ownedBy: id)
+                self?.deleteUnsentChats(ownedBy: id)
             }
         }
     }
@@ -331,6 +334,7 @@ final class DataStore {
             conversations[index] = stamped
         } else {
             conversations.insert(stamped, at: 0)
+            forgetUnsent([stamped.id])
         }
 
         enqueueWrite(stamped)
@@ -368,14 +372,31 @@ final class DataStore {
         "draft_image_\(conversationID.uuidString)"
     }
 
-    /// Removes what was left unsent in chats that no longer exist. A new chat
-    /// that's never sent isn't saved, but its text and files stayed in the
-    /// preferences for good, out of reach.
+    func setUnsentChats(_ chats: [Conversation]) {
+        unsentChats = chats
+        if chats.isEmpty {
+            defaults.removeObject(forKey: Self.unsentChatsKey)
+        } else {
+            defaults.set(try? JSONEncoder().encode(chats), forKey: Self.unsentChatsKey)
+        }
+    }
+
+    private func deleteUnsentChats(ownedBy profileID: UUID) {
+        for chat in unsentChats where chat.profileID == profileID { discardUnsent(chat.id) }
+    }
+
+    func removeDraft(of id: UUID) {
+        for key in Self.draftKeys(for: id) { defaults.removeObject(forKey: key) }
+    }
+
+    /// Removes what was left unsent in chats that no longer exist, and that
+    /// aren't new ones waiting to be gone on with.
     private func forgetOrphanedDrafts() {
         // Not by the loaded chats alone: one that couldn't be read this time
         // still has its file.
         let files = (try? fileManager.contentsOfDirectory(atPath: baseDirectory.appendingPathComponent("conversations").path)) ?? []
         let known = Set(files.map { $0.prefix(36).uppercased() }).union(conversations.map(\.id.uuidString))
+            .union(unsentChats.map(\.id.uuidString))
         for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("draft_") {
             let id = key.suffix(36).uppercased()
             if UUID(uuidString: id) != nil, !known.contains(id) { defaults.removeObject(forKey: key) }
@@ -410,9 +431,7 @@ final class DataStore {
         conversations.removeAll { ids.contains($0.id) }
         for id in ids {
             // Unsent text typed into a deleted chat shouldn't outlive it.
-            defaults.removeObject(forKey: Self.draftKey(for: id))
-            defaults.removeObject(forKey: Self.draftAttachmentsKey(for: id))
-            defaults.removeObject(forKey: Self.draftImageKey(for: id))
+            removeDraft(of: id)
             enqueueRemoval(of: id)
         }
 
@@ -527,6 +546,7 @@ final class DataStore {
         recentlyDeleted = nil
         let deletedIDs = conversations.map(\.id)
         conversations.removeAll()
+        setUnsentChats([])
         for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("draft_") {
             defaults.removeObject(forKey: key)
         }
@@ -698,7 +718,7 @@ final class DataStore {
         [draftKey(for: id), draftAttachmentsKey(for: id), draftImageKey(for: id)]
     }
 
-    private func hasDraft(_ id: UUID) -> Bool {
+    func hasDraft(_ id: UUID) -> Bool {
         Self.draftKeys(for: id).contains { defaults.object(forKey: $0) != nil }
     }
 
@@ -1051,6 +1071,7 @@ final class DataStore {
         projects.sort { $0.createdAt < $1.createdAt }
         pipelines = loadItems(from: "pipelines")
         pipelines.sort { $0.createdAt < $1.createdAt }
+        unsentChats = savedUnsentChats()
         forgetOrphanedDrafts()
     }
 

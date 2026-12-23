@@ -167,6 +167,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- A message typed in a new chat and not sent was lost when you opened another chat, closed its tab or quit. The welcome screen offers it again, and ⇧⌘T brings back its tab.
 - Saving an edited question with ⌘Return lost the edit: the old question and its answer came back, with a second answer under them. The Save & Regenerate button was not affected.
 - After renaming a chat, cancelling Open Conversation (⌘T) or closing the sidebar’s search, what you typed next went nowhere. The message box has the keyboard again.
 - Esc in Ask Multiple Agents and in a pipeline threw the answers away without asking. It now asks whether to keep them as a chat, as the Close button does.

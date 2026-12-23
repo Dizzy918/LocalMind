@@ -210,6 +210,29 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertEqual(app.textFields["Message"].firstMatch.value as? String, "abc")
     }
 
+    /// A message typed in a new chat and not sent is offered on the next new
+    /// chat's welcome screen. It was lost.
+    @MainActor
+    func testAnUnsentMessageIsOfferedAgain() throws {
+        let app = launchApp()
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        app.textFields["Message LocalMind..."].firstMatch.click()
+        app.typeText("walrus plans")
+        app.typeKey("n", modifierFlags: .command)
+        let offer = app.buttons["Not sent yet: walrus plans"].firstMatch
+        XCTAssertTrue(offer.waitForExistence(timeout: 10), "the new chat should offer the message")
+        offer.click()
+        let field = app.textFields["Message"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, "walrus plans")
+        app.typeKey("n", modifierFlags: .command)
+        XCTAssertTrue(offer.waitForExistence(timeout: 10))
+        app.buttons["Throw this message away"].firstMatch.click()
+        XCTAssertTrue(offer.waitForNonExistence(timeout: 5))
+    }
+
     /// A tool made with the keyboard: ⌘Return saves it from the box for its
     /// instructions, where Return starts a new line.
     @MainActor

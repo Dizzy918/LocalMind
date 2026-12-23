@@ -220,6 +220,60 @@ final class DataStoreTests: XCTestCase {
         XCTAssertNil(dataStore.undoDelete())
     }
 
+    /// A new chat typed in and not sent is offered again, after a restart
+    /// too, until it's sent or thrown away. Never a temporary one, nor to
+    /// another profile.
+    func testANewChatThatWasNotSentIsOfferedAgain() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "LocalMindTests-\(UUID().uuidString)"))
+        let store = DataStore(baseDirectoryOverride: directory, defaults: defaults)
+        func type(_ text: String, in chat: Conversation) {
+            defaults.set(text, forKey: DataStore.draftKey(for: chat.id))
+            store.noteUnsent(chat)
+        }
+        let empty = Conversation(), first = Conversation(), second = Conversation()
+        var temporary = Conversation()
+        temporary.isTemporary = true
+        store.noteUnsent(empty)
+        type("half a\nthought", in: first)
+        type("another", in: second)
+        type("secret", in: temporary)
+        XCTAssertEqual(store.unsentChatsToOffer.map(\.id), [second.id, first.id])
+        XCTAssertEqual(store.unsentPreview(of: first.id), "half a thought")
+
+        let reopened = DataStore(baseDirectoryOverride: directory, defaults: defaults)
+        XCTAssertEqual(reopened.unsentChatsToOffer.map(\.id), [second.id, first.id])
+        XCTAssertEqual(defaults.string(forKey: DataStore.draftKey(for: first.id)), "half a\nthought")
+
+        defaults.set(UUID().uuidString, forKey: "activeProfileID")
+        XCTAssertTrue(reopened.unsentChatsToOffer.isEmpty)
+        defaults.removeObject(forKey: "activeProfileID")
+
+        var sent = second
+        sent.messages = [ChatMessage(role: .user, content: "another")]
+        reopened.saveConversation(sent)
+        XCTAssertEqual(reopened.unsentChatsToOffer.map(\.id), [first.id])
+        reopened.discardUnsent(first.id)
+        XCTAssertTrue(reopened.unsentChats.isEmpty)
+        XCTAssertNil(defaults.string(forKey: DataStore.draftKey(for: first.id)))
+    }
+
+    /// Only so many are kept, and the text of the oldest goes with them.
+    func testOnlyTheLatestUnsentChatsAreKept() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "LocalMindTests-\(UUID().uuidString)"))
+        let store = DataStore(baseDirectoryOverride: directory, defaults: defaults)
+        let chats = (0...DataStore.unsentChatsLimit).map { _ in Conversation() }
+        for chat in chats {
+            defaults.set("text", forKey: DataStore.draftKey(for: chat.id))
+            store.noteUnsent(chat)
+        }
+        XCTAssertEqual(store.unsentChats.map(\.id), chats.dropFirst().map(\.id))
+        XCTAssertNil(defaults.string(forKey: DataStore.draftKey(for: chats[0].id)))
+    }
+
     func testUndoBringsBackADeletedChatWithItsDraft() {
         let suite = "LocalMindTests-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!

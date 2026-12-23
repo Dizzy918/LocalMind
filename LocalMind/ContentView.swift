@@ -430,8 +430,9 @@ struct ContentView: View {
             // and drop the tab strip, which is full of the old profile's chats.
             // Back to Chat too: a selected project may be the old profile's,
             // and the fresh draft would be born into it, with its instructions.
+            // The drafts themselves stay: the chat leaving the screen still
+            // saves what was typed, under the profile it belongs to.
             selectedSelection = .chat
-            draftConversations.removeAll()
             selectedConversationID = nil
             openTabIDs = []
             recentlyClosedIDs = []
@@ -519,6 +520,10 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: .reopenClosedTab)) { _ in
             guard isCommandTarget else { return }
             DispatchQueue.main.async { reopenLastClosedTab() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .openUnsentChat)) { note in
+            guard isCommandTarget, let id = note.object as? UUID else { return }
+            DispatchQueue.main.async { openUnsent(id) }
         }
         .onReceive(NotificationCenter.default.publisher(for: .searchChats)) { _ in
             guard isCommandTarget else { return }
@@ -730,6 +735,7 @@ struct ContentView: View {
                 generationService: generationService,
                 conversation: bindingForConversation(id)
             )
+            .environment(\.openTabIDs, layout == .tabbed ? Set(openTabIDs) : [])
             .id(id)
             // Switching tabs swaps the whole pane. A plain crossfade — not a
             // slide — because the panes have no spatial relationship to each
@@ -821,13 +827,11 @@ struct ContentView: View {
         guard let index = openTabIDs.firstIndex(of: id) else { return }
         openTabIDs.remove(at: index)
 
-        // Only saved conversations are worth remembering; an empty draft has
-        // nothing to reopen.
-        if dataStore.conversations.contains(where: { $0.id == id }) {
-            recentlyClosedIDs.append(id)
-            if recentlyClosedIDs.count > 20 { recentlyClosedIDs.removeFirst() }
-        }
-        draftConversations.removeValue(forKey: id)
+        // A new chat too: what was typed in it was gone with the tab. One with
+        // nothing in it is passed over when reopening. `draftConversations`
+        // keeps it, for the chat to know as it goes whether it's temporary.
+        recentlyClosedIDs.append(id)
+        if recentlyClosedIDs.count > 20 { recentlyClosedIDs.removeFirst() }
 
         guard selectedConversationID == id else { return }
         if openTabIDs.isEmpty {
@@ -844,12 +848,25 @@ struct ContentView: View {
     private func reopenLastClosedTab() {
         guard layout == .tabbed else { return }
         while let id = recentlyClosedIDs.popLast() {
-            guard dataStore.conversations.contains(where: { $0.id == id }) else { continue }
+            guard dataStore.conversations.contains(where: { $0.id == id }) else {
+                if openUnsent(id) { return }
+                continue
+            }
             // Through `select`, so the tab comes back too — setting the
             // selection alone showed the chat with no tab for it.
             select(id)
             return
         }
+    }
+
+    /// Goes on with a new chat that was typed in and not sent.
+    @discardableResult
+    private func openUnsent(_ id: UUID) -> Bool {
+        guard let chat = dataStore.unsentChatsToOffer.first(where: { $0.id == id }) else { return false }
+        draftConversations[id] = chat
+        selectedSelection = SidebarSelection(for: chat)
+        select(id)
+        return true
     }
 
     /// Writes the strip to disk so the next launch can rebuild it.
@@ -905,7 +922,7 @@ struct ContentView: View {
         guard survivors.count != openTabIDs.count else { return }
 
         openTabIDs = survivors
-        recentlyClosedIDs.removeAll { !live.contains($0) }
+        recentlyClosedIDs.removeAll { !live.contains($0) && draftConversations[$0] == nil }
 
         guard let selected = selectedConversationID, !survivors.contains(selected) else { return }
         if let fallback = survivors.last {
@@ -967,6 +984,7 @@ struct ContentView: View {
             // collections, and context at generation time.
             newConversation = Conversation(toolType: .chat, projectID: id)
         }
+        newConversation.profileID = profileStore.currentProfileID
         newConversation.isTemporary = FrontWindow.nextChatIsTemporary
         FrontWindow.nextChatIsTemporary = false
         // Draft first: `select` opens the tab, and `openTabs` can only resolve
