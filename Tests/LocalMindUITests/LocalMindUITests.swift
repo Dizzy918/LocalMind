@@ -1236,6 +1236,11 @@ final class LocalMindUITests: XCTestCase {
         waitForExpectations(timeout: 20)
         send.click()
         XCTAssertTrue(app.images["Diagram"].firstMatch.waitForExistence(timeout: 30), "the diagram should be drawn")
+        // All three: one drawn while the pointer is on its way to the button
+        // moves the button from under it.
+        expectation(for: NSPredicate(format: "count == 3"), evaluatedWith: app.images.matching(NSPredicate(format: "label == %@", "Diagram")))
+        waitForExpectations(timeout: 30)
+        Thread.sleep(forTimeInterval: 1)
         let showCode = app.buttons["Show Code"].firstMatch
         XCTAssertTrue(showCode.waitForExistence(timeout: 5))
         showCode.click()
