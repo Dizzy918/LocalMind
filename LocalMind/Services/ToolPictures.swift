@@ -49,6 +49,8 @@ nonisolated enum ToolPictures {
             // "text/csv; charset=utf-8"
             let mime = block.mimeType?.split(separator: ";").first.map { $0.trimmingCharacters(in: .whitespaces) }
             kind = mime.flatMap { UTType(mimeType: $0)?.preferredFilenameExtension } ?? ""
+            if mime == "application/rtf" { kind = "rtf" } // macOS knows only text/rtf
+            if !DocumentImporter.supportedExtensions.contains(kind), mime?.hasPrefix("text/") == true { kind = "txt" }
         }
         guard DocumentImporter.supportedExtensions.contains(kind) else { return nil }
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).\(kind)")
