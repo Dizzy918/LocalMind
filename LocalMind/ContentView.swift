@@ -144,9 +144,36 @@ enum FrontWindow {
             if window.isMiniaturized { window.deminiaturize(nil) }
             window.makeKeyAndOrderFront(nil)
         } else if let link = URL(string: "localmind://new") {
+            isOwnLinkComing = true
+            if let started = NSRunningApplication.current.launchDate, Date().timeIntervalSince(started) < 30 {
+                askedWhileStarting = Date()
+            }
             NSWorkspace.shared.open([link], withApplicationAt: Bundle.main.bundleURL,
                                     configuration: NSWorkspace.OpenConfiguration())
         }
+    }
+
+    /// The link that opens a window is on its way back to the app.
+    private static var isOwnLinkComing = false
+
+    /// Whether a "new chat" link is the app's own and its window has started
+    /// the chat already. On a slow Mac the link came late and started a second
+    /// one, and the file the first was opened for was nowhere to be seen.
+    static func isLinkDone() -> Bool {
+        defer { isOwnLinkComing = false }
+        return isOwnLinkComing && !wantsNewChat && !windows.isEmpty
+    }
+
+    /// When a window was asked for while the app was starting.
+    private static var askedWhileStarting: Date?
+
+    /// Whether `window` is one too many: the app's own came up after all,
+    /// beside the one it had asked for.
+    private static func isSurplus(_ window: NSWindow) -> Bool {
+        guard let asked = askedWhileStarting, Date().timeIntervalSince(asked) < 10, window.isVisible,
+              windows.values.contains(where: { $0.window.map { $0 !== window && $0.isVisible } ?? false }) else { return false }
+        askedWhileStarting = nil
+        return true
     }
 
     /// Each chat window, by its token, to bring forward.
@@ -161,6 +188,11 @@ enum FrontWindow {
         guard windows[token]?.window !== window else { return }
         windows = windows.filter { $0.value.window != nil }
         windows[token] = WeakWindow(window)
+        guard askedWhileStarting != nil else { return }
+        // Once both are on screen.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            if isSurplus(window) { window.close() }
+        }
     }
 
     /// Puts the token's window in front: a chat started or opened from the

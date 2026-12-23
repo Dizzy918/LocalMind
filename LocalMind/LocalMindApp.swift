@@ -420,6 +420,8 @@ struct LocalMindApp: App {
         // asking a question.
         if MCPOAuthService.shared.handleCallback(url) { return }
 
+        if url.host?.lowercased() == "new", FrontWindow.isLinkDone() { return }
+
         guard sharedProfileStore.isSignedIn else { return }
 
         let queryItems = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
