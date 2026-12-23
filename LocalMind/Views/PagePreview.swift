@@ -165,6 +165,7 @@ final class PagePreviewWindow: NSObject, NSWindowDelegate, WKNavigationDelegate,
         let button = NSButton(title: "Load from Internet", target: self, action: #selector(allowInternet))
         button.controlSize = .small
         button.setContentCompressionResistancePriority(.required, for: .horizontal)
+        note.setContentHuggingPriority(.required, for: .vertical) // or its words sit above the button's
         bar.addArrangedSubview(note)
         bar.addArrangedSubview(button)
         bar.edgeInsets = NSEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
