@@ -274,8 +274,16 @@ final class LocalMindUITests: XCTestCase {
         guard reachWelcome(app) else {
             return XCTFail("app did not reach the welcome screen")
         }
-        let rows = app.buttons.matching(NSPredicate(format: "label == 'Hello from the test model'"))
-        for count in 1...3 {
+        func shows(_ text: String) -> XCUIElement {
+            app.staticTexts.matching(NSPredicate(format: "value == %@ OR label == %@", text, text)).firstMatch
+        }
+        // Earlier tests' chats are listed too, under the same name, so rows
+        // aren't counted.
+        for count in 1...2 {
+            if count > 1 {
+                app.typeKey("n", modifierFlags: .command)
+                Thread.sleep(forTimeInterval: 1)
+            }
             let message = app.textFields["Message LocalMind..."].firstMatch
             message.click()
             app.typeText("Hello \(count)")
@@ -283,32 +291,23 @@ final class LocalMindUITests: XCTestCase {
             expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: send)
             waitForExpectations(timeout: 20)
             send.click()
-            expectation(for: NSPredicate(format: "count == \(count)"), evaluatedWith: rows)
-            waitForExpectations(timeout: 30)
-            Thread.sleep(forTimeInterval: 1)
-            if count < 3 {
-                app.typeKey("n", modifierFlags: .command)
-                Thread.sleep(forTimeInterval: 1)
-            }
+            XCTAssertTrue(shows("Hello from the test model.").waitForExistence(timeout: 30), "chat \(count) should be answered")
+            Thread.sleep(forTimeInterval: 2)
         }
-        // The third is open, so it's chosen with the first ⌘-click.
+        let rows = app.buttons.matching(NSPredicate(format: "label == 'Hello from the test model'"))
+        // The second is open, so it's chosen with the first ⌘-click.
         XCUIElement.perform(withKeyModifiers: .command) { rows.element(boundBy: 1).click() }
-        let selected = app.staticTexts.matching(NSPredicate(format: "value == '2 chats selected' OR label == '2 chats selected'")).firstMatch
-        if !selected.waitForExistence(timeout: 5) { print("UI tree without a selection:\n\(app.debugDescription)") }
-        XCTAssertTrue(selected.exists, "⌘-click should choose the chat along with the open one")
-        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        shot.name = "Tool chosen chats"
-        shot.lifetime = .keepAlways
-        add(shot)
+        if !shows("2 chats selected").waitForExistence(timeout: 5) { print("UI tree without a selection:\n\(app.debugDescription)") }
+        XCTAssertTrue(shows("2 chats selected").exists, "⌘-click should choose the chat along with the open one")
         app.buttons["Delete selected chats"].firstMatch.click()
         let confirm = app.sheets.buttons["Delete"].firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         confirm.click()
-        expectation(for: NSPredicate(format: "count == 1"), evaluatedWith: rows)
-        waitForExpectations(timeout: 10)
+        XCTAssertTrue(shows("Deleted 2 chats").waitForExistence(timeout: 5))
+        XCTAssertFalse(shows("2 chats selected").exists)
         app.buttons["Undo"].firstMatch.click()
-        expectation(for: NSPredicate(format: "count == 3"), evaluatedWith: rows)
-        waitForExpectations(timeout: 10)
+        XCTAssertTrue(shows("Hello from the test model.").waitForExistence(timeout: 5), "Undo should open the chat again")
+        XCTAssertFalse(shows("Deleted 2 chats").exists)
     }
 
     @MainActor
