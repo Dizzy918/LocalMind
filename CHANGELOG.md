@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Preview, on HTML pages and SVG drawings a model writes: see them running in a window of their own. They load nothing from the internet unless you allow it there.
 - Summarize files from the Finder: right-click them → Services → Summarize with LocalMind.
 - Shortcuts: Ask LocalMind takes files, so a Quick Action in the Finder can summarize a PDF or a voice memo, and a new action, Add Files to LocalMind, puts files into your documents.
 - The Bubble takes files, folders, web links and several pictures: drop them on it, or copy them and press ⌘V. It took one picture at a time.

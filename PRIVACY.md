@@ -32,6 +32,8 @@ LocalMind makes **no connections to the internet on its own** — only when you 
 
 6. **Sign in with Apple, where a build offers it.** Choosing it hands the sign-in to macOS, which talks to Apple. LocalMind keeps what Apple returns (an ID for your account, and your name and email the first time) in the local profile, and sends it nowhere. Email and guest profiles make no connection at all.
 
+7. **Pages a model writes, if you allow it.** Preview runs an HTML page or drawing from an answer in a window of its own with the internet blocked. If the page wants scripts or pictures from other sites, the window names them, and they load only when you click **Load from Internet**, for that window.
+
 That's the whole list.
 
 ## What LocalMind does not do

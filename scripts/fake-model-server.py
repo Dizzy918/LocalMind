@@ -60,6 +60,21 @@ LONG_REPLY = """## Comparing options
 
 That is *everything*."""
 
+# For "Make me a page": it keeps something, and tries to reach out.
+PAGE_REPLY = """Here it is:
+
+```html
+<!DOCTYPE html>
+<html><head><title>Little Page</title></head><body>
+<h1>Little Page</h1>
+<button onclick="localStorage.n = 1 + Number(localStorage.n || 0); document.getElementById('out').textContent = 'Pressed ' + localStorage.n">Press me</button>
+<p id="out">Not pressed</p>
+<p id="net">Waiting</p>
+<img src="http://localhost:1234/picture.png" onload="net.textContent = 'Reached the server'" onerror="net.textContent = 'Kept offline'">
+</body></html>
+```
+"""
+
 
 def label_picture(width=240, height=120):
     """A PNG with a few stripes, as if of a parcel's label."""
@@ -110,6 +125,13 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.rstrip("/") == "/v1/models":
             self._json(200, {"object": "list", "data": [{"id": MODEL, "object": "model", "owned_by": "test"}]})
+        elif self.path == "/picture.png":
+            picture = label_picture()
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(picture)))
+            self.end_headers()
+            self.wfile.write(picture)
         elif self.path.rstrip("/") == "/api/v1/models":
             # As LM Studio lists a model that thinks, and can be told not to.
             self._json(200, {"models": [{
@@ -158,6 +180,8 @@ class Handler(BaseHTTPRequestHandler):
                                 "function": {"name": tool, "arguments": "{}"}}]}, "finish_reason": "tool_calls"}]}))
             return event("[DONE]")
         reply = REPLY
+        if last.get("content") == "Make me a page":
+            reply = PAGE_REPLY
         if last.get("content") == "Did you think?":
             reply = "Not this time." if body.get("reasoning_effort") == "none" else "I thought it over."
         if "BLUE PARROT" in str(last.get("content")).upper():

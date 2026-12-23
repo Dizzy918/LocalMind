@@ -976,6 +976,16 @@ struct CodeBlockView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
+                if !isTextArriving, PageText.isPage(code, language: language) {
+                    Button { PagePreviewWindow.show(code) } label: {
+                        Label("Preview", systemImage: "eye")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .padding(4)
+                    }
+                    .buttonStyle(.plain)
+                    .help("See the page running, in a window of its own")
+                }
                 Button(action: saveToFile) {
                     Image(systemName: "square.and.arrow.down")
                         .font(.system(size: 12))

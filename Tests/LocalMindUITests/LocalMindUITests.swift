@@ -658,6 +658,50 @@ final class LocalMindUITests: XCTestCase {
         ask(expecting: "Not this time.")
     }
 
+    /// A page the model wrote runs in a window of its own, offline until
+    /// it's allowed to load things.
+    @MainActor
+    func testAPageTheModelWroteCanBePreviewed() throws {
+        guard ProcessInfo.processInfo.environment["LOCALMIND_FAKE_MODEL"] == "1" else {
+            throw XCTSkip("Needs scripts/fake-model-server.py running; CI starts it")
+        }
+        let app = launchApp(settings: [
+            "-preferredBackend", "OpenAI Compatible",
+            "-openAIServerURL", "http://localhost:1234",
+        ])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        let field = app.textFields["Message LocalMind..."].firstMatch
+        let send = app.buttons["Send"].firstMatch
+        field.click()
+        field.typeText("Make me a page")
+        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: send)
+        waitForExpectations(timeout: 20)
+        send.click()
+        let preview = app.buttons["Preview"].firstMatch
+        XCTAssertTrue(preview.waitForExistence(timeout: 30), "a page should have a Preview button")
+        preview.click()
+
+        let window = app.windows["Little Page"]
+        XCTAssertTrue(window.waitForExistence(timeout: 10), "the page should open in a window named after it")
+        func shows(_ text: String) -> Bool {
+            let found = window.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", text, text)).firstMatch
+            if found.waitForExistence(timeout: 10) { return true }
+            print("UI tree of the preview without “\(text)”:\n\(window.debugDescription)")
+            return false
+        }
+        XCTAssertTrue(shows("Kept offline"))
+        window.buttons["Press me"].firstMatch.click()
+        XCTAssertTrue(shows("Pressed 1"))
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "Tool page"
+        shot.lifetime = .keepAlways
+        add(shot)
+        window.buttons["Load from Internet"].firstMatch.click()
+        XCTAssertTrue(shows("Reached the server"))
+    }
+
     /// A scan of `pages` pages, which takes a while to read: each page is a
     /// picture of its words.
     private func scan(pages: Int) throws -> URL {
