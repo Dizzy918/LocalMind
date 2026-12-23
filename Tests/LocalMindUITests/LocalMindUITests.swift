@@ -112,10 +112,13 @@ final class LocalMindUITests: XCTestCase {
     @MainActor
     private func assertFileWaits(in app: XCUIApplication, line: UInt = #line) {
         if !app.staticTexts[someFile.lastPathComponent].firstMatch.waitForExistence(timeout: 20) {
-            print("Windows when the file didn't arrive:\n\(app.windows.debugDescription)")
+            print("What was there when the file didn't arrive:\n\(app.debugDescription)")
             XCTFail("the file should wait with a new chat's message", line: line)
         }
-        XCTAssertEqual(app.windows.count, 1, line: line)
+        // The updater's question is a window as well: opened by a file, the
+        // app isn't given the argument that keeps the updater quiet.
+        let ours = app.windows.matching(NSPredicate(format: "identifier BEGINSWITH 'main'"))
+        XCTAssertEqual(ours.count, 1, line: line)
     }
 
     /// Open With → LocalMind: the file waits with a new chat's message, in
