@@ -235,6 +235,7 @@ struct NewWindowCommand: Commands {
 final class ServicesProvider: NSObject {
     var onAsk: ((String) -> Void)?
     var onSummarize: ((String) -> Void)?
+    var onSummarizeFiles: (([URL]) -> Void)?
 
     @objc func askLocalMind(_ pasteboard: NSPasteboard, userData: String, error: AutoreleasingUnsafeMutablePointer<NSString>) {
         guard let text = Self.selectedText(on: pasteboard) else { return }
@@ -242,10 +243,20 @@ final class ServicesProvider: NSObject {
     }
 
     /// "Summarize with LocalMind": the selection goes in as a file, folded,
-    /// with a request to summarize it.
+    /// with a request to summarize it. Files selected in the Finder go the
+    /// same way.
     @objc func summarizeWithLocalMind(_ pasteboard: NSPasteboard, userData: String, error: AutoreleasingUnsafeMutablePointer<NSString>) {
-        guard let text = Self.selectedText(on: pasteboard) else { return }
-        onSummarize?(text)
+        // Files first: beside them the Finder puts their names, as text.
+        let files = Self.selectedFiles(on: pasteboard)
+        if !files.isEmpty {
+            onSummarizeFiles?(files)
+        } else if let text = Self.selectedText(on: pasteboard) {
+            onSummarize?(text)
+        }
+    }
+
+    static func selectedFiles(on pasteboard: NSPasteboard) -> [URL] {
+        pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
     }
 
     private static func selectedText(on pasteboard: NSPasteboard) -> String? {
@@ -545,6 +556,12 @@ struct LocalMindApp: App {
                         NSApp.activate(ignoringOtherApps: true)
                         let request = ServicesProvider.summaryRequest(for: text)
                         startQuickAsk(prompt: request.prompt, agentName: nil, title: request.title, opensWindow: true)
+                    }
+                    servicesProvider.onSummarizeFiles = { files in
+                        guard sharedProfileStore.isSignedIn else { return }
+                        for file in files {
+                            FrontWindow.open(file, asking: files.count == 1 ? "Summarize this." : "Summarize these.")
+                        }
                     }
                     NSApp.servicesProvider = servicesProvider
                     NSUpdateDynamicServices()

@@ -53,13 +53,16 @@ enum FrontWindow {
 
     /// Files opened with LocalMind, for the new chat they're to go in.
     private static var openedFiles: [URL] = []
+    /// What to ask about them, at once: "Summarize this."
+    private static var openedFilesQuestion: String?
     private static var arriving: Task<Void, Never>?
 
     /// A file opened with LocalMind, from the Finder's Open With or dropped
     /// on the Dock icon. Several come one at a time; together they go in one
     /// new chat.
-    static func open(_ file: URL) {
+    static func open(_ file: URL, asking question: String? = nil) {
         openedFiles.append(file)
+        openedFilesQuestion = question ?? openedFilesQuestion
         arriving?.cancel()
         arriving = Task {
             try? await Task.sleep(for: .milliseconds(300))
@@ -109,10 +112,13 @@ enum FrontWindow {
     }
 
     /// The files waiting for a new chat, handed to the one that asks first.
-    static func takeOpenedFiles() -> [URL] {
-        guard arriving == nil else { return [] }
-        defer { openedFiles = [] }
-        return openedFiles
+    static func takeOpenedFiles() -> (files: [URL], question: String?) {
+        guard arriving == nil else { return ([], nil) }
+        defer {
+            openedFiles = []
+            openedFilesQuestion = nil
+        }
+        return (openedFiles, openedFilesQuestion)
     }
 
     /// Starts a new chat in the front chat window, or in the next one to

@@ -386,6 +386,9 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       **Summarize with LocalMind**. A chat opens titled "Summary: …", the text
       folded as "Selected text", and a summary streams in. **Ask LocalMind**
       in the same menu sends the selection as a plain question.
+- [ ] Select a PDF in the Finder → right-click → Services → **Summarize with
+      LocalMind**. A new chat opens with the file and "Summarize this.", and
+      sends itself once the file is read. The same with LocalMind closed.
 - [ ] Settings → Providers: start pulling a model, switch to another Settings
       tab and back, then close Settings and reopen it. The download is still
       running and finishes; the model appears in the list.

@@ -62,7 +62,7 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **In-App Model Manager** — pull Ollama models with a progress bar, delete them, and browse any backend's catalogue without touching a terminal (Settings → Providers)
 - **Hands-Free Voice Mode** — a full spoken conversation loop: talk, pause, and the answer is read back to you, then it listens again — all on-device
 - **Automation** — Shortcuts actions that return the answer to your workflow (plain text if you like), ask about files (a Quick Action in the Finder that summarizes a PDF, say), open a chat by name, search your documents or add files and web pages to them, plus `localmind://ask?prompt=…&agent=Coder` for scripts and other apps (add `&id=` and a chat's id, from Copy Link, to ask in that chat)
-- **Ask LocalMind Anywhere** — select text in any Mac app and right-click → Services → "Ask LocalMind" to send it straight to a chat, or "Summarize with LocalMind" to get a summary
+- **Ask LocalMind Anywhere** — select text in any Mac app and right-click → Services → "Ask LocalMind" to send it straight to a chat, or "Summarize with LocalMind" to get a summary; the second works on files in the Finder too
 - **Floating Bubble** — a global hotkey opens a small window over any app that answers like the main window does, with agents, memory and context, and keeps generating after you dismiss it
 - **Knowledge Collections** — group documents into named sets and point each agent at just the collections it needs; rename, merge or remove them from the Collections menu
 - **Watched Folders** — point the knowledge base at a folder and its files are indexed and kept in sync automatically as they change on disk
@@ -384,7 +384,7 @@ All settings are available in the app's Settings panel (`Cmd + ,`):
   - **Open LocalMind Chat** — opens one of your chats, picked by name
   - **New LocalMind Chat** — opens a fresh conversation
 - **URL scheme** — `localmind://ask?prompt=Summarize%20this&agent=Coder` (or `localmind://new`) from scripts or other apps; `localmind://open?id=…`, from a chat's **Copy Link**, opens that chat. Fire-and-forget: it starts the ask but returns nothing, so prefer the Shortcuts actions when you need the answer.
-- **Services menu** — select text in any app → right-click → Services → "Ask LocalMind", or "Summarize with LocalMind" for a summary of it
+- **Services menu** — select text in any app → right-click → Services → "Ask LocalMind", or "Summarize with LocalMind" for a summary of it, or of files selected in the Finder
 - See [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md) for building signed releases and publishing a Homebrew cask
 
 ## Running Tests

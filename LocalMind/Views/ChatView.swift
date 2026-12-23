@@ -231,7 +231,7 @@ struct ChatView: View {
             aiManager.mcpService?.approvalPresenters += 1
             restoreDraft()
             if conversation.messages.isEmpty {
-                for file in FrontWindow.takeOpenedFiles() { attachFile(at: file) }
+                takeOpenedFiles()
             }
             startPendingFind()
             generationService.markSeen(conversation.id)
@@ -2449,6 +2449,21 @@ struct ChatView: View {
     private func read(_ name: String, isRecording: Bool = false, _ work: @escaping @MainActor (_ progress: @escaping @Sendable (Double) -> Void) async -> Bool) {
         isInputFocused = true
         readings.read(name, isRecording: isRecording, work)
+    }
+
+    /// Files opened with LocalMind, and what to ask about them, if anything.
+    private func takeOpenedFiles() {
+        let opened = FrontWindow.takeOpenedFiles()
+        for file in opened.files { attachFile(at: file) }
+        guard let question = opened.question else { return }
+        inputText = question
+        Task {
+            // The app may only just be starting, for this.
+            await AppServices.waitUntilReady(needsBackend: true)
+            // Unless it's been changed meanwhile: then it's theirs to send.
+            guard inputText == question else { return }
+            sendMessage()
+        }
     }
 
     /// Puts what has been read with the message, and sends it if it was

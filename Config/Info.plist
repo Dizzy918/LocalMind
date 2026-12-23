@@ -98,6 +98,24 @@
 			<string>summarizeWithLocalMind</string>
 			<key>NSPortName</key>
 			<string>LocalMind</string>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>public.composite-content</string>
+				<string>public.text</string>
+				<string>public.spreadsheet</string>
+				<string>public.presentation</string>
+				<string>public.image</string>
+				<string>public.audio</string>
+				<string>public.movie</string>
+				<string>public.email-message</string>
+				<string>com.adobe.pdf</string>
+				<string>org.openxmlformats.wordprocessingml.document</string>
+				<string>com.microsoft.word.doc</string>
+				<string>org.idpf.epub-container</string>
+				<string>org.oasis-open.opendocument.text</string>
+				<string>com.apple.webarchive</string>
+				<string>public.folder</string>
+			</array>
 			<key>NSSendTypes</key>
 			<array>
 				<string>NSStringPboardType</string>

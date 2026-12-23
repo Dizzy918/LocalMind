@@ -3,6 +3,7 @@
 //  LocalMindTests
 //
 
+import AppKit
 import XCTest
 @testable import LocalMind
 
@@ -234,5 +235,33 @@ final class ComposerAttachmentTests: XCTestCase {
         XCTAssertEqual(ConversationExport.places(of: "train.\n\n## T", in: [answer]).count, 0)
         XCTAssertEqual(ConversationExport.places(of: "trains.\n\n## T", in: [answer]).count, 1, "over two blocks")
         XCTAssertTrue(ConversationExport.places(of: " ", in: [answer]).isEmpty)
+    }
+
+    /// Beside a file the Finder puts its name, as text; the file is what's
+    /// meant.
+    @MainActor
+    func testSummarizingFilesFromTheFinderTakesTheFiles() throws {
+        let board = NSPasteboard(name: NSPasteboard.Name("LocalMindTests-\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        let provider = ServicesProvider()
+        var files: [URL] = [], texts: [String] = []
+        provider.onSummarizeFiles = { files = $0 }
+        provider.onSummarize = { texts.append($0) }
+        var problem: NSString = ""
+
+        let file = URL(fileURLWithPath: "/tmp/report.pdf")
+        let item = NSPasteboardItem()
+        item.setString(file.absoluteString, forType: .fileURL)
+        item.setString("report.pdf", forType: .string)
+        board.clearContents()
+        board.writeObjects([item])
+        provider.summarizeWithLocalMind(board, userData: "", error: &problem)
+        XCTAssertEqual(files.map(\.path), ["/tmp/report.pdf"])
+        XCTAssertEqual(texts, [])
+
+        board.clearContents()
+        board.setString("Some words", forType: .string)
+        provider.summarizeWithLocalMind(board, userData: "", error: &problem)
+        XCTAssertEqual(texts, ["Some words"])
     }
 }
