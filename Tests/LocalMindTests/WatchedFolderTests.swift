@@ -142,6 +142,44 @@ final class WatchedFolderTests: XCTestCase {
         XCTAssertTrue(store.isEmpty)
     }
 
+    func testAProjectsFilesGoIntoACollectionOfItsOwn() async throws {
+        let chats = DataStore(baseDirectoryOverride: root.appendingPathComponent("chats"))
+        let thesis = Project(name: "Recipes")
+        chats.saveProject(thesis)
+        // The name is taken by a collection that isn't the project's.
+        await store.addDocument(name: "old.txt", text: "Simmer the lentils.", collection: "Recipes")
+        try write("bread.txt", "Let the sourdough prove overnight.")
+        try write("empty.txt", " ")
+        let files = ["bread.txt", "empty.txt"].map(folder.appendingPathComponent)
+        await store.imports.add(files, to: store, for: thesis, in: chats)
+        let saved = try XCTUnwrap(chats.project(withID: thesis.id))
+        XCTAssertEqual(saved.knowledgeCollections, ["Recipes files"])
+        XCTAssertEqual(store.documents.first { $0.name == "bread.txt" }?.collection, "Recipes files")
+        XCTAssertTrue(store.imports.projectProblem?.contains("empty.txt") == true)
+        XCTAssertNil(store.imports.projectID)
+
+        // More go to the same place, and a second project has its own copy.
+        try write("rye.txt", "Rye needs a sour starter.")
+        await store.imports.add([folder.appendingPathComponent("rye.txt")], to: store, for: saved, in: chats)
+        XCTAssertEqual(store.documentCount(inCollection: "Recipes files"), 2)
+        let second = Project(name: "Baking")
+        chats.saveProject(second)
+        await store.imports.add([files[0]], to: store, for: second, in: chats)
+        XCTAssertEqual(store.documentCount(inCollection: "Recipes files"), 2)
+        XCTAssertEqual(store.documentCount(inCollection: "Baking"), 1)
+    }
+
+    func testFilesPickedDuringAnImportComeNext() async throws {
+        try write("bread.txt", "Let the sourdough prove overnight.")
+        try write("rye.txt", "Rye needs a sour starter.")
+        let store = store!
+        async let first: Void = store.imports.add([folder.appendingPathComponent("bread.txt")], to: store)
+        async let second: Void = store.imports.add([folder.appendingPathComponent("rye.txt")], to: store)
+        _ = await (first, second)
+        XCTAssertEqual(names, ["bread.txt", "rye.txt"])
+        XCTAssertFalse(store.imports.isRunning)
+    }
+
     func testTwoFilesWithOneNameAreTwoDocuments() async throws {
         try write("notes.txt", "Knead the dough for ten minutes.")
         let other = root.appendingPathComponent("Travel")

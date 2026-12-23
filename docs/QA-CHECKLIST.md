@@ -338,6 +338,9 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       Undo Delete Message: it's back in the same place.
 - [ ] In the Prompt Library popover, click a saved prompt's trash button: a
       dialog names it. Cancel keeps it; Delete removes it from the list.
+- [ ] New Project → **Add Files…**, pick two files and save: the project's row
+      counts them in, and a chat there answers from them, with "Use my
+      documents" off too. Your Documents has them in a collection with its name.
 - [ ] Right-click a project with two chats → Delete Project…: the dialog says
       the 2 chats move to Chats. Cancel keeps the project; Delete removes it
       and the chats show under Chats.

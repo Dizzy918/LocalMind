@@ -1424,10 +1424,12 @@ final class KnowledgeBaseStore {
         let existing = if let updating {
             documents.first { $0.id == updating }
         } else {
-            documents.first { addedFrom != nil && $0.addedFrom == addedFrom }
-                ?? documents.first {
-                    Self.isSameDocument($0, name: name, sourcePath: sourcePath, webAddress: webAddress, addedFrom: addedFrom)
-                }
+            documents.first {
+                addedFrom != nil && $0.addedFrom == addedFrom && Self.isFree($0, for: collection)
+            } ?? documents.first {
+                Self.isSameDocument($0, name: name, sourcePath: sourcePath, webAddress: webAddress, addedFrom: addedFrom)
+                    && (addedFrom == nil || Self.isFree($0, for: collection))
+            }
         }
         if let existing {
             effectiveCollection = collection ?? existing.collection
@@ -1486,6 +1488,12 @@ final class KnowledgeBaseStore {
         if let addedFrom, let known = document.addedFrom, known != addedFrom,
            FileManager.default.fileExists(atPath: known) { return false }
         return document.name == name
+    }
+
+    /// Whether a file added to `collection` may take this document's place:
+    /// added to a second project, it was taken out of the first.
+    nonisolated private static func isFree(_ document: KnowledgeDocument, for collection: String?) -> Bool {
+        collection == nil || document.collection == nil || document.collection == collection
     }
 
     /// Takes out every document `isDoomed` picks, in one go: one at a time,

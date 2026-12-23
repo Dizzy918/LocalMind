@@ -765,6 +765,12 @@ struct KnowledgeBaseView: View {
     }
 
     private func addDocuments() {
+        let urls = Self.pickedFiles(title: "Add documents to your knowledge base")
+        if !urls.isEmpty { importURLs(urls) }
+    }
+
+    /// Files and folders picked in a panel; none if it was cancelled.
+    static func pickedFiles(title: String) -> [URL] {
         #if os(macOS)
         let panel = NSOpenPanel()
         // Everything the importer reads. Listing only PDF and text left Word,
@@ -773,10 +779,11 @@ struct KnowledgeBaseView: View {
             .compactMap { UTType(filenameExtension: $0) } + [.folder]
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = true
-        panel.title = "Add documents to your knowledge base"
+        panel.title = title
         panel.message = "Pick files or a folder — subfolders are scanned for documents, images and code."
-        guard panel.runModal() == .OK else { return }
-        importURLs(panel.urls)
+        return panel.runModal() == .OK ? panel.urls : []
+        #else
+        return []
         #endif
     }
 
