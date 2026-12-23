@@ -215,21 +215,22 @@ enum AppLaunch {
     static var didRunSetup = false
 }
 
-/// Adds "New Window" back to the File menu, and Window → Focus Timer.
-///
-/// Lives in its own `Commands` type because it needs `@Environment(\.openWindow)`,
-/// which only resolves inside a `Commands`/`View` body — the app's `.commands`
-/// closure has no environment of its own.
-struct NewWindowCommand: Commands {
+/// File → New Window. A view of its own, for `openWindow`: the app's
+/// `.commands` closure has no environment.
+struct NewWindowButton: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("New Window") { openWindow(id: "main") }
+            .keyboardShortcut("n", modifiers: [.command, .shift])
+    }
+}
+
+/// Window → Focus Timer. Its own `Commands` type, also for `openWindow`.
+struct FocusTimerCommand: Commands {
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
-        CommandGroup(after: .newItem) {
-            Button("New Window") {
-                openWindow(id: "main")
-            }
-            .keyboardShortcut("n", modifiers: [.command, .shift])
-        }
         CommandGroup(before: .windowList) {
             Button("Focus Timer") {
                 openWindow(id: "focus-timer")
@@ -733,10 +734,67 @@ struct LocalMindApp: App {
                 }
                 .keyboardShortcut("n", modifiers: [.command, .option])
 
+                NewWindowButton()
+
+                Section {
+                    Button("Open Conversation…") {
+                        NotificationCenter.default.post(name: .showTabPicker, object: nil)
+                    }
+                    .keyboardShortcut("t", modifiers: .command)
+
+                    Button("Search Chats…") {
+                        NotificationCenter.default.post(name: .searchChats, object: nil)
+                    }
+                    .keyboardShortcut("f", modifiers: [.command, .option])
+
+                    Button("Your Documents…") {
+                        NotificationCenter.default.post(name: .showDocuments, object: nil)
+                    }
+                    .keyboardShortcut("d", modifiers: [.command, .shift])
+                }
+
+                Section {
+                    // Through the tabs, or without tabs the chats in the sidebar.
+                    Button(layout == .tabbed ? "Show Next Tab" : "Show Next Chat") {
+                        NotificationCenter.default.post(name: .selectAdjacentTab, object: 1)
+                    }
+                    .keyboardShortcut(.tab, modifiers: .control)
+
+                    Button(layout == .tabbed ? "Show Previous Tab" : "Show Previous Chat") {
+                        NotificationCenter.default.post(name: .selectAdjacentTab, object: -1)
+                    }
+                    .keyboardShortcut(.tab, modifiers: [.control, .shift])
+
+                    if layout == .tabbed {
+                        Menu("Show Tab") {
+                            ForEach(1...9, id: \.self) { number in
+                                Button(number == 9 ? "Last Tab" : "Tab \(number)") {
+                                    NotificationCenter.default.post(name: .selectTabNumber, object: number)
+                                }
+                                .keyboardShortcut(KeyEquivalent(Character(String(number))), modifiers: .command)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Restores the way back to a window. Replacing `.newItem` above
+            // removed AppKit's own New Window item, and because the MenuBarExtra
+            // keeps the process alive after the last window closes, the app
+            // could end up running with no window and no way to open one —
+            // state restoration then reopens it that way on the next launch too.
+            // In place of AppKit's own Close.
+            CommandGroup(replacing: .saveItem) {
+                if layout == .tabbed {
+                    Button("Reopen Closed Tab") {
+                        NotificationCenter.default.post(name: .reopenClosedTab, object: nil)
+                    }
+                    .keyboardShortcut("t", modifiers: [.command, .shift])
+                }
+
                 // Safari's tab shortcuts. In the sidebar layout ⌘W has to keep
-                // meaning "close the window" — this item sits above the system's
-                // Close item in the File menu, so it wins the binding and has to
-                // hand the action back when there are no tabs to close.
+                // meaning "close the window", so it hands the action back when
+                // there are no tabs to close.
                 Button(layout == .tabbed ? "Close Tab" : "Close Window") {
                     // With Settings or the Focus Timer in front, ⌘W closes
                     // that window; it closed a chat tab behind it.
@@ -748,58 +806,6 @@ struct LocalMindApp: App {
                 }
                 .keyboardShortcut("w", modifiers: .command)
 
-                Button("Search Chats…") {
-                    NotificationCenter.default.post(name: .searchChats, object: nil)
-                }
-                .keyboardShortcut("f", modifiers: [.command, .option])
-
-                Button("Open Conversation…") {
-                    NotificationCenter.default.post(name: .showTabPicker, object: nil)
-                }
-                .keyboardShortcut("t", modifiers: .command)
-
-                Button("Your Documents…") {
-                    NotificationCenter.default.post(name: .showDocuments, object: nil)
-                }
-                .keyboardShortcut("d", modifiers: [.command, .shift])
-
-                if layout == .tabbed {
-                    Button("Reopen Closed Tab") {
-                        NotificationCenter.default.post(name: .reopenClosedTab, object: nil)
-                    }
-                    .keyboardShortcut("t", modifiers: [.command, .shift])
-                }
-
-                // Through the tabs, or without tabs the chats in the sidebar.
-                Button(layout == .tabbed ? "Show Next Tab" : "Show Next Chat") {
-                    NotificationCenter.default.post(name: .selectAdjacentTab, object: 1)
-                }
-                .keyboardShortcut(.tab, modifiers: .control)
-
-                Button(layout == .tabbed ? "Show Previous Tab" : "Show Previous Chat") {
-                    NotificationCenter.default.post(name: .selectAdjacentTab, object: -1)
-                }
-                .keyboardShortcut(.tab, modifiers: [.control, .shift])
-
-                if layout == .tabbed {
-                    Menu("Show Tab") {
-                        ForEach(1...9, id: \.self) { number in
-                            Button(number == 9 ? "Last Tab" : "Tab \(number)") {
-                                NotificationCenter.default.post(name: .selectTabNumber, object: number)
-                            }
-                            .keyboardShortcut(KeyEquivalent(Character(String(number))), modifiers: .command)
-                        }
-                    }
-                }
-            }
-
-            // Restores the way back to a window. Replacing `.newItem` above
-            // removed AppKit's own New Window item, and because the MenuBarExtra
-            // keeps the process alive after the last window closes, the app
-            // could end up running with no window and no way to open one —
-            // state restoration then reopens it that way on the next launch too.
-            // AppKit's Close did what Close Window above does, one group down.
-            CommandGroup(replacing: .saveItem) {
                 if layout == .tabbed {
                     Button("Close Window") { NSApp.keyWindow?.performClose(nil) }
                         .keyboardShortcut("w", modifiers: [.command, .shift])
@@ -811,7 +817,7 @@ struct LocalMindApp: App {
                 }
                 .keyboardShortcut("w", modifiers: [.command, .option])
             }
-            NewWindowCommand()
+            FocusTimerCommand()
 
             // AppKit's own Print… sent print: to whatever had focus, which
             // printed the message field. This prints the conversation, on the
@@ -873,7 +879,7 @@ struct LocalMindApp: App {
         }
         .defaultSize(width: 460, height: 640)
         // The Window menu listed it twice: once by itself, and once from
-        // NewWindowCommand, which has the shortcut.
+        // NewWindowButton, which has the shortcut.
         .commandsRemoved()
 
         Settings {
