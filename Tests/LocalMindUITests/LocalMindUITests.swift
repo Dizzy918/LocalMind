@@ -186,6 +186,30 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertEqual(typed, "quick question")
     }
 
+    /// What's typed after a dialog or a search is closed goes in the message
+    /// box; it went nowhere.
+    @MainActor
+    func testTheMessageBoxGetsTheKeyboardBack() throws {
+        let app = launchApp()
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        let field = app.textFields["Message LocalMind..."].firstMatch
+        field.click()
+        app.typeText("a")
+        app.typeKey("t", modifierFlags: .command)
+        XCTAssertTrue(app.textFields["Search conversations…"].firstMatch.waitForExistence(timeout: 5))
+        app.typeKey(.escape, modifierFlags: [])
+        Thread.sleep(forTimeInterval: 1)
+        app.typeText("b")
+        app.typeKey("f", modifierFlags: [.command, .option])
+        XCTAssertTrue(app.textFields["Search..."].firstMatch.waitForExistence(timeout: 5))
+        app.typeKey(.escape, modifierFlags: [])
+        Thread.sleep(forTimeInterval: 1)
+        app.typeText("c")
+        XCTAssertEqual(app.textFields["Message"].firstMatch.value as? String, "abc")
+    }
+
     /// ⌘Return on an edited question asks it again as edited. The old question
     /// came back with its old answer, and a second answer under them.
     @MainActor

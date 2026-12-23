@@ -733,6 +733,17 @@ struct ChatView: View {
         }
     }
 
+    /// Asked for while SwiftUI still thinks the box has the keyboard, it has
+    /// to be let go of first.
+    private func focusMessageBox() {
+        guard isInputFocused else {
+            isInputFocused = true
+            return
+        }
+        isInputFocused = false
+        Task { isInputFocused = true }
+    }
+
     private func beginRenaming() {
         renameText = conversation.title
         isRenaming = true
@@ -1488,6 +1499,7 @@ struct ChatView: View {
                             // The placeholder is its name only while it's empty.
                             .accessibilityLabel("Message")
                             .modifier(PromptBlankKeys(text: inputText, isFocused: isInputFocused))
+                            .modifier(KeyboardReturn(focusMessageBox: focusMessageBox))
                             // Esc in the message box stops an answer coming in,
                             // or being read aloud.
                             .onKeyPress(.escape) {

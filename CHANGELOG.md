@@ -166,6 +166,7 @@ Notable changes to LocalMind. Dates are release dates.
 
 ### Fixed
 - Saving an edited question with ⌘Return lost the edit: the old question and its answer came back, with a second answer under them. The Save & Regenerate button was not affected.
+- After renaming a chat, cancelling Open Conversation (⌘T) or closing the sidebar’s search, what you typed next went nowhere. The message box has the keyboard again.
 - ⌃Tab from a new chat went nowhere when there was only one other chat.
 - After Quote in Reply, Edit, a suggestion, a saved prompt or coming back to a draft, the whole message box was selected, so the first letter typed erased it. The cursor now waits at the end.
 - Models are told today's date, in chats, teams and pipelines. They guessed it from their training, so "what day is it" and "how long until" came out a year or two off.

@@ -1299,6 +1299,7 @@ struct SidebarView: View {
             isSearching = false
         }
         isSearchFocused = false
+        NotificationCenter.default.post(name: .keyboardIsFree, object: nil)
     }
 
     /// Opens the macOS Settings window
