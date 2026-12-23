@@ -622,6 +622,17 @@ final class PromptSnippetAndCatalogTests: XCTestCase {
         super.tearDown()
     }
 
+    /// They come back in the order they were offered in, each with something
+    /// to fill in.
+    @MainActor
+    func testTheStartersKeepTheirOrder() {
+        let starters = PromptSnippet.starters()
+        starters.shuffled().forEach(dataStore.savePromptSnippet)
+        XCTAssertEqual(DataStore(baseDirectoryOverride: testDir).promptSnippets.map(\.title), starters.map(\.title))
+        XCTAssertTrue(starters.allSatisfy { $0.text.contains("{{") })
+        XCTAssertEqual(PromptSnippet.matching(slashCommand: "/comp", in: starters).map(\.title), ["Compare options"])
+    }
+
     func testSnippetSaveUpdateDeletePersist() {
         var snippet = PromptSnippet(title: "Email intro", text: "Write a professional email about")
         dataStore.savePromptSnippet(snippet)

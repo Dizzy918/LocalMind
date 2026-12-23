@@ -22,6 +22,23 @@ nonisolated struct PromptSnippet: Identifiable, Codable, Sendable, Hashable {
         self.createdAt = createdAt
     }
 
+    /// Some to begin an empty library with, added only when asked for. They
+    /// show what a saved prompt can do: the copied text goes in by itself,
+    /// and a blank is typed over.
+    static func starters(now: Date = Date()) -> [PromptSnippet] {
+        [
+            ("Summarize what I copied", "Summarize this in a few bullet points, most important first:\n\n{{clipboard}}"),
+            ("Reply to what I copied", "Write a short, friendly reply to this message. What I want to say: {{your answer}}\n\n{{clipboard}}"),
+            ("Translate", "Translate into {{language}}, keeping the tone and the formatting:\n\n{{clipboard}}"),
+            ("Explain simply", "Explain {{topic}} in plain words, with an example from everyday life."),
+            ("Compare options", "Compare {{first option}} and {{second option}} for {{purpose}} in a table, then say which you'd choose and why."),
+            ("Plan it step by step", "Make a step-by-step plan to {{goal}} by {{deadline}}. Today is {{date}}.")
+        ].enumerated().map { place, prompt in
+            // A moment apart: the library lists the oldest first.
+            PromptSnippet(title: prompt.0, text: prompt.1, createdAt: now.addingTimeInterval(Double(place) / 100))
+        }
+    }
+
     /// The saved prompts a "/" at the start of the message box offers: those
     /// with a word in their name starting with each word typed after it,
     /// ignoring case and accents, in the library's order — "/sum" finds

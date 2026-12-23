@@ -51,13 +51,19 @@ struct PromptLibraryView: View {
     private var library: some View {
         if dataStore.promptSnippets.isEmpty {
             note("Save prompts you reuse — they'll be one click away in any chat, or type / and part of a name in the message box.")
+            Button("Add a Few to Start With") {
+                PromptSnippet.starters().forEach(dataStore.savePromptSnippet)
+            }
+            .controlSize(.small)
+            .help("Summarize, reply, translate, explain, compare and plan. Change or delete them as you like.")
         } else {
-            ScrollView {
+            // A plain scroll view stays as small as the popover was, and
+            // showed a row and a half after the first prompts were added.
+            FittingScrollView(maxHeight: 276) {
                 VStack(spacing: 4) {
                     ForEach(dataStore.promptSnippets) { row($0) }
                 }
             }
-            .frame(maxHeight: 220)
         }
 
         Divider()

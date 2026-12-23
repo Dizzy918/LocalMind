@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- An empty Prompt Library offers a few prompts to start with: summarize or answer what you copied, translate, explain, compare, plan.
 - **Correct Spelling and Grammar with LocalMind** and **Rewrite More Clearly with LocalMind** in the Services menu change the selected text where it is, in any app you can type in. Bold words, links and pictures stay. ⌘Z there brings the old text back, and a small window by the pointer shows the wait and can stop it.
 - Mermaid diagrams in answers are drawn: flowcharts, sequence diagrams, pie charts, timelines, mind maps and more, in light and dark. Double-click one to open it larger, right-click to copy or save it, and Show Code has its text. Slips models often make, such as brackets without quotes, are put right. PDF, Word, HTML exports and printouts have them as pictures. They were shown as code. It’s done on your Mac, without the internet.
 - Settings → General → **Find chats with Spotlight** puts your chats among Spotlight’s results; a click opens the chat. Off until you turn it on.
