@@ -242,11 +242,21 @@ nonisolated enum DocumentImporter {
     /// `extractText` on a background thread. Import paths run on the main
     /// actor (the store is UI state), but OCR and archive expansion are far
     /// too slow to do there — this is the variant they should call.
-    static func extractTextInBackground(from url: URL) async -> String? {
-        if RecordingText.isRecording(url) { return await RecordingText.text(of: url) }
-        return await Task.detached(priority: .utility) {
-            extractText(from: url)
-        }.value
+    /// `progress` hears how much of a long one is done, from 0 to 1. Nil when
+    /// the task asking for it is cancelled: a long scan was read to its end
+    /// for nobody.
+    static func extractTextInBackground(
+        from url: URL, priority: TaskPriority = .userInitiated, progress: (@Sendable (Double) -> Void)? = nil
+    ) async -> String? {
+        if RecordingText.isRecording(url) { return await RecordingText.text(of: url, progress: progress) }
+        let reading = Task.detached(priority: priority) {
+            extractText(from: url, progress: progress)
+        }
+        return await withTaskCancellationHandler {
+            await reading.value
+        } onCancel: {
+            reading.cancel()
+        }
     }
 
     /// Bigger than this, a text file is a log or a data dump: reading it
@@ -328,14 +338,14 @@ nonisolated enum DocumentImporter {
         return String(data: data, encoding: .windowsCP1252) ?? String(data: data, encoding: .isoLatin1)
     }
 
-    static func extractText(from url: URL) -> String? {
+    static func extractText(from url: URL, progress: (@Sendable (Double) -> Void)? = nil) -> String? {
         let ext = url.pathExtension.lowercased()
         #if os(macOS)
         switch ext {
         case "pdf":
             // Locked, its pages are blank: nothing to read, or to OCR.
             guard let document = PDFDocument(url: url), !document.isLocked else { return nil }
-            return pdfText(document)
+            return pdfText(document, progress: progress)
 
         case "tiff", "tif":
             guard let data = try? Data(contentsOf: url) else { return nil }
@@ -510,10 +520,13 @@ nonisolated enum DocumentImporter {
     /// page, or a scanning app's stamp on every page, and none of the scanned
     /// pages were read. OCR is capped so a 1000-page scan can't stall an
     /// import for an hour.
-    static func pdfText(_ document: PDFDocument, maxOCRPages: Int = 50) -> String? {
+    static func pdfText(
+        _ document: PDFDocument, maxOCRPages: Int = 200, progress: (@Sendable (Double) -> Void)? = nil
+    ) -> String? {
         var pages: [String] = []
         var ocrPages = 0
         for index in 0..<document.pageCount {
+            if Task.isCancelled { return nil }
             guard let page = document.page(at: index) else { continue }
             var text = page.string ?? ""
             if ocrPages < maxOCRPages, looksScanned(pageText: text) {
@@ -522,6 +535,7 @@ nonisolated enum DocumentImporter {
                 if let read = autoreleasepool(invoking: { ocrText(of: page) }), read.count > text.count {
                     text = read
                 }
+                progress?(Double(index + 1) / Double(document.pageCount))
             }
             let filledIn = PDFFilledIn.lines(on: page)
             if !filledIn.isEmpty { text += (text.isEmpty ? "" : "\n") + filledIn.joined(separator: "\n") }
@@ -530,9 +544,19 @@ nonisolated enum DocumentImporter {
         return pages.isEmpty ? nil : PDFTextCleanup.clean(pages.joined(separator: "\n"))
     }
 
+    /// How much larger than its size in points a page is drawn to be read. A
+    /// letter was drawn at 144 dots to the inch, too few for small print,
+    /// and a page made from a photo, whose points are the photo's pixels, at
+    /// four times the photo.
+    static func scanScale(longestSide: CGFloat) -> CGFloat {
+        guard longestSide > 0 else { return 1 }
+        return min(4, max(2600, min(longestSide * 2, 4000)) / longestSide)
+    }
+
     private static func ocrText(of page: PDFPage) -> String? {
         let bounds = page.bounds(for: .mediaBox)
-        let size = CGSize(width: bounds.width * 2, height: bounds.height * 2)
+        let scale = scanScale(longestSide: max(bounds.width, bounds.height))
+        let size = CGSize(width: bounds.width * scale, height: bounds.height * scale)
         let thumbnail = page.thumbnail(of: size, for: .mediaBox)
         guard let cgImage = thumbnail.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
         return ocrText(from: cgImage)
@@ -1644,7 +1668,7 @@ final class KnowledgeBaseStore {
     private func sourceText(for document: KnowledgeDocument) async -> String? {
         if let path = document.sourcePath,
            FileManager.default.fileExists(atPath: path),
-           let extracted = await DocumentImporter.extractTextInBackground(from: URL(fileURLWithPath: path)),
+           let extracted = await DocumentImporter.extractTextInBackground(from: URL(fileURLWithPath: path), priority: .utility),
            !extracted.isEmpty {
             return extracted
         }
@@ -1921,9 +1945,9 @@ final class KnowledgeBaseStore {
                 if let modified, unreadableFiles[path] == modified { continue }
                 guard isSynced(path) else { continue }
                 let file = URL(fileURLWithPath: path)
-                guard let text = await DocumentImporter.extractTextInBackground(from: file),
+                guard let text = await DocumentImporter.extractTextInBackground(from: file, priority: .utility),
                       !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                    if let modified { unreadableFiles[path] = modified }
+                    if let modified, !Task.isCancelled { unreadableFiles[path] = modified }
                     continue
                 }
                 unreadableFiles[path] = nil

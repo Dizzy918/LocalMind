@@ -73,6 +73,39 @@ final class ScannedDocumentTests: XCTestCase {
         XCTAssertFalse(capped.contains("4821"))
     }
 
+    /// Small print is drawn large enough to read, and a page made from a
+    /// photo isn't drawn at four times the photo.
+    func testAPageIsDrawnToSuitItsSize() {
+        XCTAssertEqual(DocumentImporter.scanScale(longestSide: 792) * 792, 2600, accuracy: 1)
+        XCTAssertEqual(DocumentImporter.scanScale(longestSide: 1754) * 1754, 3508, accuracy: 1)
+        XCTAssertEqual(DocumentImporter.scanScale(longestSide: 4032) * 4032, 4000, accuracy: 1)
+        XCTAssertEqual(DocumentImporter.scanScale(longestSide: 200), 4)
+        XCTAssertEqual(DocumentImporter.scanScale(longestSide: 0), 1)
+    }
+
+    func testReadingAScanSaysHowFarItIsAndStopsWhenCalledOff() async throws {
+        final class Heard: @unchecked Sendable {
+            let lock = NSLock()
+            var values: [Double] = []
+            func add(_ value: Double) { lock.withLock { values.append(value) } }
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).pdf")
+        try mixedPDF(typed: "This cover page was typed, so its words are in the file.", scanned: "INVOICE NUMBER 4821").write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let heard = Heard()
+        let text = await DocumentImporter.extractTextInBackground(from: url) { heard.add($0) }
+        XCTAssertTrue(text?.contains("4821") ?? false, text ?? "nothing")
+        XCTAssertEqual(heard.values, [1])
+
+        let task = Task { () -> String? in
+            try? await Task.sleep(for: .seconds(30))
+            return await DocumentImporter.extractTextInBackground(from: url)
+        }
+        task.cancel()
+        let calledOff = await task.value
+        XCTAssertNil(calledOff)
+    }
+
     /// Two pages: `typed` as text, then `scanned` as a picture of text.
     private func mixedPDF(typed: String, scanned: String) throws -> Data {
         let size = CGSize(width: 612, height: 792)

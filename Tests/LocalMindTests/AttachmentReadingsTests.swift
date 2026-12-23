@@ -19,7 +19,8 @@ final class AttachmentReadingsTests: XCTestCase {
         let chat = UUID()
         do {
             let readings = AttachmentReadings.of(chat)
-            readings.read("memo.m4a", isRecording: true) {
+            readings.read("memo.m4a", isRecording: true) { progress in
+                progress(0.4)
                 readings.add(ComposerAttachment(name: "memo.m4a", fullText: "Buy milk."))
                 return true
             }
@@ -38,12 +39,12 @@ final class AttachmentReadingsTests: XCTestCase {
     /// Without the file it was waiting for, a message isn't sent.
     func testAMessageStaysWhenItsFileCantBeReadOrIsCalledOff() async throws {
         let readings = AttachmentReadings.of(UUID())
-        readings.read("locked.pdf") { false }
+        readings.read("locked.pdf") { _ in false }
         readings.sendsWhenRead = true
         await settle(readings, after: 1)
         XCTAssertFalse(readings.sendsWhenRead)
 
-        readings.read("long.mov", isRecording: true) {
+        readings.read("long.mov", isRecording: true) { _ in
             try? await Task.sleep(for: .seconds(30))
             return !Task.isCancelled
         }
@@ -55,5 +56,12 @@ final class AttachmentReadingsTests: XCTestCase {
         XCTAssertTrue(reading.task.isCancelled)
         await reading.task.value
         XCTAssertEqual(readings.finished, 1, "nothing more comes of it")
+    }
+
+    func testARowSaysHowFarItIs() {
+        var reading = AttachmentReadings.Reading(id: UUID(), name: "talk.m4a", isRecording: true, task: Task {})
+        XCTAssertEqual(reading.label, "Listening to talk.m4a…")
+        reading.fraction = 0.42
+        XCTAssertTrue(reading.label.hasPrefix("Listening to talk.m4a… 42"), reading.label)
     }
 }

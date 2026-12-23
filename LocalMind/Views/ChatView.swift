@@ -2485,7 +2485,7 @@ struct ChatView: View {
         hasTooManyPictures = false
     }
 
-    private func read(_ name: String, isRecording: Bool = false, _ work: @escaping @MainActor () async -> Bool) {
+    private func read(_ name: String, isRecording: Bool = false, _ work: @escaping @MainActor (_ progress: @escaping @Sendable (Double) -> Void) async -> Bool) {
         isInputFocused = true
         readings.read(name, isRecording: isRecording, work)
     }
@@ -2524,8 +2524,8 @@ struct ChatView: View {
             return
         }
         let name = url.lastPathComponent
-        read(name, isRecording: RecordingText.isRecording(url)) {
-            let text = await DocumentImporter.extractTextInBackground(from: url)?
+        read(name, isRecording: RecordingText.isRecording(url)) { progress in
+            let text = await DocumentImporter.extractTextInBackground(from: url, progress: progress)?
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             if Task.isCancelled { return false }
             guard let text, !text.isEmpty else {
@@ -2549,7 +2549,7 @@ struct ChatView: View {
     /// Pictures are left out; reading each one's text would take minutes.
     private func attachFolder(at url: URL) {
         let name = url.lastPathComponent
-        read(name) {
+        read(name) { progress in
             let found = await Task.detached(priority: .userInitiated) {
                 DocumentImporter.collectSupportedFiles(from: [url]).filter {
                     UTType(filenameExtension: $0.pathExtension)?.conforms(to: .image) != true
@@ -2566,6 +2566,7 @@ struct ChatView: View {
                     .trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { continue }
                 files.append((ComposerAttachment.relativePath(of: file, in: url), text))
                 characters += text.count
+                progress(Double(tried) / Double(min(found.count, ComposerAttachment.folderFileLimit)))
             }
             guard !files.isEmpty else {
                 ChatAttachmentFailure.show(fileName: name, reason: "There's nothing in it LocalMind can read. It reads documents, emails, subtitles, notebooks, code and plain-text files; pictures in a folder are left out.")
@@ -2580,7 +2581,7 @@ struct ChatView: View {
     /// Downloads a dropped web link and attaches the page's readable text.
     private func attachWebPage(_ url: URL) {
         let name = url.host ?? url.absoluteString
-        read(name) {
+        read(name) { _ in
             do {
                 let page = try await WebPageImporter.fetch(url)
                 if Task.isCancelled { return false }
@@ -2615,7 +2616,7 @@ struct ChatView: View {
         guard let source = attachment.source else { return }
         pendingAttachments.removeAll { $0.id == attachment.id }
         let name = attachment.name
-        read(name, isRecording: RecordingText.isRecording(source)) {
+        read(name, isRecording: RecordingText.isRecording(source)) { progress in
             var added = false
             if source.hasDirectoryPath || (try? source.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
                 let files = await Task.detached(priority: .userInitiated) {
@@ -2624,8 +2625,9 @@ struct ChatView: View {
                 // Named by path, so two README.md files don't replace each
                 // other.
                 let folderName = source.lastPathComponent
-                for file in files {
+                for (index, file) in files.enumerated() {
                     if Task.isCancelled { break }
+                    progress(Double(index) / Double(files.count))
                     let documentName = folderName + "/" + ComposerAttachment.relativePath(of: file, in: source)
                     if let text = await DocumentImporter.extractTextInBackground(from: file),
                        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -2634,7 +2636,7 @@ struct ChatView: View {
                     }
                 }
             } else if source.isFileURL {
-                if let text = await DocumentImporter.extractTextInBackground(from: source),
+                if let text = await DocumentImporter.extractTextInBackground(from: source, progress: progress),
                    !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     added = await KnowledgeBaseStore.shared.addDocument(name: name, text: text) > 0
                 }
@@ -2647,6 +2649,7 @@ struct ChatView: View {
                 useKnowledgeBase = true
             } else {
                 readings.add(attachment)
+                if Task.isCancelled { return false }
                 ChatAttachmentFailure.show(
                     fileName: name,
                     reason: "The embedding model may not be available right now, or the file or page can't be read any more. It's still attached to your message.",

@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- A long scan or recording shows how much of it is read, in a chat and in the library, and can be stopped part-way. Scans are read up to 200 pages, up from 50, and faster.
 - Recordings and videos can be opened with LocalMind from the Finder’s Open With, or dropped on its Dock icon.
 - Attach a voice memo, a meeting or a video, or add it to your documents: what’s said in it is written down on the Mac, with the times, and you can ask about it. Needs macOS 26.
 - A light bulb beside the message box for models that think first: click it for quicker answers in that chat. Settings → Chat has the same for every chat. Works with Ollama, LM Studio, llama.cpp and vLLM.
@@ -148,6 +149,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Small print in scanned PDFs is read better: pages were looked at in too low a resolution.
 - A question sent while its file was still being read went without the file. It now waits for it, and says so; × beside the file’s name calls it off. Several files being read each show, and a recording says “Listening”. Reading also goes on while you look at another chat; it was thrown away.
 - With your documents or remembered chats on, a follow-up question in a long chat is answered sooner: what was found for it no longer goes before the whole chat, which made the model read all of it again each time.
 - Voice Mode answers sooner and as you would in a conversation: a thinking model no longer thinks first, unless the chat is set to, and answers are short instead of lists and tables read out loud.

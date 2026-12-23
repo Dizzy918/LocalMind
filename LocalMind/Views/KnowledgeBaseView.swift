@@ -30,6 +30,9 @@ struct KnowledgeBaseView: View {
     /// it. Reading a long scan takes minutes before any indexing begins, and
     /// nothing showed that anything was happening.
     @State private var importProgress: (file: Int, of: Int)?
+    /// How much of a long scan or recording is read.
+    @State private var fileProgress: Double?
+    @State private var readingFile: Task<String?, Never>?
     /// The import ends after the file being added: a folder of thousands of
     /// files dropped by mistake had to run to its end. Asked, not cancelled,
     /// or that last file would be indexed only in part.
@@ -355,8 +358,9 @@ struct KnowledgeBaseView: View {
                 } else if let importProgress {
                     HStack(spacing: 6) {
                         ProgressView().controlSize(.small)
-                        Text(importProgress.of == 0 ? "Looking…"
-                             : importProgress.of == 1 ? "Adding…" : "Adding \(importProgress.file) of \(importProgress.of)…")
+                        Text((importProgress.of == 0 ? "Looking…"
+                              : importProgress.of == 1 ? "Adding…" : "Adding \(importProgress.file) of \(importProgress.of)…")
+                             + (fileProgress.map { " " + $0.formatted(.percent.precision(.fractionLength(0))) } ?? ""))
                             .monospacedDigit()
                     }
                 } else if let rebuilding = store.rebuildProgress {
@@ -378,10 +382,13 @@ struct KnowledgeBaseView: View {
             .disabled(store.isIndexing || isFetchingWebPage || importProgress != nil || !store.isAvailable)
 
             if importProgress != nil {
-                Button("Stop") { isStoppingImport = true }
+                Button("Stop") {
+                    isStoppingImport = true
+                    readingFile?.cancel()
+                }
                     .controlSize(.small)
                     .disabled(isStoppingImport)
-                    .help("Stop after the file being added; the ones already in stay")
+                    .help("Stop adding files; the ones already in stay")
             }
         }
     }
@@ -747,6 +754,7 @@ struct KnowledgeBaseView: View {
             defer {
                 KeepAwake.shared.jobEnded()
                 importProgress = nil
+                fileProgress = nil
             }
             // In the background: looking through a big folder froze the window.
             let files = await Task.detached(priority: .userInitiated) { Self.namedFiles(in: urls) }.value
@@ -759,7 +767,18 @@ struct KnowledgeBaseView: View {
             for (index, (url, name)) in files.enumerated() {
                 if isStoppingImport { break }
                 importProgress = (index + 1, files.count)
-                guard let text = await DocumentImporter.extractTextInBackground(from: url),
+                fileProgress = nil
+                let reading = Task {
+                    await DocumentImporter.extractTextInBackground(from: url) { fraction in
+                        Task { @MainActor in
+                            if importProgress?.file == index + 1 { fileProgress = fraction }
+                        }
+                    }
+                }
+                readingFile = reading
+                let text = await reading.value
+                if isStoppingImport { break }
+                guard let text,
                       !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                       await store.addDocument(name: name, text: text) > 0 else {
                     failures.append(DocumentImporter.isTooLargeToRead(url) ? "\(name) (over 50 MB)"

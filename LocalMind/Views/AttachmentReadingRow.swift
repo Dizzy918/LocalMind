@@ -19,6 +19,14 @@ final class AttachmentReadings {
         let name: String
         let isRecording: Bool
         let task: Task<Void, Never>
+        /// How much of it is done, once that's known.
+        var fraction: Double?
+
+        var label: String {
+            let doing = (isRecording ? "Listening to " : "Reading ") + name + "…"
+            guard let fraction else { return doing }
+            return doing + " " + fraction.formatted(.percent.precision(.fractionLength(0)))
+        }
     }
 
     private(set) var waiting: [Reading] = []
@@ -40,13 +48,22 @@ final class AttachmentReadings {
 
     /// Does `work`, which reads something for the message. It says whether
     /// that came through; if not, a message that was waiting for it stays in
-    /// the box.
-    func read(_ name: String, isRecording: Bool = false, _ work: @escaping @MainActor () async -> Bool) {
+    /// the box. It's given what to tell how far it has got, from 0 to 1.
+    func read(_ name: String, isRecording: Bool = false, _ work: @escaping @MainActor (_ progress: @escaping @Sendable (Double) -> Void) async -> Bool) {
         let id = UUID()
         let task = Task { @MainActor in
-            let cameThrough = await work()
-            // Called off meanwhile.
-            guard let index = waiting.firstIndex(where: { $0.id == id }) else { return }
+            let cameThrough = await work { fraction in
+                Task { @MainActor in
+                    guard let index = self.waiting.firstIndex(where: { $0.id == id }) else { return }
+                    self.waiting[index].fraction = max(fraction, self.waiting[index].fraction ?? 0)
+                }
+            }
+            guard let index = waiting.firstIndex(where: { $0.id == id }) else {
+                // Called off meanwhile. A chip that was on its way to the
+                // knowledge base comes back.
+                if !arrived.isEmpty { finished += 1 }
+                return
+            }
             waiting.remove(at: index)
             if !cameThrough { sendsWhenRead = false }
             finished += 1
@@ -91,8 +108,8 @@ struct AttachmentReadingRow: View {
             ForEach(readings.waiting) { reading in
                 HStack(spacing: AppTheme.Spacing.sm) {
                     ProgressView().controlSize(.small)
-                    Text(reading.isRecording ? "Listening to \(reading.name)…" : "Reading \(reading.name)…")
-                        .font(AppTheme.Typography.caption)
+                    Text(reading.label)
+                        .font(AppTheme.Typography.caption.monospacedDigit())
                         .foregroundStyle(AppTheme.Colors.textSecondary)
                         .lineLimit(1)
                         .truncationMode(.middle)

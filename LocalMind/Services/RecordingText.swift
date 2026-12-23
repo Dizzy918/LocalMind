@@ -68,7 +68,7 @@ nonisolated enum RecordingText {
 
     /// The text of the recording at `url`; nil when it can't be had.
     @concurrent
-    static func text(of url: URL) async -> String? {
+    static func text(of url: URL, progress: (@Sendable (Double) -> Void)? = nil) async -> String? {
         guard #available(macOS 26, *), SpeechTranscriber.isAvailable else { return nil }
         var soundtrack: URL?
         defer { if let soundtrack { try? FileManager.default.removeItem(at: soundtrack) } }
@@ -82,8 +82,8 @@ nonisolated enum RecordingText {
                 soundtrack = copy
                 file = try AVAudioFile(forReading: copy)
             }
-            let text = written(try await pieces(in: file))
-            return text.isEmpty ? nil : text
+            let text = written(try await pieces(in: file, progress: progress))
+            return text.isEmpty || Task.isCancelled ? nil : text
         } catch {
             return nil
         }
@@ -104,7 +104,8 @@ nonisolated enum RecordingText {
     }
 
     @available(macOS 26, *)
-    private static func pieces(in file: AVAudioFile) async throws -> [Piece] {
+    private static func pieces(in file: AVAudioFile, progress: (@Sendable (Double) -> Void)?) async throws -> [Piece] {
+        let length = Double(file.length) / file.processingFormat.sampleRate
         let supported = await SpeechTranscriber.supportedLocales
         let language = DictationLanguage.resolve(
             chosen: UserDefaults.standard.string(forKey: DictationLanguage.key) ?? "",
@@ -125,6 +126,7 @@ nonisolated enum RecordingText {
             pieces.append(Piece(
                 start: result.range.start.seconds, end: result.range.end.seconds, text: String(result.text.characters)
             ))
+            if length > 0 { progress?(min(1, result.range.end.seconds / length)) }
         }
         do {
             // Called off, it stops there: an hour's recording kept the Mac
