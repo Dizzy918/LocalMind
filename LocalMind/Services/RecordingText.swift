@@ -127,10 +127,16 @@ nonisolated enum RecordingText {
             ))
         }
         do {
-            if let end = try await analyzer.analyzeSequence(from: file) {
-                try await analyzer.finalizeAndFinish(through: end)
-            } else {
-                await analyzer.cancelAndFinishNow()
+            // Called off, it stops there: an hour's recording kept the Mac
+            // busy for something nobody wanted any more.
+            try await withTaskCancellationHandler {
+                if let end = try await analyzer.analyzeSequence(from: file) {
+                    try await analyzer.finalizeAndFinish(through: end)
+                } else {
+                    await analyzer.cancelAndFinishNow()
+                }
+            } onCancel: {
+                Task { await analyzer.cancelAndFinishNow() }
             }
         } catch {
             // Or the results are waited for, for good.

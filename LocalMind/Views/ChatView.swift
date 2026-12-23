@@ -46,8 +46,10 @@ struct ChatView: View {
     @State private var dayDividerCache = ChatDayDividers()
     @State private var isTargetedByDrop = false
     @State private var isProcessingImage = false
-    /// Name of a dropped or picked document being read into the message.
-    @State private var readingAttachmentName: String?
+    /// Dropped or picked documents being read into the message.
+    @State private var readings: [AttachmentReading] = []
+    /// The message was sent while its files were still being read.
+    @State private var sendsWhenRead = false
     
     // Prompt History state (0 means current empty input, 1 means last sent message, etc.)
     @State private var historyOffset: Int = 0
@@ -217,8 +219,9 @@ struct ChatView: View {
                     provider.loadObject(ofClass: NSImage.self) { image, _ in
                         let nsImage = image as? NSImage
                         Task { @MainActor in
-                            if let nsImage { attachPicture(nsImage) }
+                            if let nsImage { attachPicture(nsImage) } else { sendsWhenRead = false }
                             self.isProcessingImage = false
+                            sendIfWaiting()
                         }
                     }
                     return true
@@ -273,6 +276,10 @@ struct ChatView: View {
             if let mcp = aiManager.mcpService {
                 mcp.approvalPresenters = max(0, mcp.approvalPresenters - 1)
             }
+            // Nowhere for them to go. What's on its way to the knowledge base
+            // still gets there.
+            for reading in readings where !reading.isForKnowledgeBase { reading.task.cancel() }
+            sendsWhenRead = false
             saveDraftNow()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
@@ -1394,18 +1401,7 @@ struct ChatView: View {
                         .padding(.top, AppTheme.Spacing.md)
                 }
                 // Attachment preview inside the pill
-                if let name = readingAttachmentName {
-                    HStack(spacing: AppTheme.Spacing.sm) {
-                        ProgressView().controlSize(.small)
-                        Text("Reading \(name)…")
-                            .font(AppTheme.Typography.caption)
-                            .foregroundStyle(AppTheme.Colors.textSecondary)
-                            .lineLimit(1)
-                        Spacer()
-                    }
-                    .padding(.horizontal, AppTheme.Spacing.md)
-                    .padding(.top, AppTheme.Spacing.md)
-                }
+                AttachmentReadingRow(readings: readings, isMessageWaiting: sendsWhenRead, callOff: callOff)
                 if isProcessingImage {
                     HStack(spacing: AppTheme.Spacing.sm) {
                         ProgressView().controlSize(.small)
@@ -1756,7 +1752,13 @@ struct ChatView: View {
     
     private func sendMessage() {
         guard canSend || canSendNext else { return }
-        
+        // It went without the file, which then turned up in the next one.
+        guard readings.isEmpty, !isProcessingImage else {
+            sendsWhenRead = true
+            return
+        }
+        sendsWhenRead = false
+
         // Stop dictation gracefully if user sends while still speaking
         voiceManager.stopRecording()
         // Nor is the last answer read on over the next question.
@@ -2134,6 +2136,7 @@ struct ChatView: View {
             Task { @MainActor in
                 images.forEach(attachPicture)
                 self.isProcessingImage = false
+                sendIfWaiting()
             }
         } else if isInputFocused, let string = pasteboard.string(forType: .string),
                   string.count >= ComposerAttachment.pasteThreshold {
@@ -2488,6 +2491,37 @@ struct ChatView: View {
         hasTooManyPictures = false
     }
 
+    /// Does `work`, which reads something for the message, with a row to show
+    /// for it. `work` says whether it came through; if not, a message that was
+    /// waiting for it stays in the box.
+    private func read(_ name: String, isRecording: Bool = false, isForKnowledgeBase: Bool = false, _ work: @escaping @MainActor () async -> Bool) {
+        isInputFocused = true
+        let id = UUID()
+        let task = Task { @MainActor in
+            let cameThrough = await work()
+            // Called off meanwhile, or the chat was left.
+            guard let index = readings.firstIndex(where: { $0.id == id }) else { return }
+            readings.remove(at: index)
+            if !cameThrough { sendsWhenRead = false }
+            sendIfWaiting()
+        }
+        readings.append(AttachmentReading(
+            id: id, name: name, isRecording: isRecording, isForKnowledgeBase: isForKnowledgeBase, task: task
+        ))
+    }
+
+    private func callOff(_ reading: AttachmentReading) {
+        reading.task.cancel()
+        readings.removeAll { $0.id == reading.id }
+        sendsWhenRead = false
+    }
+
+    /// Sends the message that was waiting for its files, once all are there.
+    private func sendIfWaiting() {
+        guard sendsWhenRead, readings.isEmpty, !isProcessingImage else { return }
+        sendMessage()
+    }
+
     /// Attaches a picked or dropped file. Images go to the model's vision
     /// input; anything else is read as the knowledge base reads it (PDF, with
     /// OCR for scans, Office and OpenDocument files, EPUB, HTML, RTF, code,
@@ -2506,12 +2540,10 @@ struct ChatView: View {
             return
         }
         let name = url.lastPathComponent
-        readingAttachmentName = name
-        isInputFocused = true
-        Task { @MainActor in
+        read(name, isRecording: RecordingText.isRecording(url)) {
             let text = await DocumentImporter.extractTextInBackground(from: url)?
                 .trimmingCharacters(in: .whitespacesAndNewlines)
-            if readingAttachmentName == name { readingAttachmentName = nil }
+            if Task.isCancelled { return false }
             guard let text, !text.isEmpty else {
                 ChatAttachmentFailure.show(
                     fileName: name,
@@ -2521,9 +2553,10 @@ struct ChatView: View {
                             ? "It needs a password to open. Save a copy without one and attach that."
                             : RecordingText.isRecording(url) ? RecordingText.failureReason : nil
                 )
-                return
+                return false
             }
             appendAttachment(named: name, text: text, source: url)
+            return true
         }
     }
 
@@ -2532,10 +2565,7 @@ struct ChatView: View {
     /// Pictures are left out; reading each one's text would take minutes.
     private func attachFolder(at url: URL) {
         let name = url.lastPathComponent
-        readingAttachmentName = name
-        isInputFocused = true
-        Task { @MainActor in
-            defer { if readingAttachmentName == name { readingAttachmentName = nil } }
+        read(name) {
             let found = await Task.detached(priority: .userInitiated) {
                 DocumentImporter.collectSupportedFiles(from: [url]).filter {
                     UTType(filenameExtension: $0.pathExtension)?.conforms(to: .image) != true
@@ -2543,10 +2573,11 @@ struct ChatView: View {
             }.value
             var files: [(path: String, text: String)] = []
             var characters = 0
-            var read = 0
+            var tried = 0
             for file in found.prefix(ComposerAttachment.folderFileLimit) {
+                if Task.isCancelled { return false }
                 guard characters < ComposerAttachment.characterLimit else { break }
-                read += 1
+                tried += 1
                 guard let text = await DocumentImporter.extractTextInBackground(from: file)?
                     .trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { continue }
                 files.append((ComposerAttachment.relativePath(of: file, in: url), text))
@@ -2554,27 +2585,31 @@ struct ChatView: View {
             }
             guard !files.isEmpty else {
                 ChatAttachmentFailure.show(fileName: name, reason: "There's nothing in it LocalMind can read. It reads documents, emails, subtitles, notebooks, code and plain-text files; pictures in a folder are left out.")
-                return
+                return false
             }
+            if Task.isCancelled { return false }
             pendingAttachments = ComposerAttachment.adding(
-                .folder(named: name, files: files, skipped: found.count - read, source: url),
+                .folder(named: name, files: files, skipped: found.count - tried, source: url),
                 to: pendingAttachments
             )
+            return true
         }
     }
 
     /// Downloads a dropped web link and attaches the page's readable text.
     private func attachWebPage(_ url: URL) {
         let name = url.host ?? url.absoluteString
-        readingAttachmentName = name
-        isInputFocused = true
-        Task { @MainActor in
-            defer { if readingAttachmentName == name { readingAttachmentName = nil } }
+        read(name) {
             do {
                 let page = try await WebPageImporter.fetch(url)
+                if Task.isCancelled { return false }
                 appendAttachment(named: page.name, text: page.text, source: url)
+                return true
             } catch {
-                ChatAttachmentFailure.show(fileName: url.absoluteString, reason: error.localizedDescription)
+                if !Task.isCancelled {
+                    ChatAttachmentFailure.show(fileName: url.absoluteString, reason: error.localizedDescription)
+                }
+                return false
             }
         }
     }
@@ -2602,10 +2637,7 @@ struct ChatView: View {
         guard let source = attachment.source else { return }
         pendingAttachments.removeAll { $0.id == attachment.id }
         let name = attachment.name
-        readingAttachmentName = name
-        isInputFocused = true
-        Task { @MainActor in
-            defer { if readingAttachmentName == name { readingAttachmentName = nil } }
+        read(name, isRecording: RecordingText.isRecording(source), isForKnowledgeBase: true) {
             var added = false
             if source.hasDirectoryPath || (try? source.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
                 let files = await Task.detached(priority: .userInitiated) {
@@ -2615,6 +2647,7 @@ struct ChatView: View {
                 // other.
                 let folderName = source.lastPathComponent
                 for file in files {
+                    if Task.isCancelled { break }
                     let documentName = folderName + "/" + ComposerAttachment.relativePath(of: file, in: source)
                     if let text = await DocumentImporter.extractTextInBackground(from: file),
                        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -2642,6 +2675,7 @@ struct ChatView: View {
                     headline: "“\(name)” couldn't be added to the knowledge base"
                 )
             }
+            return added
         }
     }
 }

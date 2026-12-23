@@ -160,6 +160,8 @@ class Handler(BaseHTTPRequestHandler):
         reply = REPLY
         if last.get("content") == "Did you think?":
             reply = "Not this time." if body.get("reasoning_effort") == "none" else "I thought it over."
+        if "BLUE PARROT" in str(last.get("content")).upper():
+            reply = "The scan came along."
         if results:
             said = str(results[-1].get("content"))
             reply = "The shop says: " + said[max(said.find("sent to"), 0):].split("\n")[0]

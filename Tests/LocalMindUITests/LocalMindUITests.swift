@@ -9,6 +9,7 @@
 //
 
 import AppKit
+import PDFKit
 import XCTest
 
 final class LocalMindUITests: XCTestCase {
@@ -616,5 +617,77 @@ final class LocalMindUITests: XCTestCase {
         shot.lifetime = .keepAlways
         add(shot)
         ask(expecting: "Not this time.")
+    }
+
+    /// A scan of `pages` pages, which takes a while to read: each page is a
+    /// picture of its words.
+    private func scan(pages: Int) throws -> URL {
+        let size = NSSize(width: 1240, height: 1754)
+        let document = PDFDocument()
+        for number in 1...pages {
+            let picture = NSImage(size: size, flipped: true) { bounds in
+                NSColor.white.setFill()
+                bounds.fill()
+                let text = "BLUE PARROT\nPage \(number)\n" + String(repeating: "The parrot sat in the tree and said nothing at all. ", count: 40)
+                (text as NSString).draw(
+                    in: bounds.insetBy(dx: 90, dy: 90),
+                    withAttributes: [.font: NSFont.systemFont(ofSize: 32), .foregroundColor: NSColor.black]
+                )
+                return true
+            }
+            document.insert(try XCTUnwrap(PDFPage(image: picture)), at: number - 1)
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("scan.pdf")
+        XCTAssertTrue(document.write(to: url), "the scan should be saved")
+        return url
+    }
+
+    /// A question sent while its file is still being read waits for it. It
+    /// went without the file.
+    @MainActor
+    func testAQuestionWaitsForItsFile() throws {
+        guard ProcessInfo.processInfo.environment["LOCALMIND_FAKE_MODEL"] == "1" else {
+            throw XCTSkip("Needs scripts/fake-model-server.py running; CI starts it")
+        }
+        let file = try scan(pages: 40)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let app = launchApp(settings: [
+            "-preferredBackend", "OpenAI Compatible",
+            "-openAIServerURL", "http://localhost:1234",
+        ])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        let field = app.textFields["Message LocalMind..."].firstMatch
+        field.click()
+        field.typeText("x")
+        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: app.buttons["Send"].firstMatch)
+        waitForExpectations(timeout: 20) // the server is found
+        app.typeKey(.delete, modifierFlags: [])
+
+        guard let bundle = appBundle else { return XCTFail("the app should be running") }
+        open(file, with: bundle)
+        let callOff = app.buttons["Don’t attach scan.pdf"].firstMatch
+        guard callOff.waitForExistence(timeout: 15) else {
+            print("UI tree without the file being read:\n\(app.debugDescription)")
+            return XCTFail("the file should be shown being read")
+        }
+        field.click()
+        field.typeText("Who is it?\r")
+        let note = app.staticTexts["Your message goes as soon as that’s done."].firstMatch
+        XCTAssertTrue(note.waitForExistence(timeout: 5), "the message should wait for the file")
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "Tool reading"
+        shot.lifetime = .keepAlways
+        add(shot)
+
+        let reply = "The scan came along."
+        let answer = app.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", reply, reply)).firstMatch
+        guard answer.waitForExistence(timeout: 90) else {
+            print("UI tree without the answer:\n\(app.debugDescription)")
+            return XCTFail("the question should go with the file once it's read")
+        }
+        XCTAssertFalse(note.exists)
+        XCTAssertFalse(callOff.exists)
     }
 }

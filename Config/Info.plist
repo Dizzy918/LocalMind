@@ -33,6 +33,8 @@
 				<string>public.text</string>
 				<string>public.rtf</string>
 				<string>public.image</string>
+				<string>public.audio</string>
+				<string>public.movie</string>
 				<string>public.email-message</string>
 				<string>com.apple.webarchive</string>
 				<string>com.microsoft.word.doc</string>
