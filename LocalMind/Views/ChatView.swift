@@ -1161,6 +1161,7 @@ struct ChatView: View {
                 // of these come in one pass, where what was just set still
                 // reads as before. The arrow stayed up at the very end.
                 withAnimation(AppTheme.Animations.quick) { isFollowingLatest = follows }
+                if follows { keepAtLatest(proxy: proxy) }
             }
             .overlay(alignment: .bottom) {
                 if !isFollowingLatest {
@@ -1988,6 +1989,22 @@ struct ChatView: View {
         }
     }
 
+    /// Diagrams drawn in place of their code can make the end of a chat much
+    /// taller all at once, which left the view somewhere in the answer.
+    private func keepAtLatest(proxy: ScrollViewProxy) {
+        guard !isStreaming, !isChatSearching, !lastSpot.isSettling,
+              let spot = lastSpot.value, spot.fromBottom >= ChatScrollSpot.nearBottom else { return }
+        lastSpot.isSettling = true
+        Task {
+            defer { lastSpot.isSettling = false }
+            for pause in [50, 150, 300] {
+                try? await Task.sleep(for: .milliseconds(pause))
+                guard isFollowingLatest, !isStreaming, !isChatSearching else { return }
+                if (lastSpot.value?.fromBottom ?? 0) >= ChatScrollSpot.nearBottom { scrollToBottom(proxy: proxy) }
+            }
+        }
+    }
+
     /// Goes there in one step. Animated, the scroll could chase its own tail:
     /// the list only guesses the height of messages it hasn't drawn, and from
     /// further up the chat each frame of the animation changed the guess, back
@@ -2127,25 +2144,23 @@ struct ChatView: View {
 
         savePanel.begin { response in
             guard response == .OK, let url = savePanel.url else { return }
-            if format == .pdf {
-                self.exportPDF(to: url)
-            } else if format == .word {
+            Task {
                 do {
-                    try WordDocument.chat(title: conversation.title, messages: conversation.messages, paper: NSPrintInfo.shared.paperSize)
-                        .write(to: url, options: .atomic)
-                } catch {
-                    ChatExportFailure.show(error)
-                }
-            } else {
-                let content: String
-                switch format {
-                case .markdown: content = self.renderMarkdown()
-                case .json: content = self.renderJSON()
-                case .plainText: content = self.renderPlainText()
-                case .html: content = self.renderHTML()
-                case .pdf, .word: return
-                }
-                do {
+                    let content: String
+                    switch format {
+                    case .pdf:
+                        PDFExportCoordinator.export(html: await renderHTML(), to: url)
+                        return
+                    case .word:
+                        let messages = await DiagramRenderer.shared.withPictures(conversation.messages)
+                        try WordDocument.chat(title: conversation.title, messages: messages, paper: NSPrintInfo.shared.paperSize)
+                            .write(to: url, options: .atomic)
+                        return
+                    case .markdown: content = renderMarkdown()
+                    case .json: content = renderJSON()
+                    case .plainText: content = renderPlainText()
+                    case .html: content = await renderHTML()
+                    }
                     try content.write(to: url, atomically: true, encoding: .utf8)
                 } catch {
                     ChatExportFailure.show(error)
@@ -2154,16 +2169,12 @@ struct ChatView: View {
         }
     }
 
-    private func exportPDF(to url: URL) {
-        PDFExportCoordinator.export(html: renderHTML(), to: url)
-    }
-
     private func printChat() {
         guard !conversation.messages.isEmpty else {
             NSSound.beep()
             return
         }
-        PDFExportCoordinator.printChat(html: renderHTML(), title: conversation.title)
+        Task { PDFExportCoordinator.printChat(html: await renderHTML(), title: conversation.title) }
     }
 
     private func renderMarkdown() -> String {
@@ -2185,10 +2196,9 @@ struct ChatView: View {
         return json
     }
 
-    private func renderHTML() -> String {
-        ConversationExport.htmlPage(
-            title: conversation.title, body: ConversationExport.htmlBody(messages: conversation.messages)
-        )
+    private func renderHTML() async -> String {
+        let messages = await DiagramRenderer.shared.withPictures(conversation.messages)
+        return ConversationExport.htmlPage(title: conversation.title, body: ConversationExport.htmlBody(messages: messages))
     }
 
     // MARK: - Draft Recovery
@@ -3041,6 +3051,8 @@ enum PendingChatFind {
 /// The chat's newest `ChatScrollSpot`, kept without redrawing the chat for it.
 private final class LastScrollSpot {
     var value: ChatScrollSpot?
+    /// Whether the chat is being taken back to its end.
+    var isSettling = false
 }
 
 /// Where the chat is scrolled to, for telling a reader's scroll from the

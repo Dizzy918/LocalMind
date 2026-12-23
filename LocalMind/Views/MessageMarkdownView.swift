@@ -1012,6 +1012,32 @@ struct AttachmentBlockView: View {
     }
 }
 
+/// A diagram in an answer, no larger than it was drawn.
+private struct DiagramPicture: View {
+    let diagram: Diagram
+
+    var body: some View {
+        Image(nsImage: diagram.image)
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+            .frame(maxWidth: diagram.image.size.width, maxHeight: min(diagram.image.size.height, 640))
+            .accessibilityLabel("Diagram")
+            .accessibilityHint("Show Code has its text")
+            .contextMenu { PictureActions(data: diagram.png, image: diagram.image, name: "Diagram") }
+            .onTapGesture(count: 2) { PictureActions.open(diagram.png, name: "Diagram") }
+            .help("Double-click to open it larger")
+            .padding(AppTheme.Spacing.md)
+            .frame(maxWidth: .infinity)
+            .background(Self.paper)
+    }
+
+    /// The colour it's drawn on.
+    private static let paper = Color(nsColor: NSColor(name: nil) {
+        $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            ? NSColor(srgbRed: 28 / 255, green: 28 / 255, blue: 30 / 255, alpha: 1) : .white
+    })
+}
+
 struct CodeBlockView: View {
     let language: String
     let code: String
@@ -1022,6 +1048,10 @@ struct CodeBlockView: View {
     @State private var didCopy = false
     @State private var isHovering = false
     @State private var isHoveringSave = false
+    /// A diagram, once it's drawn; its code shows until then.
+    @State private var diagram: Diagram?
+    @State private var showsCode = false
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.messageTextSize) private var textSize
     @Environment(\.isTextArriving) private var isTextArriving
     @Environment(\.revealedText) private var revealedText
@@ -1046,6 +1076,15 @@ struct CodeBlockView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
+                if currentDiagram != nil, !hasFoundWords {
+                    Button { showsCode.toggle() } label: {
+                        Label(showsCode ? "Show Diagram" : "Show Code", systemImage: showsCode ? "point.3.connected.trianglepath.dotted" : "curlybraces")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .padding(4)
+                    }
+                    .buttonStyle(.roomy)
+                }
                 if !isTextArriving, PageText.isPage(code, language: language) {
                     Button { PagePreviewWindow.show(code, files: pageFiles()) } label: {
                         Label("Preview", systemImage: "eye")
@@ -1085,15 +1124,11 @@ struct CodeBlockView: View {
             .padding(.vertical, AppTheme.Spacing.sm)
             .background(AppTheme.Colors.codeHeader)
 
-            Text(shownCode)
-                .font(.system(size: MessageTextSize.scaled(12, to: textSize), design: .monospaced))
-                .foregroundStyle(AppTheme.Colors.textPrimary)
-                // Every line of it: a two-line block could show only the
-                // first, ending in "…".
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(AppTheme.Spacing.md)
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            if let currentDiagram, !showsCode, !hasFoundWords {
+                DiagramPicture(diagram: currentDiagram)
+            } else {
+                codeText
+            }
         }
         .background(AppTheme.Colors.codeBackground)
         .cornerRadius(AppTheme.Dimensions.cornerRadiusSmall)
@@ -1101,6 +1136,46 @@ struct CodeBlockView: View {
             RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusSmall)
                 .stroke(AppTheme.Colors.border, lineWidth: 1)
         )
+        .task(id: diagramToDraw) {
+            guard let wanted = diagramToDraw else { return }
+            let drawn = await DiagramRenderer.shared.diagram(of: wanted.code, dark: wanted.dark)
+            if !Task.isCancelled { diagram = drawn }
+        }
+    }
+
+    private struct DiagramToDraw: Equatable {
+        let code: String
+        let dark: Bool
+    }
+
+    private var diagramToDraw: DiagramToDraw? {
+        guard !isTextArriving, DiagramText.isDiagram(code, language: language) else { return nil }
+        return DiagramToDraw(code: code, dark: colorScheme == .dark)
+    }
+
+    /// One drawn before is there at once, so a chat scrolled back to doesn't
+    /// jump from code to picture.
+    private var currentDiagram: Diagram? {
+        guard let wanted = diagramToDraw else { return nil }
+        return DiagramRenderer.shared.drawn(wanted.code, dark: wanted.dark) ?? diagram
+    }
+
+    /// Whether Find is on words in the code, which a picture can't mark.
+    private var hasFoundWords: Bool {
+        guard let term = revealedText?.trimmingCharacters(in: .whitespacesAndNewlines), !term.isEmpty else { return false }
+        return code.localizedStandardContains(term)
+    }
+
+    private var codeText: some View {
+        Text(shownCode)
+            .font(.system(size: MessageTextSize.scaled(12, to: textSize), design: .monospaced))
+            .foregroundStyle(AppTheme.Colors.textPrimary)
+            // Every line of it: a two-line block could show only the
+            // first, ending in "…".
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(AppTheme.Spacing.md)
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// Colouring a long block isn't free, and it was redone each time the

@@ -68,6 +68,7 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **Knowledge Collections** — group documents into named sets and point each agent at just the collections it needs; rename, merge or remove them from the Collections menu
 - **Watched Folders** — point the knowledge base at a folder and its files are indexed and kept in sync automatically as they change on disk
 - **Rich Answers** — headings, lists, tables, quotes and syntax-highlighted code blocks render as formatted text in chats, the quick panel and exports
+- **Diagrams** — Mermaid flowcharts, sequence diagrams, charts and mind maps are drawn in the chat, on your Mac; double-click one to open it larger, or copy or save it
 - **Page Preview** — HTML pages and SVG drawings a model writes open running in a window of their own, kept offline unless you let them load things
 - **Per-Message Stats** — every answer shows the model, tokens/sec, and generation time
 - **Agent Import/Export** — share agent packs as JSON files (Settings → Agents)
@@ -143,7 +144,7 @@ xcodebuild -project LocalMind.xcodeproj -scheme LocalMind -configuration Debug -
 
 `xcodebuild` builds but doesn't launch the app — open the resulting `LocalMind.app` from `~/Library/Developer/Xcode/DerivedData/`, or just use Option A to build and run from Xcode.
 
-The one external dependency is [Sparkle](https://sparkle-project.org), for software updates; Xcode fetches it on the first build. Everything else uses Apple's frameworks.
+The one external dependency is [Sparkle](https://sparkle-project.org), for software updates; Xcode fetches it on the first build. [Mermaid](https://mermaid.js.org), which draws diagrams, is included as one file in `LocalMind/Resources`. Everything else uses Apple's frameworks.
 
 ### 3. Set up an AI backend
 

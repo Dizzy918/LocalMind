@@ -8,6 +8,7 @@
 import SwiftUI
 #if canImport(AppKit)
 import AppKit
+import CryptoKit
 #endif
 
 // MARK: - Glass Card
@@ -832,24 +833,35 @@ struct PictureRow: View {
                         .frame(width: image.size.width * scale, height: image.size.height * scale)
                         .clipShape(RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusSmall))
                         .accessibilityLabel(images.count == 1 ? label : "\(label), \(index + 1) of \(images.count)")
-                        .contextMenu { pictureActions(data, image) }
-                        .onTapGesture(count: 2) { open(data) }
+                        .contextMenu { PictureActions(data: data, image: image) }
+                        .onTapGesture(count: 2) { PictureActions.open(data) }
                         .help("Double-click to open it larger")
                 }
             }
         }
     }
 
-    @ViewBuilder
-    private func pictureActions(_ data: Data, _ image: NSImage) -> some View {
-        Button("Open") { open(data) }
+    static func fileExtension(of data: Data) -> String {
+        let type = ModelImage.mimeType(of: data).dropFirst("image/".count)
+        return type == "jpeg" ? "jpg" : String(type)
+    }
+}
+
+/// What a picture's right-click menu offers.
+struct PictureActions: View {
+    let data: Data
+    let image: NSImage
+    var name = "Picture"
+
+    var body: some View {
+        Button("Open") { Self.open(data, name: name) }
         Button("Copy Image") {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.writeObjects([image])
         }
         Button("Save As…") {
             let panel = NSSavePanel()
-            panel.nameFieldStringValue = "Picture.\(Self.fileExtension(of: data))"
+            panel.nameFieldStringValue = "\(name).\(PictureRow.fileExtension(of: data))"
             guard panel.runModal() == .OK, let url = panel.url else { return }
             do { try data.write(to: url) } catch { NSAlert(error: error).runModal() }
         }
@@ -857,16 +869,13 @@ struct PictureRow: View {
 
     /// In Preview, or whatever opens pictures: at 300 points across, a
     /// screenshot's text can't be read.
-    private func open(_ data: Data) {
+    static func open(_ data: Data, name: String = "Picture") {
+        // The same picture opens the same file again.
+        let mark = String(SHA256.hash(data: data).description.suffix(8))
         let file = FileManager.default.temporaryDirectory
-            .appendingPathComponent("Picture \(id.uuidString.prefix(8))-\(data.count).\(Self.fileExtension(of: data))")
+            .appendingPathComponent("\(name) \(mark).\(PictureRow.fileExtension(of: data))")
         guard (try? data.write(to: file)) != nil else { return }
         NSWorkspace.shared.open(file)
-    }
-
-    static func fileExtension(of data: Data) -> String {
-        let type = ModelImage.mimeType(of: data).dropFirst("image/".count)
-        return type == "jpeg" ? "jpg" : String(type)
     }
 }
 

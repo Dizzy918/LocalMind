@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Mermaid diagrams in answers are drawn: flowcharts, sequence diagrams, pie charts, timelines, mind maps and more, in light and dark. Double-click one to open it larger, right-click to copy or save it, and Show Code has its text. PDF, Word, HTML exports and printouts have them as pictures. They were shown as code. It’s done on your Mac, without the internet.
 - Settings → General → **Find chats with Spotlight** puts your chats among Spotlight’s results; a click opens the chat. Off until you turn it on.
 - A pipeline or agent team that finishes while you’re in another app sends a notification, as a chat’s answer does.
 - Your Documents: with a filter on, “All 12 found” moves those documents to a collection, or removes them, together.

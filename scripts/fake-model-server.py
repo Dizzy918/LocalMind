@@ -101,6 +101,39 @@ document.querySelector("h1").insertAdjacentHTML("afterend", "<p>Script ran</p>")
 """
 
 
+# For "Draw me a diagram": a label with brackets, which Mermaid only takes in
+# quotes, and other kinds.
+DIAGRAM_REPLY = """Here it is:
+
+```mermaid
+flowchart TD
+    A[User (browser)] --> B{Signed in?}
+    B -->|Yes| C[Show the page]
+    B -->|No| D[Ask to sign in]
+    D --> B
+```
+
+And who talks to whom:
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant S as Server
+    U->>S: Asks for the page
+    S-->>U: Sends it
+```
+
+```mermaid
+pie title Time spent
+    "Writing" : 45
+    "Reading" : 30
+    "Tea" : 25
+```
+
+That is all.
+"""
+
+
 def label_picture(width=240, height=120):
     """A PNG with a few stripes, as if of a parcel's label."""
     row = b"".join(b"\x20\x20\x20" if (x // 6) % 3 == 0 and 20 < x < width - 20 else b"\xf4\xe3\xc1" for x in range(width))
@@ -223,6 +256,8 @@ class Handler(BaseHTTPRequestHandler):
         reply = REPLY
         if last.get("content") == "Make me a page":
             reply = PAGE_REPLY
+        if last.get("content") == "Draw me a diagram":
+            reply = DIAGRAM_REPLY
         if last.get("content") == "Did you think?":
             reply = "Not this time." if body.get("reasoning_effort") == "none" else "I thought it over."
         if "BLUE PARROT" in str(last.get("content")).upper():

@@ -66,7 +66,8 @@ nonisolated extension WordDocument {
     /// As JPEG: Word doesn't read the HEIC and WebP a chat may hold.
     private static func picture(_ data: Data) -> Picture? {
         guard let jpeg = ModelImage.jpegData(from: data), let image = NSBitmapImageRep(data: jpeg) else { return nil }
-        return Picture(jpeg: jpeg, width: image.pixelsWide, height: image.pixelsHigh)
+        let scale = DiagramText.dotsPerPoint(png: data)
+        return Picture(jpeg: jpeg, width: Int(Double(image.pixelsWide) / scale), height: Int(Double(image.pixelsHigh) / scale))
     }
 }
 
@@ -99,14 +100,18 @@ struct SaveAnswerMenu: View {
         panel.nameFieldStringValue = "\(ConversationExport.fileName(for: title)).\(ext)"
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
-            do {
-                switch ext {
-                case "docx": try WordDocument.answer(message, paper: NSPrintInfo.shared.paperSize).write(to: url, options: .atomic)
-                case "pdf": PDFExportCoordinator.export(html: Self.page(for: message, title: title), to: url)
-                default: try text.write(to: url, atomically: true, encoding: .utf8)
+            Task {
+                do {
+                    guard ext != "md" else { return try text.write(to: url, atomically: true, encoding: .utf8) }
+                    let drawn = await DiagramRenderer.shared.withPictures([message]).first ?? message
+                    if ext == "docx" {
+                        try WordDocument.answer(drawn, paper: NSPrintInfo.shared.paperSize).write(to: url, options: .atomic)
+                    } else {
+                        PDFExportCoordinator.export(html: Self.page(for: drawn, title: title), to: url)
+                    }
+                } catch {
+                    ChatExportFailure.show(error)
                 }
-            } catch {
-                ChatExportFailure.show(error)
             }
         }
     }

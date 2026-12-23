@@ -11,6 +11,15 @@ import Foundation
 
 nonisolated enum MarkdownHTML {
 
+    /// Set for a picture with more dots than points, such as a diagram.
+    private static func width(of source: String) -> String {
+        guard source.hasPrefix("data:image/png;base64,"),
+              let start = Data(base64Encoded: String(source.dropFirst(22).prefix(4000))),
+              let pixels = DiagramText.pixelsWide(png: start) else { return "" }
+        let scale = DiagramText.dotsPerPoint(png: start)
+        return scale == 1 ? "" : " width=\"\(Int((Double(pixels) / scale).rounded()))\""
+    }
+
     static func html(from markdown: String) -> String {
         MessageMarkdownView.parse(markdown).map(html(for:)).joined(separator: "\n")
     }
@@ -24,7 +33,7 @@ nonisolated enum MarkdownHTML {
             return "<pre\(label)><code>\(highlighted(code, language: language))</code></pre>"
         case .image(let source, let description):
             if source.lowercased().hasPrefix("data:image/") {
-                return "<p><img src=\"\(escape(source))\" alt=\"\(escape(description))\"></p>"
+                return "<p><img src=\"\(escape(source))\" alt=\"\(escape(description))\"\(width(of: source))></p>"
             }
             // Linked rather than loaded: the PDF renderer would fetch it,
             // the same leak the chat view guards against.

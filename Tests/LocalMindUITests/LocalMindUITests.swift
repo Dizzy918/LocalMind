@@ -1214,4 +1214,31 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertTrue(typed.waitForExistence(timeout: 5), "what's typed should land in the message box")
         XCTAssertEqual(typed.value as? String, "and in spring")
     }
+
+    /// A Mermaid diagram was shown as its code.
+    @MainActor
+    func testADiagramIsDrawn() throws {
+        guard ProcessInfo.processInfo.environment["LOCALMIND_FAKE_MODEL"] == "1" else {
+            throw XCTSkip("Needs scripts/fake-model-server.py running; CI starts it")
+        }
+        let app = launchApp(settings: [
+            "-preferredBackend", "OpenAI Compatible",
+            "-openAIServerURL", "http://localhost:1234",
+        ])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        let field = app.textFields["Message LocalMind..."].firstMatch
+        field.click()
+        field.typeText("Draw me a diagram")
+        let send = app.buttons["Send"].firstMatch
+        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: send)
+        waitForExpectations(timeout: 20)
+        send.click()
+        XCTAssertTrue(app.images["Diagram"].firstMatch.waitForExistence(timeout: 30), "the diagram should be drawn")
+        let showCode = app.buttons["Show Code"].firstMatch
+        XCTAssertTrue(showCode.waitForExistence(timeout: 5))
+        showCode.click()
+        XCTAssertTrue(app.buttons["Show Diagram"].firstMatch.waitForExistence(timeout: 5))
+    }
 }
