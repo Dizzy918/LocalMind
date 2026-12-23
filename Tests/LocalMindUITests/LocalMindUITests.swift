@@ -667,7 +667,7 @@ final class LocalMindUITests: XCTestCase {
 
         guard let bundle = appBundle else { return XCTFail("the app should be running") }
         open(file, with: bundle)
-        let callOff = app.buttons["Don’t attach scan.pdf"].firstMatch
+        let callOff = app.buttons["Stop reading scan.pdf"].firstMatch
         guard callOff.waitForExistence(timeout: 15) else {
             print("UI tree without the file being read:\n\(app.debugDescription)")
             return XCTFail("the file should be shown being read")

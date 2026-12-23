@@ -148,7 +148,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
-- A question sent while its file was still being read went without the file. It now waits for it, and says so; × beside the file’s name calls it off. Several files being read each show, and a recording says “Listening”.
+- A question sent while its file was still being read went without the file. It now waits for it, and says so; × beside the file’s name calls it off. Several files being read each show, and a recording says “Listening”. Reading also goes on while you look at another chat; it was thrown away.
 - With your documents or remembered chats on, a follow-up question in a long chat is answered sooner: what was found for it no longer goes before the whole chat, which made the model read all of it again each time.
 - Voice Mode answers sooner and as you would in a conversation: a thinking model no longer thinks first, unless the chat is set to, and answers are short instead of lists and tables read out loud.
 - Naming a chat, summaries and other short background answers no longer wait for a thinking model to think in LM Studio either.

@@ -47,9 +47,7 @@ struct ChatView: View {
     @State private var isTargetedByDrop = false
     @State private var isProcessingImage = false
     /// Dropped or picked documents being read into the message.
-    @State private var readings: [AttachmentReading] = []
-    /// The message was sent while its files were still being read.
-    @State private var sendsWhenRead = false
+    private var readings: AttachmentReadings { .of(conversation.id) }
     
     // Prompt History state (0 means current empty input, 1 means last sent message, etc.)
     @State private var historyOffset: Int = 0
@@ -219,7 +217,7 @@ struct ChatView: View {
                     provider.loadObject(ofClass: NSImage.self) { image, _ in
                         let nsImage = image as? NSImage
                         Task { @MainActor in
-                            if let nsImage { attachPicture(nsImage) } else { sendsWhenRead = false }
+                            if let nsImage { attachPicture(nsImage) } else { readings.sendsWhenRead = false }
                             self.isProcessingImage = false
                             sendIfWaiting()
                         }
@@ -276,10 +274,6 @@ struct ChatView: View {
             if let mcp = aiManager.mcpService {
                 mcp.approvalPresenters = max(0, mcp.approvalPresenters - 1)
             }
-            // Nowhere for them to go. What's on its way to the knowledge base
-            // still gets there.
-            for reading in readings where !reading.isForKnowledgeBase { reading.task.cancel() }
-            sendsWhenRead = false
             saveDraftNow()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
@@ -1401,7 +1395,7 @@ struct ChatView: View {
                         .padding(.top, AppTheme.Spacing.md)
                 }
                 // Attachment preview inside the pill
-                AttachmentReadingRow(readings: readings, isMessageWaiting: sendsWhenRead, callOff: callOff)
+                AttachmentReadingRow(readings: readings, settle: settleReadings)
                 if isProcessingImage {
                     HStack(spacing: AppTheme.Spacing.sm) {
                         ProgressView().controlSize(.small)
@@ -1753,11 +1747,11 @@ struct ChatView: View {
     private func sendMessage() {
         guard canSend || canSendNext else { return }
         // It went without the file, which then turned up in the next one.
-        guard readings.isEmpty, !isProcessingImage else {
-            sendsWhenRead = true
+        guard readings.waiting.isEmpty, !isProcessingImage else {
+            readings.sendsWhenRead = true
             return
         }
-        sendsWhenRead = false
+        readings.sendsWhenRead = false
 
         // Stop dictation gracefully if user sends while still speaking
         voiceManager.stopRecording()
@@ -2491,34 +2485,24 @@ struct ChatView: View {
         hasTooManyPictures = false
     }
 
-    /// Does `work`, which reads something for the message, with a row to show
-    /// for it. `work` says whether it came through; if not, a message that was
-    /// waiting for it stays in the box.
-    private func read(_ name: String, isRecording: Bool = false, isForKnowledgeBase: Bool = false, _ work: @escaping @MainActor () async -> Bool) {
+    private func read(_ name: String, isRecording: Bool = false, _ work: @escaping @MainActor () async -> Bool) {
         isInputFocused = true
-        let id = UUID()
-        let task = Task { @MainActor in
-            let cameThrough = await work()
-            // Called off meanwhile, or the chat was left.
-            guard let index = readings.firstIndex(where: { $0.id == id }) else { return }
-            readings.remove(at: index)
-            if !cameThrough { sendsWhenRead = false }
-            sendIfWaiting()
-        }
-        readings.append(AttachmentReading(
-            id: id, name: name, isRecording: isRecording, isForKnowledgeBase: isForKnowledgeBase, task: task
-        ))
+        readings.read(name, isRecording: isRecording, work)
     }
 
-    private func callOff(_ reading: AttachmentReading) {
-        reading.task.cancel()
-        readings.removeAll { $0.id == reading.id }
-        sendsWhenRead = false
+    /// Puts what has been read with the message, and sends it if it was
+    /// waiting for that.
+    private func settleReadings() {
+        for attachment in readings.takeArrived() {
+            pendingAttachments = ComposerAttachment.adding(attachment, to: pendingAttachments)
+        }
+        sendIfWaiting()
     }
 
     /// Sends the message that was waiting for its files, once all are there.
     private func sendIfWaiting() {
-        guard sendsWhenRead, readings.isEmpty, !isProcessingImage else { return }
+        guard readings.sendsWhenRead, readings.waiting.isEmpty, !isProcessingImage else { return }
+        readings.sendsWhenRead = false
         sendMessage()
     }
 
@@ -2588,10 +2572,7 @@ struct ChatView: View {
                 return false
             }
             if Task.isCancelled { return false }
-            pendingAttachments = ComposerAttachment.adding(
-                .folder(named: name, files: files, skipped: found.count - tried, source: url),
-                to: pendingAttachments
-            )
+            readings.add(.folder(named: name, files: files, skipped: found.count - tried, source: url))
             return true
         }
     }
@@ -2622,12 +2603,9 @@ struct ChatView: View {
         isInputFocused = true
     }
 
-    /// Puts an attachment's text with the message being written, as a chip.
+    /// An attachment's text, to go with the message being written as a chip.
     private func appendAttachment(named name: String, text: String, source: URL? = nil) {
-        pendingAttachments = ComposerAttachment.adding(
-            ComposerAttachment(name: name, fullText: text, source: source),
-            to: pendingAttachments
-        )
+        readings.add(ComposerAttachment(name: name, fullText: text, source: source))
     }
 
     /// Puts a chip's file or page, all of it, into the knowledge base and
@@ -2637,7 +2615,7 @@ struct ChatView: View {
         guard let source = attachment.source else { return }
         pendingAttachments.removeAll { $0.id == attachment.id }
         let name = attachment.name
-        read(name, isRecording: RecordingText.isRecording(source), isForKnowledgeBase: true) {
+        read(name, isRecording: RecordingText.isRecording(source)) {
             var added = false
             if source.hasDirectoryPath || (try? source.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
                 let files = await Task.detached(priority: .userInitiated) {
@@ -2668,7 +2646,7 @@ struct ChatView: View {
             if added {
                 useKnowledgeBase = true
             } else {
-                pendingAttachments.append(attachment)
+                readings.add(attachment)
                 ChatAttachmentFailure.show(
                     fileName: name,
                     reason: "The embedding model may not be available right now, or the file or page can't be read any more. It's still attached to your message.",
