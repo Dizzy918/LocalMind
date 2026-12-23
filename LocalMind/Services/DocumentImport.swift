@@ -145,11 +145,16 @@ final class DocumentImport {
             return "Nothing LocalMind can read in that selection — it takes documents (PDF, Word, PowerPoint, Excel, EPUB, web pages, emails, subtitles, notebooks, text), images and code."
         }
         var failures: [String] = []
+        var unread: [String: Date] = [:]
         var wordlessPictures = 0
         for (index, (url, name)) in files.enumerated() {
             if isStopping { break }
             progress = (index + 1, files.count)
             fileProgress = nil
+            if store.hasSyncedFile(url, in: batch.collection) {
+                batch.onAdded?()
+                continue
+            }
             // Before it's read: a change made meanwhile is then noticed.
             let modified = DocumentImporter.modified(url.path)
             let reading = Task {
@@ -166,6 +171,7 @@ final class DocumentImport {
             // were listed as ones that "couldn't be indexed".
             if text?.contains(where: { !$0.isWhitespace }) != true, files.count > 1, Self.isPicture(url) {
                 wordlessPictures += 1
+                unread[url.path] = modified
                 continue
             }
             guard let text,
@@ -173,12 +179,21 @@ final class DocumentImport {
                   await store.addDocument(name: name, text: text, collection: batch.collection, fileModifiedAt: modified, addedFrom: url.path) > 0 else {
                 failures.append(DocumentImporter.isTooLargeToRead(url) ? "\(name) (over 50 MB)"
                     : DocumentImporter.isPasswordProtected(url) ? "\(name) (needs a password)" : name)
+                // Not one that was read but couldn't be indexed just now.
+                if text?.contains(where: { !$0.isWhitespace }) != true { unread[url.path] = modified }
                 continue
             }
             batch.onAdded?()
             // A project or agent uses its files whatever the switch says;
             // the other chats needn't start to.
             if batch.owner == nil { Self.useDocumentsInChats() }
+        }
+        // A project's folder is followed from here on. Not one that was
+        // stopped: that would add the rest of it after all.
+        if !isStopping, let collection = batch.collection {
+            for folder in urls where folder.hasDirectoryPath || (try? folder.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+                await store.keepInStep(folder, with: collection, unread: unread)
+            }
         }
         var problems: [String] = []
         if wordlessPictures > 0 {

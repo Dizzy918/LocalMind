@@ -172,7 +172,7 @@ struct AgentSettingsView: View {
             if let files = agent.ownCollection(in: dataStore) {
                 Button("Delete with Its Files", role: .destructive) {
                     dataStore.deleteAgent(agent)
-                    KnowledgeBaseStore.shared.dissolveCollection(files, deletingDocuments: true)
+                    KnowledgeBaseStore.shared.dissolveCollection(files, deletingDocuments: true, stoppingFolders: true)
                 }
             }
         } message: { _ in

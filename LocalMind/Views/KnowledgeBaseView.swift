@@ -258,6 +258,13 @@ struct KnowledgeBaseView: View {
                     Text(URL(fileURLWithPath: folder).lastPathComponent)
                         .font(AppTheme.Typography.captionSecondary)
                         .help(folder)
+                    let collection = store.collection(ofFolder: folder)
+                    if let collection, collection != URL(fileURLWithPath: folder).lastPathComponent {
+                        Text("in \(collection)")
+                            .font(AppTheme.Typography.captionSecondary)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                     let leftOut = store.excludedFileCount(inFolder: folder)
                     if leftOut > 0 {
                         Button("\(leftOut) left out") {

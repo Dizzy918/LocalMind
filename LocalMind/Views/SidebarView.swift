@@ -558,7 +558,7 @@ struct SidebarView: View {
                 if let files = project.ownCollection(in: dataStore) {
                     Button("Delete Project and Its Files", role: .destructive) {
                         delete(project)
-                        KnowledgeBaseStore.shared.dissolveCollection(files, deletingDocuments: true)
+                        KnowledgeBaseStore.shared.dissolveCollection(files, deletingDocuments: true, stoppingFolders: true)
                     }
                 }
                 Button("Cancel", role: .cancel) {}

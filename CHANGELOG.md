@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- A folder added to a project or an agent is followed: files put in it later are added too. It's listed in Your Documents, where that can be stopped
 - An automation can run in a project: its answers go there, and draw on the project’s files and context.
 - Chat, projects and tools in the sidebar have a dot when there’s a new answer in them.
 - Projects have files: add them while making a project, or right-click it → **Add Files…**, or drop them on it in the sidebar, and its chats answer from those.
@@ -189,6 +190,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Your Documents: after renaming or ungrouping a watched folder's collection, its next new file no longer brings the old collection back
+- Adding a file by hand that a watched folder already brings in no longer lists it twice
 - **Add to Your Documents Instead** on a file in a chat puts it where that chat looks: with its project’s or agent’s files, if it keeps to those.
 - The documents button shows as on in a project or with an agent that answers from its own files.
 - VoiceOver and Voice Control name what each Edit, Run and Delete button in Settings belongs to.

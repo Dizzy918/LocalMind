@@ -81,6 +81,63 @@ final class WatchedFolderTests: XCTestCase {
         XCTAssertEqual(relaunched.watchedFolders, store.watchedFolders)
     }
 
+    func testAFolderGivenToAProjectIsFollowed() async throws {
+        let chats = DataStore(baseDirectoryOverride: root.appendingPathComponent("chats"))
+        let project = Project(name: "Bread")
+        chats.saveProject(project)
+        try write("bread.txt", "Knead the dough for ten minutes.")
+        try write("empty.txt", "  ")
+        await store.imports.add([folder], to: store, for: project, in: chats)
+        try await settle()
+        let added = try XCTUnwrap(store.documents.first)
+        XCTAssertEqual(names, ["Recipes/bread.txt"])
+        XCTAssertEqual(store.collection(ofFolder: watchedPath), "Bread")
+
+        try write("rye.txt", "Rye rises slowly.")
+        await store.syncWatchedFolders()
+        try await settle()
+        XCTAssertEqual(names, ["Recipes/bread.txt", "Recipes/rye.txt"])
+        XCTAssertEqual(store.collections, ["Bread"])
+        XCTAssertTrue(store.documents.contains { $0.id == added.id }, "not read a second time")
+
+        // Added again, it isn't there twice.
+        await store.imports.add([folder], to: store, for: project, in: chats)
+        try await settle()
+        XCTAssertEqual(store.documents.count, 2)
+
+        // Its files go with the project, but not one moved elsewhere.
+        store.setCollection("Baking", for: added)
+        let saved = try XCTUnwrap(chats.project(withID: project.id))
+        let own = try XCTUnwrap(saved.ownCollection(in: chats, store: store))
+        store.dissolveCollection(own, deletingDocuments: true, stoppingFolders: true)
+        XCTAssertEqual(store.watchedFolders, [])
+        XCTAssertEqual(names, ["Recipes/bread.txt"])
+        XCTAssertEqual(store.collections, ["Baking"])
+    }
+
+    /// The next new file went to a new collection of the old name.
+    func testNewFilesFollowARenamedCollection() async throws {
+        try write("bread.txt", "Knead the dough for ten minutes.")
+        await store.addWatchedFolder(folder)
+        try await settle()
+        store.renameCollection("Recipes", to: "Baking")
+        try write("rye.txt", "Rye rises slowly.")
+        await store.syncWatchedFolders()
+        try await settle()
+        XCTAssertEqual(store.collections, ["Baking"])
+        XCTAssertEqual(store.documentCount(inCollection: "Baking"), 2)
+
+        KnowledgeBaseStore.waitForPendingSaves()
+        XCTAssertEqual(makeStore().collection(ofFolder: watchedPath), "Baking")
+
+        store.dissolveCollection("Baking", deletingDocuments: false)
+        try write("soup.txt", "Simmer the lentils with cumin.")
+        await store.syncWatchedFolders()
+        try await settle()
+        XCTAssertEqual(store.documents.count, 3)
+        XCTAssertEqual(store.collections, [])
+    }
+
     func testADeletedDocumentStaysOut() async throws {
         try write("bread.txt", "Knead the dough for ten minutes.")
         await store.addWatchedFolder(folder)

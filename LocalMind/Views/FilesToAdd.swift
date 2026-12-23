@@ -30,7 +30,7 @@ extension FilesOwner {
     }
 
     /// The collection made for its files: named after it, used by nothing
-    /// else, and not a watched folder's.
+    /// else, and without files of a folder that wasn't given to it.
     func ownCollection(in dataStore: DataStore, store: KnowledgeBaseStore? = nil) -> String? {
         let store = store ?? .shared
         let others = (dataStore.projects as [any FilesOwner] + dataStore.agents as [any FilesOwner])
@@ -38,7 +38,7 @@ extension FilesOwner {
             .flatMap { $0.knowledgeCollections ?? [] }
         return (knowledgeCollections ?? []).first {
             ($0 == name || $0.hasPrefix("\(name) files")) && store.collections.contains($0)
-                && !others.contains($0) && !store.collectionHasWatchedFiles($0)
+                && !others.contains($0) && !store.collectionHasWatchedFiles($0, besidesItsOwn: true)
         }
     }
 
@@ -125,6 +125,7 @@ struct ProjectWelcome: View {
                 Button("Add Files…") { project.addPickedFiles(in: dataStore) }
                     .controlSize(.small)
                     .disabled(!KnowledgeBaseStore.shared.isAvailable)
+                    .help("Pick files or a folder. What's put in the folder later is added too.")
             }
             .font(AppTheme.Typography.caption)
             .foregroundStyle(AppTheme.Colors.textSecondary)
@@ -154,7 +155,7 @@ struct FilesToAdd: View {
                 Button("Add Files…") { files.addNew(KnowledgeBaseView.pickedFiles(title: "Add files")) }
                     .controlSize(.small)
                     .disabled(!store.isAvailable)
-                    .help("Pick files or a folder, or drop them here")
+                    .help("Pick files or a folder, or drop them here. What's put in the folder later is added too.")
             }
             if files.isEmpty {
                 Text(owner?.filesSummary ?? none)

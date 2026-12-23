@@ -162,6 +162,9 @@ private nonisolated struct KnowledgeArchive: Codable, Sendable {
     /// Watched files the user deleted from the knowledge base. Optional so
     /// archives written before it existed still decode.
     var excludedSourcePaths: [String]?
+    /// Where a watched folder's new files go, when not to the collection
+    /// named after it; "" is to none.
+    var folderCollections: [String: String]?
 }
 
 // MARK: - Document Importing
@@ -1234,6 +1237,8 @@ final class KnowledgeBaseStore {
     private(set) var isSyncing = false
     /// Folders whose supported files are auto-indexed and kept in sync.
     private(set) var watchedFolders: [String] = []
+    /// See `KnowledgeArchive.folderCollections`.
+    private var folderCollections: [String: String] = [:]
     /// Files in a watched folder that the user deleted from the knowledge
     /// base. Sync leaves them out; it used to index them straight back.
     private(set) var excludedSourcePaths: Set<String> = []
@@ -1615,10 +1620,26 @@ final class KnowledgeBaseStore {
         documents.reduce(0) { $0 + ($1.collection == name ? 1 : 0) }
     }
 
-    /// Whether any of a collection's documents come from a watched folder.
-    func collectionHasWatchedFiles(_ name: String) -> Bool {
-        documents.contains { document in
-            document.collection == name && watchedFolders.contains { folder in
+    /// The collection a watched folder's new files go to.
+    func collection(ofFolder folder: String) -> String? {
+        let name = folderCollections[folder] ?? URL(fileURLWithPath: folder).lastPathComponent
+        return name.isEmpty ? nil : name
+    }
+
+    /// Keeps `name`'s watched folders with its files when it's renamed or
+    /// ungrouped: the next new file went to a collection of the old name.
+    private func moveFolders(from name: String, to newName: String?) {
+        for folder in watchedFolders where collection(ofFolder: folder) == name {
+            folderCollections[folder] = newName ?? ""
+        }
+    }
+
+    /// Whether any of a collection's documents come from a watched folder;
+    /// with `besidesItsOwn`, from one that wasn't given to it.
+    func collectionHasWatchedFiles(_ name: String, besidesItsOwn: Bool = false) -> Bool {
+        let folders = besidesItsOwn ? watchedFolders.filter { folderCollections[$0] != name } : watchedFolders
+        return documents.contains { document in
+            document.collection == name && folders.contains { folder in
                 document.sourcePath.map { Self.isFile($0, inFolder: folder) } == true
             }
         }
@@ -1641,12 +1662,19 @@ final class KnowledgeBaseStore {
             changed = true
         }
         guard changed else { return nil }
+        moveFolders(from: name, to: target)
         save()
         return target
     }
 
     /// Ends a collection: its documents stay, ungrouped, or are deleted.
-    func dissolveCollection(_ name: String, deletingDocuments: Bool) {
+    /// With `stoppingFolders`, the folders given to it aren't watched on.
+    func dissolveCollection(_ name: String, deletingDocuments: Bool, stoppingFolders: Bool = false) {
+        if stoppingFolders {
+            for folder in watchedFolders where folderCollections[folder] == name {
+                stopWatching(folder, keepingFilesOutside: name)
+            }
+        }
         if deletingDocuments {
             let removed = documents.filter { $0.collection == name }
             deleteDocuments(removed)
@@ -1655,6 +1683,7 @@ final class KnowledgeBaseStore {
             for index in documents.indices where documents[index].collection == name {
                 documents[index].collection = nil
             }
+            moveFolders(from: name, to: nil)
         }
         save()
     }
@@ -2017,9 +2046,60 @@ final class KnowledgeBaseStore {
         await syncWatchedFolders()
     }
 
+    /// Whether a watched folder already brings this file into `collection`,
+    /// or anywhere when that's nil. Added by hand as well, it was there twice.
+    func hasSyncedFile(_ file: URL, in collection: String?) -> Bool {
+        guard !watchedFolders.isEmpty else { return false }
+        let path = Self.canonicalPath(file.path)
+        return documents.contains { $0.sourcePath == path && (collection == nil || $0.collection == collection) }
+    }
+
+    /// Watches a folder whose files were just added to `collection`, so its
+    /// new files go there too: a project given a folder never saw what was
+    /// put in it later. `unread` are the files that gave no text, with when
+    /// each was last changed.
+    func keepInStep(_ folder: URL, with collection: String, unread: [String: Date] = [:]) async {
+        let path = Self.canonicalPath(folder.path)
+        // One file can't be kept in step for two folders.
+        guard !watchedFolders.contains(where: {
+            $0 == path || Self.isFile(path, inFolder: $0) || Self.isFile($0, inFolder: path)
+        }) else { return }
+        /// The file as the folder's listing has it.
+        func listed(_ file: String) -> String? {
+            if Self.isFile(file, inFolder: path) { return file }
+            guard Self.isFile(file, inFolder: folder.path) else { return nil }
+            return path + "/" + file.dropFirst(folder.path.count).drop { $0 == "/" }
+        }
+        for index in documents.indices where documents[index].collection == collection {
+            guard documents[index].sourcePath == nil, let file = documents[index].addedFrom.flatMap(listed) else { continue }
+            documents[index].sourcePath = file
+            documents[index].addedFrom = nil
+        }
+        for (file, modified) in unread {
+            if let file = listed(file) { unreadableFiles[file] = modified }
+        }
+        watchedFolders.append(path)
+        folderCollections[path] = collection
+        save()
+        startWatchingIfNeeded()
+        await syncWatchedFolders()
+    }
+
+    /// Stops watching `folder`. Its files that were moved out of `collection`
+    /// stay, as if added by hand.
+    private func stopWatching(_ folder: String, keepingFilesOutside collection: String) {
+        for index in documents.indices where documents[index].collection != collection {
+            guard let path = documents[index].sourcePath, Self.isFile(path, inFolder: folder) else { continue }
+            documents[index].addedFrom = path
+            documents[index].sourcePath = nil
+        }
+        removeWatchedFolder(folder)
+    }
+
     /// Stops watching a folder and removes the documents it contributed.
     func removeWatchedFolder(_ path: String) {
         watchedFolders.removeAll { $0 == path }
+        folderCollections[path] = nil
         // A file another watched folder still covers (one inside this one, or
         // around it) stays, and stays left out if it was deleted.
         let remaining = watchedFolders
@@ -2124,19 +2204,20 @@ final class KnowledgeBaseStore {
 
             // What was indexed when, looked up by path: searching the
             // documents for each file took a big folder seconds.
-            let indexedDates = Dictionary(
-                documents.compactMap { document in document.sourcePath.map { ($0, document.fileModifiedAt) } },
+            let indexed = Dictionary(
+                documents.compactMap { document in
+                    document.sourcePath.map { ($0, (name: document.name, date: document.fileModifiedAt)) }
+                },
                 uniquingKeysWith: { first, _ in first }
             )
 
-            let collection = folderURL.lastPathComponent
             // Asked of each file as its turn comes: the folder can stop being
             // watched part-way, and the rest of it used to be imported all
             // the same, for good.
             for (path, modified) in files {
                 let isIndexed: Bool
-                if let entry = indexedDates[path] {
-                    guard let modified, let indexed = entry, Self.isChanged(modified, since: indexed) else { continue }
+                if let entry = indexed[path] {
+                    guard let modified, let date = entry.date, Self.isChanged(modified, since: date) else { continue }
                     // Changed on disk. addDocument replaces the old copy once
                     // the new one is indexed; removing it first lost the
                     // document whenever the new version couldn't be read.
@@ -2153,13 +2234,18 @@ final class KnowledgeBaseStore {
                     continue
                 }
                 unreadableFiles[path] = nil
+                // Files of a folder that was added are named by their path in
+                // it, and keep that name.
+                let name = indexed[path]?.name ?? (folderCollections[folder] == nil
+                    ? file.lastPathComponent
+                    : folderURL.lastPathComponent + path.dropFirst(folder.count))
                 await addDocument(
-                    name: file.lastPathComponent,
+                    name: name,
                     text: text,
                     // A file already indexed keeps its collection (nil lets
                     // addDocument carry it over), so a renamed or ungrouped
                     // collection isn't reset to the folder's name on an edit.
-                    collection: isIndexed ? nil : collection,
+                    collection: isIndexed ? nil : collection(ofFolder: folder),
                     sourcePath: path,
                     fileModifiedAt: modified,
                     onlyWhileSynced: true
@@ -2243,6 +2329,7 @@ final class KnowledgeBaseStore {
             if !folders.contains(folder) { folders.append(folder) }
         }
         excludedSourcePaths = Set(archive.excludedSourcePaths ?? [])
+        folderCollections = archive.folderCollections ?? [:]
     }
 
     private func save() {
@@ -2260,7 +2347,8 @@ final class KnowledgeBaseStore {
             chunks: chunks,
             embedderID: embedderID,
             watchedFolders: watchedFolders,
-            excludedSourcePaths: excludedSourcePaths.isEmpty ? nil : excludedSourcePaths.sorted()
+            excludedSourcePaths: excludedSourcePaths.isEmpty ? nil : excludedSourcePaths.sorted(),
+            folderCollections: folderCollections.isEmpty ? nil : folderCollections
         )
         // It holds every vector, so it can run to tens of megabytes:
         // encoded and written off the main thread, in order.
