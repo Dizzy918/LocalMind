@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- An automation’s last answer opens from Settings → Automations, which shows when one is being written; Run now showed nothing there. New automations archive the answer before when the next arrives, once you’ve read it, so a daily one doesn’t fill the sidebar. Turn that on or off for each in its editor.
 - Settings → Data → **Back Up Everything…** saves every profile’s chats, documents, agents, projects, automations, memory and settings in one file, and **Restore from Backup…** brings them back, here or on another Mac. Exports carried chats alone.
 - Pick a custom tool’s icon from a set of 48. Its name in Apple’s symbol list had to be typed.
 - ⌘Return saves an agent, automation, project, tool, saved prompt or a chat’s instructions, also from the box for longer text, where Return starts a new line.
@@ -168,6 +169,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- An automation’s chat had its ⏰ twice in the sidebar and tabs.
 - A message typed in a new chat and not sent was lost when you opened another chat, closed its tab or quit. The welcome screen offers it again, and ⇧⌘T brings back its tab.
 - Saving an edited question with ⌘Return lost the edit: the old question and its answer came back, with a second answer under them. The Save & Regenerate button was not affected.
 - After renaming a chat, cancelling Open Conversation (⌘T) or closing the sidebar’s search, what you typed next went nowhere. The message box has the keyboard again.

@@ -55,6 +55,12 @@ nonisolated struct ScheduledRun: Identifiable, Codable, Sendable, Hashable {
     /// signed in, into its chats, and only it sees the run in Settings. nil
     /// for runs made before profiles owned them, which every profile shares.
     var profileID: UUID?
+    /// The chat with its newest answer.
+    var lastChatID: UUID?
+    /// Whether that chat goes to the archive once read, when the next
+    /// arrives: a daily run left a chat in the sidebar for every day. nil for
+    /// runs made before there was a choice, which keep them all.
+    var archivesRead: Bool?
 
     init(
         id: UUID = UUID(),
@@ -200,6 +206,7 @@ final class ScheduleService {
             if run.enabled, !stored.enabled || run.hasDifferentSchedule(from: stored) {
                 run.armedAt = now
             }
+            run.lastChatID = stored.lastChatID
             runs[index] = run
         } else {
             if run.enabled, run.armedAt == nil { run.armedAt = now }
@@ -369,7 +376,7 @@ final class ScheduleService {
         let stamp = date.formatted(date: .abbreviated, time: .omitted)
         let prompt = PromptSnippet.expandVariables(in: run.prompt, date: date, clipboard: nil)
         let conversation = Conversation(
-            title: "⏰ \(run.name) — \(stamp)",
+            title: "\(run.name) — \(stamp)",
             messages: [ChatMessage(role: .user, content: prompt)],
             toolType: .chat,
             emoji: "⏰",
@@ -377,6 +384,33 @@ final class ScheduleService {
         )
         dataStore.saveConversation(conversation)
         generationService.start(conversationID: conversation.id)
+        guard let index = runs.firstIndex(where: { $0.id == run.id }) else { return }
+        let previous = lastChat(of: runs[index])
+        runs[index].lastChatID = conversation.id
+        persist()
+        if runs[index].archivesRead == true, let previous, isDoneWith(previous) {
+            dataStore.setArchived(true, for: [previous])
+        }
+    }
+
+    /// The chat with the run's newest answer, if it's still there.
+    func lastChat(of run: ScheduledRun) -> Conversation? {
+        guard let id = run.lastChatID, dataStore.belongsToActiveProfile(id) else { return nil }
+        return dataStore.conversations.first { $0.id == id }
+    }
+
+    /// Whether that answer is being written, or waits for its turn.
+    func isAnswering(_ run: ScheduledRun) -> Bool {
+        run.lastChatID.map(generationService.isStreaming) ?? false
+    }
+
+    /// Read, and nothing done with it: not one gone on with, pinned, put in
+    /// a project, or with a message begun in it.
+    private func isDoneWith(_ chat: Conversation) -> Bool {
+        chat.messages.count(where: { $0.role == .user }) == 1
+            && chat.messages.last?.role == .assistant
+            && !generationService.isStreaming(chat.id) && !generationService.hasUnseenReply(chat.id)
+            && !chat.isPinned && chat.projectID == nil && !dataStore.hasDraft(chat.id)
     }
 
     // MARK: - Persistence

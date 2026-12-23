@@ -748,11 +748,61 @@ final class ScheduleServiceLifecycleTests: XCTestCase {
         let now = monday(hour: 8, minute: 30)
         service.runNow(run, now: now)
 
-        let delivered = try XCTUnwrap(dataStore.conversations.first { $0.title.hasPrefix("⏰ Morning") })
+        let delivered = try XCTUnwrap(dataStore.conversations.first { $0.title.hasPrefix("Morning") })
         let expected = "What's on for \(now.formatted(date: .abbreviated, time: .omitted))?"
         XCTAssertEqual(delivered.messages.first?.content, expected)
         XCTAssertNil(service.runs.first?.lastRunDate, "a trial run mustn't use up today's slot")
         XCTAssertTrue(ScheduleService.isDue(try XCTUnwrap(service.runs.first), now: monday(hour: 9, minute: 1), calendar: calendar))
+    }
+
+    /// A daily run left a chat in the sidebar for every day.
+    func testTheAnswerBeforeIsArchivedOnceRead() async throws {
+        let mock = MockAIService()
+        mock.chunks = ["Done"]
+        aiManager.setServiceForTesting(mock)
+        dataStore.defaults.set(UUID().uuidString, forKey: "activeProfileID")
+        var made = ScheduledRun(name: "Morning", prompt: "hi")
+        made.archivesRead = true
+        service.save(made)
+
+        /// Runs it, waits for the answer, and gives back its chat.
+        func answer() async throws -> Conversation {
+            let run = try XCTUnwrap(service.runs.first)
+            service.runNow(run)
+            let id = try XCTUnwrap(service.runs.first?.lastChatID)
+            for _ in 0..<200 where generationService.isStreaming(id) || service.lastChat(of: service.runs[0])?.messages.count != 2 {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            // An editor or switch still holding the run as it was.
+            service.save(run)
+            return try XCTUnwrap(service.lastChat(of: service.runs[0]))
+        }
+        func isArchived(_ chat: Conversation) -> Bool? {
+            dataStore.conversations.first { $0.id == chat.id }?.isArchived
+        }
+
+        let unread = try await answer()
+        XCTAssertTrue(generationService.hasUnseenReply(unread.id))
+        let read = try await answer()
+        XCTAssertEqual(isArchived(unread), false, "not before it's read")
+
+        generationService.markSeen(read.id)
+        var repliedTo = try await answer()
+        XCTAssertEqual(isArchived(read), true)
+
+        generationService.markSeen(repliedTo.id)
+        repliedTo.messages.append(ChatMessage(role: .user, content: "Go on"))
+        repliedTo.messages.append(ChatMessage(role: .assistant, content: "More"))
+        dataStore.saveConversation(repliedTo)
+        let last = try await answer()
+        XCTAssertEqual(isArchived(repliedTo), false)
+
+        generationService.markSeen(last.id)
+        var keeping = try XCTUnwrap(service.runs.first)
+        keeping.archivesRead = nil
+        service.save(keeping)
+        _ = try await answer()
+        XCTAssertEqual(isArchived(last), false, "as before for older ones")
     }
 
     func testADueRunFiresOnceADayAndOnlyForItsProfile() throws {
@@ -767,7 +817,7 @@ final class ScheduleServiceLifecycleTests: XCTestCase {
             let base = Calendar.current.date(byAdding: .day, value: dayOffset, to: day)!
             return Calendar.current.date(bySettingHour: hour, minute: 0, second: 0, of: base)!
         }
-        func delivered() -> Int { dataStore.conversations.filter { $0.title.hasPrefix("⏰ Morning") }.count }
+        func delivered() -> Int { dataStore.conversations.filter { $0.title.hasPrefix("Morning") }.count }
         service.save(ScheduledRun(name: "Morning", prompt: "hi", hour: 9), now: at(8))
 
         service.tick(now: at(8))
@@ -801,9 +851,9 @@ final class ScheduleServiceLifecycleTests: XCTestCase {
 
         service.save(ScheduledRun(name: "Bob's", prompt: "hi", hour: 9), now: monday(hour: 8))
         service.runNow(try XCTUnwrap(service.runs.first { $0.profileID == alice }), now: monday(hour: 8))
-        XCTAssertFalse(dataStore.conversations.contains { $0.title.hasPrefix("⏰ Alice") }, "Run Now can't fire another profile's run")
+        XCTAssertFalse(dataStore.conversations.contains { $0.title.hasPrefix("Alice") }, "Run Now can't fire another profile's run")
         service.runNow(try XCTUnwrap(service.runs.first { $0.profileID == bob }), now: monday(hour: 8))
-        let delivered = try XCTUnwrap(dataStore.conversations.first { $0.title.hasPrefix("⏰ Bob") })
+        let delivered = try XCTUnwrap(dataStore.conversations.first { $0.title.hasPrefix("Bob") })
         XCTAssertEqual(delivered.profileID, bob)
     }
 

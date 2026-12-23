@@ -165,6 +165,20 @@ struct AutomationsSettingsView: View {
 
             Spacer()
 
+            // Run now showed nothing here: its answer was in the chat
+            // window behind, to be looked for.
+            if scheduleService.isAnswering(run) {
+                ProgressView()
+                    .controlSize(.small)
+                    .help("Writing its answer")
+                    .accessibilityLabel("Writing its answer")
+            }
+            if let chat = scheduleService.lastChat(of: run) {
+                Button("Last answer") { FrontWindow.show(chat.id) }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(AppTheme.Colors.accentPrimary)
+                    .help("Open the chat with its newest answer")
+            }
             Button("Run now") { scheduleService.runNow(run) }
             .buttonStyle(.plain)
             .foregroundStyle(AppTheme.Colors.accentPrimary)
@@ -199,6 +213,7 @@ struct ScheduledRunEditorView: View {
     @State private var frequency: ScheduledRun.Frequency
     @State private var weekdays: Set<Int>
     @State private var dayOfMonth: Int
+    @State private var archivesRead: Bool
 
     init(
         run: ScheduledRun?,
@@ -225,6 +240,7 @@ struct ScheduledRunEditorView: View {
         _frequency = State(initialValue: run?.frequency ?? .daily)
         _weekdays = State(initialValue: run?.weeklyDays ?? [2]) // Monday
         _dayOfMonth = State(initialValue: run?.monthlyDay ?? 1)
+        _archivesRead = State(initialValue: run.map { $0.archivesRead == true } ?? true)
     }
 
     /// Weekday menu options in Calendar numbering (1 = Sunday … 7 = Saturday),
@@ -302,6 +318,9 @@ struct ScheduledRunEditorView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+
+                Toggle("Archive the last answer, once read, when a new one arrives", isOn: $archivesRead)
+                    .help("Only if you\u{2019}ve read it, and haven\u{2019}t replied, pinned it or put it in a project")
             }
 
             HStack {
@@ -353,6 +372,7 @@ struct ScheduledRunEditorView: View {
         run.weekday = frequency == .weekly ? weekdays.min() : nil
         run.weekdays = frequency == .weekly && weekdays.count > 1 ? weekdays.sorted() : nil
         run.dayOfMonth = frequency == .monthly ? dayOfMonth : nil
+        run.archivesRead = archivesRead
         onSave(run)
     }
 }
