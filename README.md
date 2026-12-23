@@ -37,12 +37,13 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **Regenerate Responses** — get a different answer with one click
 - **Pin & Archive** — pin important conversations to the top, archive old ones, from the sidebar or the Chat menu; the list is grouped by Today, Yesterday, Previous 7 Days and so on, a deleted chat (from the sidebar or Chat → Delete…) can be brought back with Undo, and archived chats can be cleared out together
 - **Multi-format Export** — Markdown, JSON, HTML, plain text, or PDF on pages of your paper size, or Share to Mail, Messages and Notes; every chat at once as JSON or as a folder of Markdown files; **Copy as Plain Text** takes one answer, or a whole chat, without its Markdown, for Mail or a web form
+- **Keep Typing** — send the next message while an answer is still being written: it waits above the message box, where it can be edited or taken off, and goes when the answer is done
 - **Temporary Chats** — a chat that is never written to disk or remembered and is gone when you quit, unless you choose Keep This Chat
 - **Bring Your Chats Along** — import your history with File → Import Chats…: the zip ChatGPT or Claude sends when you ask for your data, an Open WebUI export, or in one click the chats LM Studio keeps on your Mac
 - **Profiles** — more than one person can use LocalMind on a Mac, each with their own chats, projects, tags, automations, focus sessions and Personal Context; a profile can be deleted with its chats, projects, automations and focus sessions from Settings → Profile or the sign-in screen
 - **Token Counter** — approximate token count shown per conversation, in orange once the chat outgrows the context window
 - **Voice Input** — speech-to-text with live waveform visualization and auto-punctuation
-- **Text-to-Speech** — read AI responses aloud
+- **Text-to-Speech** — read AI responses aloud, from the first sentence on while the rest is still being written
 - **Vision** — drag & drop or paste images for analysis, up to six to a message (requires a model that reads them, like Gemma 3)
 - **File Attachments** — right-click a file in the Finder → Open With → LocalMind, drop it on the Dock icon, or drop PDFs, Office and OpenDocument files, spreadsheets, emails, subtitles, notebooks and text files directly into the chat, or a link from your browser to attach the page. They wait as chips above the message box and show folded in the chat; a file longer than the model reads at once can go into the knowledge base with one click
 - **Chat with Your Documents** — add PDFs, Word, PowerPoint, Excel, OpenDocument, EPUB, HTML, RTF, emails, subtitles, Jupyter notebooks, source code, images and web pages to a local knowledge base; relevant passages are retrieved, **cited**, and grounded into answers. Scanned PDFs and images are read with on-device OCR (Vision). Embeds on-device via Apple's NaturalLanguage by default, or via Ollama's `nomic-embed-text` for higher-quality retrieval — nothing is uploaded
@@ -61,7 +62,7 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **Hands-Free Voice Mode** — a full spoken conversation loop: talk, pause, and the answer is read back to you, then it listens again — all on-device
 - **Automation** — Shortcuts actions that return the answer to your workflow (plain text if you like), open a chat by name, search your documents or add a web page to them, plus `localmind://ask?prompt=…&agent=Coder` for scripts and other apps (add `&id=` and a chat's id, from Copy Link, to ask in that chat)
 - **Ask LocalMind Anywhere** — select text in any Mac app and right-click → Services → "Ask LocalMind" to send it straight to a chat, or "Summarize with LocalMind" to get a summary
-- **Floating Bubble** — the global-hotkey quick-ask now routes through the same engine as the main window, so its answers get agents, memory, and context — and keep generating after you dismiss it
+- **Floating Bubble** — a global hotkey opens a small window over any app that answers like the main window does, with agents, memory and context, and keeps generating after you dismiss it
 - **Knowledge Collections** — group documents into named sets and point each agent at just the collections it needs; rename, merge or remove them from the Collections menu
 - **Watched Folders** — point the knowledge base at a folder and its files are indexed and kept in sync automatically as they change on disk
 - **Rich Answers** — headings, lists, tables, quotes and syntax-highlighted code blocks render as formatted text in chats, the quick panel and exports
@@ -312,6 +313,9 @@ LocalMind/
     ├── CustomToolSettingsView.swift # User-defined tools
     ├── VoiceModeView.swift     # Hands-free voice conversation
     ├── QuickActionPanel.swift  # Menu-bar quick panel
+    ├── SavedPromptList.swift   # Saved prompts offered after "/"
+    ├── WaitingMessageRow.swift # The message sent after the current answer
+    ├── FirstWordWait.swift     # What an answer waits for before its first word
     ├── FocusTimerView.swift    # Focus timer with AI-suggested goals
     ├── UsageInsightsView.swift # Usage statistics
     ├── OnboardingView.swift    # First run: backend and first model
@@ -330,7 +334,7 @@ Config/
 
 | Shortcut | Action |
 |----------|--------|
-| `Return` or `Cmd + Return` | Send message |
+| `Return` or `Cmd + Return` | Send message; while an answer is being written, send it next |
 | `Option + Return` | New line in the message |
 | `Cmd + L` | Put the cursor in the message box |
 | `Cmd + N` | New conversation (new tab in the tabbed layout) |
@@ -352,6 +356,7 @@ Config/
 | `Cmd + P` / `Cmd + Shift + P` | Print the conversation / Page Setup |
 | `Cmd + V` | Paste an image or text |
 | `Up / Down` | Navigate prompt history |
+| `/` | Saved prompts by name, in the message box, the bubble and the menu bar panel |
 | `Option + Space` | Toggle floating bubble (global; off by default, change it in Settings → General → Hotkeys) |
 
 ## Configuration
