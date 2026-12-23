@@ -104,6 +104,18 @@ extension AttachmentReadings {
         _ = takeArrived()
     }
 
+    /// Asks for files or folders to attach; none when it's cancelled.
+    static func pick() -> [URL] {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image, .folder]
+            + DocumentImporter.pickableExtensions.compactMap { UTType(filenameExtension: $0) }
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = false
+        panel.title = "Select files or a folder to attach"
+        return panel.runModal() == .OK ? panel.urls : []
+    }
+
     /// What was dropped, each to where it goes. Files first, so a Word or PDF
     /// document is read the way the knowledge base reads it; image data
     /// (dragged out of a browser, say) has no file behind it. A link's page

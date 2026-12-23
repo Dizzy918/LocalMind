@@ -167,6 +167,14 @@ struct BubbleView: View {
                 }
 
                 HoverIconButton(
+                    systemName: "paperclip",
+                    baseColor: AppTheme.Colors.textSecondary,
+                    hoverColor: AppTheme.Colors.accentPrimary,
+                    helpText: "Attach files or a folder",
+                    action: pickFiles
+                )
+
+                HoverIconButton(
                     systemName: "camera.viewfinder",
                     baseColor: !attachedImages.isEmpty ? AppTheme.Colors.accentPrimary : AppTheme.Colors.textSecondary,
                     hoverColor: AppTheme.Colors.accentPrimary,
@@ -413,6 +421,15 @@ struct BubbleView: View {
             inputIsFocused = true
             readings.readDocument(at: url)
         }
+    }
+
+    private func pickFiles() {
+        // The bubble comes up over other apps without bringing LocalMind
+        // forward; the panel to pick files in would open behind them.
+        NSApp.activate(ignoringOtherApps: true)
+        AttachmentReadings.pick().forEach { attachFile(at: $0) }
+        BubbleWindowController.shared.window?.makeKey()
+        inputIsFocused = true
     }
 
     private func attach(_ image: NSImage) {

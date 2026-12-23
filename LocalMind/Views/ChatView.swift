@@ -2380,17 +2380,9 @@ struct ChatView: View {
     /// Whether anything was picked.
     @discardableResult
     private func pickFile() -> Bool {
-        let openPanel = NSOpenPanel()
-        openPanel.allowedContentTypes = [.image, .folder]
-            + DocumentImporter.pickableExtensions.compactMap { UTType(filenameExtension: $0) }
-        openPanel.allowsMultipleSelection = true
-        openPanel.canChooseDirectories = true
-        openPanel.canCreateDirectories = false
-        openPanel.title = "Select files or a folder to attach"
-
-        guard openPanel.runModal() == .OK, !openPanel.urls.isEmpty else { return false }
-        for url in openPanel.urls { attachFile(at: url) }
-        return true
+        let picked = AttachmentReadings.pick()
+        for url in picked { attachFile(at: url) }
+        return !picked.isEmpty
     }
 
     /// Puts a picture with the message, beside any already there. Another
