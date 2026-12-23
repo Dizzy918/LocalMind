@@ -794,7 +794,7 @@ final class ChatGenerationServiceTests: XCTestCase {
         let request = await generationService.prepare(followUp, agent: agent, backend: .ollama)
         let prepared = try XCTUnwrap(request)
         XCTAssertTrue(prepared.sources.contains { $0.documentName == "followup-boiler.txt" })
-        XCTAssertTrue(prepared.systemPrompt.contains("seven year warranty"))
+        XCTAssertTrue(try XCTUnwrap(prepared.messages.last).content.contains("seven year warranty"))
         XCTAssertLessThanOrEqual(prepared.sources.count, 4)
     }
 
