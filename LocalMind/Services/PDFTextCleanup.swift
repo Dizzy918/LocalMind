@@ -38,7 +38,7 @@ nonisolated enum PDFTextCleanup {
     /// goes on in lower case. Not the last part of "state-of-the-" + "art",
     /// and not a hyphen left hanging ("Ein-" + "und Ausgabe").
     private static let brokenWord = try? NSRegularExpression(
-        pattern: #"(?<![\p{L}\p{N}\x{2010}\-])(\p{L}{2,})[\x{2010}\-][ \t]*\n[ \t]*(?!(?:und|oder|bzw|bis|and|or|to|et|ou|och|en|of)\b)(\p{Ll}\p{L}+)"#
+        pattern: #"(?<![\p{L}\p{N}\x{2010}\-])(\p{L}{2,})[\x{2010}\-][ \t]*\n\x{0C}?[ \t]*(?!(?:und|oder|bzw|bis|and|or|to|et|ou|och|en|of)\b)(\p{Ll}\p{L}+)"#
     )
 
     /// Puts words split over two lines back together. Whether the hyphen
@@ -71,6 +71,8 @@ nonisolated enum PDFTextCleanup {
             let start = source.substring(with: match.range(at: 1))
             let end = source.substring(with: match.range(at: 2))
             result += start + (keepsHyphen(start.lowercased(), end.lowercased(), known: known) ? "-" : "") + end
+            // Broken over two pages: the next one starts after the word.
+            if source.substring(with: match.range).contains(DocumentPages.mark) { result += DocumentPages.mark }
             position = NSMaxRange(match.range)
         }
         return result + source.substring(from: position)

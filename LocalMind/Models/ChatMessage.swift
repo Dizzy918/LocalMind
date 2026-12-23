@@ -71,12 +71,24 @@ nonisolated struct MessageSource: Codable, Identifiable, Sendable {
     let snippet: String
     /// The page a web document came from, so the citation can open it.
     var webAddress: String?
+    /// These three are missing in answers from before they were kept.
+    var documentID: UUID?
+    /// The page of a PDF the passage is on.
+    var page: Int?
+    /// All of the passage; `snippet` is how it starts.
+    var passage: String?
 
-    init(id: UUID = UUID(), documentName: String, snippet: String, webAddress: String? = nil) {
+    init(
+        id: UUID = UUID(), documentName: String, snippet: String, webAddress: String? = nil,
+        documentID: UUID? = nil, page: Int? = nil, passage: String? = nil
+    ) {
         self.id = id
         self.documentName = documentName
         self.snippet = snippet
         self.webAddress = webAddress
+        self.documentID = documentID
+        self.page = page
+        self.passage = passage
     }
 }
 

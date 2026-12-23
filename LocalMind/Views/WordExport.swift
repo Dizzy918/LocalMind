@@ -40,7 +40,7 @@ nonisolated extension WordDocument {
         var runs = [Run(text: "Sources: ")]
         for (index, source) in cited.enumerated() {
             if index > 0 { runs.append(Run(text: ", ")) }
-            runs.append(Run(text: source.documentName, link: ConversationExport.webLink(of: source)))
+            runs.append(Run(text: source.label, link: ConversationExport.webLink(of: source)))
         }
         addNote(runs)
     }

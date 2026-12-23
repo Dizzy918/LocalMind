@@ -115,7 +115,7 @@ nonisolated enum ConversationExport {
             if let file = message.attachedFileName { output += "📎 \(file)\n\n" }
             output += "\(visibleText(of: message))\n\n"
             let cited = citedSources(of: message).map { source -> String in
-                let name = source.documentName
+                let name = source.label
                     .replacingOccurrences(of: "[", with: "\\[")
                     .replacingOccurrences(of: "]", with: "\\]")
                 return webLink(of: source).map { "[\(name)](<\($0)>)" } ?? name
@@ -136,7 +136,7 @@ nonisolated enum ConversationExport {
             let text = visibleText(of: message)
             output += "\(message.role == .assistant ? MarkdownPlainText.convert(text) : text)\n"
             let cited = citedSources(of: message).map { source in
-                webLink(of: source).map { "\(source.documentName) (\($0))" } ?? source.documentName
+                webLink(of: source).map { "\(source.label) (\($0))" } ?? source.label
             }
             if !cited.isEmpty { output += "Sources: \(cited.joined(separator: ", "))\n" }
             output += "\n"
@@ -155,14 +155,13 @@ nonisolated enum ConversationExport {
 
     /// The documents an answer drew on, each once, in the order cited — so
     /// an exported answer still says where it came from.
-    static func citedSources(of message: ChatMessage) -> [MessageSource] {
+    static func citedSources(of message: ChatMessage) -> [CitedDocument] {
         guard message.role == .assistant, let sources = message.sources else { return [] }
-        var seen = Set<String>()
-        return sources.filter { seen.insert($0.documentName).inserted }
+        return CitedDocument.documents(in: sources)
     }
 
     /// A web page source's address, when it's one a reader can open.
-    static func webLink(of source: MessageSource) -> String? {
+    static func webLink(of source: CitedDocument) -> String? {
         guard let address = source.webAddress, let url = URL(string: address),
               let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return nil }
         return address
@@ -189,7 +188,7 @@ nonisolated enum ConversationExport {
             content += "<p><img src=\"\(source)\" alt=\"\"></p>\n"
         }
         let cited = citedSources(of: message).map { source -> String in
-            let name = MarkdownHTML.escape(source.documentName)
+            let name = MarkdownHTML.escape(source.label)
             return webLink(of: source).map { "<a href=\"\(MarkdownHTML.escape($0))\">\(name)</a>" } ?? name
         }
         if !cited.isEmpty {

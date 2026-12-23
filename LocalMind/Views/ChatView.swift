@@ -2483,16 +2483,16 @@ struct ChatView: View {
                     if Task.isCancelled { break }
                     progress(Double(index) / Double(files.count))
                     let documentName = folderName + "/" + ComposerAttachment.relativePath(of: file, in: source)
-                    if let text = await DocumentImporter.extractTextInBackground(from: file),
+                    if let text = await DocumentImporter.extractTextInBackground(from: file, keepingPages: true),
                        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                       await KnowledgeBaseStore.shared.addDocument(name: documentName, text: text) > 0 {
+                       await KnowledgeBaseStore.shared.addDocument(name: documentName, text: text, addedFrom: file.path) > 0 {
                         added = true
                     }
                 }
             } else if source.isFileURL {
-                if let text = await DocumentImporter.extractTextInBackground(from: source, progress: progress),
+                if let text = await DocumentImporter.extractTextInBackground(from: source, keepingPages: true, progress: progress),
                    !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    added = await KnowledgeBaseStore.shared.addDocument(name: name, text: text) > 0
+                    added = await KnowledgeBaseStore.shared.addDocument(name: name, text: text, addedFrom: source.path) > 0
                 }
             } else if let page = try? await WebPageImporter.fetch(source) {
                 added = await KnowledgeBaseStore.shared.addDocument(

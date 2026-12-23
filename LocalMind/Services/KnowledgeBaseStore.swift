@@ -26,9 +26,12 @@ nonisolated struct KnowledgeChunk: Codable, Identifiable, Sendable {
     let documentID: UUID
     let text: String
     let embedding: [Double]
+    /// The page of a PDF that most of it is on, from 1. nil for documents
+    /// without pages, and those added before pages were kept.
+    var page: Int? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, documentID, text
+        case id, documentID, text, page
         /// The vector as numbers in JSON, as archives before 1.0 hold it.
         case embedding
         /// The vector as packed 64-bit floats: about half the size of the
@@ -43,6 +46,7 @@ nonisolated extension KnowledgeChunk {
         id = try container.decode(UUID.self, forKey: .id)
         documentID = try container.decode(UUID.self, forKey: .documentID)
         text = try container.decode(String.self, forKey: .text)
+        page = try container.decodeIfPresent(Int.self, forKey: .page)
         if let packed = try container.decodeIfPresent(Data.self, forKey: .vector) {
             embedding = EmbeddingService.unpack(packed)
         } else {
@@ -55,6 +59,7 @@ nonisolated extension KnowledgeChunk {
         try container.encode(id, forKey: .id)
         try container.encode(documentID, forKey: .documentID)
         try container.encode(text, forKey: .text)
+        try container.encodeIfPresent(page, forKey: .page)
         try container.encode(EmbeddingService.pack(embedding), forKey: .vector)
     }
 }
@@ -74,6 +79,15 @@ nonisolated struct KnowledgeDocument: Codable, Identifiable, Sendable {
     /// The page's address, for a document added from the web, so its
     /// citations can open it. nil for files.
     var webAddress: String?
+    /// Where a file added by hand was, so it can be opened. It isn't followed
+    /// for changes as `sourcePath` is.
+    var addedFrom: String?
+
+    /// The document's file, while it's where it was.
+    var file: URL? {
+        guard let path = sourcePath ?? addedFrom, FileManager.default.fileExists(atPath: path) else { return nil }
+        return URL(fileURLWithPath: path)
+    }
 }
 
 /// A retrieval result paired with its source document name (for citations).
@@ -83,6 +97,12 @@ nonisolated struct KnowledgeHit: Sendable {
     let score: Double
     /// Where a web page document came from; nil for files.
     var webAddress: String? = nil
+    var documentID: UUID? = nil
+    /// The page of a PDF it's on.
+    var page: Int? = nil
+
+    /// The document and the page, as the model is told them.
+    var place: String { page.map { "\(documentName), page \($0)" } ?? documentName }
 
     /// `systemPrompt` with the passages found in the user's documents put in
     /// front, numbered for citing. Agent teams and pipeline steps ground their
@@ -119,13 +139,16 @@ nonisolated struct KnowledgeHit: Sendable {
 
     private static func numbered(_ hits: [KnowledgeHit]) -> String {
         hits.enumerated()
-            .map { "[\($0.offset + 1)] (\($0.element.documentName)) \($0.element.text)" }
+            .map { "[\($0.offset + 1)] (\($0.element.place)) \($0.element.text)" }
             .joined(separator: "\n\n")
     }
 
     /// This passage as the source shown under an answer.
     var source: MessageSource {
-        MessageSource(documentName: documentName, snippet: String(text.prefix(180)), webAddress: webAddress)
+        MessageSource(
+            documentName: documentName, snippet: String(text.prefix(180)), webAddress: webAddress,
+            documentID: documentID, page: page, passage: text
+        )
     }
 }
 
@@ -245,12 +268,16 @@ nonisolated enum DocumentImporter {
     /// `progress` hears how much of a long one is done, from 0 to 1. Nil when
     /// the task asking for it is cancelled: a long scan was read to its end
     /// for nobody.
+    ///
+    /// `keepingPages` puts `DocumentPages.mark` between a PDF's pages, for
+    /// `KnowledgeBaseStore.addDocument`.
     static func extractTextInBackground(
-        from url: URL, priority: TaskPriority = .userInitiated, progress: (@Sendable (Double) -> Void)? = nil
+        from url: URL, priority: TaskPriority = .userInitiated, keepingPages: Bool = false,
+        progress: (@Sendable (Double) -> Void)? = nil
     ) async -> String? {
         if RecordingText.isRecording(url) { return await RecordingText.text(of: url, progress: progress) }
         let reading = Task.detached(priority: priority) {
-            extractText(from: url, progress: progress)
+            extractText(from: url, keepingPages: keepingPages, progress: progress)
         }
         return await withTaskCancellationHandler {
             await reading.value
@@ -351,14 +378,20 @@ nonisolated enum DocumentImporter {
         return String(data: data, encoding: .windowsCP1252) ?? String(data: data, encoding: .isoLatin1)
     }
 
-    static func extractText(from url: URL, progress: (@Sendable (Double) -> Void)? = nil) -> String? {
+    static func extractText(
+        from url: URL, keepingPages: Bool = false, progress: (@Sendable (Double) -> Void)? = nil
+    ) -> String? {
         let ext = url.pathExtension.lowercased()
+        // Some source code has form feeds of its own, between its parts.
+        if keepingPages, ext != "pdf" {
+            return extractText(from: url, progress: progress)?.replacingOccurrences(of: DocumentPages.mark, with: "\n")
+        }
         #if os(macOS)
         switch ext {
         case "pdf":
             // Locked, its pages are blank: nothing to read, or to OCR.
             guard let document = PDFDocument(url: url), !document.isLocked else { return nil }
-            return pdfText(document, progress: progress)
+            return pdfText(document, keepingPages: keepingPages, progress: progress)
 
         case "tiff", "tif":
             guard let data = try? Data(contentsOf: url) else { return nil }
@@ -534,14 +567,18 @@ nonisolated enum DocumentImporter {
     /// pages were read. OCR is capped so a 1000-page scan can't stall an
     /// import for an hour.
     static func pdfText(
-        _ document: PDFDocument, maxOCRPages: Int = 200, progress: (@Sendable (Double) -> Void)? = nil
+        _ document: PDFDocument, maxOCRPages: Int = 200, keepingPages: Bool = false,
+        progress: (@Sendable (Double) -> Void)? = nil
     ) -> String? {
         var pages: [String] = []
         var ocrPages = 0
         for index in 0..<document.pageCount {
             if Task.isCancelled { return nil }
-            guard let page = document.page(at: index) else { continue }
-            var text = page.string ?? ""
+            guard let page = document.page(at: index) else {
+                pages.append("")
+                continue
+            }
+            var text = (page.string ?? "").replacingOccurrences(of: DocumentPages.mark, with: "\n")
             if ocrPages < maxOCRPages, looksScanned(pageText: text) {
                 ocrPages += 1
                 // Its pictures are let go of before the next page's.
@@ -552,9 +589,12 @@ nonisolated enum DocumentImporter {
             }
             let filledIn = PDFFilledIn.lines(on: page)
             if !filledIn.isEmpty { text += (text.isEmpty ? "" : "\n") + filledIn.joined(separator: "\n") }
-            if !text.isEmpty { pages.append(text) }
+            pages.append(text)
         }
-        return pages.isEmpty ? nil : PDFTextCleanup.clean(pages.joined(separator: "\n"))
+        let written = pages.filter { !$0.isEmpty }
+        guard !written.isEmpty else { return nil }
+        // An empty page counts too, or those after it would be a number off.
+        return PDFTextCleanup.clean((keepingPages ? pages : written).joined(separator: keepingPages ? "\n" + DocumentPages.mark : "\n"))
     }
 
     /// How much larger than its size in points a page is drawn to be read. A
@@ -1316,8 +1356,9 @@ final class KnowledgeBaseStore {
 
     /// Chunks + embeds off the main actor, then commits the result. Returns the
     /// number of chunks indexed (0 if it couldn't be embedded just now).
+    /// `DocumentPages.mark` in `text` starts a new page.
     @discardableResult
-    func addDocument(name: String, text: String, collection: String? = nil, sourcePath: String? = nil, fileModifiedAt: Date? = nil, webAddress: String? = nil, onlyWhileSynced: Bool = false) async -> Int {
+    func addDocument(name: String, text: String, collection: String? = nil, sourcePath: String? = nil, fileModifiedAt: Date? = nil, webAddress: String? = nil, addedFrom: String? = nil, onlyWhileSynced: Bool = false) async -> Int {
         indexingJobs += 1
         KeepAwake.shared.jobStarted()
         defer {
@@ -1327,7 +1368,7 @@ final class KnowledgeBaseStore {
 
         let documentID = UUID()
         // In the background: splitting up a long book held up the window.
-        let pieces = await Task.detached(priority: .userInitiated) { EmbeddingService.chunk(text) }.value
+        let (pieces, pages) = await Task.detached(priority: .userInitiated) { Self.passages(of: text) }.value
         var provider: EmbeddingProvider?
         var produced: [KnowledgeChunk] = []
         // Embedding awaits, and meanwhile a rebuild can switch the store to
@@ -1337,9 +1378,7 @@ final class KnowledgeBaseStore {
         for _ in 0..<2 {
             guard let current = await resolveProvider() else { return 0 }
             provider = current
-            produced = await current.embedPieces(pieces).map {
-                KnowledgeChunk(id: UUID(), documentID: documentID, text: $0.text, embedding: $0.vector)
-            }
+            produced = Self.chunks(await current.embedPieces(pieces), pages: pages, of: documentID)
             if documents.isEmpty || current.id == embedderID { break }
         }
         guard let provider, !produced.isEmpty,
@@ -1366,11 +1405,30 @@ final class KnowledgeBaseStore {
         documents.append(KnowledgeDocument(
             id: documentID, name: name, addedAt: Date(), chunkCount: produced.count,
             collection: effectiveCollection, sourcePath: sourcePath, fileModifiedAt: fileModifiedAt,
-            webAddress: webAddress
+            webAddress: webAddress, addedFrom: addedFrom
         ))
         chunks.append(contentsOf: produced)
         save()
         return produced.count
+    }
+
+    /// `text` in passages, and the page each is on when it has pages.
+    nonisolated static func passages(of text: String) -> (pieces: [String], pages: [Int]?) {
+        let (plain, starts) = DocumentPages.taking(from: text)
+        let pieces = EmbeddingService.chunk(plain)
+        return (pieces, DocumentPages.numbers(of: pieces, in: plain, starts: starts))
+    }
+
+    /// `embedded` is all of the passages, in their order, or none.
+    private static func chunks(
+        _ embedded: [(text: String, vector: [Double])], pages: [Int]?, of documentID: UUID
+    ) -> [KnowledgeChunk] {
+        embedded.enumerated().map { index, piece in
+            KnowledgeChunk(
+                id: UUID(), documentID: documentID, text: piece.text, embedding: piece.vector,
+                page: pages.flatMap { index < $0.count ? $0[index] : nil }
+            )
+        }
     }
 
     /// Whether an import replaces `document`. A web page is known by its
@@ -1632,7 +1690,7 @@ final class KnowledgeBaseStore {
                     summary.failed += 1
                     continue
                 }
-                let pieces = await Task.detached(priority: .userInitiated) { EmbeddingService.chunk(text) }.value
+                let (pieces, pages) = await Task.detached(priority: .userInitiated) { Self.passages(of: text) }.value
                 var embedded = await target.embedPieces(pieces)
                 if embedded.isEmpty, !pieces.isEmpty {
                     guard await target.probe() else {
@@ -1646,9 +1704,7 @@ final class KnowledgeBaseStore {
                     // The model can't read this one: still found by its words.
                     embedded = pieces.map { ($0, []) }
                 }
-                let produced = embedded.map {
-                    KnowledgeChunk(id: UUID(), documentID: document.id, text: $0.text, embedding: $0.vector)
-                }
+                let produced = Self.chunks(embedded, pages: pages, of: document.id)
                 guard !produced.isEmpty else {
                     summary.failed += 1
                     continue
@@ -1694,12 +1750,21 @@ final class KnowledgeBaseStore {
     private func sourceText(for document: KnowledgeDocument) async -> String? {
         if let path = document.sourcePath,
            FileManager.default.fileExists(atPath: path),
-           let extracted = await DocumentImporter.extractTextInBackground(from: URL(fileURLWithPath: path), priority: .utility),
+           let extracted = await DocumentImporter.extractTextInBackground(from: URL(fileURLWithPath: path), priority: .utility, keepingPages: true),
            !extracted.isEmpty {
             return extracted
         }
-        let existing = text(of: document)
+        let existing = DocumentPages.joining(
+            chunks.filter { $0.documentID == document.id }.map { ($0.text, $0.page) }
+        )
         return existing.isEmpty ? nil : existing
+    }
+
+    /// The document a passage under an answer came from, as it is now. One
+    /// that was added again since has another id.
+    func document(for source: MessageSource) -> KnowledgeDocument? {
+        documents.first { $0.id == source.documentID }
+            ?? documents.first { $0.name == source.documentName && $0.webAddress == source.webAddress }
     }
 
     /// What was read of a document, as answers draw on it.
@@ -1722,7 +1787,7 @@ final class KnowledgeBaseStore {
     /// `chunk` without the text it carries over from the end of `text`. That
     /// can span short paragraphs of its own, so the longest match counts:
     /// looking only at the first paragraph left the carried text in twice.
-    private nonisolated static func ownContent(of chunk: String, after text: String) -> String {
+    nonisolated static func ownContent(of chunk: String, after text: String) -> String {
         var own = chunk
         var searchStart = chunk.startIndex
         while let separator = chunk.range(of: "\n\n", range: searchStart..<chunk.endIndex) {
@@ -1828,7 +1893,9 @@ final class KnowledgeBaseStore {
                     // Report the semantic score when there is one; it's what
                     // the UI has always shown as match strength.
                     score: vectorScores[entry.key] ?? entry.value,
-                    webAddress: addresses[chunk.documentID]
+                    webAddress: addresses[chunk.documentID],
+                    documentID: chunk.documentID,
+                    page: chunk.page
                 )
             }
     }
@@ -1975,7 +2042,7 @@ final class KnowledgeBaseStore {
                 if let modified, unreadableFiles[path] == modified { continue }
                 guard isSynced(path) else { continue }
                 let file = URL(fileURLWithPath: path)
-                guard let text = await DocumentImporter.extractTextInBackground(from: file, priority: .utility),
+                guard let text = await DocumentImporter.extractTextInBackground(from: file, priority: .utility, keepingPages: true),
                       !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                     if let modified, !Task.isCancelled { unreadableFiles[path] = modified }
                     continue

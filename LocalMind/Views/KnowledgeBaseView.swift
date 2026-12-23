@@ -636,10 +636,9 @@ struct KnowledgeBaseView: View {
             Button("Update from Web") { addWebPages([url]) }
                 .disabled(imports.isFetchingWebPage)
         }
-        if let path = document.sourcePath, FileManager.default.fileExists(atPath: path) {
-            Button("Show in Finder") {
-                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
-            }
+        if let file = document.file {
+            Button("Open File") { NSWorkspace.shared.open(file) }
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
         }
         #endif
         Divider()

@@ -144,7 +144,7 @@ struct SearchKnowledgeBaseIntent: AppIntent {
         let hits = await KnowledgeBaseStore.shared.retrieve(trimmed, topK: limit)
         // Each passage names its document so the result is usable on its own
         // once it's out of the app and in a note or a message.
-        let passages = hits.map { "\($0.documentName): \($0.text)" }
+        let passages = hits.map { "\($0.place): \($0.text)" }
         return .result(value: passages)
     }
 }
@@ -231,17 +231,18 @@ enum IntentFileReader {
     }
 
     /// The text in the file; it throws, with the reason, when there is none.
-    static func text(of url: URL, named name: String) async throws -> String {
-        let text = await DocumentImporter.extractTextInBackground(from: url)?.trimmingCharacters(in: .whitespacesAndNewlines)
+    static func text(of url: URL, named name: String, keepingPages: Bool = false) async throws -> String {
+        let text = await DocumentImporter.extractTextInBackground(from: url, keepingPages: keepingPages)
         try Task.checkCancellation()
-        guard let text, !text.isEmpty else {
+        guard let text, case let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
             throw AutomationIntentError.couldNotRead(
                 name, DocumentImporter.isPasswordProtected(url) ? "It needs a password to open."
                     : RecordingText.isRecording(url) ? RecordingText.failureReason
                     : "LocalMind couldn’t find any text in it."
             )
         }
-        return text
+        // Trimming would take the marks of empty first pages with it.
+        return keepingPages ? text : trimmed
     }
 
     /// Calls `use` with the file where it is, or with a copy when the
@@ -299,9 +300,11 @@ struct AddFilesIntent: AppIntent {
         for file in files {
             try Task.checkCancellation()
             try await IntentFileReader.onDisk(file) { url in
-                let text = try await IntentFileReader.text(of: url, named: file.filename)
+                let text = try await IntentFileReader.text(of: url, named: file.filename, keepingPages: true)
                 guard await KnowledgeBaseStore.shared.addDocument(
-                    name: file.filename, text: text, collection: group?.isEmpty == false ? group : nil
+                    name: file.filename, text: text, collection: group?.isEmpty == false ? group : nil,
+                    // Not the copy of a file the shortcut made: that's gone in a moment.
+                    addedFrom: file.fileURL?.path
                 ) > 0 else {
                     throw AutomationIntentError.couldNotRead(file.filename, "The embedding model isn't available right now.")
                 }

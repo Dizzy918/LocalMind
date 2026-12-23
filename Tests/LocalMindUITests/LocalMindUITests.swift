@@ -575,6 +575,43 @@ final class LocalMindUITests: XCTestCase {
         add(picture)
     }
 
+    /// A source under an answer shows the passage that was used.
+    @MainActor
+    func testASourceShowsWhatWasUsedOfIt() throws {
+        let app = launchApp(settings: ["-preferredBackend", "OpenAI Compatible", "-openAIServerURL", "http://localhost:1234", "-useKnowledgeBase", "YES"])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        app.buttons["Chat with your documents"].firstMatch.click()
+        let addButton = app.sheets.menuButtons["Add Documents"].firstMatch
+        guard addButton.waitForExistence(timeout: 10) else {
+            return XCTFail("the documents window should have an Add button")
+        }
+        addButton.click()
+        app.menuItems["Web Page…"].firstMatch.click()
+        app.typeText("http://localhost:1234/article\r")
+        XCTAssertTrue(app.menuButtons.matching(NSPredicate(format: "label BEGINSWITH 'Actions for Keeping bees'")).firstMatch.waitForExistence(timeout: 30))
+        app.typeKey(.escape, modifierFlags: [])
+
+        let field = app.textFields["Message LocalMind..."].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.click()
+        field.typeText("When can the first honey be taken from the hive?")
+        let send = app.buttons["Send"].firstMatch
+        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: send)
+        waitForExpectations(timeout: 20)
+        send.click()
+
+        let source = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Source: Keeping bees'")).firstMatch
+        guard source.waitForExistence(timeout: 30) else {
+            return XCTFail("the answer should name the page as its source")
+        }
+        source.click()
+        XCTAssertTrue(app.popovers.buttons["Open Web Page"].firstMatch.waitForExistence(timeout: 5))
+        let passage = app.popovers.staticTexts.matching(NSPredicate(format: "value CONTAINS 'taken in June' OR label CONTAINS 'taken in June'")).firstMatch
+        XCTAssertTrue(passage.exists, "the passage should be there to read")
+    }
+
     /// A word selected in an answer is quoted alone, and what's typed next
     /// goes under the quote instead of replacing it.
     @MainActor

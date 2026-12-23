@@ -120,6 +120,9 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 - [ ] Drag a message from Mail to the Desktop and add the .eml file. Ask
       who sent it and what it says: the answer knows, and an attachment's
       contents aren't in the cited passage.
+- [ ] Add a PDF of several pages and ask about something in the middle: the
+      source under the answer names the page. Click it: the passage is there
+      to read, and Show in PDF opens that page with the passage marked.
 - [ ] Export a chat whose answer cited documents as Markdown: the sources are
       listed under the answer, and a web page source is a link.
 - [ ] Import a PowerPoint deck of more than ten slides and an .odt file. Ask
