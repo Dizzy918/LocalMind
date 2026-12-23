@@ -8,6 +8,8 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Settings → General → **Find chats with Spotlight** puts your chats among Spotlight’s results; a click opens the chat. Off until you turn it on.
+- A pipeline or agent team that finishes while you’re in another app sends a notification, as a chat’s answer does.
 - Your Documents: with a filter on, “All 12 found” moves those documents to a collection, or removes them, together.
 - Return opens a chat found with the sidebar's search, at the words you searched for. ↑ and ↓ choose another result first.
 - An automation’s last answer opens from Settings → Automations, which shows when one is being written; Run now showed nothing there. New automations archive the answer before when the next arrives, once you’ve read it, so a daily one doesn’t fill the sidebar. Turn that on or off for each in its editor.

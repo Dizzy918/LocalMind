@@ -50,6 +50,7 @@ struct SettingsView: View {
         .map { DictationLanguage.standard($0.identifier) }
         .map { (id: $0, name: DictationLanguage.name(of: $0)) }
         .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    @AppStorage(SpotlightChats.enabledKey) private var chatsInSpotlight = false
     @AppStorage(AnswerNotifier.enabledKey) private var notifyWhenAnswerReady: Bool = true
     @AppStorage(UpdaterService.automaticChecksKey) private var automaticUpdateChecks: Bool = false
     @AppStorage("enableGlobalShortcut") private var enableGlobalShortcut: Bool = false
@@ -227,6 +228,14 @@ struct SettingsView: View {
                     .foregroundStyle(AppTheme.Colors.textTertiary)
             }
             
+            Section("Spotlight") {
+                Toggle("Find chats with Spotlight", isOn: $chatsInSpotlight)
+                    .onChange(of: chatsInSpotlight) { SpotlightChats.shared.updateSoon() }
+                Text("Puts your chats, but not temporary ones, in this Mac’s own search index. They leave it when you turn this off or sign out.")
+                    .font(AppTheme.Typography.captionSecondary)
+                    .foregroundStyle(AppTheme.Colors.textTertiary)
+            }
+
             Section("Hotkeys") {
                 Toggle("Enable Global Shortcut", isOn: $enableGlobalShortcut)
                 HotkeyRecorderRow()

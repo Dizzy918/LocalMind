@@ -11,6 +11,7 @@ LocalMind's core promise: **your conversations, documents, and memory never leav
 | Cross-chat memory index | `~/Library/Application Support/LocalMind/` |
 | Agents, projects, pipelines, snippets, automations | `~/Library/Application Support/LocalMind/` |
 | Profiles (name, personal context) | `~/Library/Application Support/LocalMind/profiles/` |
+| Chats for Spotlight, only if you turn on Settings → General → Find chats with Spotlight | macOS’s own search index. What you type in Spotlight is macOS’s business: it can ask Apple for web suggestions, which System Settings → Spotlight turns off |
 | Settings | `~/Library/Preferences` (UserDefaults) |
 | Keys and tokens: the OpenAI-compatible server's token, MCP servers' environment variables and headers, MCP sign-in tokens | Your login Keychain |
 

@@ -590,6 +590,7 @@ struct AgentTeamView: View {
     /// `searchedWith`, the question: a debate round used to search with its
     /// instructions and everyone's answers, and found other passages.
     private func launchAgentTask(agent: Agent, userContent: String, searchedWith question: String) {
+        AnswerNotifier.shared.runStarted()
         runTasks[agent.id]?.cancel()
         let run = TeamRun()
         runs[agent.id] = run
@@ -705,6 +706,14 @@ struct AgentTeamView: View {
             }
             runs[agent.id]?.details = details
             runs[agent.id]?.isStreaming = false
+            // The last of them is in.
+            if !isRunning, !Task.isCancelled {
+                let count = runs.values.filter { !$0.text.isEmpty }.count
+                AnswerNotifier.shared.runFinished(
+                    "Agent Team",
+                    answer: count == 0 ? "No agent could answer." : "\(count) \(count == 1 ? "answer is" : "answers are") ready."
+                )
+            }
         }
     }
 

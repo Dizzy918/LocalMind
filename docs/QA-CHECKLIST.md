@@ -343,6 +343,9 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       found** moves those documents to a collection, or removes them, together.
 - [ ] In the knowledge base, click a document's trash button: a dialog asks
       first. Cancel keeps it; Remove takes it out of the list.
+- [ ] Settings → General → **Find chats with Spotlight**: a few seconds later
+      ⌘Space and a word from a chat finds it, and Return opens it, also with
+      LocalMind quit. Turned off, or signed out, Spotlight no longer has it.
 - [ ] In Shortcuts, Ask LocalMind "List three fruits in bold" with Without
       Markdown on, then Show Result: no asterisks. With it off, the result
       keeps them; the dialog shown when the action runs has none either way.

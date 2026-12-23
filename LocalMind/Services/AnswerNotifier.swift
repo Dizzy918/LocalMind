@@ -63,6 +63,33 @@ final class AnswerNotifier {
         UNUserNotificationCenter.current().add(request)
     }
 
+    /// A pipeline or an agent team is done, `answer` what it came to. These
+    /// take longest of all and said nothing to someone in another app. They
+    /// aren't chats: a click brings LocalMind to the front, where the sheet is.
+    func runFinished(_ name: String, answer: String) {
+        guard NSClassFromString("XCTestCase") == nil else { return }
+        guard !NSApplication.shared.isActive else {
+            Self.announce(answer, in: name)
+            return
+        }
+        guard UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true else { return }
+        let content = UNMutableNotificationContent()
+        content.title = name
+        content.body = Self.preview(of: answer)
+        UNUserNotificationCenter.current().add(
+            UNNotificationRequest(identifier: Self.runID, content: content, trigger: nil)
+        )
+    }
+
+    /// Asked for as a run starts, as it is for a chat's answer.
+    func runStarted() {
+        guard NSClassFromString("XCTestCase") == nil else { return }
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [Self.runID])
+        if UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true { NotificationPermission.ask() }
+    }
+
+    private static let runID = "run-finished"
+
     /// Tells VoiceOver that an answer is there, and how it starts. Sending a
     /// message was followed by silence, however long the answer took. Not
     /// when answers are read aloud anyway.
@@ -89,6 +116,9 @@ final class AnswerNotifier {
     private func appBecameActive() {
         finishedWhileAway.removeAll()
         updateBadge()
+        guard NSClassFromString("XCTestCase") == nil else { return }
+        // The sheet is in front of whoever comes back.
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [Self.runID])
     }
 
     private func updateBadge() {

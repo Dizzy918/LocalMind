@@ -488,6 +488,7 @@ struct PipelineRunnerView: View {
         stepReasoning = AgentPipeline.keeping(start, of: stepReasoning, count: count, empty: nil)
         expandedInputs = []
         isRunning = true
+        AnswerNotifier.shared.runStarted()
         let request = start > 0 ? askedRequest : input.trimmingCharacters(in: .whitespacesAndNewlines)
         askedRequest = request
         let runID = UUID()
@@ -611,6 +612,9 @@ struct PipelineRunnerView: View {
             // "🔧 name" lines in it, which were copied and saved as output.
             stepOutputs = stepOutputs.map { ChatGenerationService.withoutToolMarkers($0.strippingThinkBlocks) }
             if runError != nil { unfinishedStep = currentStep }
+            if !Task.isCancelled {
+                AnswerNotifier.shared.runFinished(pipeline.name, answer: runError ?? stepOutputs.last ?? "")
+            }
             currentStep = -1
             isRunning = false
         }

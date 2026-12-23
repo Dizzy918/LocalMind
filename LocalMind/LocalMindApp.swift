@@ -289,6 +289,7 @@ final class ServicesProvider: NSObject {
 
 @main
 struct LocalMindApp: App {
+    @NSApplicationDelegateAdaptor(SpotlightResultOpener.self) private var spotlightResultOpener
     @State private var sharedAIManager: AIServiceManager
     @State private var sharedDataStore: DataStore
     @State private var sharedGenerationService: ChatGenerationService
@@ -629,6 +630,10 @@ struct LocalMindApp: App {
                     if ChatMemoryStore.isEnabled {
                         let conversations = sharedDataStore.conversations
                         Task { await ChatMemoryStore.shared.syncAll(conversations) }
+                    }
+
+                    if NSClassFromString("XCTestCase") == nil {
+                        SpotlightChats.shared.follow(sharedDataStore, sharedProfileStore)
                     }
 
                     // The knowledge base catches up with its watched folders
