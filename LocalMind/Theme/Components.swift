@@ -216,7 +216,10 @@ struct MessageBubble: View {
     var onPlay: (() -> Void)? = nil
     var onDelete: (() -> Void)? = nil
     var onEdit: ((String) -> Void)? = nil
-    var onRegenerate: (() -> Void)? = nil
+    /// Asks again, for the same or with a wish.
+    var onRegenerate: ((AnswerWish?) -> Void)? = nil
+    /// The models offered for another try.
+    var otherModels: [String] = []
     var onCompare: (() -> Void)? = nil
     var onSelectVariant: ((Int) -> Void)? = nil
     /// Asks the model to pick up an answer cut off at the length limit.
@@ -234,7 +237,8 @@ struct MessageBubble: View {
         onPlay: (() -> Void)? = nil,
         onDelete: (() -> Void)? = nil,
         onEdit: ((String) -> Void)? = nil,
-        onRegenerate: (() -> Void)? = nil,
+        onRegenerate: ((AnswerWish?) -> Void)? = nil,
+        otherModels: [String] = [],
         onCompare: (() -> Void)? = nil,
         onSelectVariant: ((Int) -> Void)? = nil,
         onContinue: (() -> Void)? = nil,
@@ -248,6 +252,7 @@ struct MessageBubble: View {
         self.onDelete = onDelete
         self.onEdit = onEdit
         self.onRegenerate = onRegenerate
+        self.otherModels = otherModels
         self.onCompare = onCompare
         self.onSelectVariant = onSelectVariant
         self.onContinue = onContinue
@@ -284,7 +289,7 @@ struct MessageBubble: View {
             }
 
             if !isUser, let onRegenerate {
-                MessageActionButton(icon: "arrow.clockwise", label: "Regenerate", action: onRegenerate)
+                MessageActionButton(icon: "arrow.clockwise", label: "Regenerate") { onRegenerate(nil) }
             }
 
             if !isUser, let onCompare {
@@ -594,8 +599,11 @@ struct MessageBubble: View {
             }
 
             if !isUser, let onRegenerate {
-                Button(action: onRegenerate) {
+                Button { onRegenerate(nil) } label: {
                     Label("Regenerate", systemImage: "arrow.clockwise")
+                }
+                if !message.isFailureNotice {
+                    RegenerateAsMenu(models: otherModels.filter { $0 != message.modelUsed }, regenerate: onRegenerate)
                 }
             }
 

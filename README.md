@@ -34,7 +34,7 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **Message Editing** — edit past user messages to fork the conversation from that point, or rewrite an answer to steer what comes next
 - **Two Layouts** — Classic (sidebar and chat) or Tabbed (tabs you drag into order, with the sidebar as a drawer), in Settings → General; any chat can open in a window of its own
 - **Readable at Any Size** — View → Bigger Text (⌘+) and Smaller Text (⌘−) size conversations from 11 to 24 points
-- **Regenerate Responses** — get a different answer with one click
+- **Regenerate Responses** — get a different answer with one click; right-click → **Regenerate As** for a shorter, more detailed or simpler one, or one from another model
 - **Pin & Archive** — pin important conversations to the top, archive old ones, from the sidebar or the Chat menu; ⌘-click or ⇧-click several chats to delete, archive, tag or move them together; the list is grouped by Today, Yesterday, Previous 7 Days and so on, a deleted chat (from the sidebar or Chat → Delete…) can be brought back with Undo, and archived chats can be cleared out together
 - **Multi-format Export** — Word, Markdown, JSON, HTML, plain text, or PDF on pages of your paper size, or Share to Mail, Messages and Notes; every chat at once as JSON or as a folder of Markdown files; right-click an answer → **Save As** for a Word, PDF or Markdown file of it alone; **Copy as Plain Text** takes one answer, or a whole chat, without its Markdown, for Mail or a web form
 - **Keep Typing** — send the next message while an answer is still being written: it waits above the message box, where it can be edited or taken off, and goes when the answer is done

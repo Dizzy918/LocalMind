@@ -465,6 +465,28 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertEqual(last?.modelUsed, "some-model", "a stopped answer still says which model wrote it")
     }
 
+    func testAWishGoesWithTheQuestionButNotIntoTheChat() async {
+        let conversation = makeConversation()
+        let question = conversation.messages.last?.content ?? ""
+        generationService.start(conversationID: conversation.id, wish: .shorter)
+        await waitForFinish(conversation.id)
+
+        let asked = mock.streamCalls.last?.messageContents.last ?? ""
+        XCTAssertTrue(asked.hasPrefix(question))
+        XCTAssertTrue(asked.hasSuffix(AnswerWish.shorter.instruction ?? "-"))
+        XCTAssertEqual(storedConversation(conversation.id)?.messages.first(where: { $0.role == .user })?.content, question)
+    }
+
+    func testAnotherModelIsAskedForOneAnswer() async {
+        let conversation = makeConversation()
+        generationService.start(conversationID: conversation.id, wish: .model("some-model"))
+        await waitForFinish(conversation.id)
+
+        XCTAssertEqual(mock.streamCalls.last?.modelOverride, "some-model")
+        XCTAssertEqual(mock.streamCalls.last?.messageContents.last, conversation.messages.last?.content)
+        XCTAssertNil(storedConversation(conversation.id)?.modelOverride)
+    }
+
     func testAStoppedAnswerIsSavedWithoutToolMarkers() async {
         mock.chunks = ["Checking.\n\n_🔧 get_time_\n\nIt's "] + Array(repeating: "noon ", count: 100)
         mock.chunkDelayNanos = 20_000_000

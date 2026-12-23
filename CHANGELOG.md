@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Right-click an answer → Regenerate As: shorter, more detailed, in simpler words, or by another model. The answer before is kept behind the ‹ › arrows.
 - LocalMind can open at login (Settings → General), staying in the menu bar, so automations and the global shortcut work after a restart.
 - Choose the voice that reads answers aloud, and how fast it speaks.
 - Export a chat as a Word document (.docx), with real headings, lists and tables. Right-click an answer → Save As saves it alone, as Word, PDF or Markdown.

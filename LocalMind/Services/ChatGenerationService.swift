@@ -296,13 +296,15 @@ final class ChatGenerationService {
     /// - Parameter quietly: whoever asked shows or takes the answer itself,
     ///   so there's no notification and no unread dot.
     /// - Parameter aloud: the answer is one of a talk in Voice Mode.
+    /// - Parameter wish: what should be different from the answer before.
     func start(
         conversationID: UUID,
         oneShotModel: String? = nil,
         carryVariants: [AnswerVersion]? = nil,
         assistant: String? = nil,
         quietly: Bool = false,
-        aloud: Bool = false
+        aloud: Bool = false,
+        wish: AnswerWish? = nil
     ) {
         guard !isStreaming(conversationID) else { return }
         if aloud {
@@ -332,7 +334,7 @@ final class ChatGenerationService {
         let runID = UUID()
         runIDs[conversationID] = runID
         tasks[conversationID] = Task {
-            await run(conversationID: conversationID, oneShotModel: oneShotModel, assistant: assistant)
+            await run(conversationID: conversationID, oneShotModel: oneShotModel ?? wish?.model, assistant: assistant, wish: wish)
             guard runIDs[conversationID] == runID else { return }
             if waiting[conversationID] != nil {
                 // The answer is seen, and read aloud to its end, before the
@@ -862,7 +864,7 @@ final class ChatGenerationService {
         )
     }
 
-    private func run(conversationID: UUID, oneShotModel: String?, assistant: String?) async {
+    private func run(conversationID: UUID, oneShotModel: String?, assistant: String?, wish: AnswerWish?) async {
         guard var conversation = dataStore.conversations.first(where: { $0.id == conversationID }) else {
             endLive(conversationID)
             return
@@ -954,6 +956,7 @@ final class ChatGenerationService {
         if service.backend == aiManager.currentBackend, aiManager.isKnownNotToSeePictures(effectiveModel) {
             request.messages = Self.withoutEarlierPictures(request.messages)
         }
+        if let wish { request.messages = wish.added(to: request.messages) }
         request.messages = Self.takingTurns(request.messages)
         if spokenConversations.contains(conversationID) {
             request.answerAloud(thinkingAsIs: conversation.thinksFirstOverride != nil)

@@ -1089,7 +1089,8 @@ struct ChatView: View {
                             onPlay: { voiceManager.speak(text: message.forModel.content) },
                             onDelete: { deleteMessage(message) },
                             onEdit: editAction(for: message),
-                            onRegenerate: message.role == .assistant ? { regenerate(from: message) } : nil,
+                            onRegenerate: regenerateAction(for: message),
+                            otherModels: aiManager.allAvailableModelIDs,
                             onCompare: message.role == .assistant ? { startComparison(for: message) } : nil,
                             onSelectVariant: message.role == .assistant ? { index in selectVariant(for: message, index: index) } : nil,
                             onContinue: continueAction(for: message),
@@ -1767,8 +1768,13 @@ struct ChatView: View {
         generationService.start(conversationID: conversation.id)
     }
 
+    private func regenerateAction(for message: ChatMessage) -> ((AnswerWish?) -> Void)? {
+        guard message.role == .assistant else { return nil }
+        return { regenerate(from: message, wish: $0) }
+    }
+
     /// Regenerate an AI response: remove the AI message (and anything after it) and re-prompt.
-    private func regenerate(from message: ChatMessage) {
+    private func regenerate(from message: ChatMessage, wish: AnswerWish? = nil) {
         guard let index = conversation.messages.firstIndex(where: { $0.id == message.id }) else { return }
 
         if isStreaming { stopStreaming() }
@@ -1788,7 +1794,7 @@ struct ChatView: View {
         conversation.updatedAt = Date()
         dataStore.saveConversation(conversation)
 
-        generationService.start(conversationID: conversation.id, carryVariants: carryVariants)
+        generationService.start(conversationID: conversation.id, carryVariants: carryVariants, wish: wish)
     }
 
     /// ⌘R: another try at the answer the chat ends with.
