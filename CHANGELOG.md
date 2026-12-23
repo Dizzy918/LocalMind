@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Search in Your Documents looks in their text too, shows where the words are, and opens the text there
 - The floating bubble can start a chat in a project: pick it where chats are picked
 - Shortcuts: **Ask LocalMind** can ask in a project, **Search LocalMind Documents** can keep to a project’s files, and **Add Files to LocalMind** can add to them
 - The File menu is in groups: new, open, go through chats, close

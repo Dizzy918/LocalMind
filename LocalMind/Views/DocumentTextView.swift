@@ -12,6 +12,8 @@ import SwiftUI
 struct DocumentTextView: View {
     let document: KnowledgeDocument
     let text: String
+    /// Words to come to at once.
+    var finding = ""
     let onClose: () -> Void
 
     @State private var search = ""
@@ -57,6 +59,7 @@ struct DocumentTextView: View {
         }
         .padding(AppTheme.Spacing.lg)
         .frame(width: 680, height: 560)
+        .onAppear { search = finding }
         .onChange(of: search) {
             matches = Self.matches(of: search, in: text)
             current = 0

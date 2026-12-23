@@ -1854,6 +1854,13 @@ final class KnowledgeBaseStore {
         Self.stitch(chunks.filter { $0.documentID == document.id }.map(\.text))
     }
 
+    /// The documents with a passage that has every word of `search`.
+    func documents(saying search: String) async -> [UUID: DocumentWords.Found] {
+        let chunks = chunks
+        let looking = Task.detached(priority: .userInitiated) { DocumentWords.find(search, in: chunks) }
+        return await withTaskCancellationHandler { await looking.value } onCancel: { looking.cancel() }
+    }
+
     /// Rejoins chunks, dropping the overlap a previous indexing run prepended.
     /// Without this, rebuilding twice would compound the carried context into
     /// the text a little more each time.

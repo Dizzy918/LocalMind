@@ -138,6 +138,24 @@ final class WatchedFolderTests: XCTestCase {
         XCTAssertEqual(store.collections, [])
     }
 
+    func testDocumentsAreFoundByTheirWords() async throws {
+        try write("bread.txt", "Knead the dough for ten minutes, then let it prove in a warm crème brûlée dish.")
+        try write("soup.txt", "Simmer the lentils with cumin.")
+        await store.addWatchedFolder(folder)
+        try await settle()
+        let bread = try XCTUnwrap(store.documents.first { $0.name == "bread.txt" })
+        let phrase = await store.documents(saying: "TEN  minutes")
+        XCTAssertEqual(phrase.keys.map { $0 }, [bread.id])
+        XCTAssertEqual(phrase[bread.id]?.term, "ten minutes")
+        let words = await store.documents(saying: "dough brulee")
+        XCTAssertEqual(words[bread.id]?.term, "brûlée")
+        XCTAssertEqual(words[bread.id]?.snippet, "…utes, then let it prove in a warm crème brûlée dish.")
+        let both = await store.documents(saying: "dough cumin")
+        XCTAssertTrue(both.isEmpty, "not from two documents")
+        let short = await store.documents(saying: "th")
+        XCTAssertTrue(short.isEmpty)
+    }
+
     func testADeletedDocumentStaysOut() async throws {
         try write("bread.txt", "Knead the dough for ten minutes.")
         await store.addWatchedFolder(folder)

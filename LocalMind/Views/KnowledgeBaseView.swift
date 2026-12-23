@@ -33,6 +33,9 @@ struct KnowledgeBaseView: View {
     @State private var collectionPromptDocuments: [KnowledgeDocument] = []
     @State private var newCollectionName = ""
     @State private var documentFilter = ""
+    /// The documents with the filter's words in them, and for which filter
+    /// they were looked up.
+    @State private var foundInText: (filter: String, documents: [UUID: DocumentWords.Found]) = ("", [:])
     /// The collection being renamed, and the name typed for it.
     @State private var collectionBeingRenamed: String?
     @State private var collectionRenameText = ""
@@ -43,7 +46,15 @@ struct KnowledgeBaseView: View {
     @State private var documentPendingDeletion: KnowledgeDocument?
     /// The documents a filter found, waiting on the same.
     @State private var documentsPendingDeletion: [KnowledgeDocument] = []
-    @State private var documentOnShow: KnowledgeDocument?
+    @State private var textOnShow: TextOnShow?
+
+    /// A document whose text is open, and the words to come to in it. One
+    /// value: the sheet is made with the words as they were before otherwise.
+    private struct TextOnShow: Identifiable {
+        let document: KnowledgeDocument
+        let finding: String
+        var id: UUID { document.id }
+    }
     /// A watched folder waiting on "Stop watching?": all it added goes. One
     /// click on its ✕ used to take out every document in it.
     @State private var folderPendingRemoval: String?
@@ -51,10 +62,14 @@ struct KnowledgeBaseView: View {
     @State private var isConfirmingClear = false
 
     /// Documents shown in the list: filtered by the search field and sorted
-    /// newest-first so recent imports are visible without scrolling.
+    /// newest-first so recent imports are visible without scrolling. Those
+    /// that only have the words in their text come after.
     private var visibleDocuments: [KnowledgeDocument] {
         let sorted = store.documents.sorted { $0.addedAt > $1.addedAt }
-        return sorted.filter { Self.document($0, matches: documentFilter) }
+        let named = sorted.filter { Self.document($0, matches: documentFilter) }
+        guard foundInText.filter == documentFilter, !foundInText.documents.isEmpty else { return named }
+        let ids = Set(named.map(\.id))
+        return named + sorted.filter { foundInText.documents[$0.id] != nil && !ids.contains($0.id) }
     }
 
     /// Whether every word of `filter` is in the document's name or collection,
@@ -572,7 +587,7 @@ struct KnowledgeBaseView: View {
                         .accessibilityHidden(true)
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
-                    TextField("Filter by name or collection…", text: $documentFilter)
+                    TextField("Search names, collections and text…", text: $documentFilter)
                         .textFieldStyle(.plain)
                         .font(.system(size: 12))
                     if !documentFilter.isEmpty {
@@ -594,7 +609,9 @@ struct KnowledgeBaseView: View {
                 .background(RoundedRectangle(cornerRadius: 6).fill(AppTheme.Colors.backgroundTertiary))
             }
 
-            if visibleDocuments.isEmpty {
+            if visibleDocuments.isEmpty, foundInText.filter != documentFilter {
+                Color.clear
+            } else if visibleDocuments.isEmpty {
                 Text("No document matches “\(documentFilter)”.")
                     .font(AppTheme.Typography.captionSecondary)
                     .foregroundStyle(.secondary)
@@ -602,6 +619,14 @@ struct KnowledgeBaseView: View {
             } else {
                 scrollableDocuments
             }
+        }
+        .task(id: documentFilter) {
+            let filter = documentFilter
+            // Not for every letter of a word being typed.
+            if !filter.isEmpty { try? await Task.sleep(for: .milliseconds(200)) }
+            guard !Task.isCancelled else { return }
+            let found = filter.isEmpty ? [:] : await store.documents(saying: filter)
+            if !Task.isCancelled { foundInText = (filter, found) }
         }
     }
 
@@ -655,7 +680,7 @@ struct KnowledgeBaseView: View {
     /// where few would look for "Update from Web" or a collection.
     @ViewBuilder
     private func actions(for document: KnowledgeDocument) -> some View {
-        Button("Show Text") { documentOnShow = document }
+        Button("Show Text") { show(document) }
         collectionMenu(for: [document])
         #if os(macOS)
         if let address = document.webAddress, let url = URL(string: address) {
@@ -673,6 +698,12 @@ struct KnowledgeBaseView: View {
         Button("Remove…", role: .destructive) {
             documentPendingDeletion = document
         }
+    }
+
+    /// Opens a document's text, at the words that were searched for.
+    private func show(_ document: KnowledgeDocument) {
+        let found = foundInText.filter == documentFilter ? foundInText.documents[document.id] : nil
+        textOnShow = TextOnShow(document: document, finding: found?.term ?? "")
     }
 
     private var scrollableDocuments: some View {
@@ -713,6 +744,14 @@ struct KnowledgeBaseView: View {
                                 .lineLimit(1)
                                 .font(AppTheme.Typography.captionSecondary)
                                 .foregroundStyle(.secondary)
+                            if foundInText.filter == documentFilter, let found = foundInText.documents[document.id] {
+                                Button { show(document) } label: {
+                                    SearchSnippetView(snippet: found.snippet, term: found.term)
+                                        .multilineTextAlignment(.leading)
+                                }
+                                .buttonStyle(.plain)
+                                .help("Show it in the text")
+                            }
                         }
                         Spacer()
                         Menu {
@@ -746,8 +785,10 @@ struct KnowledgeBaseView: View {
                 }
             }
         }
-        .sheet(item: $documentOnShow) { document in
-            DocumentTextView(document: document, text: store.text(of: document)) { documentOnShow = nil }
+        .sheet(item: $textOnShow) { shown in
+            DocumentTextView(document: shown.document, text: store.text(of: shown.document), finding: shown.finding) {
+                textOnShow = nil
+            }
         }
         .confirmationDialog(
             "Remove “\(documentPendingDeletion?.name ?? "this document")” from the knowledge base?",

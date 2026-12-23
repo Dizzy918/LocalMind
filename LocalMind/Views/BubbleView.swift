@@ -159,7 +159,7 @@ struct BubbleView: View {
                     }
                 }
                 .labelsHidden()
-                .frame(maxWidth: 200)
+                .frame(maxWidth: 200, alignment: .leading)
 
                 Spacer()
 
