@@ -270,9 +270,12 @@ nonisolated struct MCPToolContent: Decodable, Sendable {
     let mimeType: String?
     /// The name of the file in a "resource" block.
     let fileName: String?
+    /// Where a "resource_link" block points.
+    let link: String?
 
     init(type: String, text: String?, data: String?, mimeType: String?) {
         fileName = nil
+        link = nil
         self.type = type
         self.text = text
         self.data = data
@@ -298,6 +301,7 @@ nonisolated struct MCPToolContent: Decodable, Sendable {
         let ownText = try container.decodeIfPresent(String.self, forKey: .text)
         let resource = type == "resource" ? try container.decodeIfPresent(Resource.self, forKey: .resource) : nil
         data = try container.decodeIfPresent(String.self, forKey: .data) ?? resource?.blob
+        link = type == "resource_link" ? try container.decodeIfPresent(String.self, forKey: .uri) : nil
         fileName = resource?.uri?.split(separator: "/").last.map { $0.removingPercentEncoding ?? String($0) }
         switch type {
         case "resource":

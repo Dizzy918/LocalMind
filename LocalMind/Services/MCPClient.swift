@@ -513,7 +513,29 @@ actor MCPClient: Sendable {
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             throw MCPError.serverError(text.isEmpty ? "The tool reported an error." : text)
         }
-        return callResponse.content
+        return callResponse.content + (try await linkedFiles(in: callResponse.content))
+    }
+
+    /// The files a tool answered with a link to, where only the server itself
+    /// can open them. The model got the address and had no way to follow it.
+    /// A long list of links is a search's results: those stay links.
+    private func linkedFiles(in content: [MCPToolContent]) async throws -> [MCPToolContent] {
+        let links = content.compactMap(\.link).filter { !$0.isEmpty && !$0.lowercased().hasPrefix("http") }
+        guard (1...3).contains(links.count),
+              case .connected(_, let capabilities) = state, capabilities.resources != nil else { return [] }
+        var files: [MCPToolContent] = []
+        for link in links {
+            // The answer stands without it.
+            guard let response = try? await sendRequest(method: "resources/read", params: ["uri": AnyCodable(link)], timeout: 30),
+                  let result = response.result?.jsonValue as? [String: Any] else { continue }
+            for file in result["contents"] as? [[String: Any]] ?? [] {
+                guard let data = try? encoder.encode(AnyCodable(["type": "resource", "resource": file])),
+                      let block = try? decoder.decode(MCPToolContent.self, from: data) else { continue }
+                files.append(block)
+            }
+        }
+        try Task.checkCancellation()
+        return files
     }
 
     /// The error of a tool that can't run until something was done on a web
@@ -1011,7 +1033,8 @@ actor MCPClient: Sendable {
     }
 
     private func statelessHeaders(method: String, params: [String: AnyCodable]) -> [String: String] {
-        let name = ["tools/call", "prompts/get"].contains(method) ? params["name"]?.jsonValue as? String : nil
+        let name = ["tools/call", "prompts/get"].contains(method) ? params["name"]?.jsonValue as? String
+            : method == "resources/read" ? params["uri"]?.jsonValue as? String : nil
         return MCPStateless.headers(
             method: method, name: name, parameters: method == "tools/call" ? name.flatMap { headerParameters[$0] } ?? [] : [],
             arguments: params["arguments"]?.jsonValue as? [String: Any] ?? [:]

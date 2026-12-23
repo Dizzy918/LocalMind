@@ -332,6 +332,29 @@ final class MCPStdioProtocolTests: XCTestCase {
         await client.disconnect()
     }
 
+    /// The model got an address only the server can open.
+    func testAFileAToolLinksToIsReadFromTheServer() async throws {
+        let script = Self.askingScript
+            .replacingOccurrences(of: #""capabilities": {"tools": {}}"#, with: #""capabilities": {"tools": {}, "resources": {}}"#)
+            .replacingOccurrences(of: """
+                elif method == "tools/call":
+            """, with: """
+                elif method == "resources/read":
+                    send({"jsonrpc": "2.0", "id": rid, "result": {"contents": [
+                        {"uri": msg["params"]["uri"], "mimeType": "text/plain", "text": "Trains run hourly."}]}})
+                elif method == "tools/call" and msg["params"]["name"] == "find":
+                    send({"jsonrpc": "2.0", "id": rid, "result": {"content": [
+                        {"type": "resource_link", "uri": "notes://trains", "name": "Trains"},
+                        {"type": "resource_link", "uri": "https://example.com", "name": "Web"}]}})
+                elif method == "tools/call":
+            """)
+        try script.write(to: scriptDir.appendingPathComponent("server.py"), atomically: true, encoding: .utf8)
+        let client = try await connect()
+        let found = try await client.callTool(name: "find", arguments: [:])
+        XCTAssertEqual(found.compactMap(\.text), ["Trains: notes://trains", "Web: https://example.com", "Trains run hourly."])
+        await client.disconnect()
+    }
+
     func testAServerWithoutPromptsIsntAskedForThem() async throws {
         let client = try await connect()
         let prompts = try await client.listPrompts()
