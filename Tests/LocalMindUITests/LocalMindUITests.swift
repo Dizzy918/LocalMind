@@ -28,7 +28,8 @@ final class LocalMindUITests: XCTestCase {
         // the flag in front it took "-hasCompletedOnboarding" as its value and
         // left "YES" on its own, which AppKit opens as a file. A launch that
         // opens a file opens no other window, so the app came up without one.
-        app.launchArguments = ["-hasCompletedOnboarding", "YES"] + settings + ["--uitest-autosignin"]
+        // Documents one test adds aren't read for another's questions.
+        app.launchArguments = ["-hasCompletedOnboarding", "YES", "-useKnowledgeBase", "NO"] + settings + ["--uitest-autosignin"]
         app.launch()
         return app
     }
