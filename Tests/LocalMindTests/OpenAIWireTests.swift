@@ -393,7 +393,7 @@ final class OpenAIWireTests: XCTestCase {
             ScriptedHTTPServer.sse([#"{"choices":[{"delta":{"content":"Half"}}]}"#], ended: body.contains("whole"))
         })
         try server.start()
-        let service = OpenAICompatibleService(baseURL: server.baseURL, model: "test-model", displayName: "Scripted")
+        let service = await OpenAICompatibleService(baseURL: server.baseURL, model: "test-model", displayName: "Scripted")
         func ask(_ text: String) async throws -> String {
             try await collect(service.streamChat(
                 messages: [ChatMessage(role: .user, content: text)],
@@ -518,7 +518,7 @@ final class OpenAIWireTests: XCTestCase {
             return ScriptedHTTPServer.sse([#"{"choices":[{"delta":{"content":"Hello"}}]}"#])
         })
         try server.start()
-        let service = OpenAICompatibleService(baseURL: server.baseURL, model: "m")
+        let service = await OpenAICompatibleService(baseURL: server.baseURL, model: "m")
         for expected in [4, 5] {
             let result = try await collect(service.streamChat(
                 messages: [ChatMessage(role: .user, content: "hi")], systemPrompt: nil, modelOverride: nil,
@@ -559,7 +559,7 @@ final class OpenAIWireTests: XCTestCase {
             }
             try server.start()
             defer { server.stop() }
-            let service = OpenAICompatibleService(baseURL: server.baseURL, model: "m")
+            let service = await OpenAICompatibleService(baseURL: server.baseURL, model: "m")
             _ = try await service.listModels()
             _ = try await service.generateOnce(prompt: "title?", systemPrompt: nil, modelOverride: nil, parameters: nil, tools: nil)
             _ = try await collect(service.streamChat(

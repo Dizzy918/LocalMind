@@ -160,7 +160,7 @@ final class OllamaEmbeddingTests: XCTestCase {
         XCTAssertTrue(server.receivedBodies[1].contains("search_query: which?"), server.receivedBodies[1])
 
         // A library indexed without the marks is searched without them.
-        let older = OllamaEmbeddingProvider(marksTask: false, baseURL: server.baseURL)
+        let older = await OllamaEmbeddingProvider(marksTask: false, baseURL: server.baseURL)
         _ = await older.embed(query: "which?")
         XCTAssertFalse(server.receivedBodies[2].contains("search_query"))
     }

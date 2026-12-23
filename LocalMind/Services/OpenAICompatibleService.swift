@@ -166,7 +166,7 @@ actor OpenAICompatibleService: AIServiceProtocol {
         }
     }
 
-    private static let probedBytes = 16_384
+    private nonisolated static let probedBytes = 16_384
 
     /// Whether what a probe read is JSON, or the start of it.
     nonisolated static func looksLikeAListing(_ data: Data) -> Bool {
@@ -282,7 +282,7 @@ actor OpenAICompatibleService: AIServiceProtocol {
         return nil
     }
 
-    private static let nativeListingPaths = ["api/v1/models", "api/v0/models"]
+    private nonisolated static let nativeListingPaths = ["api/v1/models", "api/v0/models"]
     /// The one of those that answered.
     private var nativeListingPath: String?
 

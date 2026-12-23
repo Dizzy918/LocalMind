@@ -23,8 +23,8 @@ final class ModelPullModel {
 
     private let keepAwake: KeepAwake
 
-    init(keepAwake: KeepAwake = .shared) {
-        self.keepAwake = keepAwake
+    init(keepAwake: KeepAwake? = nil) {
+        self.keepAwake = keepAwake ?? .shared
     }
 
     private var task: Task<Void, Never>?
