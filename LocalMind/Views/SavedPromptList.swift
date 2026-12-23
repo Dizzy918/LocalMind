@@ -99,7 +99,7 @@ extension OfferedPrompt {
                     let alert = NSAlert()
                     alert.messageText = "Couldn’t get “\(prompt.title)” from \(prompt.server)"
                     alert.informativeText = error.localizedDescription
-                    if let window, window.isVisible { alert.beginSheetModal(for: window) } else { alert.runModal() }
+                    if let window, window.isVisible { await alert.beginSheetModal(for: window) } else { alert.runModal() }
                 }
             }
         }
