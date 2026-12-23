@@ -685,6 +685,9 @@ struct AgentEditorView: View {
                         }
                     }
                 }
+                // Room for the ring around the field being typed in, which
+                // was cut off at the top.
+                .padding(3)
             }
 
             HStack {
