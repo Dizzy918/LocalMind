@@ -186,6 +186,40 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertEqual(typed, "quick question")
     }
 
+    /// ⌘Return on an edited question asks it again as edited. The old question
+    /// came back with its old answer, and a second answer under them.
+    @MainActor
+    func testAnEditedQuestionIsSavedWithTheKeyboard() throws {
+        let app = launchApp(settings: ["-preferredBackend", "OpenAI Compatible", "-openAIServerURL", "http://localhost:1234"])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        let field = app.textFields["Message LocalMind..."].firstMatch
+        field.click()
+        field.typeText("Pangolin facts")
+        let send = app.buttons["Send"].firstMatch
+        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: send)
+        waitForExpectations(timeout: 20)
+        send.click()
+
+        func text(_ words: String) -> XCUIElement {
+            app.staticTexts.matching(NSPredicate(format: "value == %@ OR label == %@", words, words)).firstMatch
+        }
+        // The chat is called what was asked until the model names it.
+        let asked = app.staticTexts.matching(NSPredicate(format: "value == 'Pangolin facts' OR label == 'Pangolin facts'"))
+        expectation(for: NSPredicate(format: "count == 1"), evaluatedWith: asked)
+        waitForExpectations(timeout: 20)
+        text("Pangolin facts").hover()
+        let edit = app.buttons["Edit"].firstMatch
+        XCTAssertTrue(edit.waitForExistence(timeout: 5))
+        edit.click()
+        Thread.sleep(forTimeInterval: 0.8)
+        app.typeText(" please")
+        app.typeKey(.return, modifierFlags: .command)
+        XCTAssertTrue(text("Pangolin facts please").waitForExistence(timeout: 10), "the edit should be kept")
+        XCTAssertFalse(text("Pangolin facts").exists, "the old question should be gone")
+    }
+
     /// "/" in the panel offers the saved prompts, as in the chat.
     @MainActor
     func testTheMenuBarPanelOffersSavedPrompts() throws {

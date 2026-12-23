@@ -322,7 +322,7 @@ struct ChatView: View {
                 generationService: generationService,
                 candidateModels: aiManager.allAvailableModelIDs,
                 onReplace: { newText, details in
-                    if let idx = conversation.messages.firstIndex(where: { $0.id == request.messageID }) {
+                    if conversation.messages.contains(where: { $0.id == request.messageID }) {
                         // The answer moves to its own text field and its
                         // reasoning to the disclosure, like any other answer.
                         // It's added as a new version: it used to overwrite
@@ -332,9 +332,10 @@ struct ChatView: View {
                         let (reasoning, answer) = newText.separatingThinkBlocks
                         var details = details
                         details.reasoning = reasoning
-                        conversation.messages[idx] = conversation.messages[idx]
-                            .addingVersion(answer, details: details)
-                        conversation.updatedAt = Date()
+                        change { chat in
+                            guard let idx = chat.messages.firstIndex(where: { $0.id == request.messageID }) else { return }
+                            chat.messages[idx] = chat.messages[idx].addingVersion(answer, details: details)
+                        }
                     }
                     comparison = nil
                 },
@@ -1659,11 +1660,12 @@ struct ChatView: View {
         if goesNext {
             generationService.sendNext(userMessage, in: conversation.id)
         } else {
-            conversation.messages.append(userMessage)
-            conversation.updateTitleIfNeeded()
-            conversation.updatedAt = Date()
-            // Picked up again: back in the list, under Today.
-            conversation.isArchived = false
+            change {
+                $0.messages.append(userMessage)
+                $0.updateTitleIfNeeded()
+                // Picked up again: back in the list, under Today.
+                $0.isArchived = false
+            }
         }
 
         inputText = ""
@@ -1673,8 +1675,6 @@ struct ChatView: View {
         historyOffset = 0
         clearDraft()
         if goesNext { return }
-
-        dataStore.saveConversation(conversation)
 
         let isFirstMessage = conversation.messages.filter({ $0.role == .user }).count == 1
         generationService.start(conversationID: conversation.id)
@@ -1710,13 +1710,24 @@ struct ChatView: View {
     /// the user would by typing it.
     private func continueAnswer() {
         guard !isStreaming, aiManager.currentService != nil else { return }
-        conversation.messages.append(ChatMessage(
-            role: .user,
-            content: "Continue exactly where you stopped, without repeating what you already wrote."
-        ))
-        conversation.updatedAt = Date()
-        dataStore.saveConversation(conversation)
+        change {
+            $0.messages.append(ChatMessage(
+                role: .user,
+                content: "Continue exactly where you stopped, without repeating what you already wrote."
+            ))
+        }
         generationService.start(conversationID: conversation.id)
+    }
+
+    /// Every change of a chat's messages goes through here, as one write.
+    /// Step by step, in a key press, each step read the chat as it was before
+    /// the last one: ⌘Return on an edited question put the old question back,
+    /// and its old answer, with a second answer under them.
+    private func change(_ edit: (inout Conversation) -> Void) {
+        var changed = conversation
+        edit(&changed)
+        changed.updatedAt = Date()
+        conversation = changed
     }
 
     // MARK: - Message Actions
@@ -1724,9 +1735,7 @@ struct ChatView: View {
     /// Delete a single message from the conversation.
     private func deleteMessage(_ message: ChatMessage) {
         guard let index = conversation.messages.firstIndex(where: { $0.id == message.id }) else { return }
-        conversation.messages.remove(at: index)
-        conversation.updatedAt = Date()
-        dataStore.saveConversation(conversation)
+        change { $0.messages.remove(at: index) }
 
         // Edit → Undo Delete Message puts it back where it was.
         let conversationID = conversation.id
@@ -1760,9 +1769,7 @@ struct ChatView: View {
         guard let index = conversation.messages.firstIndex(where: { $0.id == message.id }) else { return }
         let current = conversation.messages[index]
         guard let updated = current.editedAnswer(edited) else { return }
-        conversation.messages[index] = updated
-        conversation.updatedAt = Date()
-        dataStore.saveConversation(conversation)
+        change { $0.messages[index] = updated }
     }
 
     /// Replace a user message's content and regenerate the AI response from that point.
@@ -1773,15 +1780,13 @@ struct ChatView: View {
         // Stop any in-flight stream first
         if isStreaming { stopStreaming() }
 
-        // Preserve the path we're about to fork away from.
-        snapshotBranch(divergingAt: index, label: "Before edit")
-
-        // Truncate to and including the edited message, with updated content
-        var updatedMessage = conversation.messages[index]
-        updatedMessage.content = newContent
-        conversation.messages = Array(conversation.messages[..<index]) + [updatedMessage]
-        conversation.updatedAt = Date()
-        dataStore.saveConversation(conversation)
+        change { chat in
+            // Preserve the path we're about to fork away from.
+            Self.snapshotBranch(of: &chat, divergingAt: index, label: "Before edit")
+            // Truncate to and including the edited message, with updated content
+            chat.messages = Array(chat.messages[...index])
+            chat.messages[index].content = newContent
+        }
 
         generationService.start(conversationID: conversation.id)
     }
@@ -1802,15 +1807,15 @@ struct ChatView: View {
             // Re-rolling the latest answer: keep the existing answer(s) as
             // switchable variants of this turn (the ‹ i/n › navigator).
             carryVariants = message.versionsToKeep
-            conversation.messages = Array(conversation.messages[..<index])
-        } else {
+        }
+        change { chat in
             // Mid-conversation: the tail below would be invalidated, so snapshot
             // the whole path and truncate instead of making per-turn variants.
-            snapshotBranch(divergingAt: index, label: "Before regenerate")
-            conversation.messages = Array(conversation.messages[..<index])
+            if index < chat.messages.count - 1 {
+                Self.snapshotBranch(of: &chat, divergingAt: index, label: "Before regenerate")
+            }
+            chat.messages = Array(chat.messages[..<index])
         }
-        conversation.updatedAt = Date()
-        dataStore.saveConversation(conversation)
 
         generationService.start(conversationID: conversation.id, carryVariants: carryVariants, wish: wish)
     }
@@ -1844,16 +1849,14 @@ struct ChatView: View {
     private func selectVariant(for message: ChatMessage, index: Int) {
         guard let i = conversation.messages.firstIndex(where: { $0.id == message.id }),
               conversation.messages[i].variants?.indices.contains(index) == true else { return }
-        conversation.messages[i].showVersion(at: index)
-        conversation.updatedAt = Date()
-        dataStore.saveConversation(conversation)
+        change { $0.messages[i].showVersion(at: index) }
     }
 
     // MARK: - Branches
 
     /// Save the current message list as a recoverable branch before a fork
     /// (edit or regenerate) discards part of it. No-op when nothing is lost.
-    private func snapshotBranch(divergingAt index: Int, label: String) {
+    private static func snapshotBranch(of conversation: inout Conversation, divergingAt index: Int, label: String) {
         guard index < conversation.messages.count else { return }
         let stamp = Date().formatted(date: .omitted, time: .shortened)
         conversation.branches.append(ConversationBranch(label: "\(label) · \(stamp)", messages: conversation.messages))
@@ -1869,14 +1872,14 @@ struct ChatView: View {
     private func restoreBranch(_ branch: ConversationBranch) {
         if isStreaming { stopStreaming() }
         let stamp = Date().formatted(date: .omitted, time: .shortened)
-        let currentMessages = conversation.messages
-        conversation.branches.removeAll { $0.id == branch.id }
-        conversation.branches.append(ConversationBranch(label: "Replaced · \(stamp)", messages: currentMessages))
-        if conversation.branches.count > 10 {
-            conversation.branches.removeFirst(conversation.branches.count - 10)
+        change { chat in
+            chat.branches.removeAll { $0.id == branch.id }
+            chat.branches.append(ConversationBranch(label: "Replaced · \(stamp)", messages: chat.messages))
+            if chat.branches.count > 10 {
+                chat.branches.removeFirst(chat.branches.count - 10)
+            }
+            chat.messages = branch.messages
         }
-        conversation.messages = branch.messages
-        conversation.updatedAt = Date()
         showingBranches = false
     }
 

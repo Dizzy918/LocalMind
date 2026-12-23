@@ -40,6 +40,9 @@ final class TabPickerTests: XCTestCase {
         XCTAssertEqual(ChatTabBar.tab(after: a, in: [a, b, c], step: -1), c)
         XCTAssertNil(ChatTabBar.tab(after: a, in: [a], step: 1), "one tab: nowhere to go")
         XCTAssertEqual(ChatTabBar.tab(after: nil, in: [a, b], step: 1), a)
+        XCTAssertEqual(ChatTabBar.tab(after: c, in: [a], step: 1), a, "from a new chat to the only other one")
+        XCTAssertEqual(ChatTabBar.tab(after: c, in: [a, b], step: -1), b)
+        XCTAssertNil(ChatTabBar.tab(after: a, in: [], step: 1))
     }
 
     func testDroppingATabMovesItIntoThePlaceItLandsOn() {

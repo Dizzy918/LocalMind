@@ -165,6 +165,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Saving an edited question with ⌘Return lost the edit: the old question and its answer came back, with a second answer under them. The Save & Regenerate button was not affected.
+- ⌃Tab from a new chat went nowhere when there was only one other chat.
 - After Quote in Reply, Edit, a suggestion, a saved prompt or coming back to a draft, the whole message box was selected, so the first letter typed erased it. The cursor now waits at the end.
 - Models are told today's date, in chats, teams and pipelines. They guessed it from their training, so "what day is it" and "how long until" came out a year or two off.
 - Your Documents can be opened from the welcome screen. Its button only appeared once a chat had an answer.

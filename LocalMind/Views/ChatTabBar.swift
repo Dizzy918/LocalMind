@@ -53,10 +53,11 @@ struct ChatTabBar: View {
     }
 
     /// The tab ⌃Tab (step 1) or ⇧⌃Tab (step -1) moves to, wrapping round at
-    /// either end. nil with fewer than two tabs.
+    /// either end. From a new chat, which isn't among them yet, it's the first
+    /// or the last: with a single other chat it went nowhere.
     nonisolated static func tab(after id: UUID?, in ids: [UUID], step: Int) -> UUID? {
+        guard let id, let index = ids.firstIndex(of: id) else { return step > 0 ? ids.first : ids.last }
         guard ids.count > 1 else { return nil }
-        guard let id, let index = ids.firstIndex(of: id) else { return ids.first }
         return ids[((index + step) % ids.count + ids.count) % ids.count]
     }
 
