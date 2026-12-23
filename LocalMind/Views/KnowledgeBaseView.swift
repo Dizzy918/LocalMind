@@ -16,6 +16,8 @@ struct KnowledgeBaseView: View {
     let store: KnowledgeBaseStore
     /// Agents and projects to update when a collection is renamed.
     var dataStore: DataStore? = nil
+    /// Downloads the better search's model.
+    var aiManager: AIServiceManager? = nil
     let onClose: () -> Void
 
     @AppStorage("useKnowledgeBase") private var useKnowledgeBase = false
@@ -408,14 +410,14 @@ struct KnowledgeBaseView: View {
             let summary = await store.reindexAll(switchingTo: selectedEmbedderID)
             if summary.interrupted {
                 rebuildSummary = summary.rebuilt == 0
-                    ? "The embedding model stopped answering, so your library is as it was."
-                    : "The embedding model stopped answering after \(Self.count(summary.rebuilt, "document")). The others are as they were."
+                    ? "Ollama stopped answering, so your library is as it was."
+                    : "Ollama stopped answering after \(Self.count(summary.rebuilt, "document")). The others are as they were."
             } else if summary.rebuilt == 0 && summary.failed == 0 {
-                rebuildSummary = "Couldn't rebuild — the embedding model isn't available right now."
+                rebuildSummary = "Couldn't switch or rebuild: \(EmbedderID.label(selectedEmbedderID)) isn't available right now."
             } else if summary.failed > 0 {
-                rebuildSummary = "Rebuilt \(Self.count(summary.rebuilt, "document")) into \(Self.count(summary.chunks, "chunk")). \(summary.failed) couldn't be rebuilt."
+                rebuildSummary = "Rebuilt \(Self.count(summary.rebuilt, "document")). \(summary.failed) couldn't be rebuilt."
             } else {
-                rebuildSummary = "Rebuilt \(Self.count(summary.rebuilt, "document")) into \(Self.count(summary.chunks, "chunk"))."
+                rebuildSummary = "Rebuilt \(Self.count(summary.rebuilt, "document"))."
             }
         }
     }
@@ -430,12 +432,12 @@ struct KnowledgeBaseView: View {
                     .accessibilityHidden(true)
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
-                Text("Embedding")
+                Text("Document search")
                     .font(AppTheme.Typography.captionSecondary)
                     .foregroundStyle(.secondary)
-                Picker("Embedding", selection: $embeddingProvider) {
-                    Text("On-device (Apple)").tag("apple")
-                    Text("Ollama (nomic-embed-text)").tag("ollama")
+                Picker("Document search", selection: $embeddingProvider) {
+                    Text("Built-in").tag("apple")
+                    Text("With Ollama, more accurate").tag("ollama")
                 }
                 .labelsHidden()
                 .pickerStyle(.menu)
@@ -445,14 +447,14 @@ struct KnowledgeBaseView: View {
                 Spacer()
 
                 if !store.isEmpty {
-                    Button(needsEmbedderSwitch ? "Rebuild with selection" : "Rebuild index") {
+                    Button(needsEmbedderSwitch ? "Switch Search" : "Rebuild index") {
                         rebuild()
                     }
                     .controlSize(.small)
                     .disabled(store.isIndexing)
                     .help(needsEmbedderSwitch
-                          ? "Re-embed every document with the selected model — no need to delete anything"
-                          : "Re-chunk and re-embed every document, picking up indexing improvements")
+                          ? "Prepare every document for the search picked here. They all stay."
+                          : "Prepare every document again, for improvements made since it was added")
 
                     Button("Clear all…") { isConfirmingClear = true }
                         .controlSize(.small)
@@ -475,8 +477,8 @@ struct KnowledgeBaseView: View {
 
             if !store.isEmpty {
                 Text(needsEmbedderSwitch
-                     ? "Currently indexed with \(store.embedderLabel). Rebuilding re-embeds your documents into the selected model — your library is kept."
-                     : "Indexed with \(store.embedderLabel).")
+                     ? "Your documents still use \(store.embedderLabel). Switching prepares them again, and keeps them all."
+                     : "Your documents use \(store.embedderLabel).")
                     .font(AppTheme.Typography.captionSecondary)
                     .foregroundStyle(AppTheme.Colors.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -489,10 +491,10 @@ struct KnowledgeBaseView: View {
             }
 
             if embeddingProvider == "ollama" {
-                Text("Needs Ollama running with nomic-embed-text, which Settings → Providers → Models can download. Falls back to on-device if it's unavailable.")
-                    .font(AppTheme.Typography.captionSecondary)
-                    .foregroundStyle(AppTheme.Colors.textTertiary)
-                    .fixedSize(horizontal: false, vertical: true)
+                if let aiManager {
+                    // Picked and downloaded for this library: use it.
+                    DocumentSearchModel(aiManager: aiManager) { if needsEmbedderSwitch { rebuild() } }
+                }
             }
         }
     }
@@ -503,7 +505,7 @@ struct KnowledgeBaseView: View {
                 .accessibilityHidden(true)
                 .font(.system(size: 34))
                 .foregroundStyle(.secondary)
-            Text(store.isAvailable ? "No documents yet." : "On-device embeddings aren't available on this Mac.")
+            Text(store.isAvailable ? "No documents yet." : "The built-in document search isn't available on this Mac.")
                 .font(AppTheme.Typography.body)
             if store.isAvailable {
                 Text("Add a document, spreadsheet or image to start chatting with its contents.")
@@ -719,7 +721,7 @@ struct KnowledgeBaseView: View {
                     if await store.addDocument(name: page.name, text: page.text, webAddress: url.absoluteString) > 0 {
                         useKnowledgeBase = true
                     } else {
-                        problems.append("Couldn't index \(page.name) — the embedding model isn't available right now.")
+                        problems.append("Couldn't index \(page.name) — its search model isn't available right now.")
                     }
                 } catch {
                     problems.append(urls.count == 1 ? error.localizedDescription : "\(url.host ?? url.absoluteString): \(error.localizedDescription)")

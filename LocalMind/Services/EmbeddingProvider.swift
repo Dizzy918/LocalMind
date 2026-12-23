@@ -99,7 +99,7 @@ nonisolated enum EmbedderID {
     }
 
     static func label(_ id: String) -> String {
-        ollamaModel(in: id).map { "Ollama (\($0.model))" } ?? "On-device (Apple)"
+        ollamaModel(in: id).map { "Ollama (\($0.model))" } ?? "the built-in search"
     }
 }
 
@@ -154,6 +154,19 @@ struct OllamaEmbeddingProvider: EmbeddingProvider {
     /// Embedding a tiny string both checks reachability and that the model is
     /// actually pulled (Ollama errors otherwise).
     func probe() async -> Bool { await embed("ping") != nil }
+
+    nonisolated enum Readiness: Equatable, Sendable { case ready, missingModel, notRunning }
+
+    /// What stands between this and being used, without loading the model.
+    func readiness() async -> Readiness {
+        var request = URLRequest(url: baseURL.appendingPathComponent("api/tags"))
+        request.timeoutInterval = 5
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return .notRunning }
+        let names = (object["models"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
+        return names.contains { $0 == model || $0 == "\(model):latest" } ? .ready : .missingModel
+    }
 
     /// Many texts in one request through /api/embed, which runs them
     /// together; a document used to take one round trip per chunk. Ollama

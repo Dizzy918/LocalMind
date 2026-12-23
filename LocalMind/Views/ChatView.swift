@@ -394,7 +394,7 @@ struct ChatView: View {
             Text(request.message)
         }
         .sheet(isPresented: $showingKnowledgeBase) {
-            KnowledgeBaseView(store: KnowledgeBaseStore.shared, dataStore: dataStore) {
+            KnowledgeBaseView(store: KnowledgeBaseStore.shared, dataStore: dataStore, aiManager: aiManager) {
                 showingKnowledgeBase = false
             }
         }

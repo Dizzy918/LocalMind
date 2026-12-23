@@ -165,6 +165,18 @@ final class OllamaEmbeddingTests: XCTestCase {
         XCTAssertFalse(server.receivedBodies[2].contains("search_query"))
     }
 
+    func testWhatTheSearchModelStillNeedsIsKnown() async throws {
+        let without = try provider { _ in ScriptedHTTPServer.json(#"{"models":[{"name":"qwen3:8b"},{"name":"nomic-embed-text-v2-moe:latest"}]}"#) }
+        var readiness = await without.readiness()
+        XCTAssertEqual(readiness, .missingModel)
+        server.stop()
+        readiness = await without.readiness()
+        XCTAssertEqual(readiness, .notRunning)
+        let with = try provider { _ in ScriptedHTTPServer.json(#"{"models":[{"name":"nomic-embed-text:latest"}]}"#) }
+        readiness = await with.readiness()
+        XCTAssertEqual(readiness, .ready)
+    }
+
     func testALibrarysEmbedderIsKnownByItsID() {
         XCTAssertEqual(OllamaEmbeddingProvider().id, "ollama:nomic-embed-text+task")
         let current = EmbedderID.ollamaModel(in: "ollama:nomic-embed-text+task")
