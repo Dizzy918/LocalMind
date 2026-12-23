@@ -2727,9 +2727,7 @@ struct SystemPromptEditor: View {
                 Spacer()
                 Button("Cancel", action: onCancel)
                     .keyboardShortcut(.cancelAction)
-                Button("Save") { onSave(text.trimmingCharacters(in: .whitespacesAndNewlines)) }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
+                SaveButton { onSave(text.trimmingCharacters(in: .whitespacesAndNewlines)) }
             }
         }
         .padding(AppTheme.Spacing.lg)

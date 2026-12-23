@@ -494,7 +494,7 @@ struct AgentEditorView: View {
         _name = State(initialValue: agent?.name ?? "")
         _emoji = State(initialValue: agent?.emoji ?? "🤖")
         _tagline = State(initialValue: agent?.tagline ?? "")
-        _systemPrompt = State(initialValue: agent?.systemPrompt ?? "You are a helpful assistant.")
+        _systemPrompt = State(initialValue: agent?.systemPrompt ?? "")
         _backend = State(initialValue: agent?.backend)
         _modelID = State(initialValue: agent?.modelID ?? "")
         _usesCustomTemperature = State(initialValue: agent?.temperature != nil)
@@ -552,6 +552,7 @@ struct AgentEditorView: View {
                             .accessibilityLabel("Instructions")
                             .font(.system(size: 12))
                             .frame(height: 120)
+                            .example("You are a patient gardener. Ask about soil and light before giving advice.", isShown: systemPrompt.isEmpty)
                             .overlay(
                                 RoundedRectangle(cornerRadius: 4)
                                     .stroke(AppTheme.Colors.divider, lineWidth: 1)
@@ -645,11 +646,8 @@ struct AgentEditorView: View {
                 Button("Cancel", action: onCancel)
                     .keyboardShortcut(.cancelAction)
                 Spacer()
-                Button("Save") { save() }
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty
-                              || systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                SaveButton(isDisabled: name.trimmingCharacters(in: .whitespaces).isEmpty
+                           || systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) { save() }
             }
         }
         .padding(AppTheme.Spacing.xl)

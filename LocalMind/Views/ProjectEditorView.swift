@@ -100,10 +100,7 @@ struct ProjectEditorView: View {
                 Button("Cancel", action: onCancel)
                     .keyboardShortcut(.cancelAction)
                 Spacer()
-                Button("Save") { save() }
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                SaveButton(isDisabled: name.trimmingCharacters(in: .whitespaces).isEmpty) { save() }
             }
         }
         .padding(AppTheme.Spacing.xl)

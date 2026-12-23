@@ -27,7 +27,7 @@ struct CustomToolSettingsView: View {
             }
             
             if dataStore.customTools.isEmpty {
-                Text("No custom tools added yet. Create one to customize your AI's behavior.")
+                Text("A tool is a button in the sidebar for chats that follow instructions of their own, like a translator or a recipe helper. You have none yet.")
                     .font(AppTheme.Typography.body)
                     .foregroundStyle(AppTheme.Colors.textSecondary)
                     .padding(.vertical, AppTheme.Spacing.lg)
@@ -96,7 +96,7 @@ struct AddCustomToolView: View {
     
     @State private var name = ""
     @State private var icon = "hammer"
-    @State private var systemPrompt = "You are a helpful assistant."
+    @State private var systemPrompt = ""
 
     init(dataStore: DataStore, existing: CustomTool? = nil, onDismiss: @escaping () -> Void) {
         self.dataStore = dataStore
@@ -136,26 +136,22 @@ struct AddCustomToolView: View {
                         .foregroundStyle(AppTheme.Colors.statusWarning)
                 }
                 
-                HStack {
-                    TextField("SF Symbol Icon", text: $icon)
-                        .help("Try 'hammer', 'brain', 'doc.text', etc.")
-                    Image(systemName: iconExists ? trimmedIcon : "questionmark.square.dashed")
-                        .accessibilityHidden(true)
-                        .foregroundStyle(iconExists ? AppTheme.Colors.accentPrimary : .secondary)
-                        .frame(width: 20)
-                        .help(iconExists ? "Preview" : "No SF Symbol has this name")
-                }
+                LabeledContent("Icon") { IconPicker(icon: $icon) }
                 
-                TextEditor(text: $systemPrompt)
-                    .accessibilityLabel("Instructions")
-                    .frame(height: 150)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 4)
-                            .stroke(AppTheme.Colors.divider, lineWidth: 1)
-                    )
-                Text("Instructions: what the model should do in this tool, and how.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Instructions")
+                        .font(AppTheme.Typography.caption)
+                        .foregroundStyle(.secondary)
+                    TextEditor(text: $systemPrompt)
+                        .accessibilityLabel("Instructions")
+                        .font(.system(size: 12))
+                        .frame(height: 150)
+                        .example("Translate what I write into Spanish, and explain any idioms.", isShown: systemPrompt.isEmpty)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 4)
+                                .stroke(AppTheme.Colors.divider, lineWidth: 1)
+                        )
+                }
             }
             .padding()
             
@@ -163,17 +159,14 @@ struct AddCustomToolView: View {
                 Button("Cancel", action: onDismiss)
                     .keyboardShortcut(.cancelAction)
                 Spacer()
-                Button("Save") {
+                SaveButton(isDisabled: trimmedName.isEmpty || nameIsTaken
+                           || systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
                     var tool = existing ?? CustomTool(name: trimmedName, icon: trimmedIcon, systemPrompt: systemPrompt)
                     tool.icon = iconExists ? trimmedIcon : "hammer"
                     tool.systemPrompt = systemPrompt
                     dataStore.saveCustomTool(tool)
                     onDismiss()
                 }
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(trimmedName.isEmpty || nameIsTaken
-                          || systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
         .padding(AppTheme.Spacing.xl)

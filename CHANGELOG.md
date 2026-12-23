@@ -8,6 +8,8 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Pick a custom tool’s icon from a set of 48. Its name in Apple’s symbol list had to be typed.
+- ⌘Return saves an agent, automation, project, tool, saved prompt or a chat’s instructions, also from the box for longer text, where Return starts a new line.
 - Reply to one sentence of an answer: select it, then Chat → Quote Selection in Reply (⇧⌘R). Quote in Reply takes the selected words too, where it always took the whole message.
 - See the text LocalMind read in a document: Your Documents → … → Show Text, with a search field. Moving a document to a collection and updating a web page are in the same menu, no longer only behind a right-click.
 - The model manager shows which Ollama models are in memory and how much they take, says when one is slow because part of it runs on the processor, frees it with one click, and updates a model to its newest version.
@@ -169,6 +171,7 @@ Notable changes to LocalMind. Dates are release dates.
 - After renaming a chat, cancelling Open Conversation (⌘T) or closing the sidebar’s search, what you typed next went nowhere. The message box has the keyboard again.
 - Esc in Ask Multiple Agents and in a pipeline threw the answers away without asking. It now asks whether to keep them as a chat, as the Close button does.
 - The sheet behind the Custom instructions button was called System Prompt Override. It has the button’s name now, says what it’s for and that it takes the place of the agent’s instructions.
+- A new agent or tool started with “You are a helpful assistant.”, which had to be deleted first. The box shows an example instead.
 - ⌃Tab from a new chat went nowhere when there was only one other chat.
 - After Quote in Reply, Edit, a suggestion, a saved prompt or coming back to a draft, the whole message box was selected, so the first letter typed erased it. The cursor now waits at the end.
 - Models are told today's date, in chats, teams and pipelines. They guessed it from their training, so "what day is it" and "how long until" came out a year or two off.

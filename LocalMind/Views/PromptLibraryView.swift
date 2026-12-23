@@ -149,15 +149,12 @@ struct PromptLibraryView: View {
                 Button("Cancel") { editing = nil }
                     .keyboardShortcut(.cancelAction)
                 Spacer()
-                Button("Save") {
+                SaveButton(isDisabled: (editing?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
                     guard var changed = editing else { return }
                     changed.title = PromptSnippet.title(changed.title, for: changed.text)
                     dataStore.savePromptSnippet(changed)
                     editing = nil
                 }
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled((editing?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             .controlSize(.small)
         }

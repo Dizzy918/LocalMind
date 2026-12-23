@@ -210,6 +210,39 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertEqual(app.textFields["Message"].firstMatch.value as? String, "abc")
     }
 
+    /// A tool made with the keyboard: ⌘Return saves it from the box for its
+    /// instructions, where Return starts a new line.
+    @MainActor
+    func testAToolIsSavedWithCommandReturn() throws {
+        let app = launchApp()
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        app.typeKey(",", modifierFlags: .command)
+        let tools = app.toolbars.buttons["Tools"].firstMatch
+        guard tools.waitForExistence(timeout: 10) else {
+            return XCTFail("Settings window did not appear")
+        }
+        tools.click()
+        app.buttons["Add Tool"].firstMatch.click()
+        let icon = app.sheets.buttons["Icon: Hammer"].firstMatch
+        XCTAssertTrue(icon.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.5)
+        app.typeText("Haiku")
+        icon.click()
+        let leaf = app.buttons["Leaf"].firstMatch
+        XCTAssertTrue(leaf.waitForExistence(timeout: 5), "the icons should be offered")
+        leaf.click()
+        XCTAssertTrue(app.sheets.buttons["Icon: Leaf"].firstMatch.waitForExistence(timeout: 5))
+        let instructions = app.sheets.textViews["Instructions"].firstMatch
+        instructions.click()
+        app.typeText("Answer in haiku.\nOnly that.")
+        XCTAssertEqual(instructions.value as? String, "Answer in haiku.\nOnly that.")
+        app.typeKey(.return, modifierFlags: .command)
+        XCTAssertTrue(instructions.waitForNonExistence(timeout: 5), "⌘Return should save and close")
+        XCTAssertTrue(app.staticTexts["Haiku"].firstMatch.exists)
+    }
+
     /// Esc asks before the agents' answers are thrown away. It closed the
     /// sheet, and them with it.
     @MainActor

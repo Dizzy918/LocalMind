@@ -308,10 +308,7 @@ struct ScheduledRunEditorView: View {
                 Button("Cancel", action: onCancel)
                     .keyboardShortcut(.cancelAction)
                 Spacer()
-                Button("Save") { save() }
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                SaveButton(isDisabled: prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) { save() }
             }
         }
         .padding(AppTheme.Spacing.xl)
