@@ -74,13 +74,15 @@ nonisolated struct KnowledgeDocument: Codable, Identifiable, Sendable {
     /// Absolute file path for documents imported from a watched folder, so
     /// syncing can detect changed or deleted files. nil = manual import.
     var sourcePath: String?
-    /// The source file's modification date at index time.
+    /// The file's modification date when it was read, also for one added by
+    /// hand; nil for those from before it was kept.
     var fileModifiedAt: Date?
     /// The page's address, for a document added from the web, so its
     /// citations can open it. nil for files.
     var webAddress: String?
-    /// Where a file added by hand was, so it can be opened. It isn't followed
-    /// for changes as `sourcePath` is.
+    /// Where a file added by hand is. Its later versions are read too (see
+    /// `updateChangedFiles`), but unlike with `sourcePath`, the document stays
+    /// when the file is deleted or moved.
     var addedFrom: String?
 
     /// The document's file, while it's where it was.
@@ -212,6 +214,10 @@ nonisolated enum DocumentImporter {
         "__pycache__", "site-packages", "venv"
     ]
 
+    static func modified(_ path: String) -> Date? {
+        (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
+    }
+
     /// The supported files of a folder with when each was last changed, or
     /// nil if the folder isn't there: before the listing or after it, since
     /// a drive unplugged meanwhile leaves a list that's cut short.
@@ -222,8 +228,7 @@ nonisolated enum DocumentImporter {
         }
         guard isThere() else { return nil }
         let files = collectSupportedFiles(from: [folder]).map { file in
-            let attributes = try? FileManager.default.attributesOfItem(atPath: file.path)
-            return (path: file.path, modified: attributes?[.modificationDate] as? Date)
+            (path: file.path, modified: modified(file.path))
         }
         return isThere() ? files : nil
     }
@@ -1267,6 +1272,8 @@ final class KnowledgeBaseStore {
     /// then. They're skipped until they change, so a save elsewhere in the
     /// folder doesn't extract them all over again (OCR included).
     private var unreadableFiles: [String: Date] = [:]
+    private var isUpdatingFiles = false
+    @ObservationIgnored private var comingBackObservers: [any NSObjectProtocol] = []
 
     /// Set while a sync is importing: each document's `save()` only marks the
     /// archive dirty, and it's written in batches. The archive holds every
@@ -1320,7 +1327,20 @@ final class KnowledgeBaseStore {
             // changed since.
             if !sharedIsLoaded { readAheadArchive = archive }
         }
+        shared.updateFilesOnComingBack()
         await shared.syncWatchedFolders()
+        await shared.updateChangedFiles()
+    }
+
+    /// Someone who edits a file in another app comes back here to ask about
+    /// it, in a window or the bubble.
+    private func updateFilesOnComingBack() {
+        guard comingBackObservers.isEmpty else { return }
+        comingBackObservers = [NSApplication.didBecomeActiveNotification, .bubbleDidShow].map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in await self?.updateChangedFiles() }
+            }
+        }
     }
 
     var isEmpty: Bool { documents.isEmpty }
@@ -1362,9 +1382,10 @@ final class KnowledgeBaseStore {
 
     /// Chunks + embeds off the main actor, then commits the result. Returns the
     /// number of chunks indexed (0 if it couldn't be embedded just now).
-    /// `DocumentPages.mark` in `text` starts a new page.
+    /// `DocumentPages.mark` in `text` starts a new page. With `updating`, it's
+    /// a later version of that document, and is dropped if that one is gone.
     @discardableResult
-    func addDocument(name: String, text: String, collection: String? = nil, sourcePath: String? = nil, fileModifiedAt: Date? = nil, webAddress: String? = nil, addedFrom: String? = nil, onlyWhileSynced: Bool = false) async -> Int {
+    func addDocument(name: String, text: String, collection: String? = nil, sourcePath: String? = nil, fileModifiedAt: Date? = nil, webAddress: String? = nil, addedFrom: String? = nil, updating: UUID? = nil, onlyWhileSynced: Bool = false) async -> Int {
         indexingJobs += 1
         KeepAwake.shared.jobStarted()
         defer {
@@ -1392,16 +1413,26 @@ final class KnowledgeBaseStore {
         // Its folder may have stopped being watched, or the document been
         // deleted, while it was embedded. Adding it now would bring it back.
         if onlyWhileSynced, let sourcePath, !isSynced(sourcePath) { return 0 }
+        if let updating, !documents.contains(where: { $0.id == updating }) { return 0 }
 
         // Re-importing the same file replaces the old copy instead of
-        // duplicating its chunks — matched by source path when known,
-        // otherwise by name (for manual imports). The replacement inherits
-        // the old document's collection unless a new one was given.
+        // duplicating its chunks — matched by its path when known, otherwise
+        // by name. The replacement inherits the old document's collection
+        // unless a new one was given.
         var effectiveCollection = collection
-        if let existing = documents.first(where: {
-            Self.isSameDocument($0, name: name, sourcePath: sourcePath, webAddress: webAddress)
-        }) {
+        var addedAt = Date()
+        let existing = if let updating {
+            documents.first { $0.id == updating }
+        } else {
+            documents.first { addedFrom != nil && $0.addedFrom == addedFrom }
+                ?? documents.first {
+                    Self.isSameDocument($0, name: name, sourcePath: sourcePath, webAddress: webAddress, addedFrom: addedFrom)
+                }
+        }
+        if let existing {
             effectiveCollection = collection ?? existing.collection
+            // Its place in the list is by when it was added.
+            if updating != nil { addedAt = existing.addedAt }
             chunks.removeAll { $0.documentID == existing.id }
             documents.removeAll { $0.id == existing.id }
         }
@@ -1409,7 +1440,7 @@ final class KnowledgeBaseStore {
         // Lock the store to this embedder on the first successful document.
         if documents.isEmpty { embedderID = provider.id }
         documents.append(KnowledgeDocument(
-            id: documentID, name: name, addedAt: Date(), chunkCount: produced.count,
+            id: documentID, name: name, addedAt: addedAt, chunkCount: produced.count,
             collection: effectiveCollection, sourcePath: sourcePath, fileModifiedAt: fileModifiedAt,
             webAddress: webAddress, addedFrom: addedFrom
         ))
@@ -1441,12 +1472,19 @@ final class KnowledgeBaseStore {
     /// address: two pages of one site can share a title, and the second used
     /// to take the first one's place. Pages from before addresses were kept
     /// are still matched by name.
-    nonisolated static func isSameDocument(_ document: KnowledgeDocument, name: String, sourcePath: String?, webAddress: String?) -> Bool {
+    ///
+    /// Two files that are both there are two documents, also with one name:
+    /// adding a second report.pdf, from another folder, took the first out.
+    nonisolated static func isSameDocument(
+        _ document: KnowledgeDocument, name: String, sourcePath: String?, webAddress: String?, addedFrom: String? = nil
+    ) -> Bool {
         if let sourcePath { return document.sourcePath == sourcePath }
         guard document.sourcePath == nil else { return false }
         if let webAddress, let known = document.webAddress { return known == webAddress }
         // A file never replaces a page that happens to share its name.
         if webAddress == nil, document.webAddress != nil { return false }
+        if let addedFrom, let known = document.addedFrom, known != addedFrom,
+           FileManager.default.fileExists(atPath: known) { return false }
         return document.name == name
     }
 
@@ -1754,10 +1792,11 @@ final class KnowledgeBaseStore {
     /// The text to rebuild a document from: the original file when it's still
     /// there, otherwise the indexed chunks stitched back together.
     private func sourceText(for document: KnowledgeDocument) async -> String? {
-        if let path = document.sourcePath,
-           FileManager.default.fileExists(atPath: path),
-           let extracted = await DocumentImporter.extractTextInBackground(from: URL(fileURLWithPath: path), priority: .utility, keepingPages: true),
-           !extracted.isEmpty {
+        // Files added by hand too: they were put together again from their
+        // passages, so page numbers and better reading never reached them.
+        if let file = document.file,
+           let extracted = await DocumentImporter.extractTextInBackground(from: file, priority: .utility, keepingPages: true),
+           extracted.contains(where: { !$0.isWhitespace }) {
             return extracted
         }
         let existing = DocumentPages.joining(
@@ -2006,6 +2045,46 @@ final class KnowledgeBaseStore {
             resyncRequested = false
             await syncPass()
         } while resyncRequested && !watchedFolders.isEmpty
+    }
+
+    /// Reads the files added by hand that were changed since. Answers drew on
+    /// a file as it was the day it was added, whatever was done to it later,
+    /// and nothing said so. One that can't be read now, or is gone, stays as
+    /// it was.
+    func updateChangedFiles() async {
+        guard !isUpdatingFiles else { return }
+        let added = documents.filter { $0.sourcePath == nil && $0.addedFrom != nil }
+        guard !added.isEmpty else { return }
+        isUpdatingFiles = true
+        defer { isUpdatingFiles = false }
+        // In the background: a file can be on a slow network drive.
+        let changed = await Task.detached(priority: .utility) {
+            added.compactMap { document -> (document: KnowledgeDocument, path: String, modified: Date)? in
+                guard let path = document.addedFrom, let modified = DocumentImporter.modified(path),
+                      Self.isOutOfDate(document, fileModified: modified) else { return nil }
+                return (document, path, modified)
+            }
+        }.value
+        for (document, path, modified) in changed {
+            guard unreadableFiles[path] != modified,
+                  documents.contains(where: { $0.id == document.id }) else { continue }
+            guard let text = await DocumentImporter.extractTextInBackground(
+                from: URL(fileURLWithPath: path), priority: .utility, keepingPages: true
+            ), text.contains(where: { !$0.isWhitespace }) else {
+                unreadableFiles[path] = modified
+                continue
+            }
+            unreadableFiles[path] = nil
+            await addDocument(
+                name: document.name, text: text, fileModifiedAt: modified, addedFrom: path, updating: document.id
+            )
+        }
+    }
+
+    /// Whether a file added by hand was changed since it was read. Those
+    /// from before its date was kept go by when they were added.
+    nonisolated static func isOutOfDate(_ document: KnowledgeDocument, fileModified: Date) -> Bool {
+        document.fileModifiedAt.map { isChanged(fileModified, since: $0) } ?? (fileModified > document.addedAt)
     }
 
     private func syncPass() async {

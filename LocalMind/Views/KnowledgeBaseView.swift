@@ -95,6 +95,7 @@ struct KnowledgeBaseView: View {
                     .padding(4)
             }
         }
+        .task { await store.updateChangedFiles() }
         .onDrop(of: [.fileURL, .url], isTargeted: $isDropTargeted) { providers in
             handleDrop(providers)
         }
@@ -406,6 +407,26 @@ struct KnowledgeBaseView: View {
         embeddingProvider == "ollama" ? EmbedderID.ollama("nomic-embed-text", marksTask: true) : "apple"
     }
 
+    /// The names more than one document has.
+    nonisolated static func sharedNames(in documents: [KnowledgeDocument]) -> Set<String> {
+        var seen = Set<String>()
+        return Set(documents.map(\.name).filter { !seen.insert($0).inserted })
+    }
+
+    /// "12 passages · added 3 Dec 2026 · updated 23 Dec 2026", with the folder
+    /// when another document has the same name.
+    nonisolated static func details(of document: KnowledgeDocument, naming namesFolder: Bool) -> String {
+        func day(_ date: Date) -> String { date.formatted(date: .abbreviated, time: .omitted) }
+        var parts = [count(document.chunkCount, "passage"), "added \(day(document.addedAt))"]
+        if document.addedFrom != nil, let changed = document.fileModifiedAt, changed > document.addedAt {
+            parts.append("updated \(day(changed))")
+        }
+        if namesFolder, let path = document.sourcePath ?? document.addedFrom {
+            parts.append("in \(URL(fileURLWithPath: path).deletingLastPathComponent().lastPathComponent)")
+        }
+        return parts.joined(separator: " · ")
+    }
+
     /// "1 document", "3 documents".
     nonisolated static func count(_ number: Int, _ noun: String) -> String {
         "\(number) \(noun)\(number == 1 ? "" : "s")"
@@ -648,7 +669,8 @@ struct KnowledgeBaseView: View {
     }
 
     private var scrollableDocuments: some View {
-        ScrollView {
+        let shared = Self.sharedNames(in: store.documents)
+        return ScrollView {
             LazyVStack(spacing: 6) {
                 ForEach(visibleDocuments) { document in
                     HStack(spacing: AppTheme.Spacing.sm) {
@@ -656,7 +678,7 @@ struct KnowledgeBaseView: View {
                             .accessibilityHidden(true)
                             .foregroundStyle(AppTheme.Colors.accentPrimary)
                             .frame(width: 20)
-                            .help(document.webAddress ?? "")
+                            .help(document.webAddress ?? document.addedFrom ?? "")
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
                                 Text(document.name)
@@ -680,7 +702,8 @@ struct KnowledgeBaseView: View {
                                         .help("Synced from a watched folder: \(path)")
                                 }
                             }
-                            Text("\(Self.count(document.chunkCount, "passage")) · added \(document.addedAt.formatted(date: .abbreviated, time: .omitted))")
+                            Text(Self.details(of: document, naming: shared.contains(document.name)))
+                                .lineLimit(1)
                                 .font(AppTheme.Typography.captionSecondary)
                                 .foregroundStyle(.secondary)
                         }

@@ -344,6 +344,8 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 - [ ] Add a big folder there, click **Done** and open Your Documents again: it
       still counts the files and has **Stop**. Then type in the filter: **All N
       found** moves those documents to a collection, or removes them, together.
+- [ ] Add a text file there, change it in TextEdit and come back to LocalMind:
+      its row says "updated" with today's date, and an answer has the new text.
 - [ ] In the knowledge base, click a document's trash button: a dialog asks
       first. Cancel keeps it; Remove takes it out of the list.
 - [ ] Settings → General → **Find chats with Spotlight**: a few seconds later

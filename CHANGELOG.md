@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- A file you added to your documents is read again when you change it, so answers don’t draw on an old version.
 - Three pipelines to start with: Draft and Review, Summarize for Someone Busy, and Write and Check Code.
 - Agent teams and pipelines take files, folders, web links and pictures, and open with what’s in the message box.
 - The bubble, agent teams, pipelines and Compare Models show an answer’s sources, as chats do.
@@ -182,6 +183,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Adding a second file with the same name from another folder no longer replaces the first in your documents.
+- “Rebuild index” reads files you added yourself again, so older PDFs get their page numbers.
 - With “Use my documents” on, a question that has nothing to do with them no longer gets passages from them, nor names them as its sources.
 - When opening a file starts LocalMind, a slow start no longer opens a second new chat over the one with the file.
 - With “Use my documents” on, agent teams and pipelines look in your documents too. Only agents set to use them did.

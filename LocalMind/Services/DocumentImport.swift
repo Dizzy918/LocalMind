@@ -89,6 +89,8 @@ final class DocumentImport {
             if isStopping { break }
             progress = (index + 1, files.count)
             fileProgress = nil
+            // Before it's read: a change made meanwhile is then noticed.
+            let modified = DocumentImporter.modified(url.path)
             let reading = Task {
                 await DocumentImporter.extractTextInBackground(from: url, keepingPages: true) { fraction in
                     Task { @MainActor in
@@ -107,7 +109,7 @@ final class DocumentImport {
             }
             guard let text,
                   !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                  await store.addDocument(name: name, text: text, addedFrom: url.path) > 0 else {
+                  await store.addDocument(name: name, text: text, fileModifiedAt: modified, addedFrom: url.path) > 0 else {
                 failures.append(DocumentImporter.isTooLargeToRead(url) ? "\(name) (over 50 MB)"
                     : DocumentImporter.isPasswordProtected(url) ? "\(name) (needs a password)" : name)
                 continue

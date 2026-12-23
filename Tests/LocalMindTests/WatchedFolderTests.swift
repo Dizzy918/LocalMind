@@ -111,6 +111,67 @@ final class WatchedFolderTests: XCTestCase {
         XCTAssertTrue(UserDefaults.standard.bool(forKey: "useKnowledgeBase"))
     }
 
+    func testAFileAddedByHandIsReadAgainWhenItChanges() async throws {
+        try write("bread.txt", "Knead the dough for ten minutes.")
+        let file = folder.appendingPathComponent("bread.txt")
+        await store.imports.add([file], to: store)
+        let added = try XCTUnwrap(store.documents.first)
+        store.setCollection("Baking", for: added)
+        await store.updateChangedFiles()
+        XCTAssertEqual(store.documents.first?.id, added.id, "not read again unchanged")
+
+        try write("bread.txt", "Let the sourdough prove overnight.", modified: Date().addingTimeInterval(60))
+        await store.updateChangedFiles()
+        let updated = try XCTUnwrap(store.documents.first)
+        XCTAssertEqual(store.documents.count, 1)
+        XCTAssertEqual(store.text(of: updated), "Let the sourdough prove overnight.")
+        XCTAssertEqual(updated.collection, "Baking")
+        XCTAssertEqual(updated.addedAt, added.addedAt)
+
+        // Emptied, then gone: what was read stays.
+        try write("bread.txt", " ", modified: Date().addingTimeInterval(120))
+        await store.updateChangedFiles()
+        try FileManager.default.removeItem(at: file)
+        await store.updateChangedFiles()
+        XCTAssertEqual(store.documents.map(\.id), [updated.id])
+
+        // Removed while its new version was being read.
+        store.deleteDocument(updated)
+        let count = await store.addDocument(name: "bread.txt", text: "Bake it.", addedFrom: file.path, updating: updated.id)
+        XCTAssertEqual(count, 0)
+        XCTAssertTrue(store.isEmpty)
+    }
+
+    func testTwoFilesWithOneNameAreTwoDocuments() async throws {
+        try write("notes.txt", "Knead the dough for ten minutes.")
+        let other = root.appendingPathComponent("Travel")
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        let second = other.appendingPathComponent("notes.txt")
+        try "The ferry leaves at nine.".write(to: second, atomically: true, encoding: .utf8)
+        let first = folder.appendingPathComponent("notes.txt")
+        await store.imports.add([first, second], to: store)
+        await store.imports.add([first], to: store)
+        XCTAssertEqual(names, ["notes.txt", "notes.txt"])
+        XCTAssertEqual(KnowledgeBaseView.sharedNames(in: store.documents), ["notes.txt"])
+        let details = store.documents.map { KnowledgeBaseView.details(of: $0, naming: true) }
+        XCTAssertTrue(details.contains { $0.hasSuffix("in Travel") } && details.contains { $0.hasSuffix("in Recipes") }, "\(details)")
+
+        // Moved and added again: the same document.
+        let moved = root.appendingPathComponent("notes.txt")
+        try FileManager.default.moveItem(at: second, to: moved)
+        await store.imports.add([moved], to: store)
+        XCTAssertEqual(store.documents.count, 2)
+    }
+
+    func testRebuildingReadsAFileAddedByHandAgain() async throws {
+        try write("bread.txt", "Let the sourdough prove overnight.")
+        await store.addDocument(
+            name: "bread.txt", text: "Lt th srdgh prv.", addedFrom: folder.appendingPathComponent("bread.txt").path
+        )
+        await store.reindexAll()
+        XCTAssertEqual(store.documents.first.map(store.text(of:)), "Let the sourdough prove overnight.")
+    }
+
     func testSeveralDocumentsMoveAndGoTogether() async throws {
         for name in ["One", "Two", "Three"] { await store.addDocument(name: name, text: "About \(name).") }
         let two = store.documents.filter { $0.name != "Three" }
