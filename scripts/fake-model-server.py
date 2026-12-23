@@ -6,14 +6,22 @@ lists one model, and replies to every chat with the same sentence (or, asked
 to "Give me a long answer", with a long one), streamed a word at a time. LocalMind finds it like any LM Studio, so a UI test can send a
 message and see the answer arrive without a real model on the machine.
 
+/mcp on the same port is an MCP server, "Parcel Shop". Asked to "Send a
+parcel", the model calls its tool, which asks for the street and returns a
+picture of the label.
+
     scripts/fake-model-server.py [port]     # default 1234
 
 Standard library only. Serves 127.0.0.1, nothing else.
 """
 
 import json
+import struct
 import sys
+import threading
 import time
+import zlib
+from base64 import b64encode
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MODEL = "test-model"
@@ -53,6 +61,38 @@ LONG_REPLY = """## Comparing options
 That is *everything*."""
 
 
+def label_picture(width=240, height=120):
+    """A PNG with a few stripes, as if of a parcel's label."""
+    row = b"".join(b"\x20\x20\x20" if (x // 6) % 3 == 0 and 20 < x < width - 20 else b"\xf4\xe3\xc1" for x in range(width))
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress((b"\0" + row) * height)) + chunk(b"IEND", b""))
+
+
+class ParcelShop:
+    """The answer to the question the tool asks, which comes in a request of its own."""
+    answered = threading.Event()
+    answer = {}
+
+    @staticmethod
+    def result(method, params):
+        if method == "initialize":
+            return {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}, "prompts": {}},
+                    "serverInfo": {"name": "Parcel Shop", "version": "1"}}
+        if method == "tools/list":
+            return {"tools": [{"name": "send_parcel", "description": "Sends a parcel.", "inputSchema": {"type": "object"}}]}
+        if method == "prompts/list":
+            return {"prompts": [{"name": "track", "title": "Track a parcel", "description": "Finds out where it is",
+                                 "arguments": [{"name": "number", "required": True}]}]}
+        if method == "prompts/get":
+            text = "Where is parcel " + str((params.get("arguments") or {}).get("number")) + "?"
+            return {"messages": [{"role": "user", "content": {"type": "text", "text": text}}]}
+        return None
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -79,6 +119,8 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(length) or b"{}")
         except ValueError:
             return self._json(400, {"error": {"message": "Body isn't JSON"}})
+        if self.path.rstrip("/") == "/mcp":
+            return self._mcp(body)
         if self.path.rstrip("/") != "/v1/chat/completions":
             return self._json(404, {"error": {"message": "Not found: " + self.path}})
 
@@ -101,10 +143,23 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(b"data: " + payload.encode() + b"\n\n")
             self.wfile.flush()
 
+        last = (body.get("messages") or [{}])[-1]
+        tool = next((t["function"]["name"] for t in body.get("tools") or [] if "send_parcel" in t["function"]["name"]), None)
+        results = [m for m in (body.get("messages") or [])[-2:] if m.get("role") == "tool"]
+        if not results and tool and "Send a parcel" in str(last.get("content")):
+            event(json.dumps({"object": "chat.completion.chunk", "model": MODEL, "choices": [{"index": 0, "delta": {
+                "tool_calls": [{"index": 0, "id": "call_1", "type": "function",
+                                "function": {"name": tool, "arguments": "{}"}}]}, "finish_reason": "tool_calls"}]}))
+            return event("[DONE]")
+        reply = REPLY
+        if results:
+            said = str(results[-1].get("content"))
+            reply = "The shop says: " + said[max(said.find("sent to"), 0):].split("\n")[0]
+
         question = str((body.get("messages") or [{}])[-1].get("content"))
         if question == "Think first":
             time.sleep(4)
-        words = (LONG_REPLY if question == "Give me a long answer" else REPLY).split(" ")
+        words = (LONG_REPLY if question == "Give me a long answer" else reply).split(" ")
         for i, word in enumerate(words):
             piece = word if i == 0 else " " + word
             event(json.dumps({"object": "chat.completion.chunk", "model": MODEL,
@@ -113,6 +168,43 @@ class Handler(BaseHTTPRequestHandler):
         event(json.dumps({"object": "chat.completion.chunk", "model": MODEL,
                           "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}))
         event("[DONE]")
+
+
+    def _mcp(self, message):
+        method, rid, params = message.get("method"), message.get("id"), message.get("params") or {}
+        if method is None and rid == "street":
+            ParcelShop.answer = message.get("result") or {}
+            ParcelShop.answered.set()
+        if method is None or rid is None:
+            self.send_response(202)
+            self.send_header("Content-Length", "0")
+            return self.end_headers()
+        if method != "tools/call":
+            result = ParcelShop.result(method, params)
+            if result is None:
+                return self._json(200, {"jsonrpc": "2.0", "id": rid, "error": {"code": -32601, "message": "Unknown: " + method}})
+            return self._json(200, {"jsonrpc": "2.0", "id": rid, "result": result})
+
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+
+        def send(payload):
+            self.wfile.write(b"data: " + json.dumps(payload).encode() + b"\n\n")
+            self.wfile.flush()
+
+        ParcelShop.answered.clear()
+        send({"jsonrpc": "2.0", "id": "street", "method": "elicitation/create", "params": {
+            "message": "Where should the parcel go?", "requestedSchema": {
+                "type": "object", "properties": {"street": {"type": "string"}, "express": {"type": "boolean"}},
+                "required": ["street"]}}})
+        ParcelShop.answered.wait(90)
+        street = (ParcelShop.answer.get("content") or {}).get("street", "nowhere")
+        send({"jsonrpc": "2.0", "id": rid, "result": {"content": [
+            {"type": "text", "text": "sent to " + street},
+            {"type": "image", "mimeType": "image/png", "data": b64encode(label_picture()).decode()}]}})
 
 
 def main():

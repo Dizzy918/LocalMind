@@ -514,4 +514,68 @@ final class LocalMindUITests: XCTestCase {
         ask("Say hello")
         XCTAssertTrue(shows("Hello from the test model.").waitForExistence(timeout: 30), "the reply should come into view")
     }
+
+    /// A tool of an MCP server from being asked for to its answer: allowed,
+    /// it asks where to send the parcel, and what it returns is shown. Then
+    /// one of the server's prompts from "/".
+    @MainActor
+    func testAToolAsksAQuestionAndShowsAPicture() throws {
+        guard ProcessInfo.processInfo.environment["LOCALMIND_FAKE_MODEL"] == "1" else {
+            throw XCTSkip("Needs scripts/fake-model-server.py running; CI starts it")
+        }
+        let servers = #"[{"name":"Parcel Shop","enabled":true,"transport":{"type":"http","url":"http://127.0.0.1:1234/mcp"}}]"#
+        let app = launchApp(settings: [
+            "-preferredBackend", "OpenAI Compatible",
+            "-openAIServerURL", "http://localhost:1234",
+            // Data, the way a property list writes it.
+            "-mcpServerConfigs", "<" + servers.utf8.map { String(format: "%02x", $0) }.joined() + ">",
+        ])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        func picture(_ name: String) {
+            let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            shot.name = name
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
+        let field = app.textFields["Message LocalMind..."].firstMatch
+        let send = app.buttons["Send"].firstMatch
+        Thread.sleep(forTimeInterval: 2) // for the server to be connected
+        field.click()
+        field.typeText("Send a parcel")
+        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: send)
+        waitForExpectations(timeout: 20)
+        send.click()
+
+        let allow = app.buttons["Allow once"].firstMatch
+        XCTAssertTrue(allow.waitForExistence(timeout: 20), "the tool should wait to be allowed")
+        allow.click()
+        let street = app.textFields["Street"].firstMatch
+        XCTAssertTrue(street.waitForExistence(timeout: 20), "the tool's question should be asked")
+        Thread.sleep(forTimeInterval: 0.5)
+        picture("Tool question")
+        app.typeText("Main Street 5\r")
+
+        let answer = app.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", "The shop says: sent to Main Street 5", "The shop says: sent to Main Street 5")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 20), "the answer should have what the tool was told")
+        XCTAssertFalse(street.exists)
+        let label = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Picture from'")).firstMatch
+        XCTAssertTrue(label.waitForExistence(timeout: 5), "the tool's picture should be shown")
+        picture("Tool picture")
+
+        let next = app.textFields["Message"].firstMatch
+        let box = next.exists ? next : field
+        box.click()
+        app.typeText("/parcel")
+        Thread.sleep(forTimeInterval: 0.5)
+        picture("Server prompts")
+        app.typeText("\r")
+        let number = app.textFields["Number"].firstMatch
+        XCTAssertTrue(number.waitForExistence(timeout: 10), "the prompt should ask for the number")
+        Thread.sleep(forTimeInterval: 0.5)
+        app.typeText("42\r")
+        let filled = app.textFields.matching(NSPredicate(format: "value == 'Where is parcel 42?'")).firstMatch
+        XCTAssertTrue(filled.waitForExistence(timeout: 10), "the prompt should be in the message box")
+    }
 }
