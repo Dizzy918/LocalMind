@@ -340,6 +340,36 @@ final class LocalMindUITests: XCTestCase {
         )
     }
 
+    /// The More button under an answer, and an answer asked for again in
+    /// another way: it joins the first behind the ‹ › arrows.
+    @MainActor
+    func testAnAnswerCanBeRegeneratedShorter() throws {
+        let app = launchApp(settings: ["-preferredBackend", "OpenAI Compatible", "-openAIServerURL", "http://localhost:1234"])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        let field = app.textFields["Message LocalMind..."].firstMatch
+        field.click()
+        field.typeText("Say hello")
+        let send = app.buttons["Send"].firstMatch
+        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: send)
+        waitForExpectations(timeout: 20)
+        send.click()
+
+        let answer = app.staticTexts.matching(
+            NSPredicate(format: "value == 'Hello from the test model.' OR label == 'Hello from the test model.'")
+        ).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 20), "no answer came")
+        let more = app.menuButtons["More"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 10), "an answer should have a More button")
+        answer.hover()
+        more.click()
+        app.menuItems["Regenerate As"].firstMatch.click()
+        app.menuItems["Shorter"].firstMatch.click()
+        let count = app.staticTexts.matching(NSPredicate(format: "value == '2/2' OR label == '2/2'")).firstMatch
+        XCTAssertTrue(count.waitForExistence(timeout: 20), "the new answer should join the first")
+    }
+
     /// Settings → Providers says what Ollama has in memory, and frees it.
     @MainActor
     func testAModelInMemoryCanBeFreed() throws {
