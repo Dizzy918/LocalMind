@@ -360,9 +360,10 @@ final class LocalMindUITests: XCTestCase {
             NSPredicate(format: "value == 'Hello from the test model.' OR label == 'Hello from the test model.'")
         ).firstMatch
         XCTAssertTrue(answer.waitForExistence(timeout: 20), "no answer came")
+        // The buttons come up under the pointer.
+        answer.hover()
         let more = app.menuButtons["More"].firstMatch
         XCTAssertTrue(more.waitForExistence(timeout: 10), "an answer should have a More button")
-        answer.hover()
         more.click()
         app.menuItems["Regenerate As"].firstMatch.click()
         app.menuItems["Shorter"].firstMatch.click()

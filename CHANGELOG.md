@@ -163,6 +163,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- The buttons under a message (Copy, Edit, Regenerate and the rest) only came up under the pointer, so VoiceOver never found them. They stay up while VoiceOver or Switch Control is on.
 - Copy as Plain Text, Save As, Quote in Reply and New Chat from Here were only in an answer's right-click menu, which a right-click on the text itself never showed. They are under a new More button below each answer.
 - A weekly automation whose day went by while the Mac was off or asleep was skipped until the next week; it now runs once, the next time LocalMind is open.
 - Text files saved as UTF-16 without a byte-order mark, as some Windows programs do, are read. They came through garbled.

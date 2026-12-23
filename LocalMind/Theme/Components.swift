@@ -263,6 +263,11 @@ struct MessageBubble: View {
 
     private var isUser: Bool { message.role == .user }
 
+    /// Without a pointer to bring them up, the buttons stay: hidden ones
+    /// aren't there for VoiceOver either, so Regenerate, Edit and the rest
+    /// were out of its reach.
+    private var showsActions: Bool { isHovered || showCopied || usesVoiceOver || usesSwitchControl }
+
     private var actionBar: some View {
         HStack(spacing: AppTheme.Spacing.xs) {
             MessageActionButton(icon: showCopied ? "checkmark" : "doc.on.doc", label: showCopied ? "Copied" : "Copy") {
@@ -362,6 +367,8 @@ struct MessageBubble: View {
     @State private var editingAttachments: [ComposerAttachment] = []
     @State private var showDeleteConfirmation = false
     @Environment(\.messageTextSize) private var textSize
+    @Environment(\.accessibilityVoiceOverEnabled) private var usesVoiceOver
+    @Environment(\.accessibilitySwitchControlEnabled) private var usesSwitchControl
 
     var body: some View {
         HStack(alignment: .top, spacing: AppTheme.Spacing.md) {
@@ -588,8 +595,8 @@ struct MessageBubble: View {
                         actionBar
                         actionBar.environment(\.showsActionLabels, false)
                     }
-                    .opacity((isHovered || showCopied) ? 1 : 0)
-                    .allowsHitTesting(isHovered || showCopied)
+                    .opacity(showsActions ? 1 : 0)
+                    .allowsHitTesting(showsActions)
                 }
             }
 
