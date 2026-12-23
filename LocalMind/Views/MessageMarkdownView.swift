@@ -682,6 +682,10 @@ struct MarkdownTableView: View {
     @Environment(\.revealedText) private var revealedText
     @Environment(\.messageTextSize) private var textSize
 
+    @Environment(\.isTextArriving) private var isTextArriving
+    @State private var isHovering = false
+    @State private var didCopy = false
+
     /// Narrower than this and a column breaks its words apart.
     private static let narrowestColumn: CGFloat = 64
 
@@ -695,6 +699,69 @@ struct MarkdownTableView: View {
                 .frame(minWidth: 0, idealWidth: columns * Self.narrowestColumn, maxWidth: .infinity)
             ScrollView(.horizontal) {
                 grid.frame(width: columns * 110)
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if isHovering || didCopy, !isTextArriving { buttons }
+        }
+        .onHover { isHovering = $0 }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Table")
+        .accessibilityAction(named: "Copy Table", copy)
+        .accessibilityAction(named: "Save Table as CSV", save)
+    }
+
+    private var buttons: some View {
+        HStack(spacing: 0) {
+            button("square.and.arrow.down", help: "Save as a spreadsheet file (CSV)…", action: save)
+            button(didCopy ? "checkmark" : "doc.on.doc", help: didCopy ? "Copied" : "Copy table", action: copy)
+        }
+        .background(AppTheme.Colors.codeHeader, in: RoundedRectangle(cornerRadius: 5))
+        .overlay(RoundedRectangle(cornerRadius: 5).stroke(AppTheme.Colors.border, lineWidth: 1))
+        .padding(4)
+    }
+
+    private func button(_ symbol: String, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 11))
+                .foregroundStyle(didCopy && symbol == "checkmark" ? .green : .secondary)
+                .frame(width: 22, height: 20)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(help)
+    }
+
+    /// As a table for a document and as cells for a spreadsheet; each takes
+    /// the one it knows.
+    private func copy() {
+        let board = NSPasteboard.general
+        board.clearContents()
+        board.setString(TableExport.html(table), forType: .html)
+        board.setString(TableExport.tabSeparated(table), forType: .tabularText)
+        board.setString(TableExport.tabSeparated(table), forType: .string)
+        didCopy = true
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            didCopy = false
+        }
+    }
+
+    private func save() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "table.csv"
+        panel.canCreateDirectories = true
+        // With its mark, or Excel takes the text for Windows' own and garbles
+        // the accents.
+        let text = "\u{FEFF}" + TableExport.commaSeparated(table)
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            do {
+                try text.write(to: url, atomically: true, encoding: .utf8)
+            } catch {
+                NSAlert(error: error).runModal()
             }
         }
     }
