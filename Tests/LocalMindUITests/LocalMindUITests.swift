@@ -548,8 +548,10 @@ final class LocalMindUITests: XCTestCase {
         waitForExpectations(timeout: 20)
         send.click()
 
-        let allow = app.buttons["Allow once"].firstMatch
+        // In the sheet: the Touch Bar has the same buttons.
+        let allow = app.sheets.buttons["Allow once"].firstMatch
         XCTAssertTrue(allow.waitForExistence(timeout: 20), "the tool should wait to be allowed")
+        picture("Tool approval")
         allow.click()
         let street = app.textFields["Street"].firstMatch
         XCTAssertTrue(street.waitForExistence(timeout: 20), "the tool's question should be asked")
