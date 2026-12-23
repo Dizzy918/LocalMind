@@ -61,7 +61,7 @@ struct WaitingMessageRow: View {
                         .font(.system(size: 13))
                         .foregroundStyle(AppTheme.Colors.textTertiary)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.roomy)
                 .help("Put back in the message box")
                 .accessibilityLabel("Edit waiting message")
             }
@@ -72,7 +72,7 @@ struct WaitingMessageRow: View {
                     .font(.system(size: 14))
                     .foregroundStyle(AppTheme.Colors.textTertiary)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.roomy)
             .help("Don't send")
             .accessibilityLabel("Remove waiting message")
         }

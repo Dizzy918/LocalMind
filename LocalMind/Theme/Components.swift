@@ -511,7 +511,7 @@ struct MessageBubble: View {
                                         Image(systemName: "xmark.circle.fill")
                                             .foregroundStyle(AppTheme.Colors.textTertiary)
                                     }
-                                    .buttonStyle(.plain)
+                                    .buttonStyle(.roomy)
                                     .padding(.top, AppTheme.Spacing.sm)
                                     .help("Leave \(attachment.name) out")
                                     .accessibilityLabel("Remove \(attachment.name)")
@@ -739,7 +739,7 @@ struct MessageBubble: View {
             Button { onSelect(active - 1) } label: {
                 Image(systemName: "chevron.left")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.roomy)
             .disabled(active <= 0)
             .accessibilityLabel("Previous version")
 
@@ -749,7 +749,7 @@ struct MessageBubble: View {
             Button { onSelect(active + 1) } label: {
                 Image(systemName: "chevron.right")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.roomy)
             .disabled(active >= count - 1)
             .accessibilityLabel("Next version")
         }
@@ -1103,7 +1103,7 @@ struct ReasoningDisclosure: View {
                 }
                 .foregroundStyle(AppTheme.Colors.textTertiary)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.roomy)
             .help(isExpanded ? "Hide the model's chain of thought" : "Show the model's chain of thought")
 
             if isExpanded {

@@ -694,7 +694,7 @@ struct SidebarView: View {
                                 .font(.system(size: 10, weight: .semibold))
                                 .foregroundStyle(AppTheme.Colors.textTertiary)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.roomy)
                         .help("Close search (Esc)")
                         .accessibilityLabel("Close search")
                     } else {
@@ -1382,7 +1382,7 @@ struct SidebarView: View {
             }
             .help(profileStore.currentProfile?.displayName ?? "Profile")
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.roomy)
         .accessibilityLabel("Profile: \(profileStore.currentProfile?.displayName ?? "not signed in")")
         .popover(isPresented: $showingProfileMenu, arrowEdge: .top) {
             profileMenu
@@ -1423,7 +1423,7 @@ struct SidebarView: View {
                     Label("Manage Profile…", systemImage: "person.crop.circle.badge.plus")
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.roomy)
 
                 Button(role: .destructive) {
                     showingProfileMenu = false
@@ -1433,7 +1433,7 @@ struct SidebarView: View {
                         .foregroundStyle(AppTheme.Colors.statusOffline)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.roomy)
             } else {
                 Text("Not signed in")
                     .foregroundStyle(.secondary)

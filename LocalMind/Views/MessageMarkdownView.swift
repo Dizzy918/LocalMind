@@ -1053,7 +1053,7 @@ struct CodeBlockView: View {
                             .foregroundStyle(.secondary)
                             .padding(4)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.roomy)
                     .help("See the page running, in a window of its own")
                 }
                 Button(action: saveToFile) {

@@ -121,7 +121,7 @@ struct PipelineEditorView: View {
                 } label: {
                     Image(systemName: "chevron.up").font(.system(size: 11))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.roomy)
                 .foregroundStyle(.secondary)
                 .disabled(index == 0)
                 .help("Move step up")
@@ -132,7 +132,7 @@ struct PipelineEditorView: View {
                 } label: {
                     Image(systemName: "chevron.down").font(.system(size: 11))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.roomy)
                 .foregroundStyle(.secondary)
                 .disabled(index == steps.count - 1)
                 .help("Move step down")
@@ -143,7 +143,7 @@ struct PipelineEditorView: View {
                 } label: {
                     Image(systemName: "trash").font(.system(size: 11))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.roomy)
                 .foregroundStyle(.secondary)
                 .disabled(steps.count <= 1)
                 .help("Remove step")

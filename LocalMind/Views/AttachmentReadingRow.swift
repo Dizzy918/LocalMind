@@ -38,7 +38,7 @@ struct AttachmentReadingRow: View {
                             .font(.system(size: 12))
                             .foregroundStyle(AppTheme.Colors.textTertiary)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.roomy)
                     .help("Stop reading it")
                     .accessibilityLabel("Stop reading \(reading.name)")
                     Spacer(minLength: 0)

@@ -190,7 +190,7 @@ struct QuickActionPanel: View {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(AppTheme.Colors.textTertiary)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.roomy)
                     .help("Clear")
                     .accessibilityLabel("Clear")
                 }
@@ -205,7 +205,7 @@ struct QuickActionPanel: View {
                         Image(systemName: "stop.circle.fill")
                             .foregroundStyle(AppTheme.Colors.textSecondary)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.roomy)
                     .help("Stop generating")
                     .accessibilityLabel("Stop generating")
                 }
@@ -249,7 +249,7 @@ struct QuickActionPanel: View {
                                     .font(AppTheme.Typography.caption)
                                     .foregroundStyle(AppTheme.Colors.textSecondary)
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.roomy)
                                 .help("Carry on with this chat in the main window")
                             }
                             Button {
@@ -272,7 +272,7 @@ struct QuickActionPanel: View {
                                 .font(AppTheme.Typography.caption)
                                 .foregroundStyle(showCopied ? AppTheme.Colors.accentGreen : AppTheme.Colors.textSecondary)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.roomy)
                             .help("Copy the answer; right-click to copy it as plain text")
                             .contextMenu {
                                 Button("Copy as Plain Text") {
@@ -383,7 +383,7 @@ struct QuickActionPanel: View {
                         .font(.system(size: 14))
                         .foregroundStyle(AppTheme.Colors.textTertiary)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.roomy)
                 .fixedSize()
                 .help(colorScheme == .dark ? "Switch to light mode" : "Switch to dark mode")
                 .accessibilityLabel(colorScheme == .dark ? "Switch to light mode" : "Switch to dark mode")

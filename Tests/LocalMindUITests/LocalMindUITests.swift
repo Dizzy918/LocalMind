@@ -1156,4 +1156,62 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertFalse(note.exists)
         XCTAssertFalse(callOff.exists)
     }
+
+    /// The versions button took no click in its middle, between the icon and
+    /// the number. And with a second window closed, what was typed next went
+    /// nowhere.
+    @MainActor
+    func testEarlierVersionsOpenAndTypingGoesOnAfterAWindowCloses() throws {
+        guard ProcessInfo.processInfo.environment["LOCALMIND_FAKE_MODEL"] == "1" else {
+            throw XCTSkip("Needs scripts/fake-model-server.py running; CI starts it")
+        }
+        let app = launchApp(settings: [
+            "-preferredBackend", "OpenAI Compatible",
+            "-openAIServerURL", "http://localhost:1234",
+        ])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        let field = app.textFields["Message LocalMind..."].firstMatch
+        field.click()
+        field.typeText("Where do herons nest")
+        let send = app.buttons["Send"].firstMatch
+        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: send)
+        waitForExpectations(timeout: 20)
+        send.click()
+        let question = app.staticTexts["Where do herons nest"].firstMatch
+        XCTAssertTrue(question.waitForExistence(timeout: 10))
+        let reply = "Hello from the test model."
+        let answer = app.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", reply, reply)).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 20))
+        // While it's still answering, the button is Stop.
+        XCTAssertTrue(send.waitForExistence(timeout: 20))
+
+        question.hover()
+        let edit = app.buttons["Edit"].firstMatch
+        XCTAssertTrue(edit.waitForExistence(timeout: 5))
+        edit.click()
+        app.typeText(" now")
+        app.typeKey(.return, modifierFlags: .command)
+
+        let versions = app.buttons["Earlier versions"].firstMatch
+        XCTAssertTrue(versions.waitForExistence(timeout: 10))
+        versions.click()
+        XCTAssertTrue(app.staticTexts["Earlier Versions"].firstMatch.waitForExistence(timeout: 5),
+                      "a click in the middle of the button should open the versions")
+        app.typeKey(.escape, modifierFlags: [])
+
+        let windows = app.windows.count
+        app.typeKey("n", modifierFlags: [.command, .shift])
+        expectation(for: NSPredicate(format: "count == %d", windows + 1), evaluatedWith: app.windows)
+        waitForExpectations(timeout: 10)
+        app.typeKey("w", modifierFlags: .command)
+        expectation(for: NSPredicate(format: "count == %d", windows), evaluatedWith: app.windows)
+        waitForExpectations(timeout: 10)
+        Thread.sleep(forTimeInterval: 1)
+        app.typeText("and in spring")
+        let typed = app.textFields["Message"].firstMatch
+        XCTAssertTrue(typed.waitForExistence(timeout: 5), "what's typed should land in the message box")
+        XCTAssertEqual(typed.value as? String, "and in spring")
+    }
 }

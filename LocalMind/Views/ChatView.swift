@@ -578,7 +578,7 @@ struct ChatView: View {
                     }
                     .foregroundStyle(AppTheme.Colors.textTertiary)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.roomy)
                 .help("Earlier versions of this conversation")
                 .accessibilityLabel("Earlier versions")
                 .accessibilityValue("\(conversation.branches.count)")
@@ -600,7 +600,7 @@ struct ChatView: View {
                     .font(.system(size: 14))
                     .foregroundStyle(AppTheme.Colors.textTertiary)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.roomy)
             .help("Hands-free voice mode")
             .accessibilityLabel("Voice mode")
 
@@ -612,7 +612,7 @@ struct ChatView: View {
                     .font(.system(size: 14))
                     .foregroundStyle(useKnowledgeBase ? AppTheme.Colors.accentPrimary : AppTheme.Colors.textTertiary)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.roomy)
             .help(useKnowledgeBase ? "Your documents are being used in chats" : "Chat with your documents")
             .accessibilityLabel("Chat with your documents")
             .accessibilityValue(useKnowledgeBase ? "On" : "Off")
@@ -627,7 +627,7 @@ struct ChatView: View {
                     .foregroundStyle(hasModelParamOverride ? AppTheme.Colors.accentPrimary : AppTheme.Colors.textTertiary)
                     .symbolVariant(hasModelParamOverride ? .fill : .none)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.roomy)
             .help(hasModelParamOverride ? "Custom model / temperature set for this conversation" : "Set model & temperature for this conversation")
             .accessibilityLabel("Model and temperature for this conversation")
             .popover(isPresented: $showingModelSettings, arrowEdge: .bottom) {
@@ -645,7 +645,7 @@ struct ChatView: View {
                     .foregroundStyle(conversation.systemPromptOverride != nil ? AppTheme.Colors.accentPrimary : AppTheme.Colors.textTertiary)
                     .symbolVariant(conversation.systemPromptOverride != nil ? .fill : .none)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.roomy)
             .help(conversation.systemPromptOverride != nil ? "Custom instructions set for this conversation" : "Set custom instructions for this conversation")
             .accessibilityLabel("Custom instructions for this conversation")
 
@@ -884,7 +884,7 @@ struct ChatView: View {
     private var branchListPopover: some View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.md) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Conversation Branches")
+                Text("Earlier Versions")
                     .font(AppTheme.Typography.headline)
                 Text("Versions saved when you edited or regenerated. Restore one to bring that path back.")
                     .font(AppTheme.Typography.captionSecondary)
@@ -925,7 +925,7 @@ struct ChatView: View {
             } label: {
                 Image(systemName: "trash").font(.system(size: 11))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.roomy)
             .foregroundStyle(.secondary)
             .help("Delete this saved version")
             .accessibilityLabel("Delete saved version")
@@ -993,7 +993,7 @@ struct ChatView: View {
             Button { stepMatch(-1) } label: {
                 Image(systemName: "chevron.up").font(.system(size: 11, weight: .semibold))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.roomy)
             .foregroundStyle(AppTheme.Colors.textTertiary)
             .disabled(matchCount == 0)
             .help("Previous match (⇧⌘G)")
@@ -1002,7 +1002,7 @@ struct ChatView: View {
             Button { stepMatch(1) } label: {
                 Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.roomy)
             .foregroundStyle(AppTheme.Colors.textTertiary)
             .disabled(matchCount == 0)
             .help("Next match (↩ or ⌘G)")
@@ -1011,7 +1011,7 @@ struct ChatView: View {
             Button { closeChatSearch() } label: {
                 Image(systemName: "xmark").font(.system(size: 10, weight: .semibold))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.roomy)
             .foregroundStyle(AppTheme.Colors.textTertiary)
             .help("Close search (Esc)")
             .accessibilityLabel("Close search")
@@ -1209,7 +1209,7 @@ struct ChatView: View {
             Label("Temporary", systemImage: "hourglass")
                 .font(AppTheme.Typography.caption)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.roomy)
         .foregroundStyle(conversation.isTemporary ? AppTheme.Colors.accentPrimary : AppTheme.Colors.textTertiary)
         .help("A chat that isn't saved or remembered (⌥⌘N)")
         .accessibilityLabel("Temporary chat")
@@ -1225,7 +1225,7 @@ struct ChatView: View {
             Label("Your documents", systemImage: useKnowledgeBase ? "books.vertical.fill" : "books.vertical")
                 .font(AppTheme.Typography.caption)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.roomy)
         .foregroundStyle(useKnowledgeBase ? AppTheme.Colors.accentPrimary : AppTheme.Colors.textTertiary)
         .help(useKnowledgeBase ? "Your documents are being used in chats" : "Chat with your documents")
         .accessibilityLabel("Chat with your documents")
@@ -1267,7 +1267,7 @@ struct ChatView: View {
                             Label("Ask multiple agents", systemImage: "person.3")
                                 .font(AppTheme.Typography.caption)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.roomy)
                         .foregroundStyle(AppTheme.Colors.textTertiary)
                         .help("Send one prompt to several agents in parallel")
                     }
@@ -1338,7 +1338,7 @@ struct ChatView: View {
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(AppTheme.Colors.textTertiary)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.roomy)
             .help("Dismiss")
             .accessibilityLabel("Dismiss")
         }
@@ -2258,7 +2258,7 @@ struct ChatView: View {
                             .font(.system(size: 14))
                             .foregroundStyle(AppTheme.Colors.textTertiary)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.roomy)
                     .help("Remove \(attachment.name)")
                     .accessibilityLabel("Remove \(attachment.name)")
                 }

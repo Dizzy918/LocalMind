@@ -274,7 +274,7 @@ struct KnowledgeBaseView: View {
                     } label: {
                         Image(systemName: "xmark.circle").font(.system(size: 10))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.roomy)
                     .foregroundStyle(.secondary)
                     .help("Stop watching and remove its documents")
                     .accessibilityLabel("Stop watching \(URL(fileURLWithPath: folder).lastPathComponent)")
@@ -557,7 +557,7 @@ struct KnowledgeBaseView: View {
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.roomy)
                         .accessibilityLabel("Clear filter")
                     }
                 }
@@ -703,7 +703,7 @@ struct KnowledgeBaseView: View {
                         } label: {
                             Image(systemName: "trash").font(.system(size: 12))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.roomy)
                         .foregroundStyle(.secondary)
                         .help("Remove document")
                         .accessibilityLabel("Remove \(document.name)")

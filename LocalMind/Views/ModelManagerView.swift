@@ -103,7 +103,7 @@ struct ModelManagerView: View {
                             } label: {
                                 Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 11))
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.roomy)
                             .foregroundStyle(.secondary)
                             .disabled(isPulling)
                             .help("Get the newest version. Only what changed is downloaded.")
@@ -114,7 +114,7 @@ struct ModelManagerView: View {
                         } label: {
                             Image(systemName: "trash").font(.system(size: 11))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.roomy)
                         .foregroundStyle(.secondary)
                         .disabled(isPulling)
                         .help("Delete this model from disk")
@@ -240,7 +240,7 @@ struct ModelManagerView: View {
         } label: {
             Image(systemName: "eject").font(.system(size: 11))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.roomy)
         .foregroundStyle(.secondary)
         .help("Free its memory now. The next message loads it again.")
         .accessibilityLabel("Unload \(model.name)")

@@ -339,7 +339,7 @@ struct AgentSettingsView: View {
             } label: {
                 Image(systemName: "plus.square.on.square")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.roomy)
             .foregroundStyle(.secondary)
             .help("Duplicate")
             .accessibilityLabel("Duplicate \(agent.name)")
