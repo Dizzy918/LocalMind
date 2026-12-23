@@ -567,13 +567,6 @@ struct SidebarView: View {
         count == 1 ? "1 chat" : "\(count) chats"
     }
 
-    private func addFiles(to project: Project) {
-        let files = KnowledgeBaseView.pickedFiles(title: "Add files to \(project.name)")
-        guard !files.isEmpty else { return }
-        let store = KnowledgeBaseStore.shared
-        Task { await store.imports.add(files, to: store, for: project, in: dataStore) }
-    }
-
     private func projectRow(_ project: Project) -> some View {
         let isSelected = selectedSelection == .project(project.id)
         return Button {
@@ -642,7 +635,7 @@ struct SidebarView: View {
                 Label("Edit Project…", systemImage: "pencil")
             }
             Button {
-                addFiles(to: project)
+                project.addPickedFiles(in: dataStore)
             } label: {
                 Label("Add Files…", systemImage: "doc.badge.plus")
             }

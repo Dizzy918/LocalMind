@@ -15,6 +15,78 @@ nonisolated protocol FilesOwner: Sendable {
 extension Project: FilesOwner {}
 extension Agent: FilesOwner {}
 
+@MainActor
+extension FilesOwner {
+    /// "3 documents in Thesis", or nil without files of its own.
+    var filesSummary: String? {
+        let store = KnowledgeBaseStore.shared
+        let own = Set(knowledgeCollections ?? []).intersection(store.collections)
+        guard !own.isEmpty else { return nil }
+        let count = own.reduce(0) { $0 + store.documentCount(inCollection: $1) }
+        return "\(KnowledgeBaseView.count(count, "document")) in \(own.sorted().formatted(.list(type: .and)))"
+    }
+
+    /// Asks for files and adds them.
+    func addPickedFiles(in dataStore: DataStore) {
+        let files = KnowledgeBaseView.pickedFiles(title: "Add files to \(name)")
+        guard !files.isEmpty else { return }
+        Task { await KnowledgeBaseStore.shared.imports.add(files, to: .shared, for: self, in: dataStore) }
+    }
+}
+
+/// What a new chat draws on: the documents switched on for every chat, or
+/// those of its agent or project, which are used whatever the switch says.
+/// The books icon showed only the switch, so it said "Off" in a project that
+/// answered from its files.
+struct DocumentsInUse {
+    var isOn = false
+    var help = "Chat with your documents"
+
+    init(everywhere: Bool, agent: Agent?, project: Project?) {
+        let isForAgent = agent?.useKnowledgeBase == true
+        let isForProject = project?.knowledgeCollections?.isEmpty == false
+        isOn = everywhere || isForAgent || isForProject
+        guard isOn else { return }
+        // As ChatGenerationService picks them.
+        let owner: (any FilesOwner)? = agent?.knowledgeCollections != nil ? agent : project
+        help = owner?.filesSummary.map { "This chat answers from \($0)" } ?? "Your documents are being used in chats"
+    }
+}
+
+/// Heads a new chat in a project: which project it is, and its files. It
+/// looked like any other new chat.
+struct ProjectWelcome: View {
+    let project: Project
+    let dataStore: DataStore
+
+    var body: some View {
+        VStack(spacing: AppTheme.Spacing.lg) {
+            Text(project.emoji)
+                .font(.system(size: 40))
+                .accessibilityHidden(true)
+            Text(project.name)
+                .font(.system(size: 24, weight: .semibold))
+                .foregroundStyle(AppTheme.Colors.textPrimary)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+            HStack(spacing: AppTheme.Spacing.sm) {
+                if let adding = KnowledgeBaseStore.shared.imports.label(forOwner: project.id) {
+                    ProgressView().controlSize(.mini)
+                    Text(adding).monospacedDigit()
+                } else {
+                    Text(project.filesSummary.map { "Answers from \($0)" } ?? "Give its chats files to answer from")
+                }
+                Button("Add Files…") { project.addPickedFiles(in: dataStore) }
+                    .controlSize(.small)
+                    .disabled(!KnowledgeBaseStore.shared.isAvailable)
+            }
+            .font(AppTheme.Typography.caption)
+            .foregroundStyle(AppTheme.Colors.textSecondary)
+        }
+        .padding(.horizontal, AppTheme.Spacing.xl)
+    }
+}
+
 /// The files of a project or an agent, in its editor: what it has, and what's
 /// picked to go in once it's saved.
 struct FilesToAdd: View {
@@ -39,7 +111,7 @@ struct FilesToAdd: View {
                     .help("Pick files or a folder, or drop them here")
             }
             if files.isEmpty {
-                Text(summary)
+                Text(owner?.filesSummary ?? none)
                     .font(AppTheme.Typography.captionSecondary)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -65,13 +137,6 @@ struct FilesToAdd: View {
                     .foregroundStyle(.secondary)
             }
         }
-    }
-
-    private var summary: String {
-        let own = Set(owner?.knowledgeCollections ?? []).intersection(store.collections)
-        guard !own.isEmpty else { return none }
-        let count = own.reduce(0) { $0 + store.documentCount(inCollection: $1) }
-        return "\(KnowledgeBaseView.count(count, "document")) in \(own.sorted().formatted(.list(type: .and)))"
     }
 }
 

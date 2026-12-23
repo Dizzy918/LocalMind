@@ -612,14 +612,14 @@ struct ChatView: View {
             Button {
                 showingKnowledgeBase = true
             } label: {
-                Image(systemName: useKnowledgeBase ? "books.vertical.fill" : "books.vertical")
+                Image(systemName: documentsInUse.isOn ? "books.vertical.fill" : "books.vertical")
                     .font(.system(size: 14))
-                    .foregroundStyle(useKnowledgeBase ? AppTheme.Colors.accentPrimary : AppTheme.Colors.textTertiary)
+                    .foregroundStyle(documentsInUse.isOn ? AppTheme.Colors.accentPrimary : AppTheme.Colors.textTertiary)
             }
             .buttonStyle(.roomy)
-            .help(useKnowledgeBase ? "Your documents are being used in chats" : "Chat with your documents")
+            .help(documentsInUse.help)
             .accessibilityLabel("Chat with your documents")
-            .accessibilityValue(useKnowledgeBase ? "On" : "Off")
+            .accessibilityValue(documentsInUse.isOn ? "On" : "Off")
 
             // Per-conversation model & generation parameters. "cpu" reads as
             // "which model / how it generates" for this chat specifically.
@@ -1228,14 +1228,43 @@ struct ChatView: View {
         Button {
             showingKnowledgeBase = true
         } label: {
-            Label("Your documents", systemImage: useKnowledgeBase ? "books.vertical.fill" : "books.vertical")
+            Label("Your documents", systemImage: documentsInUse.isOn ? "books.vertical.fill" : "books.vertical")
                 .font(AppTheme.Typography.caption)
         }
         .buttonStyle(.roomy)
-        .foregroundStyle(useKnowledgeBase ? AppTheme.Colors.accentPrimary : AppTheme.Colors.textTertiary)
-        .help(useKnowledgeBase ? "Your documents are being used in chats" : "Chat with your documents")
+        .foregroundStyle(documentsInUse.isOn ? AppTheme.Colors.accentPrimary : AppTheme.Colors.textTertiary)
+        .help(documentsInUse.help)
         .accessibilityLabel("Chat with your documents")
-        .accessibilityValue(useKnowledgeBase ? "On" : "Off")
+        .accessibilityValue(documentsInUse.isOn ? "On" : "Off")
+    }
+
+    private var documentsInUse: DocumentsInUse {
+        DocumentsInUse(everywhere: useKnowledgeBase, agent: answeringAgent, project: project)
+    }
+
+    private var project: Project? { dataStore.project(withID: conversation.projectID) }
+
+    /// The chat's own agent, or its project's.
+    private var answeringAgent: Agent? {
+        dataStore.agent(withID: conversation.agentID) ?? dataStore.agent(withID: project?.agentID)
+    }
+
+    @ViewBuilder
+    private var welcomeHeading: some View {
+        if let project {
+            ProjectWelcome(project: project, dataStore: dataStore)
+        } else {
+            VStack(spacing: AppTheme.Spacing.lg) {
+                Image(systemName: "brain.head.profile")
+                    .accessibilityHidden(true)
+                    .font(.system(size: 44, weight: .light))
+                    .foregroundStyle(AppTheme.Colors.accentGradient)
+
+                Text("What can I help you with?")
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(AppTheme.Colors.textPrimary)
+            }
+        }
     }
 
     private var welcomeLayout: some View {
@@ -1247,16 +1276,7 @@ struct ChatView: View {
             Spacer()
 
             VStack(spacing: AppTheme.Spacing.xxl) {
-                VStack(spacing: AppTheme.Spacing.lg) {
-                    Image(systemName: "brain.head.profile")
-                        .accessibilityHidden(true)
-                        .font(.system(size: 44, weight: .light))
-                        .foregroundStyle(AppTheme.Colors.accentGradient)
-
-                    Text("What can I help you with?")
-                        .font(.system(size: 24, weight: .semibold))
-                        .foregroundStyle(AppTheme.Colors.textPrimary)
-                }
+                welcomeHeading
 
                 inputBar
 
@@ -2280,7 +2300,7 @@ struct ChatView: View {
                 }
                 .contextMenu {
                     if attachment.source != nil {
-                        Button("Add to Knowledge Base Instead") { addToKnowledgeBase(attachment) }
+                        Button("Add to Your Documents Instead") { addToKnowledgeBase(attachment) }
                     }
                     Button("Put in Message Box") { moveToMessageBox(attachment) }
                     Button("Remove", role: .destructive) {
@@ -2301,7 +2321,7 @@ struct ChatView: View {
                         .foregroundStyle(AppTheme.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                     if pendingAttachments.contains(where: { $0.source != nil }) {
-                        Button("Add to Knowledge Base Instead") {
+                        Button("Add to Your Documents Instead") {
                             for attachment in pendingAttachments where attachment.source != nil {
                                 addToKnowledgeBase(attachment)
                             }
@@ -2475,6 +2495,11 @@ struct ChatView: View {
         guard let source = attachment.source else { return }
         pendingAttachments.removeAll { $0.id == attachment.id }
         let name = attachment.name
+        // A chat that keeps to its project's or agent's files gets it there:
+        // elsewhere in the library, its answers never drew on it.
+        let owners: [(any FilesOwner)?] = [answeringAgent?.useKnowledgeBase == true ? answeringAgent : nil, project]
+        let owner = owners.compactMap { $0 }.first { $0.knowledgeCollections?.isEmpty == false }
+        let collection = owner.map { DocumentImport.collection(for: $0, existing: KnowledgeBaseStore.shared.collections) }
         read(name, isRecording: RecordingText.isRecording(source)) { progress in
             var added = false
             if source.hasDirectoryPath || (try? source.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
@@ -2490,21 +2515,23 @@ struct ChatView: View {
                     let documentName = folderName + "/" + ComposerAttachment.relativePath(of: file, in: source)
                     if let text = await DocumentImporter.extractTextInBackground(from: file, keepingPages: true),
                        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                       await KnowledgeBaseStore.shared.addDocument(name: documentName, text: text, addedFrom: file.path) > 0 {
+                       await KnowledgeBaseStore.shared.addDocument(name: documentName, text: text, collection: collection, addedFrom: file.path) > 0 {
                         added = true
                     }
                 }
             } else if source.isFileURL {
                 if let text = await DocumentImporter.extractTextInBackground(from: source, keepingPages: true, progress: progress),
                    !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    added = await KnowledgeBaseStore.shared.addDocument(name: name, text: text, addedFrom: source.path) > 0
+                    added = await KnowledgeBaseStore.shared.addDocument(name: name, text: text, collection: collection, addedFrom: source.path) > 0
                 }
             } else if let page = try? await WebPageImporter.fetch(source) {
                 added = await KnowledgeBaseStore.shared.addDocument(
-                    name: page.name, text: page.text, webAddress: source.absoluteString
+                    name: page.name, text: page.text, collection: collection, webAddress: source.absoluteString
                 ) > 0
             }
-            if added {
+            if added, let owner, let collection {
+                dataStore.keep(collection, forOwner: owner.id)
+            } else if added {
                 useKnowledgeBase = true
             } else {
                 readings.add(attachment)
@@ -2512,7 +2539,7 @@ struct ChatView: View {
                 ChatAttachmentFailure.show(
                     fileName: name,
                     reason: "The embedding model may not be available right now, or the file or page can't be read any more. It's still attached to your message.",
-                    headline: "“\(name)” couldn't be added to the knowledge base"
+                    headline: "“\(name)” couldn't be added to your documents"
                 )
             }
             return added

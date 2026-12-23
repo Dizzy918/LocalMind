@@ -9,6 +9,7 @@ Notable changes to LocalMind. Dates are release dates.
 
 ### Added
 - Projects have files: add them while making a project, or right-click it → **Add Files…**, and its chats answer from those.
+- A new chat in a project shows the project’s name and files.
 - Agents have files too: switch on **Answer from your documents** in an agent and add the ones it should know.
 - A file you added to your documents is read again when you change it, so answers don’t draw on an old version.
 - Three pipelines to start with: Draft and Review, Summarize for Someone Busy, and Write and Check Code.
@@ -185,6 +186,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- **Add to Your Documents Instead** on a file in a chat puts it where that chat looks: with its project’s or agent’s files, if it keeps to those.
+- The documents button shows as on in a project or with an agent that answers from its own files.
 - VoiceOver and Voice Control name what each Edit, Run and Delete button in Settings belongs to.
 - Files dropped on Your Documents while others are being added come after them; they were refused.
 - Adding a second file with the same name from another folder no longer replaces the first in your documents.

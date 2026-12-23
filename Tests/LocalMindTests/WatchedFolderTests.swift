@@ -173,6 +173,12 @@ final class WatchedFolderTests: XCTestCase {
         await store.imports.add([files[0]], to: store, for: agent, in: chats)
         XCTAssertEqual(chats.agent(withID: agent.id)?.knowledgeCollections, ["Baker"])
         XCTAssertEqual(chats.agent(withID: agent.id)?.useKnowledgeBase, true)
+
+        // The books icon goes by what a chat's answers draw on.
+        let baker = chats.agent(withID: agent.id)
+        XCTAssertFalse(DocumentsInUse(everywhere: false, agent: nil, project: Project(name: "Empty")).isOn)
+        XCTAssertTrue(DocumentsInUse(everywhere: false, agent: nil, project: saved).isOn)
+        XCTAssertTrue(DocumentsInUse(everywhere: false, agent: baker, project: nil).isOn)
     }
 
     func testFilesPickedDuringAnImportComeNext() async throws {
