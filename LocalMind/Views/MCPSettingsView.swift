@@ -751,6 +751,10 @@ struct MCPLogSheet: View {
     let onDismiss: () -> Void
 
     @State private var lines: [MCPLogLine] = []
+    /// Whether new lines are scrolled to as they come. Not while someone has
+    /// scrolled up to read: a busy server's log pulled them back to its end
+    /// every second.
+    @State private var isFollowingLatest = true
     @State private var refreshTimer: Timer?
 
     var body: some View {
@@ -759,6 +763,14 @@ struct MCPLogSheet: View {
                 Text("\(serverName) logs")
                     .font(AppTheme.Typography.title2)
                 Spacer()
+                // Each line can be selected, but only one at a time.
+                Button("Copy All") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(
+                        lines.map { "\(timeString($0.timestamp)) \($0.text)" }.joined(separator: "\n"),
+                        forType: .string)
+                }
+                .disabled(lines.isEmpty)
                 Button("Clear") {
                     Task {
                         await mcpService.clearLogs(for: serverName)
@@ -808,8 +820,11 @@ struct MCPLogSheet: View {
                     )
                     // The newest line, not the count: once the log is at its
                     // cap the count stops changing while lines keep coming.
+                    .onScrollGeometryChange(for: ChatScrollSpot.self, of: { ChatScrollSpot($0) }) { old, new in
+                        isFollowingLatest = ChatScrollSpot.follows(was: isFollowingLatest, from: old, to: new)
+                    }
                     .onChange(of: lines.last?.id) { _, _ in
-                        if let last = lines.last {
+                        if isFollowingLatest, let last = lines.last {
                             // Not animated: see `scrollToBottom` in ChatView.
                             proxy.scrollTo(last.id, anchor: .bottom)
                         }

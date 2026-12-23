@@ -233,6 +233,33 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertTrue(offer.waitForNonExistence(timeout: 5))
     }
 
+    /// Return opens a chat found in the sidebar's search, with Find on the
+    /// words. It did nothing.
+    @MainActor
+    func testReturnOpensAChatFoundInTheSidebar() throws {
+        let app = launchApp(settings: ["-preferredBackend", "OpenAI Compatible",
+                                       "-openAIServerURL", "http://localhost:1234"])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        app.textFields["Message LocalMind..."].firstMatch.click()
+        app.typeText("Where do narwhals sleep")
+        let send = app.buttons["Send"].firstMatch
+        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: send)
+        waitForExpectations(timeout: 20)
+        send.click()
+        XCTAssertTrue(app.staticTexts["Hello from the test model."].firstMatch.waitForExistence(timeout: 20))
+        app.typeKey("n", modifierFlags: .command)
+        XCTAssertTrue(app.staticTexts["What can I help you with?"].waitForExistence(timeout: 10))
+        app.typeKey("f", modifierFlags: [.command, .option])
+        XCTAssertTrue(app.textFields["Search..."].firstMatch.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.5)
+        app.typeText("narwhals")
+        app.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(app.staticTexts["1 of 1"].firstMatch.waitForExistence(timeout: 10), "the chat should open at the words")
+    }
+
     /// A tool made with the keyboard: ⌘Return saves it from the box for its
     /// instructions, where Return starts a new line.
     @MainActor

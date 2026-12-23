@@ -180,6 +180,8 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       even with the cursor in the message box.
 - [ ] Press **⌥⌘F** with the sidebar collapsed to icons (or, in the tabbed
       layout, hidden): it opens with the search field focused.
+- [ ] In that search, **↓** and **↑** move a line round the results and **Return**
+      opens the one it's on, also with a chat open that has messages in it.
 - [ ] Click a search result whose match is deep in a long chat: it opens with
       Find showing the same words, scrolled to the first match. Click the
       same result again while it's open: Find comes back on it.

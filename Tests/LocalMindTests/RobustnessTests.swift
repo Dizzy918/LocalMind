@@ -190,6 +190,11 @@ final class StoreRobustnessTests: XCTestCase {
         XCTAssertEqual(store.searchSnippet(for: convo, query: "kyoto"), "Start in Kyoto, then Nara (https://nara.jp).")
     }
 
+    func testSearchSnippetShowsATablesCells() {
+        let convo = saved("Prices", "| Size | Price |\n|:--|--:|\n| Small | $4 |\n| Medium | -5 |")
+        XCTAssertEqual(store.searchSnippet(for: convo, query: "medium"), "Size · Price · Small · $4 · Medium · -5")
+    }
+
     func testSearchSnippetLeavesOutTheMarksOfLists() {
         let convo = saved("Trip", "- [x] Book the train\n- [ ] Pack\n\n> A quoted remark\n\n## Costs")
         XCTAssertEqual(store.searchSnippet(for: convo, query: "quoted"), "☑ Book the train ☐ Pack A quoted remark Costs")

@@ -65,4 +65,15 @@ final class TabPickerTests: XCTestCase {
         XCTAssertNil(ChatTabBar.tab(number: 0, in: ids))
         XCTAssertNil(ChatTabBar.tab(number: 9, in: []))
     }
+
+    func testArrowsMoveAmongSearchResults() {
+        let a = UUID(), b = UUID(), c = UUID()
+        func step(_ id: UUID?, _ step: Int) -> UUID? { SearchResultKeys.result(from: id, in: [a, b, c], step: step) }
+        XCTAssertEqual(step(nil, 1), b, "Return opens the first, so ↓ goes to the second")
+        XCTAssertEqual(step(nil, -1), a)
+        XCTAssertEqual(step(b, 1), c)
+        XCTAssertEqual(step(c, 1), c, "it stops at the end")
+        XCTAssertEqual(step(UUID(), 1), b, "one that no longer matches")
+        XCTAssertNil(SearchResultKeys.result(from: a, in: [], step: 1))
+    }
 }

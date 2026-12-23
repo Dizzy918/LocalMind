@@ -979,6 +979,12 @@ final class DataStore {
             if excerpt.range(of: term, options: .caseInsensitive, range: nil, locale: .current) == nil {
                 excerpt = source.replacingOccurrences(of: "\n", with: " ")
             }
+            // A table's cells, which read "| Small | $4.00 | |:--|--:|".
+            if content[content.lineRange(for: range)].drop(while: \.isWhitespace).first == "|" {
+                excerpt = excerpt
+                    .replacingOccurrences(of: #"\s*\|(?:[\s|]*:?-+:?\s*\|)*[\s|]*"#, with: " · ", options: .regularExpression)
+                    .trimmingCharacters(in: CharacterSet(charactersIn: " ·"))
+            }
             return prefix + excerpt.trimmingCharacters(in: .whitespaces) + suffix
         }
         return nil

@@ -64,6 +64,8 @@ struct SidebarView: View {
     @State private var searchQuery = ""
     @State private var isSearching = false
     @FocusState private var isSearchFocused: Bool
+    /// The search result ↑ and ↓ have come to; the first until they're used.
+    @State private var foundChatID: UUID?
     @State private var mergeSource: Conversation?
     /// A chat waiting on "Delete?"; Undo under the list brings it back for a while.
     @State private var conversationPendingDeletion: Conversation?
@@ -677,6 +679,12 @@ struct SidebarView: View {
                                     exitSearch()
                                     return .handled
                                 }
+                                // Return opens a result, as in every other
+                                // search: it did nothing, and a chat found
+                                // by typing needed the mouse to open.
+                                .onSubmit(openFoundChat)
+                                .onChange(of: searchQuery) { foundChatID = nil }
+                                .modifier(SearchResultKeys(isOn: isSearchFocused && hasSearchWords, move: moveFoundChat))
                         }
 
                         Button {
@@ -739,6 +747,7 @@ struct SidebarView: View {
                 ScrollView {
                     LazyVStack(spacing: AppTheme.Spacing.xxs) {
                         let conversations = listedConversations
+                        let returnOpens = isSearchFocused && hasSearchWords ? foundChat(in: conversations)?.id : nil
 
                         if conversations.isEmpty {
                             if !isCompact {
@@ -803,6 +812,7 @@ struct SidebarView: View {
                                             .padding(.trailing, AppTheme.Spacing.sm)
                                     }
                                 }
+                                .modifier(ReturnOpensOutline(isOn: conversation.id == returnOpens))
                                 .id(conversation.id)
                                 .padding(.horizontal, AppTheme.Spacing.sm)
                                 // Drag onto a project to move it there.
@@ -862,6 +872,9 @@ struct SidebarView: View {
                     // Not animated: see `scrollToBottom` in ChatView.
                     listProxy.scrollTo(id)
                 }
+                .onChange(of: foundChatID) { _, id in
+                    if let id { listProxy.scrollTo(id) }
+                }
             }
         }
     }
@@ -886,6 +899,30 @@ struct SidebarView: View {
             return
         }
         chosenChats.clear()
+        open(conversation)
+    }
+
+    /// The search result Return opens.
+    private func foundChat(in results: [Conversation]) -> Conversation? {
+        results.first { $0.id == foundChatID } ?? results.first
+    }
+
+    private func moveFoundChat(_ step: Int) {
+        let results = listedConversations
+        foundChatID = SearchResultKeys.result(from: foundChatID, in: results.map(\.id), step: step)
+        // The keyboard stays in the field, so VoiceOver has to be told.
+        if let found = foundChat(in: results) {
+            AccessibilityNotification.Announcement(found.title).post()
+        }
+    }
+
+    private func openFoundChat() {
+        guard hasSearchWords, let found = foundChat(in: listedConversations) else { return }
+        chosenChats.clear()
+        open(found)
+    }
+
+    private func open(_ conversation: Conversation) {
         // Opened from a search: the chat finds the words in it.
         if hasSearchWords {
             PendingChatFind.queries[conversation.id] = searchQuery
@@ -1461,7 +1498,7 @@ struct SidebarView: View {
                 shortcutRow("⌘G / ⇧⌘G", "Next / previous match")
                 shortcutRow("⌘L", "Go to the message box")
                 shortcutRow("⌘+ / ⌘− / ⌘0", "Bigger / smaller / standard text")
-                shortcutRow("⌥⌘F", "Search all chats")
+                shortcutRow("⌥⌘F", "Search all chats (↑ ↓ choose, ↩ opens)")
                 shortcutRow("Esc", "Exit search")
                 shortcutRow("⌘P", "Print this conversation")
                 shortcutRow("⌘V", "Paste an image or text")
