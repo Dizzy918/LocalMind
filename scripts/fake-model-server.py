@@ -256,7 +256,7 @@ class Handler(BaseHTTPRequestHandler):
         reply = REPLY
         if last.get("content") == "Make me a page":
             reply = PAGE_REPLY
-        if last.get("content") == "Draw me a diagram":
+        if last.get("content") in ("Draw me a diagram", "Draw me a slow diagram"):
             reply = DIAGRAM_REPLY
         if last.get("content") == "Did you think?":
             reply = "Not this time." if body.get("reasoning_effort") == "none" else "I thought it over."
@@ -274,7 +274,7 @@ class Handler(BaseHTTPRequestHandler):
             piece = word if i == 0 else " " + word
             event(json.dumps({"object": "chat.completion.chunk", "model": MODEL,
                               "choices": [{"index": 0, "delta": {"content": piece}, "finish_reason": None}]}))
-            time.sleep(2 if question == "Take your time" else 0.02)
+            time.sleep(2 if question == "Take your time" else 0.12 if question == "Draw me a slow diagram" else 0.02)
         event(json.dumps({"object": "chat.completion.chunk", "model": MODEL,
                           "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}))
         event("[DONE]")

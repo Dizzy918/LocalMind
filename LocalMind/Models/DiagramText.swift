@@ -18,26 +18,133 @@ nonisolated enum DiagramText {
         }
     }
 
-    /// A flowchart with its labels in quotes. Models write
-    /// `A[User (browser)]`, which Mermaid takes for a mistake: brackets in a
-    /// label only go in quotes. Nil when there's nothing to put right.
-    static func quotingLabels(_ code: String) -> String? {
-        guard code.contains(#/(?m)^\s*(?:graph|flowchart)\b/#) else { return nil }
-        let lines = code.split(separator: "\n", omittingEmptySubsequences: false).map { line -> String in
-            guard !line.contains("%%") else { return String(line) }
-            var line = String(line)
-            // [label], but not the [(database)], [[box]] and [/slanted/] shapes.
-            line = line.replacing(#/(\w)\[([^\]"\[(\/\\][^\]"\[]*[(){}][^\]"\[]*)\]/#) { "\($0.1)[\"\($0.2)\"]" }
-            // {label}, but not {{hexagon}}.
-            line = line.replacing(#/(\w)\{([^}"{][^}"{]*[()\[\]][^}"{]*)\}/#) { "\($0.1){\"\($0.2)\"}" }
-            // (label (more)), but not ((circle)) and ([stadium]).
-            line = line.replacing(#/(\w)\(([^()"\[]+\([^()"]*\)[^()"]*)\)(?=\s|$|;|&|-|=|:)/#) { "\($0.1)(\"\($0.2)\")" }
-            // |the words on an arrow|
-            line = line.replacing(#/\|([^|"]*[(){}\[\]][^|"]*)\|/#) { "|\"\($0.1)\"|" }
-            return line
+    // MARK: Putting right
+
+    /// The diagram with the slips models often make put right, for when
+    /// Mermaid takes them for a mistake: `A[User (browser)]`, where a label
+    /// with brackets needs quotes, `A → B`, `// a comment`. Nil when nothing
+    /// was changed.
+    static func repaired(_ code: String) -> String? {
+        var lines = code.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        // The language, written again inside the block.
+        if let first = lines.firstIndex(where: { !$0.allSatisfy(\.isWhitespace) }),
+           lines[first].trimmingCharacters(in: .whitespaces).lowercased() == "mermaid" {
+            lines.remove(at: first)
         }
-        let quoted = lines.joined(separator: "\n")
-        return quoted == code ? nil : quoted
+        lines.removeAll { $0.contains(#/^\s*(?:\/\/|#(?!\w*;))/#) }
+        let start = lines.lazy.map { $0.trimmingCharacters(in: .whitespaces) }
+            .first { !$0.isEmpty && !$0.hasPrefix("%%") && $0 != "---" && !$0.contains(#/^\w+:\s/#) } ?? ""
+        switch start.prefix(while: \.isLetter) {
+        case "graph", "flowchart":
+            lines = lines.map(repairedFlow)
+        case "pie":
+            lines = lines.map { line in
+                guard let match = line.wholeMatch(of: #/(\s*)(.+?)\s*:\s*([0-9.]+)\s*%?\s*/#) else { return line }
+                let name = String(match.2).trimmingCharacters(in: CharacterSet(charactersIn: "\"'“”"))
+                return "\(match.1)\"\(name)\" : \(match.3)"
+            }
+        case "sequenceDiagram":
+            // A semicolon ends the message.
+            lines = lines.map { line in
+                guard let match = line.wholeMatch(of: #/(.*?(?:>>|->|-\)|-x|Note [^:]*).*?:)(.*)/#) else { return line }
+                return match.1 + String(match.2).replacing(#/;(?=.)/#) { _ in "#59;" }
+            }
+        default: break
+        }
+        let repaired = lines.joined(separator: "\n")
+        return repaired == code ? nil : repaired
+    }
+
+    private static func repairedFlow(_ line: String) -> String {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        if trimmed.hasPrefix("%%") || trimmed.contains(#/^(?:graph|flowchart|style|classDef|class|linkStyle|click|direction)\b/#) { return line }
+        if let match = line.wholeMatch(of: #/(\s*subgraph\s+)([^"\[]*[(){}:][^"\[]*)/#) {
+            return "\(match.1)\"\(match.2.trimmingCharacters(in: .whitespaces))\""
+        }
+        // "A --> B: words", as a sequence diagram has it.
+        if let match = line.wholeMatch(of: #/(\s*\w+)\s*-{1,2}>\s*(\w+)\s*:\s+([^:|]+)/#) {
+            return "\(match.1) -->|\(quoted(String(match.3)))| \(match.2)"
+        }
+
+        var result = ""
+        var outside = ""
+        var rest = line[...]
+        func flush() {
+            var text = outside.replacing(#/\s(?:\/\/|#)\s.*$/#, with: "")
+            text = text.replacing(#/\s*(?:→|⟶|⇒|—>|–>)\s*/#, with: " --> ")
+            text = text.replacing(#/(^|[^-.=<])->/#) { "\($0.1)-->" }
+            // A keyword, which can't be the name of a step.
+            text = text.replacing(#/(>\s*|\|\s*|&\s*|^\s*)end(?=\s*(?:$|[-&;]|=))/#) { match in
+                match.1.allSatisfy(\.isWhitespace) && outside.allSatisfy { $0.isLetter || $0.isWhitespace } && result.isEmpty && rest.isEmpty
+                    ? String(match.0) : "\(match.1)End"
+            }
+            result += text
+            outside = ""
+        }
+        while let character = rest.first {
+            if character == "|", let close = rest.dropFirst().firstIndex(of: "|") {
+                let label = String(rest[rest.index(after: rest.startIndex)..<close])
+                flush()
+                result += "|\(needsQuotes(label) ? quoted(label) : label)|"
+                rest = rest[rest.index(after: close)...]
+                continue
+            }
+            if let closer = closers[character], outside.last.map({ $0.isLetter || $0.isNumber || $0 == "_" }) == true,
+               let close = end(of: rest, opener: character, closer: closer) {
+                let label = String(rest[rest.index(after: rest.startIndex)..<close])
+                if outside.hasSuffix("end"), outside.dropLast(3).last.map({ $0.isLetter || $0.isNumber || $0 == "_" }) != true {
+                    outside = outside.dropLast(3) + "End"
+                }
+                flush()
+                result += "\(character)\(isShape(label) || !needsQuotes(label) ? label : quoted(label))\(closer)"
+                rest = rest[rest.index(after: close)...]
+                // What follows a label directly isn't a name.
+                continue
+            }
+            outside.append(character)
+            rest = rest.dropFirst()
+        }
+        flush()
+        return result
+    }
+
+    private static let closers: [Character: Character] = ["[": "]", "(": ")", "{": "}"]
+
+    /// Where the label that `text` begins with ends, brackets in it counted.
+    private static func end(of text: Substring, opener: Character, closer: Character) -> Substring.Index? {
+        var depth = 0
+        var isQuoted = false
+        for index in text.indices {
+            let character = text[index]
+            if character == "\"" { isQuoted.toggle() }
+            if isQuoted { continue }
+            if character == opener { depth += 1 }
+            if character == closer {
+                depth -= 1
+                if depth == 0 { return index }
+            }
+        }
+        return nil
+    }
+
+    /// `[(a database)]`, `((a circle))` and the like, whose second pair of
+    /// brackets isn't part of the label.
+    private static func isShape(_ label: String) -> Bool {
+        guard label.count > 2, let first = label.first, let last = label.last else { return false }
+        return closers[first] == last || ("/\\".contains(first) && "/\\".contains(last))
+    }
+
+    private static func needsQuotes(_ label: String) -> Bool {
+        let label = label.trimmingCharacters(in: .whitespaces)
+        if label.isEmpty { return true }
+        if label.count > 1, label.hasPrefix("\""), label.hasSuffix("\""), !label.dropFirst().dropLast().contains("\"") { return false }
+        return label.contains { "()[]{}\"|".contains($0) }
+    }
+
+    private static func quoted(_ label: String) -> String {
+        var label = label.trimmingCharacters(in: .whitespaces)
+        if label.count > 1, label.hasPrefix("\""), label.hasSuffix("\"") { label = String(label.dropFirst().dropLast()) }
+        return "\"\(label.isEmpty ? " " : label.replacingOccurrences(of: "\"", with: "#quot;"))\""
     }
 
     // MARK: Exports

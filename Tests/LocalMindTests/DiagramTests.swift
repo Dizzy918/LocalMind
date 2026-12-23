@@ -17,17 +17,34 @@ final class DiagramTextTests: XCTestCase {
         XCTAssertFalse(DiagramText.isDiagram("graph TD\nA --> B", language: "python"))
     }
 
-    func testLabelsWithBracketsGoInQuotes() {
-        func quoted(_ line: String) -> String? {
-            DiagramText.quotingLabels("graph TD\n" + line).map { String($0.dropFirst("graph TD\n".count)) }
+    func testSlipsInFlowchartsArePutRight() {
+        func repaired(_ line: String) -> String? {
+            DiagramText.repaired("graph TD\n" + line).map { String($0.dropFirst("graph TD\n".count)) }
         }
-        XCTAssertEqual(quoted("A[User (browser)] --> B[API (nginx)]"), "A[\"User (browser)\"] --> B[\"API (nginx)\"]")
-        XCTAssertEqual(quoted("B{Is x (or y) set?} -->|Yes (often)| C"), "B{\"Is x (or y) set?\"} -->|\"Yes (often)\"| C")
-        XCTAssertEqual(quoted("A(Cache (Redis)) --> B"), "A(\"Cache (Redis)\") --> B")
+        XCTAssertEqual(repaired("A[User (browser)] --> B[API (nginx)]"), "A[\"User (browser)\"] --> B[\"API (nginx)\"]")
+        XCTAssertEqual(repaired("B{Is x (or y) set?} -->|Yes (often)| C"), "B{\"Is x (or y) set?\"} -->|\"Yes (often)\"| C")
+        XCTAssertEqual(repaired("A(Cache (Redis)) --> B[list[0]]"), "A(\"Cache (Redis)\") --> B[\"list[0]\"]")
+        XCTAssertEqual(repaired("A[Say \"hi\"] --> B[]"), "A[\"Say #quot;hi#quot;\"] --> B[\" \"]")
+        XCTAssertEqual(repaired("A[Client] -> B[Server]"), "A[Client] --> B[Server]")
+        XCTAssertEqual(repaired("A[Client] → B"), "A[Client] --> B")
+        XCTAssertEqual(repaired("A --> B: goes on"), "A -->|\"goes on\"| B")
+        XCTAssertEqual(repaired("A --> B # a note"), "A --> B")
+        XCTAssertEqual(repaired("// a note\nA --> B"), "A --> B")
+        XCTAssertEqual(repaired("A --> end"), "A --> End")
+        XCTAssertEqual(repaired("A --> end[Done]"), "A --> End[Done]")
+        XCTAssertEqual(repaired("subgraph Servers (EU)\nA --> B\nend"), "subgraph \"Servers (EU)\"\nA --> B\nend")
         // Shapes of their own, and what is right already.
-        XCTAssertNil(quoted("A[(Database)] --> B((Circle)) --> C([Stadium]) --> D{{Six}} --> E[[Box]]"))
-        XCTAssertNil(quoted("A[\"User (browser)\"] --> B[Plain]"))
-        XCTAssertNil(DiagramText.quotingLabels("sequenceDiagram\nA->>B: call(x)"))
+        XCTAssertNil(repaired("A[(Database)] --> B((Circle)) --> C([Stadium]) --> D{{Six}} --> E[[Box]] --> F[/Slanted/]"))
+        XCTAssertNil(repaired("A[\"User (browser)\"] -.-> B[Plain] ==> C <--> D"))
+        XCTAssertNil(repaired("subgraph one\nA --> B\n  end\nstyle A fill:#f9f"))
+    }
+
+    func testSlipsInOtherDiagramsArePutRight() {
+        XCTAssertEqual(DiagramText.repaired("pie title Pets\nDogs : 45%\n\"Cats\" : 55"), "pie title Pets\n\"Dogs\" : 45\n\"Cats\" : 55")
+        XCTAssertEqual(DiagramText.repaired("sequenceDiagram\nA->>B: do x; then y"), "sequenceDiagram\nA->>B: do x#59; then y")
+        XCTAssertEqual(DiagramText.repaired("mermaid\nerDiagram\nA ||--o{ B : has"), "erDiagram\nA ||--o{ B : has")
+        XCTAssertNil(DiagramText.repaired("sequenceDiagram\nA->>B: call(x)"))
+        XCTAssertNil(DiagramText.repaired("classDiagram\nA <|-- B"))
     }
 
     func testAnExportHasThePictureInPlaceOfTheCode() throws {

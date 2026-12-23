@@ -508,7 +508,7 @@ struct MessageMarkdownView: View {
         let match = places.isEmpty ? nil : places[min(revealedPlace ?? 0, places.count - 1)]
         VStack(alignment: .leading, spacing: AppTheme.Spacing.md) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { offset, block in
-                blockView(block)
+                blockView(block, isLast: offset == blocks.count - 1)
                     .background(alignment: .top) {
                         if offset == match { Color.clear.frame(height: 1).id(Self.matchID) }
                     }
@@ -555,7 +555,7 @@ struct MessageMarkdownView: View {
     }
 
     @ViewBuilder
-    private func blockView(_ block: MarkdownBlock) -> some View {
+    private func blockView(_ block: MarkdownBlock, isLast: Bool) -> some View {
         switch block {
         case .text(let t):
             Self.inline(t, marking: revealedText)
@@ -564,7 +564,7 @@ struct MessageMarkdownView: View {
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
         case .code(let lang, let code):
-            CodeBlockView(language: lang, code: code, pageFiles: { PageText.files(for: code, in: blocks) })
+            CodeBlockView(language: lang, code: code, isWhole: !isTextArriving || !isLast, pageFiles: { PageText.files(for: code, in: blocks) })
         case .attachment(let name, let attached):
             AttachmentBlockView(name: name, text: attached)
         case .image(let source, let description):
@@ -1041,6 +1041,9 @@ private struct DiagramPicture: View {
 struct CodeBlockView: View {
     let language: String
     let code: String
+    /// Whether all of it is there: a diagram is drawn as soon as it is, with
+    /// the rest of the answer still coming.
+    var isWhole = true
     /// For a page, the style sheets and scripts that are other blocks of its
     /// answer.
     var pageFiles: () -> [String: String] = { [:] }
@@ -1149,7 +1152,7 @@ struct CodeBlockView: View {
     }
 
     private var diagramToDraw: DiagramToDraw? {
-        guard !isTextArriving, DiagramText.isDiagram(code, language: language) else { return nil }
+        guard isWhole, DiagramText.isDiagram(code, language: language) else { return nil }
         return DiagramToDraw(code: code, dark: colorScheme == .dark)
     }
 

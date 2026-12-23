@@ -81,8 +81,8 @@ final class DiagramRenderer: NSObject, WKNavigationDelegate {
             await before?.value
             if let kept = kept.object(forKey: key) { return kept.diagram }
             var diagram = await draw(code, dark: dark)
-            if diagram == nil, let quoted = DiagramText.quotingLabels(code) {
-                diagram = await draw(quoted, dark: dark)
+            if diagram == nil, let repaired = DiagramText.repaired(code) {
+                diagram = await draw(repaired, dark: dark)
             }
             kept.setObject(Kept(diagram), forKey: key)
             return diagram
