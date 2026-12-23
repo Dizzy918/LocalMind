@@ -356,7 +356,7 @@ struct ScheduledRunEditorView: View {
             }
         }
         .padding(AppTheme.Spacing.xl)
-        .frame(width: 460)
+        .frame(width: 480)
     }
 
     private var projectAgent: Agent? {
