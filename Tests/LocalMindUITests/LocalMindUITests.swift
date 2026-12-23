@@ -210,6 +210,32 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertEqual(app.textFields["Message"].firstMatch.value as? String, "abc")
     }
 
+    /// Esc asks before the agents' answers are thrown away. It closed the
+    /// sheet, and them with it.
+    @MainActor
+    func testEscAsksBeforeTheAgentsAnswersAreLost() throws {
+        let app = launchApp(settings: ["-preferredBackend", "OpenAI Compatible", "-openAIServerURL", "http://localhost:1234"])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        let field = app.textFields["Message LocalMind..."].firstMatch
+        field.click()
+        field.typeText("a")
+        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: app.buttons["Send"].firstMatch)
+        waitForExpectations(timeout: 20)
+        app.buttons["Ask multiple agents"].firstMatch.click()
+        XCTAssertTrue(app.buttons["Run"].firstMatch.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.5)
+        app.typeText("Which is best?")
+        app.typeKey(.return, modifierFlags: .command)
+        XCTAssertTrue(app.buttons["Open all as chat"].firstMatch.waitForExistence(timeout: 20), "the agents should answer")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(app.buttons["Open All as Chat"].firstMatch.waitForExistence(timeout: 5), "Esc should ask first")
+        app.typeKey(.escape, modifierFlags: [])
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(app.buttons["Open all as chat"].firstMatch.exists, "Cancel should keep the answers")
+    }
+
     /// ⌘Return on an edited question asks it again as edited. The old question
     /// came back with its old answer, and a second answer under them.
     @MainActor

@@ -119,6 +119,8 @@ struct AgentTeamView: View {
             promptFocused = true
         }
         .onDisappear { cancelAll() }
+        // Esc closes a sheet by itself, past the question Close asks.
+        .interactiveDismissDisabled(hasAnswers)
     }
 
     // MARK: - Header

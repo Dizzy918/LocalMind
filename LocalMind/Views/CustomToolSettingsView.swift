@@ -147,13 +147,13 @@ struct AddCustomToolView: View {
                 }
                 
                 TextEditor(text: $systemPrompt)
-                    .accessibilityLabel("System prompt")
+                    .accessibilityLabel("Instructions")
                     .frame(height: 150)
                     .overlay(
                         RoundedRectangle(cornerRadius: 4)
                             .stroke(AppTheme.Colors.divider, lineWidth: 1)
                     )
-                Text("System Prompt defines how the AI will behave for this tool.")
+                Text("Instructions: what the model should do in this tool, and how.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

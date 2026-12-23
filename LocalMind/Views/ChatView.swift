@@ -2699,16 +2699,16 @@ struct SystemPromptEditor: View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.md) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("System Prompt Override")
+                    Text("Custom Instructions")
                         .font(AppTheme.Typography.headline)
-                    Text("Leave empty to use the global default. Saves with this conversation only.")
+                    Text("How the model should answer in this chat only, like “Be brief” or “You are my Spanish teacher”. It takes the place of the agent’s own instructions.")
                         .font(AppTheme.Typography.captionSecondary)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
             }
             TextEditor(text: $text)
-                .accessibilityLabel("System prompt")
+                .accessibilityLabel("Custom instructions")
                 .font(.system(size: 13))
                 .padding(8)
                 .background(
@@ -2720,8 +2720,9 @@ struct SystemPromptEditor: View {
                         .stroke(AppTheme.Colors.border, lineWidth: 1)
                 )
             HStack {
-                Button("Reset to default") { text = "" }
+                Button("Clear") { text = "" }
                     .buttonStyle(.borderless)
+                    .disabled(text.isEmpty)
                     .foregroundStyle(.secondary)
                 Spacer()
                 Button("Cancel", action: onCancel)

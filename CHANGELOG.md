@@ -167,6 +167,8 @@ Notable changes to LocalMind. Dates are release dates.
 ### Fixed
 - Saving an edited question with ⌘Return lost the edit: the old question and its answer came back, with a second answer under them. The Save & Regenerate button was not affected.
 - After renaming a chat, cancelling Open Conversation (⌘T) or closing the sidebar’s search, what you typed next went nowhere. The message box has the keyboard again.
+- Esc in Ask Multiple Agents and in a pipeline threw the answers away without asking. It now asks whether to keep them as a chat, as the Close button does.
+- The sheet behind the Custom instructions button was called System Prompt Override. It has the button’s name now, says what it’s for and that it takes the place of the agent’s instructions.
 - ⌃Tab from a new chat went nowhere when there was only one other chat.
 - After Quote in Reply, Edit, a suggestion, a saved prompt or coming back to a draft, the whole message box was selected, so the first letter typed erased it. The cursor now waits at the end.
 - Models are told today's date, in chats, teams and pipelines. They guessed it from their training, so "what day is it" and "how long until" came out a year or two off.

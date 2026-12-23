@@ -369,6 +369,8 @@ struct PipelineRunnerView: View {
         .padding(AppTheme.Spacing.lg)
         .frame(minWidth: 620, idealWidth: 680, minHeight: 480, idealHeight: 540)
         .onAppear { inputFocused = true }
+        // Esc closes a sheet by itself, past the question Close asks.
+        .interactiveDismissDisabled(isRunning || hasOutput)
         .onDisappear { runTask?.cancel() }
     }
 
