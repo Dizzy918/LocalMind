@@ -234,6 +234,16 @@ final class PipelinePersistenceTests: XCTestCase {
         XCTAssertLessThanOrEqual(long.count, 2_000)
     }
 
+    func testStarterPipelinesUseTheAgentsThatAreThere() {
+        let agents = Agent.starterTemplates()
+        let starters = AgentPipeline.starters(agents: agents)
+        XCTAssertTrue(starters.allSatisfy { $0.steps.count > 1 })
+        let ids = Set(agents.map(\.id))
+        XCTAssertTrue(starters.flatMap(\.steps).allSatisfy { $0.agentID.map(ids.contains) ?? false }, "every step has its agent")
+        XCTAssertTrue(starters.flatMap(\.steps).allSatisfy { !$0.instruction.isEmpty })
+        XCTAssertTrue(AgentPipeline.starters(agents: []).flatMap(\.steps).allSatisfy { $0.agentID == nil })
+    }
+
     func testAPipelineLooksInDocumentsWhenTheyAreOn() {
         let reader = Agent(name: "Reader", systemPrompt: "", useKnowledgeBase: true)
         let writer = Agent(name: "Writer", systemPrompt: "")

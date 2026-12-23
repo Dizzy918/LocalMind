@@ -128,6 +128,7 @@ final class DataStore {
         loadAll()
         adoptOrphansForExistingProfile()
         seedDefaultAgentsIfNeeded()
+        seedDefaultPipelinesIfNeeded()
         observeProfileDeletion()
     }
 
@@ -1438,6 +1439,14 @@ final class DataStore {
         for template in Agent.starterTemplates() {
             saveAgent(template)
         }
+        defaults.set(true, forKey: seedFlag)
+    }
+
+    /// The same for pipelines, once for everyone who has none.
+    private func seedDefaultPipelinesIfNeeded() {
+        let seedFlag = "didSeedDefaultPipelines"
+        guard !defaults.bool(forKey: seedFlag) else { return }
+        if pipelines.isEmpty { AgentPipeline.starters(agents: agents).forEach(savePipeline) }
         defaults.set(true, forKey: seedFlag)
     }
 }

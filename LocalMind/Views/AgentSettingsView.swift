@@ -215,9 +215,15 @@ struct AgentSettingsView: View {
             }
 
             if dataStore.pipelines.isEmpty {
-                Text("No pipelines yet — try Writer drafts → Critic reviews → Writer revises.")
-                    .font(AppTheme.Typography.captionSecondary)
-                    .foregroundStyle(AppTheme.Colors.textTertiary)
+                HStack {
+                    Text("No pipelines yet.")
+                        .font(AppTheme.Typography.captionSecondary)
+                        .foregroundStyle(.secondary)
+                    Button("Add the starter pipelines") {
+                        AgentPipeline.starters(agents: dataStore.agents).forEach(dataStore.savePipeline)
+                    }
+                    .controlSize(.small)
+                }
             } else {
                 // More than a few pushed the agents above, and themselves,
                 // out of the window.

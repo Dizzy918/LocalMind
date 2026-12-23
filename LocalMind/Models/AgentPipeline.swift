@@ -42,6 +42,31 @@ nonisolated struct AgentPipeline: Identifiable, Codable, Sendable, Hashable {
 }
 
 extension AgentPipeline {
+    /// Pipelines to begin with, made of the starter agents that are there; a
+    /// step whose agent isn't runs with the default assistant. The chat's
+    /// "Run pipeline" shows only once there's one, so few people ever saw it.
+    nonisolated static func starters(agents: [Agent]) -> [AgentPipeline] {
+        func step(_ name: String, _ instruction: String) -> PipelineStep {
+            PipelineStep(agentID: agents.first { $0.name == name }?.id, instruction: instruction)
+        }
+        return [
+            AgentPipeline(name: "Draft and Review", emoji: "📝", steps: [
+                step("Writer", "Write a first draft."),
+                step("Critic", "List what’s wrong, unclear or missing in the draft, most important first. Don’t rewrite it."),
+                step("Writer", "Write the final version from the request and the review. Give only the finished text."),
+            ]),
+            AgentPipeline(name: "Summarize for Someone Busy", emoji: "📋", steps: [
+                step("Researcher", "List the facts, figures, dates and decisions that matter, each with where it’s from."),
+                step("Writer", "Turn the notes into a summary of at most 150 words: the point first, then what to do and by when."),
+            ]),
+            AgentPipeline(name: "Write and Check Code", emoji: "🧪", steps: [
+                step("Coder", "Write the code."),
+                step("Critic", "Look for bugs, missed cases and unsafe input in the code. Say how each would show up."),
+                step("Coder", "Fix what the review found that’s right, and give the finished code with a short note on how to run it."),
+            ]),
+        ]
+    }
+
     /// The system prompt a step runs with when its agent has none.
     nonisolated static let defaultStepSystemPrompt = "You are a capable assistant executing one stage of a multi-step workflow."
 
