@@ -3,8 +3,8 @@
 //  LocalMind
 //
 //  Brings the keyboard back to the message box when what had it has closed.
-//  After renaming a chat, cancelling ⌘T or closing the sidebar's search,
-//  nothing had it, and what was typed next was lost with a beep.
+//  After renaming a chat, cancelling ⌘T, closing the sidebar's search or
+//  closing another window, nothing had it, and what was typed next was lost with a beep.
 //
 
 import AppKit
@@ -28,6 +28,17 @@ struct KeyboardReturn: ViewModifier {
             }
             .onReceive(NotificationCenter.default.publisher(for: .keyboardIsFree)) { _ in
                 takeBack(in: NSApp.keyWindow)
+            }
+            // With a second window closed, the one under it is in front with
+            // nothing to type in. Menus, tips and panels are left out.
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
+                guard let closing = note.object as? NSWindow, closing.canBecomeMain,
+                      closing !== place.view?.window else { return }
+                Task {
+                    // The next window comes to the front only once it's gone.
+                    try? await Task.sleep(for: .milliseconds(100))
+                    takeBack(in: NSApp.keyWindow)
+                }
             }
     }
 

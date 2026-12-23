@@ -181,7 +181,7 @@ Notable changes to LocalMind. Dates are release dates.
 - An automation’s chat had its ⏰ twice in the sidebar and tabs.
 - A message typed in a new chat and not sent was lost when you opened another chat, closed its tab or quit. The welcome screen offers it again, and ⇧⌘T brings back its tab.
 - Saving an edited question with ⌘Return lost the edit: the old question and its answer came back, with a second answer under them. The Save & Regenerate button was not affected.
-- After renaming a chat, cancelling Open Conversation (⌘T) or closing the sidebar’s search, what you typed next went nowhere. The message box has the keyboard again.
+- After renaming a chat, cancelling Open Conversation (⌘T), closing the sidebar’s search or closing another window, what you typed next went nowhere. The message box has the keyboard again.
 - Esc in Ask Multiple Agents and in a pipeline threw the answers away without asking. It now asks whether to keep them as a chat, as the Close button does.
 - The sheet behind the Custom instructions button was called System Prompt Override. It has the button’s name now, says what it’s for and that it takes the place of the agent’s instructions.
 - A new agent or tool started with “You are a helpful assistant.”, which had to be deleted first. The box shows an example instead.
