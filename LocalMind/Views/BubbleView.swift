@@ -68,6 +68,7 @@ struct BubbleView: View {
         prompt.take(from: aiManager.mcpService) {
             inputText = $0
             inputIsFocused = true
+            PromptBlanks.selectFirst(of: $0)
         }
     }
 
@@ -258,6 +259,7 @@ struct BubbleView: View {
                         if !isEmpty { generationService.warmUp(for: activeConversation ?? Conversation(toolType: .chat)) }
                     }
                     .modifier(SavedPromptKeys(input: inputText, prompts: offeredPrompts, choice: $promptChoice))
+                    .modifier(PromptBlankKeys(text: inputText))
                     .onSubmit {
                         let offered = offeredPrompts
                         if !offered.isEmpty {

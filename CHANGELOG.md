@@ -8,6 +8,8 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Saved prompts can have blanks, like `{{language}}`: the first is selected when the prompt goes in, so you type over it, and Tab goes to the next.
+- A saved prompt can be edited; it had to be deleted and saved again.
 - Automations can run on several days of the week, or once a month (on a date or the last day).
 - Copy a table from an answer, or save it as a CSV file, with the buttons that appear over it. It pastes as a table in Mail, Pages, Numbers and Excel; it couldn’t be selected whole before.
 - Preview, on HTML pages and SVG drawings a model writes: see them running in a window of their own. They load nothing from the internet unless you allow it there.

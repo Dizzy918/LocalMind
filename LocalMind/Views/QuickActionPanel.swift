@@ -90,6 +90,7 @@ struct QuickActionPanel: View {
         prompt.take(from: aiManager.mcpService) {
             inputText = $0
             isInputFocused = true
+            PromptBlanks.selectFirst(of: $0)
         }
     }
 
@@ -162,6 +163,7 @@ struct QuickActionPanel: View {
                         if !isEmpty { generationService.warmUp(for: currentConversation ?? Conversation(toolType: .chat)) }
                     }
                     .modifier(SavedPromptKeys(input: inputText, prompts: offeredPrompts, choice: $promptChoice))
+                    .modifier(PromptBlankKeys(text: inputText))
                     .onSubmit {
                         let offered = offeredPrompts
                         if !offered.isEmpty {

@@ -106,8 +106,6 @@ struct ChatView: View {
     // Prompt library (saved snippets, inserted from the input bar)
     @State private var showingSnippets = false
     /// A saved prompt waiting on "Delete?".
-    @State private var snippetPendingDeletion: PromptSnippet?
-    @State private var newSnippetTitle = ""
 
     @Environment(\.openSettings) private var openSettingsAction
     /// .key in the window menu commands are meant for.
@@ -1402,7 +1400,7 @@ struct ChatView: View {
                             action: { showingSnippets = true }
                         )
                         .popover(isPresented: $showingSnippets, arrowEdge: .top) {
-                            snippetPopover
+                            PromptLibraryView(dataStore: dataStore, draft: inputText, insert: insertSnippet)
                         }
 
                         HStack(spacing: 2) {
@@ -1464,6 +1462,7 @@ struct ChatView: View {
                             .focused($isInputFocused)
                             // The placeholder is its name only while it's empty.
                             .accessibilityLabel("Message")
+                            .modifier(PromptBlankKeys(text: inputText))
                             // Esc in the message box stops an answer coming in,
                             // or being read aloud.
                             .onKeyPress(.escape) {
@@ -1543,108 +1542,6 @@ struct ChatView: View {
     
     // MARK: - Prompt Library
 
-    /// Saved prompts, one click from any chat. The current draft can be
-    /// captured as a new snippet without leaving the popover.
-    private var snippetPopover: some View {
-        VStack(alignment: .leading, spacing: AppTheme.Spacing.md) {
-            Text("Prompt Library")
-                .font(AppTheme.Typography.headline)
-
-            if dataStore.promptSnippets.isEmpty {
-                Text("Save prompts you reuse — they'll be one click away in any chat, or type / and part of a name in the message box.")
-                    .font(AppTheme.Typography.captionSecondary)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else {
-                ScrollView {
-                    VStack(spacing: 4) {
-                        ForEach(dataStore.promptSnippets) { snippet in
-                            HStack(spacing: AppTheme.Spacing.sm) {
-                                Button {
-                                    insertSnippet(snippet)
-                                } label: {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(snippet.title)
-                                            .font(.system(size: 12, weight: .semibold))
-                                            .foregroundStyle(AppTheme.Colors.textPrimary)
-                                            .lineLimit(1)
-                                        Text(snippet.text)
-                                            .font(AppTheme.Typography.captionSecondary)
-                                            .foregroundStyle(.secondary)
-                                            .lineLimit(1)
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .help(snippet.text)
-
-                                Button {
-                                    snippetPendingDeletion = snippet
-                                } label: {
-                                    Image(systemName: "trash").font(.system(size: 10))
-                                }
-                                .buttonStyle(.plain)
-                                .foregroundStyle(.secondary)
-                                .help("Delete snippet")
-                                .accessibilityLabel("Delete snippet")
-                            }
-                            .padding(6)
-                            .background(
-                                RoundedRectangle(cornerRadius: 6)
-                                    .fill(AppTheme.Colors.backgroundSecondary.opacity(0.5))
-                            )
-                        }
-                    }
-                }
-                .frame(maxHeight: 220)
-            }
-
-            Divider()
-
-            if inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Text("Type something in the message box to save it here.")
-                    .font(AppTheme.Typography.captionSecondary)
-                    .foregroundStyle(AppTheme.Colors.textTertiary)
-            } else {
-                HStack(spacing: AppTheme.Spacing.sm) {
-                    TextField("Title (optional)", text: $newSnippetTitle)
-                        .textFieldStyle(.roundedBorder)
-                        .font(.caption)
-                    Button("Save draft") {
-                        let trimmedTitle = newSnippetTitle.trimmingCharacters(in: .whitespaces)
-                        let fallback = String(inputText.prefix(30)) + (inputText.count > 30 ? "…" : "")
-                        dataStore.savePromptSnippet(PromptSnippet(
-                            title: trimmedTitle.isEmpty ? fallback : trimmedTitle,
-                            text: inputText
-                        ))
-                        newSnippetTitle = ""
-                    }
-                    .controlSize(.small)
-                }
-                Text("Saves what's currently typed in the message box.")
-                    .font(AppTheme.Typography.captionSecondary)
-                    .foregroundStyle(AppTheme.Colors.textTertiary)
-            }
-        }
-        .padding(AppTheme.Spacing.lg)
-        .frame(width: 320)
-        .confirmationDialog(
-            "Delete the saved prompt “\(snippetPendingDeletion?.title ?? "")”?",
-            isPresented: Binding(
-                get: { snippetPendingDeletion != nil },
-                set: { if !$0 { snippetPendingDeletion = nil } }
-            ),
-            titleVisibility: .visible,
-            presenting: snippetPendingDeletion
-        ) { snippet in
-            Button("Delete", role: .destructive) {
-                dataStore.deletePromptSnippet(snippet)
-            }
-            Button("Cancel", role: .cancel) {}
-        }
-    }
-
     /// The saved prompts offered for a "/" typed in the message box.
     private var slashSuggestions: [OfferedPrompt] {
         OfferedPrompt.matching(
@@ -1670,6 +1567,7 @@ struct ChatView: View {
         }
         showingSnippets = false
         isInputFocused = true
+        PromptBlanks.selectFirst(of: expanded)
     }
 
     // MARK: - Actions

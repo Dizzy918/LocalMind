@@ -390,6 +390,23 @@ final class PromptSnippetVariableTests: XCTestCase {
         XCTAssertEqual(PromptSnippet.expandVariables(in: "[{{clipboard}}]", clipboard: nil), "[]")
     }
 
+    func testBlanksAreFoundInTurn() {
+        let text = "🇫🇷 Into {{language}}: {{text}}"
+        func blank(from location: Int) -> String? {
+            PromptBlanks.next(in: text, from: location).map { (text as NSString).substring(with: $0) }
+        }
+        XCTAssertEqual(blank(from: 0), "{{language}}")
+        XCTAssertEqual(blank(from: 15), "{{text}}")
+        XCTAssertEqual(blank(from: (text as NSString).length), "{{language}}", "around to the first")
+        XCTAssertNil(PromptBlanks.next(in: "a {{}} b {{one\ntwo}} c {x}"))
+    }
+
+    func testASavedPromptIsNamedAfterItsFirstLine() {
+        XCTAssertEqual(PromptSnippet.title(" Mine ", for: "text"), "Mine")
+        XCTAssertEqual(PromptSnippet.title("", for: "\nTranslate\nthis"), "Translate")
+        XCTAssertEqual(PromptSnippet.title(" ", for: String(repeating: "a", count: 31)), String(repeating: "a", count: 30) + "…")
+    }
+
     func testTextWithoutVariablesIsUntouched() {
         let text = "No variables here, just braces { } and text."
         XCTAssertEqual(PromptSnippet.expandVariables(in: text), text)

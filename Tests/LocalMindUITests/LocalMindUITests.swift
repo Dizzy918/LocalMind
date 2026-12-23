@@ -226,6 +226,44 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertNotEqual(first, second, "↓ should choose the next prompt")
     }
 
+    /// A saved prompt with blanks: typing fills the first, Tab goes on to the
+    /// next. And one can be changed after it's saved.
+    @MainActor
+    func testASavedPromptsBlanksAreFilledInByTyping() throws {
+        let app = launchApp()
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        let message = app.textFields["Message LocalMind..."].firstMatch
+        message.click()
+        app.typeText("Quokka into {{language}}: {{text}}")
+        app.buttons["Prompt library"].firstMatch.click()
+        let save = app.buttons["Save draft"].firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        save.click()
+        app.buttons["Edit prompt"].firstMatch.click()
+        let title = app.textFields["Title"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 5), "the pencil should open the prompt")
+        title.click()
+        app.typeKey("a", modifierFlags: .command)
+        app.typeText("Wombat")
+        app.buttons["Save"].firstMatch.click()
+        app.typeKey(.escape, modifierFlags: [])
+        Thread.sleep(forTimeInterval: 0.5)
+
+        message.click()
+        app.typeKey("a", modifierFlags: .command)
+        app.typeText("/wombat")
+        app.typeText("\r")
+        Thread.sleep(forTimeInterval: 1.5)
+        app.typeText("French")
+        app.typeKey(.tab, modifierFlags: [])
+        app.typeText("hello")
+        let filled = message.value as? String
+        if filled != "Quokka into French: hello" { print("UI tree of the filled prompt:\n\(app.debugDescription)") }
+        XCTAssertEqual(filled, "Quokka into French: hello")
+    }
+
     @MainActor
     func testSettingsOpensAgentsTab() throws {
         let app = launchApp()

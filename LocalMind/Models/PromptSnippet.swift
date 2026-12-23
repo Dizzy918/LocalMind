@@ -42,6 +42,15 @@ nonisolated struct PromptSnippet: Identifiable, Codable, Sendable, Hashable {
         return Array(matches.prefix(limit))
     }
 
+    /// The name to save a prompt under: the one typed, or the start of its
+    /// first line.
+    static func title(_ typed: String, for text: String) -> String {
+        let typed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard typed.isEmpty else { return typed }
+        let line = text.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: .newlines)[0]
+        return line.count > 30 ? "\(line.prefix(30))…" : line
+    }
+
     /// Fills template variables into snippet text on insert:
     /// `{{date}}` → "Jul 19, 2026", `{{time}}` → "9:41 AM",
     /// `{{clipboard}}` → current pasteboard text (empty when unavailable).
