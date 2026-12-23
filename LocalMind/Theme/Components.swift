@@ -477,6 +477,11 @@ struct MessageBubble: View {
                                 .foregroundStyle(AppTheme.Colors.textPrimary)
                                 .lineLimit(1...10)
                                 .focused($isEditorFocused)
+                                .onChange(of: isEditorFocused) {
+                                    // All of it was selected, so correcting a
+                                    // word began by losing the message.
+                                    if isEditorFocused { Task { await PromptBlanks.moveCursorToEnd() } }
+                                }
                                 .onKeyPress(.escape) {
                                     cancelEditing()
                                     return .handled
