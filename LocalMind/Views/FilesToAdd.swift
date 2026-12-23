@@ -30,7 +30,8 @@ extension FilesOwner {
 
     /// The collection made for its files: named after it, used by nothing
     /// else, and not a watched folder's.
-    func ownCollection(in dataStore: DataStore, store: KnowledgeBaseStore = .shared) -> String? {
+    func ownCollection(in dataStore: DataStore, store: KnowledgeBaseStore? = nil) -> String? {
+        let store = store ?? .shared
         let others = (dataStore.projects as [any FilesOwner] + dataStore.agents as [any FilesOwner])
             .filter { $0.id != id }
             .flatMap { $0.knowledgeCollections ?? [] }
@@ -41,7 +42,8 @@ extension FilesOwner {
     }
 
     /// Once it's renamed, its files' collection takes the new name too.
-    func renameFiles(from old: any FilesOwner, in dataStore: DataStore, store: KnowledgeBaseStore = .shared) {
+    func renameFiles(from old: any FilesOwner, in dataStore: DataStore, store: KnowledgeBaseStore? = nil) {
+        let store = store ?? .shared
         // Not while files are on their way to the old name.
         guard name != old.name, store.imports.ownerID != id,
               let collection = old.ownCollection(in: dataStore, store: store),
