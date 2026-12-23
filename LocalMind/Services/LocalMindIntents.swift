@@ -232,7 +232,8 @@ enum IntentFileReader {
 
     /// The text in the file; it throws, with the reason, when there is none.
     static func text(of url: URL, named name: String, keepingPages: Bool = false) async throws -> String {
-        let text = await DocumentImporter.extractTextInBackground(from: url, keepingPages: keepingPages)
+        let text = await DocumentImporter.extractTextInBackground(from: url, keepingPages: true)
+            .map { keepingPages ? $0 : DocumentPages.labelled($0, name: name) }
         try Task.checkCancellation()
         guard let text, case let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
             throw AutomationIntentError.couldNotRead(

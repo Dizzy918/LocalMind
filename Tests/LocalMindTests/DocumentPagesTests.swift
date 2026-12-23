@@ -83,6 +83,15 @@ final class DocumentPagesTests: XCTestCase {
         XCTAssertNil(marked("", on: ""))
     }
 
+    func testAnAttachedFileSaysWhereItsPagesStart() {
+        let mark = DocumentPages.mark
+        XCTAssertEqual(DocumentPages.labelled("One\n\(mark)\n\(mark)Three\n", name: "a.pdf"), "[Page 1]\nOne\n\n[Page 3]\nThree")
+        XCTAssertEqual(DocumentPages.labelled("One\n\n\(mark)Two", name: "Deck.PPTX"), "[Slide 1]\nOne\n\n[Slide 2]\nTwo")
+        XCTAssertEqual(DocumentPages.labelled("Only one", name: "a.pdf"), "Only one")
+        let slides = CitedDocument.documents(in: [MessageSource(documentName: "Deck.pptx", snippet: "a", page: 7)])
+        XCTAssertEqual(slides.first?.label, "Deck.pptx, slide 7")
+    }
+
     func testAnswersNameEachDocumentOnceWithItsPages() {
         let sources = [
             MessageSource(documentName: "Lease.pdf", snippet: "a", page: 12),

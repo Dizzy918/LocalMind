@@ -13,6 +13,23 @@ nonisolated enum DocumentPages {
     /// Between the pages of a text that has them; a form feed.
     static let mark = "\u{0C}"
 
+    /// What a page of the document is called.
+    static func word(for name: String) -> String {
+        ["pptx", "pptm"].contains((name as NSString).pathExtension.lowercased()) ? "slide" : "page"
+    }
+
+    /// `text` with "[Page 3]" where each starts, for a file attached to a
+    /// message: asked what's on page 3, or which page something is on, the
+    /// model had no way to tell.
+    static func labelled(_ text: String, name: String) -> String {
+        guard text.contains(mark) else { return text }
+        let word = word(for: name).capitalized
+        return text.components(separatedBy: mark).enumerated().compactMap { index, page in
+            let written = page.trimmingCharacters(in: .whitespacesAndNewlines)
+            return written.isEmpty ? nil : "[\(word) \(index + 1)]\n\(written)"
+        }.joined(separator: "\n\n")
+    }
+
     /// `text` without its marks, and where each page after the first starts,
     /// counted in UTF-16 as `NSString` does.
     static func taking(from text: String) -> (text: String, starts: [Int]) {
@@ -147,9 +164,9 @@ nonisolated struct CitedDocument: Identifiable {
     /// The pages used, each once, in order.
     var pages: [Int] { Set(passages.compactMap(\.source.page)).sorted() }
 
-    /// ", p. 3, 12", or nothing for a document without pages.
+    /// ", p. 3, 12" or ", slide 4", or nothing for a document without pages.
     var pageNote: String {
-        pages.isEmpty ? "" : ", p. " + pages.map(String.init).joined(separator: ", ")
+        pages.isEmpty ? "" : (DocumentPages.word(for: documentName) == "page" ? ", p. " : ", slide ") + pages.map(String.init).joined(separator: ", ")
     }
 
     /// Whether the answer names passages by number, "[2]".

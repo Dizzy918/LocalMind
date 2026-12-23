@@ -84,6 +84,10 @@ final class DocumentFormatTests: XCTestCase {
         ])
 
         XCTAssertEqual(DocumentImporter.extractText(from: url), "Now first\n\nMoved to the end\nNotes: Mention the budget")
+        XCTAssertEqual(
+            DocumentPages.labelled(DocumentImporter.extractText(from: url, keepingPages: true) ?? "", name: "talk.pptx"),
+            "[Slide 1]\nNow first\n\n[Slide 2]\nMoved to the end\nNotes: Mention the budget"
+        )
     }
 
     /// A book in print and in Braille has two package files, and older books

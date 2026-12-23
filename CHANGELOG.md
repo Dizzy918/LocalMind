@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- A PDF or PowerPoint file attached to a message is read with its page and slide numbers, so “what’s on page 12?” and “which slide has the budget?” have answers. Sources from a presentation name the slide.
 - Answers from your documents say which passage each point comes from, as “[2]”; click the number to read that passage where you are.
 - Sources under an answer show what was used: click one to read the passages, open the file, or go to the web page. For a PDF they name the page, **Show in PDF** opens it there with the passage marked, and the model is told the page, so it can answer “which page is that on?”. Documents added before this need adding again to have page numbers. Pointing at a source showed only how the passage began.
 - An empty Prompt Library offers a few prompts to start with: summarize or answer what you copied, translate, explain, compare, plan.

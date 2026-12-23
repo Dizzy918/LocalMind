@@ -165,7 +165,8 @@ extension AttachmentReadings {
         }
         let name = url.lastPathComponent
         read(name, isRecording: RecordingText.isRecording(url)) { progress in
-            let text = await DocumentImporter.extractTextInBackground(from: url, progress: progress)?
+            let text = await DocumentImporter.extractTextInBackground(from: url, keepingPages: true, progress: progress)
+                .map { DocumentPages.labelled($0, name: name) }?
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             if Task.isCancelled { return false }
             guard let text, !text.isEmpty else {
@@ -202,7 +203,8 @@ extension AttachmentReadings {
                 if Task.isCancelled { return false }
                 guard characters < ComposerAttachment.characterLimit else { break }
                 tried += 1
-                guard let text = await DocumentImporter.extractTextInBackground(from: file)?
+                guard let text = await DocumentImporter.extractTextInBackground(from: file, keepingPages: true)
+                    .map({ DocumentPages.labelled($0, name: file.lastPathComponent) })?
                     .trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { continue }
                 files.append((ComposerAttachment.relativePath(of: file, in: url), text))
                 characters += text.count

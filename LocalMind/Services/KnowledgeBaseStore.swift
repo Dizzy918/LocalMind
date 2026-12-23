@@ -102,7 +102,7 @@ nonisolated struct KnowledgeHit: Sendable {
     var page: Int? = nil
 
     /// The document and the page, as the model is told them.
-    var place: String { page.map { "\(documentName), page \($0)" } ?? documentName }
+    var place: String { page.map { "\(documentName), \(DocumentPages.word(for: documentName)) \($0)" } ?? documentName }
 
     /// `systemPrompt` with the passages found in the user's documents put in
     /// front, numbered for citing. Agent teams and pipeline steps ground their
@@ -269,8 +269,9 @@ nonisolated enum DocumentImporter {
     /// the task asking for it is cancelled: a long scan was read to its end
     /// for nobody.
     ///
-    /// `keepingPages` puts `DocumentPages.mark` between a PDF's pages, for
-    /// `KnowledgeBaseStore.addDocument`.
+    /// `keepingPages` puts `DocumentPages.mark` between a PDF's pages and a
+    /// deck's slides, for `KnowledgeBaseStore.addDocument` and
+    /// `DocumentPages.labelled`.
     static func extractTextInBackground(
         from url: URL, priority: TaskPriority = .userInitiated, keepingPages: Bool = false,
         progress: (@Sendable (Double) -> Void)? = nil
@@ -383,7 +384,7 @@ nonisolated enum DocumentImporter {
     ) -> String? {
         let ext = url.pathExtension.lowercased()
         // Some source code has form feeds of its own, between its parts.
-        if keepingPages, ext != "pdf" {
+        if keepingPages, !["pdf", "pptx", "pptm"].contains(ext) {
             return extractText(from: url, progress: progress)?.replacingOccurrences(of: DocumentPages.mark, with: "\n")
         }
         #if os(macOS)
@@ -437,7 +438,9 @@ nonisolated enum DocumentImporter {
                     || path.hasPrefix("/ppt/slides/") || path.hasPrefix("/ppt/notesslides/")
                     || path.hasPrefix("/ppt/diagrams/data")
             }) ?? []
-            return presentationText(Dictionary(entries.map { ($0.path, $0.text) }, uniquingKeysWith: { first, _ in first }))
+            return presentationText(
+                Dictionary(entries.map { ($0.path, $0.text) }, uniquingKeysWith: { first, _ in first }), keepingPages: keepingPages
+            )
 
         case "odt", "odp":
             // OpenDocument (Pages, LibreOffice and Keynote exports): the
@@ -765,7 +768,7 @@ nonisolated enum DocumentImporter {
     /// moved in PowerPoint keeps its file name), each followed by its
     /// speaker notes. `entries` are lowercased archive paths without a
     /// leading slash, with their contents.
-    static func presentationText(_ entries: [String: String]) -> String? {
+    static func presentationText(_ entries: [String: String], keepingPages: Bool = false) -> String? {
         var targets: [String: String] = [:]
         for tag in matches(of: #"<Relationship\b[^>]*>"#, in: entries["ppt/_rels/presentation.xml.rels"] ?? "") {
             let values = SpreadsheetText.attributeValues(in: tag)
@@ -811,9 +814,12 @@ nonisolated enum DocumentImporter {
                       )) else { continue }
                 lines.append("Notes: " + text)
             }
-            if !lines.isEmpty { slides.append(lines.joined(separator: "\n")) }
+            slides.append(lines.joined(separator: "\n"))
         }
-        return slides.isEmpty ? nil : slides.joined(separator: "\n\n")
+        let written = slides.filter { !$0.isEmpty }
+        guard !written.isEmpty else { return nil }
+        // A slide with only a picture counts too, as an empty page does.
+        return keepingPages ? slides.joined(separator: "\n\n" + DocumentPages.mark) : written.joined(separator: "\n\n")
     }
 
     /// A Word document with the words of its SmartArt where each stands.

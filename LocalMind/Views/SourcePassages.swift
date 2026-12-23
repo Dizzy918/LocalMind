@@ -131,11 +131,11 @@ private struct SourcePassages: View {
     private func row(for passage: CitedDocument.Passage, file: URL?) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(passage.source.page.map { "Passage \(passage.number), page \($0)" } ?? "Passage \(passage.number)")
+                Text(passage.source.page.map { "Passage \(passage.number), \(DocumentPages.word(for: document.documentName)) \($0)" } ?? "Passage \(passage.number)")
                     .font(AppTheme.Typography.captionSecondary)
                     .foregroundStyle(.secondary)
                 Spacer()
-                if let page = passage.source.page, let file {
+                if let page = passage.source.page, let file, file.pathExtension.lowercased() == "pdf" {
                     Button("Show in PDF") {
                         DocumentPageWindow.show(file, page: page, passage: passage.source.passage ?? passage.source.snippet)
                         close()
