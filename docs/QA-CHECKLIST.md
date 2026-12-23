@@ -113,7 +113,7 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 - [ ] **Watch a folder**, then delete one of its documents and press Sync now:
       it stays gone, and the folder's row says "1 left out". Click that: the
       document comes back. Right-click a watched document → Show in Finder.
-- [ ] Click the arrow beside **Add documents…** → Add web page…, and give it
+- [ ] Click **Add Documents** → Web Page…, and give it
       a news article or blog post. It appears under the page's title; ask about
       it and the answer cites it. Menus, ads and the site's footer aren't in
       the cited passage. A page that needs a sign-in says so instead.

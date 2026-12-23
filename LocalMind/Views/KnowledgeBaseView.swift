@@ -346,12 +346,19 @@ struct KnowledgeBaseView: View {
 
             Spacer()
 
+            // Web pages were behind a small arrow at the button's end, which
+            // had no name for VoiceOver either.
             Menu {
+                Button {
+                    addDocuments()
+                } label: {
+                    Label("Files or Folder…", systemImage: "doc")
+                }
                 Button {
                     webPageAddress = ""
                     isAskingForWebPage = true
                 } label: {
-                    Label("Add web page…", systemImage: "globe")
+                    Label("Web Page…", systemImage: "globe")
                 }
             } label: {
                 if isFetchingWebPage {
@@ -371,13 +378,11 @@ struct KnowledgeBaseView: View {
                 } else if store.isIndexing {
                     HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Indexing…") }
                 } else {
-                    Label("Add documents…", systemImage: "plus")
+                    Label("Add Documents", systemImage: "plus")
                 }
-            } primaryAction: {
-                addDocuments()
             }
             .fixedSize()
-            .help("Add files or a folder; the arrow adds a web page")
+            .help("Add files, a folder or a web page")
             .disabled(store.isIndexing || isFetchingWebPage || importProgress != nil || !store.isAvailable)
 
             if importProgress != nil {

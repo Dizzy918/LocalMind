@@ -379,13 +379,12 @@ final class LocalMindUITests: XCTestCase {
             return XCTFail("app did not reach the welcome screen")
         }
         app.buttons["Chat with your documents"].firstMatch.click()
-        let addButton = app.sheets.menuButtons["Add documents…"].firstMatch
+        let addButton = app.sheets.menuButtons["Add Documents"].firstMatch
         guard addButton.waitForExistence(timeout: 10) else {
             return XCTFail("the documents window should have an Add button")
         }
-        // The button adds files, the arrow at its end a web page.
-        addButton.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).click()
-        app.menuItems["Add web page…"].firstMatch.click()
+        addButton.click()
+        app.menuItems["Web Page…"].firstMatch.click()
         app.typeText("http://localhost:1234/article\r")
 
         let actions = app.menuButtons.matching(NSPredicate(format: "label BEGINSWITH 'Actions for Keeping bees'")).firstMatch
