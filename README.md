@@ -73,7 +73,7 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **Per-Agent Tool Allowlists** — limit an agent to specific MCP tools, or disable tools for it entirely; pre-approved tools also work in team runs
 - **Per-Conversation Model & Temperature** — pin a specific model or creativity level for one chat without changing your global default
 - **Compare Models Side-by-Side** — regenerate any answer with another model and keep the one you prefer
-- **Conversation Branches** — editing or regenerating saves the previous version so you can restore it; **New Chat from Here** on an answer, or **Duplicate** on a chat, copies the conversation so you can take it another way; **Quote in Reply** puts a message in the message box as a quote, and **Edit Answer** rewrites an answer, keeping the model's own as an earlier version
+- **Conversation Branches** — editing or regenerating saves the previous version so you can restore it; **New Chat from Here** on an answer, or **Duplicate** on a chat, copies the conversation so you can take it another way; **Quote in Reply** puts a message, or just the words selected in it (⇧⌘R), in the message box as a quote, and **Edit Answer** rewrites an answer, keeping the model's own as an earlier version
 - **Tool-Call Approval & Audit** — approve each MCP tool call before it runs and review a log of what the AI did
 - **Full-Text Search** — multi-word search across all conversation content, not just titles
 - **Find in Conversation** — ⌘F inside any chat jumps between matches with the active one spotlighted; a chat opened from the sidebar's search results starts on the words you searched for
@@ -351,6 +351,7 @@ Config/
 | `Ctrl + Cmd + S` | Toggle the sidebar |
 | `Esc` or `Cmd + .` | Stop the answer that's coming in |
 | `Cmd + R` | Regenerate the last answer |
+| `Cmd + Shift + R` | Quote the selected text in your reply |
 | `Cmd + Shift + C` | Copy the last answer |
 | `Cmd + F` / `Cmd + G` / `Cmd + Shift + G` | Find in conversation / next match / previous match |
 | `Cmd + Option + F` | Search all chats in the sidebar |

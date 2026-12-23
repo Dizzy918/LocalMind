@@ -1453,6 +1453,7 @@ struct SidebarView: View {
                 shortcutRow("Esc or ⌘.", "Stop the answer coming in")
                 shortcutRow("⌘R", "Regenerate the last answer")
                 shortcutRow("⇧⌘C", "Copy the last answer")
+                shortcutRow("⇧⌘R", "Quote the selected text in your reply")
                 shortcutRow("↑ ↓", "Cycle previous prompts")
                 shortcutRow("/", "Saved prompts, by name")
                 shortcutRow("⌘F", "Search this conversation")

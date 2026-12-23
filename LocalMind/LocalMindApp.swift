@@ -10,6 +10,8 @@ import SwiftUI
 import UserNotifications
 
 extension Notification.Name {
+    /// Chat → Quote Selection, for the chat in the key window.
+    static let quoteSelection = Notification.Name("LocalMind.quoteSelection")
     /// Posted by ProfileStore with the deleted profile's UUID as the object,
     /// so what that profile owned elsewhere (its automations) goes too.
     static let profileDeleted = Notification.Name("LocalMind.profileDeleted")
@@ -149,6 +151,12 @@ struct ChatCommands: Commands {
             }
 
             Divider()
+
+            Button("Quote Selection in Reply") {
+                NotificationCenter.default.post(name: .quoteSelection, object: nil)
+            }
+            .keyboardShortcut("r", modifiers: [.command, .shift])
+            .disabled(conversation?.messages.isEmpty ?? true)
 
             Button("Duplicate") {
                 guard let conversation else { return }

@@ -36,7 +36,11 @@ nonisolated enum ConversationExport {
     static func quote(of message: ChatMessage) -> String {
         let shown = ComposerAttachment.split(copiedText(of: message).strippingThinkBlocks).text
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        return shown
+        return quote(shown)
+    }
+
+    static func quote(_ text: String) -> String {
+        text
             .components(separatedBy: "\n")
             .map { $0.isEmpty ? ">" : "> " + $0 }
             .joined(separator: "\n")

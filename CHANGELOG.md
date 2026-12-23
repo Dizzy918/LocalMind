@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Reply to one sentence of an answer: select it, then Chat → Quote Selection in Reply (⇧⌘R). Quote in Reply takes the selected words too, where it always took the whole message.
 - See the text LocalMind read in a document: Your Documents → … → Show Text, with a search field. Moving a document to a collection and updating a web page are in the same menu, no longer only behind a right-click.
 - The model manager shows which Ollama models are in memory and how much they take, says when one is slow because part of it runs on the processor, frees it with one click, and updates a model to its newest version.
 - More → Regenerate As under an answer: shorter, more detailed, in simpler words, or by another model. The answer before is kept behind the ‹ › arrows.

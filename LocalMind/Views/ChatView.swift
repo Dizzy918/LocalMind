@@ -188,6 +188,7 @@ struct ChatView: View {
                         Divider().overlay(AppTheme.Colors.divider)
                     }
                     messagesArea
+                        .modifier(QuoteSelectionReceiver { addQuote(ConversationExport.quote($0)) })
                     inputBar
                 }
             }
@@ -1891,7 +1892,15 @@ struct ChatView: View {
 
     /// The message, quoted, above whatever is already in the message box.
     private func quoteInReply(_ message: ChatMessage) {
-        let quote = ConversationExport.quote(of: message)
+        // Only the words selected in it, if some are.
+        if let part = SelectedText.part(SelectedText.current(), of: message) {
+            addQuote(ConversationExport.quote(part))
+        } else {
+            addQuote(ConversationExport.quote(of: message))
+        }
+    }
+
+    private func addQuote(_ quote: String) {
         guard !quote.isEmpty else { return }
         let typed = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
         inputText = quote + "\n\n" + typed
