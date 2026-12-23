@@ -168,6 +168,7 @@ final class ChatGenerationService {
         }
         dataStore.onConversationsDeleted = { [weak self] ids in
             for id in ids { self?.discard(conversationID: id) }
+            AttachmentReadings.forget(ids)
         }
         NotificationCenter.default.addObserver(forName: .profileSignedOut, object: nil, queue: .main) { [weak self] note in
             guard let profile = note.object as? UUID else { return }

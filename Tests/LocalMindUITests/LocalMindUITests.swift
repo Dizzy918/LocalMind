@@ -420,6 +420,45 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertEqual(field.frame.midY, before.midY, accuracy: 3)
     }
 
+    /// A file copied in the Finder goes with a question asked in the bubble,
+    /// which took only screenshots.
+    @MainActor
+    func testTheBubbleTakesAFile() throws {
+        guard ProcessInfo.processInfo.environment["LOCALMIND_FAKE_MODEL"] == "1" else {
+            throw XCTSkip("Needs scripts/fake-model-server.py running; CI starts it")
+        }
+        let app = launchApp(settings: [
+            "-preferredBackend", "OpenAI Compatible",
+            "-openAIServerURL", "http://localhost:1234",
+            "-enableGlobalShortcut", "YES",
+        ])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        Thread.sleep(forTimeInterval: 4) // for the server to be found
+        app.typeKey(.space, modifierFlags: .option)
+        XCTAssertTrue(app.textFields["Ask LocalMind..."].firstMatch.waitForExistence(timeout: 5), "the shortcut should open the bubble")
+
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.writeObjects([someFile as NSURL])
+        app.typeKey("v", modifierFlags: .command)
+        let remove = app.buttons["Remove \(someFile.lastPathComponent)"].firstMatch
+        guard remove.waitForExistence(timeout: 15) else {
+            print("UI tree without the file:\n\(app.debugDescription)")
+            return XCTFail("the file should wait with the question")
+        }
+        app.typeText("What is this about?")
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "Tool bubble file"
+        shot.lifetime = .keepAlways
+        add(shot)
+        app.typeText("\r")
+        let reply = "Hello from the test model."
+        let answer = app.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", reply, reply)).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 30), "the answer should appear")
+        XCTAssertFalse(remove.exists, "the file went with the question")
+    }
+
     /// Return while an answer is being written keeps the message until it's
     /// done, then sends it.
     @MainActor

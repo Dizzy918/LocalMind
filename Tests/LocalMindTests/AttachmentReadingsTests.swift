@@ -64,4 +64,17 @@ final class AttachmentReadingsTests: XCTestCase {
         reading.fraction = 0.42
         XCTAssertTrue(reading.label.hasPrefix("Listening to talk.m4a… 42"), reading.label)
     }
+
+    func testADeletedChatsFilesAreNoLongerRead() async throws {
+        let chat = UUID()
+        let readings = AttachmentReadings.of(chat)
+        readings.read("long.mov", isRecording: true) { _ in
+            try? await Task.sleep(for: .seconds(30))
+            return true
+        }
+        let reading = try XCTUnwrap(readings.waiting.first)
+        AttachmentReadings.forget([chat])
+        XCTAssertTrue(reading.task.isCancelled)
+        XCTAssertTrue(AttachmentReadings.of(chat).waiting.isEmpty)
+    }
 }

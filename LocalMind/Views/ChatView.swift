@@ -199,44 +199,13 @@ struct ChatView: View {
             .navigationTitle(conversation.messages.isEmpty ? "LocalMind" : conversation.title)
             // Global drop zone for the entire chat view
             .onDrop(of: [.fileURL, .image, .url], isTargeted: $isTargetedByDrop) { providers in
-                // Files first, so a dropped Word or PDF document is read the
-                // way the knowledge base reads it; image data (dragged out of
-                // a browser, say) has no file behind it.
-                let fileProviders = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
-                if !fileProviders.isEmpty {
-                    for provider in fileProviders {
-                        _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                            guard let url else { return }
-                            Task { @MainActor in attachFile(at: url) }
-                        }
-                    }
-                    return true
-                }
-                if let provider = providers.first(where: { $0.canLoadObject(ofClass: NSImage.self) }) {
+                AttachmentReadings.take(providers, file: attachFile, page: attachWebPage) {
                     isProcessingImage = true // Show loading indicator
-                    provider.loadObject(ofClass: NSImage.self) { image, _ in
-                        let nsImage = image as? NSImage
-                        Task { @MainActor in
-                            if let nsImage { attachPicture(nsImage) } else { readings.sendsWhenRead = false }
-                            self.isProcessingImage = false
-                            sendIfWaiting()
-                        }
-                    }
-                    return true
+                } picture: { image in
+                    if let image { attachPicture(image) } else { readings.sendsWhenRead = false }
+                    isProcessingImage = false
+                    sendIfWaiting()
                 }
-                // A link dragged out of a browser: the page's text is
-                // attached, as a dropped file's is.
-                let linkProviders = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.url.identifier) }
-                if !linkProviders.isEmpty {
-                    for provider in linkProviders {
-                        _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                            guard let url, url.scheme == "http" || url.scheme == "https" else { return }
-                            Task { @MainActor in attachWebPage(url) }
-                        }
-                    }
-                    return true
-                }
-                return false
             }
             .overlay {
                 if isTargetedByDrop {
@@ -2518,82 +2487,13 @@ struct ChatView: View {
             attachPicture(image)
             return
         }
-        if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true,
-           type?.conforms(to: .package) != true {
-            attachFolder(at: url)
-            return
-        }
-        let name = url.lastPathComponent
-        read(name, isRecording: RecordingText.isRecording(url)) { progress in
-            let text = await DocumentImporter.extractTextInBackground(from: url, progress: progress)?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            if Task.isCancelled { return false }
-            guard let text, !text.isEmpty else {
-                ChatAttachmentFailure.show(
-                    fileName: name,
-                    reason: DocumentImporter.isTooLargeToRead(url)
-                        ? "It’s over 50 MB, more than LocalMind reads as text. Attach part of it instead."
-                        : DocumentImporter.isPasswordProtected(url)
-                            ? "It needs a password to open. Save a copy without one and attach that."
-                            : RecordingText.isRecording(url) ? RecordingText.failureReason : nil
-                )
-                return false
-            }
-            appendAttachment(named: name, text: text, source: url)
-            return true
-        }
+        isInputFocused = true
+        readings.readDocument(at: url)
     }
 
-    /// A dropped folder: the files in it LocalMind reads, as one attachment,
-    /// each under its path. A folder used to fail as having no text.
-    /// Pictures are left out; reading each one's text would take minutes.
-    private func attachFolder(at url: URL) {
-        let name = url.lastPathComponent
-        read(name) { progress in
-            let found = await Task.detached(priority: .userInitiated) {
-                DocumentImporter.collectSupportedFiles(from: [url]).filter {
-                    UTType(filenameExtension: $0.pathExtension)?.conforms(to: .image) != true
-                }
-            }.value
-            var files: [(path: String, text: String)] = []
-            var characters = 0
-            var tried = 0
-            for file in found.prefix(ComposerAttachment.folderFileLimit) {
-                if Task.isCancelled { return false }
-                guard characters < ComposerAttachment.characterLimit else { break }
-                tried += 1
-                guard let text = await DocumentImporter.extractTextInBackground(from: file)?
-                    .trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { continue }
-                files.append((ComposerAttachment.relativePath(of: file, in: url), text))
-                characters += text.count
-                progress(Double(tried) / Double(min(found.count, ComposerAttachment.folderFileLimit)))
-            }
-            guard !files.isEmpty else {
-                ChatAttachmentFailure.show(fileName: name, reason: "There's nothing in it LocalMind can read. It reads documents, emails, subtitles, notebooks, code and plain-text files; pictures in a folder are left out.")
-                return false
-            }
-            if Task.isCancelled { return false }
-            readings.add(.folder(named: name, files: files, skipped: found.count - tried, source: url))
-            return true
-        }
-    }
-
-    /// Downloads a dropped web link and attaches the page's readable text.
     private func attachWebPage(_ url: URL) {
-        let name = url.host ?? url.absoluteString
-        read(name) { _ in
-            do {
-                let page = try await WebPageImporter.fetch(url)
-                if Task.isCancelled { return false }
-                appendAttachment(named: page.name, text: page.text, source: url)
-                return true
-            } catch {
-                if !Task.isCancelled {
-                    ChatAttachmentFailure.show(fileName: url.absoluteString, reason: error.localizedDescription)
-                }
-                return false
-            }
-        }
+        isInputFocused = true
+        readings.readWebPage(url)
     }
 
     /// Turns a chip back into text in the message box, to edit it.
@@ -2602,11 +2502,6 @@ struct ChatView: View {
         if !inputText.isEmpty, !inputText.hasSuffix("\n") { inputText += "\n\n" }
         inputText += attachment.editableText
         isInputFocused = true
-    }
-
-    /// An attachment's text, to go with the message being written as a chip.
-    private func appendAttachment(named name: String, text: String, source: URL? = nil) {
-        readings.add(ComposerAttachment(name: name, fullText: text, source: source))
     }
 
     /// Puts a chip's file or page, all of it, into the knowledge base and
