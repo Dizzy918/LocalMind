@@ -224,7 +224,7 @@ nonisolated enum DocumentImporter {
     /// too slow to do there — this is the variant they should call.
     static func extractTextInBackground(from url: URL) async -> String? {
         if RecordingText.isRecording(url) { return await RecordingText.text(of: url) }
-        await Task.detached(priority: .utility) {
+        return await Task.detached(priority: .utility) {
             extractText(from: url)
         }.value
     }
