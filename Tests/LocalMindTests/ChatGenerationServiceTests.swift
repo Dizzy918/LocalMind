@@ -230,7 +230,7 @@ final class ChatGenerationServiceTests: XCTestCase {
     }
 
     func testATemporaryChatsWaitingMessageIsntWrittenToDisk() {
-        var conversation = makeConversation()
+        var conversation = Conversation(title: "Test", messages: [ChatMessage(role: .user, content: "Hi")])
         conversation.isTemporary = true
         dataStore.saveConversation(conversation)
         generationService.sendNext(ChatMessage(role: .user, content: "Between us"), in: conversation.id)
