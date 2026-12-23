@@ -716,24 +716,8 @@ struct MessageBubble: View {
         .help("Switch between regenerated versions")
     }
 
-    /// The message's pictures: one large, several smaller and side by side.
     private var pictures: some View {
-        let images = message.images
-        let side: CGFloat = images.count == 1 ? 300 : 160
-        return WrappingRow(spacing: AppTheme.Spacing.sm) {
-            ForEach(Array(images.enumerated()), id: \.offset) { index, data in
-                if let image = DecodedImageCache.shared.image(for: data, messageID: message.id, index: index) {
-                    // Sized here: the row gives each its own size, and a
-                    // picture's own is that of the file.
-                    let scale = min(side / max(image.size.width, 1), side / max(image.size.height, 1), 1)
-                    Image(nsImage: image)
-                        .resizable()
-                        .frame(width: image.size.width * scale, height: image.size.height * scale)
-                        .clipShape(RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusSmall))
-                        .accessibilityLabel(images.count == 1 ? "Attached image" : "Attached image \(index + 1) of \(images.count)")
-                }
-            }
-        }
+        PictureRow(images: message.images, id: message.id, label: "Attached image")
     }
 
     /// Chips naming the documents this answer was grounded in; hover shows the
@@ -783,6 +767,64 @@ struct MessageBubble: View {
         guard let address, let url = URL(string: address),
               let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return nil }
         return url
+    }
+}
+
+/// Pictures in a chat: one large, several smaller and side by side.
+struct PictureRow: View {
+    let images: [Data]
+    /// The message or tool run they're from.
+    let id: UUID
+    let label: String
+
+    var body: some View {
+        let side: CGFloat = images.count == 1 ? 300 : 160
+        WrappingRow(spacing: AppTheme.Spacing.sm) {
+            ForEach(Array(images.enumerated()), id: \.offset) { index, data in
+                if let image = DecodedImageCache.shared.image(for: data, messageID: id, index: index) {
+                    // Sized here: the row gives each its own size, and a
+                    // picture's own is that of the file.
+                    let scale = min(side / max(image.size.width, 1), side / max(image.size.height, 1), 1)
+                    Image(nsImage: image)
+                        .resizable()
+                        .frame(width: image.size.width * scale, height: image.size.height * scale)
+                        .clipShape(RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusSmall))
+                        .accessibilityLabel(images.count == 1 ? label : "\(label), \(index + 1) of \(images.count)")
+                        .contextMenu { pictureActions(data, image) }
+                        .onTapGesture(count: 2) { open(data) }
+                        .help("Double-click to open it larger")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func pictureActions(_ data: Data, _ image: NSImage) -> some View {
+        Button("Open") { open(data) }
+        Button("Copy Image") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.writeObjects([image])
+        }
+        Button("Save As…") {
+            let panel = NSSavePanel()
+            panel.nameFieldStringValue = "Picture.\(Self.fileExtension(of: data))"
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            do { try data.write(to: url) } catch { NSAlert(error: error).runModal() }
+        }
+    }
+
+    /// In Preview, or whatever opens pictures: at 300 points across, a
+    /// screenshot's text can't be read.
+    private func open(_ data: Data) {
+        let file = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Picture \(id.uuidString.prefix(8))-\(data.count).\(Self.fileExtension(of: data))")
+        guard (try? data.write(to: file)) != nil else { return }
+        NSWorkspace.shared.open(file)
+    }
+
+    static func fileExtension(of data: Data) -> String {
+        let type = ModelImage.mimeType(of: data).dropFirst("image/".count)
+        return type == "jpeg" ? "jpg" : String(type)
     }
 }
 
@@ -875,6 +917,11 @@ struct ToolRunTranscript: View {
                         }
                     }
                 }
+            }
+
+            // What it was asked to show is shown, without a click.
+            ForEach(runs.filter { $0.pictures != nil }) { run in
+                PictureRow(images: run.pictures ?? [], id: run.id, label: "Picture from \(MCPService.displayName(ofTool: run.name))")
             }
 
             if let expandedID, let run = runs.first(where: { $0.id == expandedID }) {

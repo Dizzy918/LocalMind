@@ -32,8 +32,11 @@ nonisolated struct AIToolResult: Codable, Sendable, Identifiable {
     let isError: Bool
     /// Wall-clock duration of the call, when measured.
     let seconds: Double?
+    var pictures: [Data] = []
 
-    init(id: String = UUID().uuidString, toolCallId: String, content: String, isError: Bool = false, seconds: Double? = nil) {
+    init(id: String = UUID().uuidString, toolCallId: String, content: String, isError: Bool = false, seconds: Double? = nil,
+         pictures: [Data] = []) {
+        self.pictures = pictures
         self.id = id
         self.toolCallId = toolCallId
         self.content = content

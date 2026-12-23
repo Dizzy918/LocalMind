@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- A picture an MCP tool returns, such as a screenshot of a web page, is shown with the answer, and models that read pictures get to see it. It used to be thrown away. Any picture in a chat opens larger with a double-click, and can be copied or saved from its right-click menu
 - Document search with Ollama is set up where it's chosen: the panel says whether Ollama is running and has the model it needs, starts Ollama or downloads the model with one click, and then switches your documents over. It used to name a model to look for in Settings
 - MCP tools can ask you something while they run: a small window names the server and shows its question as fields to fill in, choices to pick, or a page to open in your browser. Tools that needed to know more used to fail. Works with servers on the older versions of the protocol and on the newest
 - Saved prompts in the Bubble and the menu bar panel too: type / and part of a name, choose with ↑ and ↓, and Return puts it in. With `{{clipboard}}` in a prompt, copied text goes along.

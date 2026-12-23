@@ -267,6 +267,22 @@ final class AIServiceManager {
         }
     }
 
+    /// Whether `model` can be handed a picture nobody attached, one that a
+    /// tool returned. Only when that's sure: a server refuses the whole
+    /// answer for a picture its model can't read.
+    func isKnownToSeePictures(_ model: String?, on backend: AIBackend) -> Bool {
+        switch backend {
+        case .ollama:
+            let name = model ?? selectedOllamaModel
+            return availableModels.first { $0.name == name }?.supportsVision ?? Self.modelLikelySupportsImages(name)
+        case .openAICompatible:
+            let name = model ?? selectedOpenAIModel
+            return openAIModelTypes?[name].map { $0 == "vlm" } ?? Self.modelLikelySupportsImages(name)
+        case .appleFoundationModels, .none:
+            return false
+        }
+    }
+
     /// The selected Ollama model, when Ollama says it can't use tools: its
     /// chats get none, which nothing used to tell.
     var selectedModelWithoutTools: String? {
@@ -420,7 +436,7 @@ final class AIServiceManager {
 
     /// Runs tool calls and returns their results paired with the originating
     /// call id, so they can be fed back to the model as `.tool` messages.
-    func runToolCalls(_ calls: [AIToolCall]) async -> [AIToolResult] {
+    func runToolCalls(_ calls: [AIToolCall], modelSeesPictures: Bool = false) async -> [AIToolResult] {
         guard let mcpService else {
             return calls.map { AIToolResult(toolCallId: $0.id, content: "No tool backend is connected.", isError: true) }
         }
@@ -437,11 +453,13 @@ final class AIServiceManager {
                     continue
                 }
                 let content = try await mcpService.callTool(name: call.name, arguments: args, clock: clock)
-                let textParts = content.compactMap { $0.text }.joined(separator: "\n")
+                let seconds = clock.seconds
+                let returned = await ToolPictures.read(content, modelSees: modelSeesPictures)
                 results.append(AIToolResult(
                     toolCallId: call.id,
-                    content: textParts.isEmpty ? "(empty result)" : textParts,
-                    seconds: clock.seconds
+                    content: returned.text.isEmpty ? "(empty result)" : returned.text,
+                    seconds: seconds,
+                    pictures: returned.pictures
                 ))
             } catch {
                 results.append(AIToolResult(
@@ -512,6 +530,7 @@ final class AIServiceManager {
         var toolRuns: [ToolRun] = []
         var toolSeconds = 0.0
         var round = 0
+        let seesPictures = isKnownToSeePictures(modelOverride, on: service.backend)
         /// Usage accumulates across tool rounds — each round is a separate
         /// backend call, and the answer's cost is all of them together.
         var totalUsage: AIUsage?
@@ -637,7 +656,7 @@ final class AIServiceManager {
             // Execute (each call is approval-gated inside MCPService.callTool)
             // and feed the results back as tool messages.
             let toolsStarted = Date()
-            let results = await runToolCalls(pending)
+            let results = await runToolCalls(pending, modelSeesPictures: seesPictures)
             toolSeconds += Date().timeIntervalSince(toolsStarted)
             let earlierRuns = toolRuns.count
             for (call, result) in zip(pending, results) {
@@ -646,12 +665,15 @@ final class AIServiceManager {
                     arguments: call.arguments,
                     result: result.content,
                     isError: result.isError,
-                    seconds: result.seconds
+                    seconds: result.seconds,
+                    pictures: result.pictures
                 ))
                 var toolMessage = ChatMessage(role: .tool, content: result.content)
                 toolMessage.toolCallID = call.id
+                if seesPictures { toolMessage.images = result.pictures }
                 working.append(toolMessage)
             }
+            working = ToolPictures.keepingNewest(working)
 
             onToolRuns(Array(toolRuns[earlierRuns...]))
 

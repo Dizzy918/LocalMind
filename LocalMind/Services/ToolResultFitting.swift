@@ -30,7 +30,11 @@ nonisolated enum ToolResultFitting {
         let question = messages.lastIndex { $0.role == .user } ?? messages.startIndex
         var history = 0
         var current = 0
-        for index in messages.indices where messages[index].role != .tool {
+        for index in messages.indices {
+            guard messages[index].role != .tool else {
+                current += messages[index].images.count * ChatGenerationService.imageTokenCost
+                continue
+            }
             if index < question { history += cost(of: messages[index]) } else { current += cost(of: messages[index]) }
         }
         let room = window - min(answerReserve, window / 4) - promptTokens - current

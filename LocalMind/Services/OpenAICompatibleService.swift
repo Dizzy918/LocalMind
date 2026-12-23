@@ -372,7 +372,17 @@ actor OpenAICompatibleService: AIServiceProtocol {
                         apiMessages.append(["role": "system", "content": systemPrompt])
                     }
 
+                    // A tool's result can only be text here. Its pictures
+                    // come right after the results, as if attached.
+                    var toolPictures: [[String: Any]] = []
+                    func sendToolPictures() {
+                        guard !toolPictures.isEmpty else { return }
+                        let words: [String: Any] = ["type": "text", "text": "The pictures the tool returned:"]
+                        apiMessages.append(["role": "user", "content": [words] + toolPictures])
+                        toolPictures = []
+                    }
                     for msg in messages {
+                        if msg.role != .tool { sendToolPictures() }
                         var msgDict: [String: Any] = [
                             "role": msg.role.rawValue,
                             "content": msg.content,
@@ -409,11 +419,16 @@ actor OpenAICompatibleService: AIServiceProtocol {
                                     "image_url": ["url": "data:\(ModelImage.mimeType(of: picture));base64,\(picture.base64EncodedString())"],
                                 ]
                             }
-                            let words: [[String: Any]] = [["type": "text", "text": msg.content]]
-                            msgDict["content"] = words + pictures
+                            if msg.role == .tool {
+                                toolPictures += pictures
+                            } else {
+                                let words: [[String: Any]] = [["type": "text", "text": msg.content]]
+                                msgDict["content"] = words + pictures
+                            }
                         }
                         apiMessages.append(msgDict)
                     }
+                    sendToolPictures()
 
                     let actualModel: String
                     if let modelOverride {

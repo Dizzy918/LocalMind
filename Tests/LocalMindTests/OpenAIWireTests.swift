@@ -640,6 +640,30 @@ final class OpenAIWireTests: XCTestCase {
         XCTAssertNotNil(assistantMessage["tool_calls"])
     }
 
+    /// A tool's result can only be text there: a server refused one with a
+    /// picture in it.
+    func testAToolsPicturesFollowItsResults() async throws {
+        let service = try startServer { _ in ScriptedHTTPServer.sse([#"{"choices":[{"delta":{"content":"ok"}}]}"#]) }
+        var assistantTurn = ChatMessage(role: .assistant, content: "")
+        assistantTurn.toolCalls = [AIToolCall(id: "1", name: "shot", arguments: "{}"), AIToolCall(id: "2", name: "read", arguments: "{}")]
+        var shot = ChatMessage(role: .tool, content: "[Picture 1]")
+        shot.toolCallID = "1"
+        shot.images = [Data([0xFF, 0xD8, 0xFF])]
+        var read = ChatMessage(role: .tool, content: "text")
+        read.toolCallID = "2"
+        _ = try await collect(service.streamChat(
+            messages: [ChatMessage(role: .user, content: "look"), assistantTurn, shot, read],
+            systemPrompt: nil, modelOverride: nil, parameters: .default, tools: nil
+        ))
+        let body = try XCTUnwrap(server.receivedBodies.first)
+        let json = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any])
+        let messages = try XCTUnwrap(json["messages"] as? [[String: Any]])
+        XCTAssertEqual(messages.map { $0["role"] as? String }, ["user", "assistant", "tool", "tool", "user"])
+        XCTAssertEqual(messages[2]["content"] as? String, "[Picture 1]")
+        let parts = try XCTUnwrap(messages[4]["content"] as? [[String: Any]])
+        XCTAssertEqual(parts.map { $0["type"] as? String }, ["text", "image_url"])
+    }
+
     func testModelListingParses() async throws {
         let service = try startServer { _ in
             ScriptedHTTPServer.json(#"{"data":[{"id":"m1","object":"model"},{"id":"m2"}]}"#)

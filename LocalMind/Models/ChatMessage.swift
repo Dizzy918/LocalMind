@@ -30,6 +30,8 @@ nonisolated struct ToolRun: Codable, Identifiable, Sendable {
     let isError: Bool
     /// Wall-clock time the call took, when measured.
     let seconds: Double?
+    /// Pictures it returned, such as a screenshot.
+    let pictures: [Data]?
 
     init(
         id: UUID = UUID(),
@@ -37,8 +39,10 @@ nonisolated struct ToolRun: Codable, Identifiable, Sendable {
         arguments: String,
         result: String,
         isError: Bool = false,
-        seconds: Double? = nil
+        seconds: Double? = nil,
+        pictures: [Data] = []
     ) {
+        self.pictures = pictures.isEmpty ? nil : pictures
         self.id = id
         self.name = name
         self.arguments = arguments

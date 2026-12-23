@@ -50,9 +50,10 @@ final class MCPBridgeTool: FoundationModels.Tool, @unchecked Sendable {
                 throw AIServiceError.generationFailed("The arguments weren't a JSON object, so the tool wasn't run.")
             }
             let content = try await Self.execute(name: name, arguments: parsed, clock: clock)
-            let text = content.compactMap(\.text).joined(separator: "\n")
-            let result = text.isEmpty ? "(empty result)" : text
-            record(arguments: argumentText, result: result, isError: false, seconds: await clock.seconds)
+            let seconds = await clock.seconds
+            let returned = await ToolPictures.read(content, modelSees: false)
+            let result = returned.text.isEmpty ? "(empty result)" : returned.text
+            record(arguments: argumentText, result: result, isError: false, seconds: seconds, pictures: returned.pictures)
             // A long page or file overran the window, and the whole answer
             // failed with "start a new chat". The transcript has all of it.
             return ToolResultFitting.clipped(result, toTokens: AppleIntelligence.contextWindow / 4)
@@ -75,14 +76,15 @@ final class MCPBridgeTool: FoundationModels.Tool, @unchecked Sendable {
         return try await service.callTool(name: name, arguments: arguments, clock: clock)
     }
 
-    private func record(arguments: String, result: String, isError: Bool, seconds: Double?) {
+    private func record(arguments: String, result: String, isError: Bool, seconds: Double?, pictures: [Data] = []) {
         lock.lock(); defer { lock.unlock() }
         runs.append(ToolRun(
             name: name,
             arguments: arguments,
             result: result,
             isError: isError,
-            seconds: seconds
+            seconds: seconds,
+            pictures: pictures
         ))
     }
 
