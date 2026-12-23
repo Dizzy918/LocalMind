@@ -225,8 +225,7 @@ extension AttachmentReadings {
         let name = url.host ?? url.absoluteString
         read(name) { _ in
             do {
-                let page = try await WebPageImporter.fetch(url)
-                if Task.isCancelled { return false }
+                guard let page = try await BuiltPage.fetchAsking(url), !Task.isCancelled else { return false }
                 self.add(ComposerAttachment(name: page.name, fullText: page.text, source: url))
                 return true
             } catch {

@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- A web page that scripts put together in the browser can be attached, or added to your documents: LocalMind offers to open it as a browser would and read it then. It said to save the page as a PDF, or attached little more than a menu.
 - An automation reads the web pages its prompt names each time it runs, so “every morning, summarize https://…” works. A switch in the automation turns that off.
 - News feeds (RSS and Atom) can be attached, added to your documents, or named in an automation: LocalMind reads their newest headlines, dates and summaries.
 - A message that names a web page, like “summarize https://…”, has a **Read This Page** button over it, which puts the page’s text with the message. Unread, the model is told it saw only the address; it made up what the page might say.

@@ -17,7 +17,13 @@ nonisolated enum WebPageImporter {
     nonisolated struct Page: Equatable, Sendable {
         let name: String
         let text: String
+        /// There's hardly anything in it but scripts, which may put the rest
+        /// there: a menu and "Loading…" were attached as the page.
+        var isMostlyScripts = false
     }
+
+    /// Shorter than this, a page with scripts may have more to show.
+    static let shortText = 200
 
     nonisolated enum ImportError: LocalizedError, Equatable {
         case httpStatus(Int)
@@ -179,7 +185,10 @@ nonisolated enum WebPageImporter {
             let content = pageText(html: html)
             guard let text = content.text else { throw ImportError.empty }
             let name = content.title.map { "\($0) — \(host)" } ?? host + url.path
-            return Page(name: name, text: text)
+            return Page(
+                name: name, text: text,
+                isMostlyScripts: text.count < shortText && html.range(of: "<script", options: .caseInsensitive) != nil
+            )
         }
 
         guard let ext = fileExtension(for: url, mimeType: mimeType) else {

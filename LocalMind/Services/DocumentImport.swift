@@ -69,7 +69,7 @@ final class DocumentImport {
         var problems: [String] = []
         for url in urls {
             do {
-                let page = try await WebPageImporter.fetch(url)
+                guard let page = try await BuiltPage.fetchAsking(url) else { continue }
                 if await store.addDocument(name: page.name, text: page.text, webAddress: url.absoluteString) > 0 {
                     Self.useDocumentsInChats()
                 } else {
