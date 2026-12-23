@@ -694,6 +694,7 @@ final class LocalMindUITests: XCTestCase {
             return false
         }
         XCTAssertTrue(shows("Kept offline"))
+        XCTAssertTrue(shows("Script ran"), "the script is another block of the answer")
         window.buttons["Press me"].firstMatch.click()
         XCTAssertTrue(shows("Pressed 1"))
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())

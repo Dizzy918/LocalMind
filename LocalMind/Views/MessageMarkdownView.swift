@@ -564,7 +564,7 @@ struct MessageMarkdownView: View {
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
         case .code(let lang, let code):
-            CodeBlockView(language: lang, code: code)
+            CodeBlockView(language: lang, code: code, pageFiles: { PageText.files(for: code, in: blocks) })
         case .attachment(let name, let attached):
             AttachmentBlockView(name: name, text: attached)
         case .image(let source, let description):
@@ -948,6 +948,9 @@ struct AttachmentBlockView: View {
 struct CodeBlockView: View {
     let language: String
     let code: String
+    /// For a page, the style sheets and scripts that are other blocks of its
+    /// answer.
+    var pageFiles: () -> [String: String] = { [:] }
 
     @State private var didCopy = false
     @State private var isHovering = false
@@ -977,7 +980,7 @@ struct CodeBlockView: View {
                 }
                 Spacer()
                 if !isTextArriving, PageText.isPage(code, language: language) {
-                    Button { PagePreviewWindow.show(code) } label: {
+                    Button { PagePreviewWindow.show(code, files: pageFiles()) } label: {
                         Label("Preview", systemImage: "eye")
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(.secondary)

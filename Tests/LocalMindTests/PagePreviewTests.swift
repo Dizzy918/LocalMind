@@ -45,4 +45,19 @@ final class PagePreviewTests: XCTestCase {
         ])
         XCTAssertEqual(PageText.sites(loadedBy: "<p>Nothing</p>"), [])
     }
+
+    /// "index.html", "style.css" and "script.js" as three blocks: the page
+    /// came up without the other two.
+    func testAPageGetsTheStylesAndScriptsWrittenBesideIt() {
+        let page = "<link rel=stylesheet href=\"css/Style.css\"><script src='script.js'></script><script src=\"https://cdn.x.com/lib.js\"></script>"
+        let blocks: [MarkdownBlock] = [
+            .text("Three files:"), .code(language: "html", code: page), .code(language: "css", code: "h1 {}"),
+            .code(language: "JavaScript", code: "one()"), .code(language: "js", code: "two()"), .code(language: "sh", code: "open ."),
+        ]
+        XCTAssertEqual(PageText.files(for: page, in: blocks), ["style.css": "h1 {}", "script.js": "one()\n\ntwo()"])
+
+        let two = "<script src=a.js></script><script src=\"a.js\"></script><script src=\"b.js\"></script>"
+        XCTAssertEqual(PageText.files(for: two, in: blocks), ["a.js": "one()", "b.js": "two()"])
+        XCTAssertEqual(PageText.files(for: "<p>Alone</p>", in: blocks), [:])
+    }
 }

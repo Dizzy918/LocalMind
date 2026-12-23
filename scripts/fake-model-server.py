@@ -65,13 +65,21 @@ PAGE_REPLY = """Here it is:
 
 ```html
 <!DOCTYPE html>
-<html><head><title>Little Page</title></head><body>
+<html><head><title>Little Page</title><link rel="stylesheet" href="style.css"></head><body>
 <h1>Little Page</h1>
 <button onclick="localStorage.n = 1 + Number(localStorage.n || 0); document.getElementById('out').textContent = 'Pressed ' + localStorage.n">Press me</button>
 <p id="out">Not pressed</p>
 <p id="net">Waiting</p>
 <img src="http://localhost:1234/picture.png" onload="net.textContent = 'Reached the server'" onerror="net.textContent = 'Kept offline'">
-</body></html>
+<script src="script.js"></script></body></html>
+```
+
+```css
+h1 { color: teal; }
+```
+
+```js
+document.querySelector("h1").insertAdjacentHTML("afterend", "<p>Script ran</p>");
 ```
 """
 

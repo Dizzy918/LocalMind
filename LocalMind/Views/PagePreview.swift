@@ -41,6 +41,38 @@ nonisolated enum PageText {
         """
     }
 
+    /// The style sheets and scripts a page asks for by name, from the other
+    /// blocks of the same answer: models often write "index.html",
+    /// "style.css" and "script.js" one after another. By file name.
+    static func files(for page: String, in blocks: [MarkdownBlock]) -> [String: String] {
+        var styles: [String] = [], scripts: [String] = []
+        for case .code(let language, let code) in blocks where code != page {
+            switch language.lowercased() {
+            case "css": styles.append(code)
+            case "javascript", "js", "mjs": scripts.append(code)
+            default: break
+            }
+        }
+        var asked: [String] = []
+        for match in page.matches(of: #/(?:src|href)\s*=\s*["'](?!https?:|\/\/|data:)([^"'?#]+\.(?:css|js|mjs))/#.ignoresCase()) {
+            let name = fileName(String(match.1))
+            if !asked.contains(name) { asked.append(name) }
+        }
+        var files: [String: String] = [:]
+        for (parts, names) in [(styles, asked.filter { $0.hasSuffix(".css") }), (scripts, asked.filter { !$0.hasSuffix(".css") })] {
+            if names.count == 1, let name = names.first {
+                if !parts.isEmpty { files[name] = parts.joined(separator: "\n\n") }
+            } else {
+                for (name, part) in zip(names, parts) { files[name] = part }
+            }
+        }
+        return files
+    }
+
+    static func fileName(_ path: String) -> String {
+        (path as NSString).lastPathComponent.lowercased()
+    }
+
     static func title(of code: String) -> String {
         guard let match = code.firstMatch(of: #/<title[^>]*>(.*?)</title>/#.dotMatchesNewlines().ignoresCase()) else { return "Preview" }
         let title = String(match.1).split(whereSeparator: \.isWhitespace).joined(separator: " ")
@@ -71,25 +103,27 @@ final class PagePreviewWindow: NSObject, NSWindowDelegate, WKNavigationDelegate,
         #"{"trigger":{"url-filter":"^\#($0):"},"action":{"type":"block"}}"#
     }.joined(separator: ",") + "]" // Rules can't say "or" in one filter.
 
-    private let code: String
+    /// What it's kept under in `open`.
+    private let key: String
     private let window: NSWindow
     private let webView: WKWebView
     private let bar = NSStackView()
     private var allowsInternet = false
 
     /// Shows the page, or its window when it's already open.
-    static func show(_ code: String) {
-        let preview = open[code] ?? PagePreviewWindow(code)
-        open[code] = preview
+    static func show(_ code: String, files: [String: String] = [:]) {
+        let key = ([code] + files.sorted { $0.key < $1.key }.map(\.value)).joined(separator: "\u{0}")
+        let preview = open[key] ?? PagePreviewWindow(code, files: files, key: key)
+        open[key] = preview
         preview.window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    private init(_ code: String) {
-        self.code = code
+    private init(_ code: String, files: [String: String], key: String) {
+        self.key = key
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        configuration.setURLSchemeHandler(PageHandler(page: PageText.document(for: code)), forURLScheme: Self.scheme)
+        configuration.setURLSchemeHandler(PageHandler(page: PageText.document(for: code), files: files), forURLScheme: Self.scheme)
         // It connects around the rules above.
         configuration.userContentController.addUserScript(WKUserScript(
             source: "delete window.RTCPeerConnection; delete window.webkitRTCPeerConnection;",
@@ -165,7 +199,7 @@ final class PagePreviewWindow: NSObject, NSWindowDelegate, WKNavigationDelegate,
         webView.stopLoading()
         webView.loadHTMLString("", baseURL: nil) // and its sound
         // Once it's done closing.
-        DispatchQueue.main.async { Self.open[self.code] = nil }
+        DispatchQueue.main.async { Self.open[self.key] = nil }
     }
 
     // MARK: Where it may go
@@ -233,16 +267,23 @@ final class PagePreviewWindow: NSObject, NSWindowDelegate, WKNavigationDelegate,
 /// Hands the page over at an address of its own. Loaded from a bare string it
 /// has no origin, and one that keeps a score in `localStorage` stops there.
 private final class PageHandler: NSObject, WKURLSchemeHandler {
-    private let page: Data
+    private let page: String
+    private let files: [String: String]
 
-    init(page: String) { self.page = Data(page.utf8) }
+    init(page: String, files: [String: String]) {
+        self.page = page
+        self.files = files
+    }
 
     func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
         guard let url = task.request.url else { return }
-        let isPage = url.path == "/index.html" || url.path == "/" || url.path.isEmpty
-        let body = isPage ? page : Data()
-        let headers = ["Content-Type": "text/html; charset=utf-8", "Content-Length": "\(body.count)", "Cache-Control": "no-store"]
-        guard let response = HTTPURLResponse(url: url, statusCode: isPage ? 200 : 404, httpVersion: "HTTP/1.1", headerFields: headers) else { return }
+        let name = PageText.fileName(url.path)
+        let isPage = name == "index.html" || name == "/" || name.isEmpty
+        let found = isPage ? page : files[name]
+        let body = Data((found ?? "").utf8)
+        let kind = isPage ? "text/html" : name.hasSuffix(".css") ? "text/css" : "text/javascript"
+        let headers = ["Content-Type": "\(kind); charset=utf-8", "Content-Length": "\(body.count)", "Cache-Control": "no-store"]
+        guard let response = HTTPURLResponse(url: url, statusCode: found == nil ? 404 : 200, httpVersion: "HTTP/1.1", headerFields: headers) else { return }
         task.didReceive(response)
         task.didReceive(body)
         task.didFinish()
