@@ -93,7 +93,9 @@ final class DocumentImport {
     /// collection of its own, which it keeps to from the first file on. That took finding Your Documents, making a collection there, moving
     /// each file into it, and then picking it in the editor.
     func add(_ urls: [URL], to store: KnowledgeBaseStore, for owner: any FilesOwner, in dataStore: DataStore) async {
-        let collection = Self.collection(for: owner, existing: store.collections)
+        // As it is now: saving a new name renames its collection.
+        let current: any FilesOwner = dataStore.project(withID: owner.id) ?? dataStore.agent(withID: owner.id) ?? owner
+        let collection = Self.collection(for: current, existing: store.collections)
         await add(Batch(urls: urls, collection: collection, owner: owner) {
             dataStore.keep(collection, forOwner: owner.id)
         }, to: store)

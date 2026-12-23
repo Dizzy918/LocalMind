@@ -26,6 +26,30 @@ extension FilesOwner {
         return "\(KnowledgeBaseView.count(count, "document")) in \(own.sorted().formatted(.list(type: .and)))"
     }
 
+    /// The collection made for its files: named after it, used by nothing
+    /// else, and not a watched folder's.
+    func ownCollection(in dataStore: DataStore, store: KnowledgeBaseStore = .shared) -> String? {
+        let others = (dataStore.projects as [any FilesOwner] + dataStore.agents as [any FilesOwner])
+            .filter { $0.id != id }
+            .flatMap { $0.knowledgeCollections ?? [] }
+        return (knowledgeCollections ?? []).first {
+            ($0 == name || $0.hasPrefix("\(name) files")) && store.collections.contains($0)
+                && !others.contains($0) && !store.collectionHasWatchedFiles($0)
+        }
+    }
+
+    /// Once it's renamed, its files' collection takes the new name too.
+    func renameFiles(from old: any FilesOwner, in dataStore: DataStore, store: KnowledgeBaseStore = .shared) {
+        // Not while files are on their way to the old name.
+        guard name != old.name, store.imports.ownerID != id,
+              let collection = old.ownCollection(in: dataStore, store: store),
+              !store.collections.contains(where: {
+                  $0 != collection && $0.caseInsensitiveCompare(name) == .orderedSame
+              }),
+              let renamed = store.renameCollection(collection, to: name) else { return }
+        dataStore.renameKnowledgeCollection(collection, to: renamed)
+    }
+
     /// Asks for files and adds them.
     func addPickedFiles(in dataStore: DataStore) {
         let files = KnowledgeBaseView.pickedFiles(title: "Add files to \(name)")

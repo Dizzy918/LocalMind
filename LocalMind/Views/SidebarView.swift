@@ -205,6 +205,7 @@ struct SidebarView: View {
                 dataStore: dataStore,
                 onSave: { updated in
                     dataStore.saveProject(updated)
+                    updated.renameFiles(from: project, in: dataStore)
                     editingProject = nil
                 },
                 onCancel: { editingProject = nil }
@@ -540,17 +541,17 @@ struct SidebarView: View {
                 titleVisibility: .visible,
                 presenting: projectPendingDeletion
             ) { project in
-                Button("Delete Project", role: .destructive) {
-                    if selectedSelection == .project(project.id) {
-                        selectedSelection = .chat
-                        selectedConversationID = nil
+                Button("Delete Project", role: .destructive) { delete(project) }
+                if let files = project.ownCollection(in: dataStore) {
+                    Button("Delete Project and Its Files", role: .destructive) {
+                        delete(project)
+                        KnowledgeBaseStore.shared.dissolveCollection(files, deletingDocuments: true)
                     }
-                    dataStore.deleteProject(project)
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { project in
                 let count = dataStore.conversations.filter { $0.projectID == project.id }.count
-                let files = project.knowledgeCollections?.isEmpty == false ? " Its files stay in Your Documents." : ""
+                let files = project.knowledgeCollections?.isEmpty == false ? " Its files stay in Your Documents unless you delete them too; the originals on disk aren't touched." : ""
                 Text(count == 0
                      ? "Its instructions and defaults are removed.\(files)"
                      : "Its instructions and defaults are removed. Its \(count == 1 ? "chat moves" : "\(count) chats move") to Chats; none are deleted.\(files)")
@@ -561,6 +562,15 @@ struct SidebarView: View {
                     .saysWhichFilesFailed { dataStore.project(withID: $0) != nil }
             }
         }
+    }
+
+    private func delete(_ project: Project) {
+        if selectedSelection == .project(project.id) {
+            selectedSelection = .chat
+            selectedConversationID = nil
+        }
+        if KnowledgeBaseStore.shared.imports.ownerID == project.id { KnowledgeBaseStore.shared.imports.stop() }
+        dataStore.deleteProject(project)
     }
 
     private func chatCountLabel(_ count: Int) -> String {

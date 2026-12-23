@@ -181,6 +181,27 @@ final class WatchedFolderTests: XCTestCase {
         XCTAssertTrue(DocumentsInUse(everywhere: false, agent: baker, project: nil).isOn)
     }
 
+    func testAProjectsCollectionFollowsItsName() async throws {
+        let chats = DataStore(baseDirectoryOverride: root.appendingPathComponent("chats"))
+        try write("bread.txt", "Let the sourdough prove overnight.")
+        let file = folder.appendingPathComponent("bread.txt")
+        let project = Project(name: "Bread")
+        chats.saveProject(project)
+        await store.imports.add([file], to: store, for: project, in: chats)
+        let before = try XCTUnwrap(chats.project(withID: project.id))
+        XCTAssertEqual(before.ownCollection(in: chats, store: store), "Bread")
+        var renamed = before
+        renamed.name = "Baking"
+        chats.saveProject(renamed)
+        renamed.renameFiles(from: before, in: chats, store: store)
+        XCTAssertEqual(store.collections, ["Baking"])
+        XCTAssertEqual(chats.project(withID: project.id)?.knowledgeCollections, ["Baking"])
+
+        // Once an agent draws on it too, it isn't the project's alone.
+        chats.saveAgent(Agent(name: "Baker", systemPrompt: "You bake.", useKnowledgeBase: true, knowledgeCollections: ["Baking"]))
+        XCTAssertNil(chats.project(withID: project.id)?.ownCollection(in: chats, store: store))
+    }
+
     func testFilesPickedDuringAnImportComeNext() async throws {
         try write("bread.txt", "Let the sourdough prove overnight.")
         try write("rye.txt", "Rye needs a sour starter.")

@@ -169,6 +169,12 @@ struct AgentSettingsView: View {
             presenting: agentPendingDeletion
         ) { agent in
             Button("Delete", role: .destructive) { dataStore.deleteAgent(agent) }
+            if let files = agent.ownCollection(in: dataStore) {
+                Button("Delete with Its Files", role: .destructive) {
+                    dataStore.deleteAgent(agent)
+                    KnowledgeBaseStore.shared.dissolveCollection(files, deletingDocuments: true)
+                }
+            }
         } message: { _ in
             Text("This can't be undone. Export your agents first if you might want it back.")
         }
@@ -289,6 +295,7 @@ struct AgentSettingsView: View {
         let arrived = (dataStore.agent(withID: agent.id)?.knowledgeCollections ?? []).filter { !before.contains($0) }
         if !arrived.isEmpty { agent.knowledgeCollections = Set((agent.knowledgeCollections ?? []) + arrived).sorted() }
         dataStore.saveAgent(agent)
+        if let editingAgent { agent.renameFiles(from: editingAgent, in: dataStore) }
         guard !files.isEmpty else { return }
         Task { [agent, dataStore] in
             await KnowledgeBaseStore.shared.imports.add(files, to: .shared, for: agent, in: dataStore)

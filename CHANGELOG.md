@@ -9,6 +9,7 @@ Notable changes to LocalMind. Dates are release dates.
 
 ### Added
 - Projects have files: add them while making a project, or right-click it → **Add Files…**, and its chats answer from those.
+- Renaming a project or an agent renames its files’ collection, and deleting one can delete its files from Your Documents too.
 - A new chat in a project shows the project’s name and files.
 - Agents have files too: switch on **Answer from your documents** in an agent and add the ones it should know.
 - A file you added to your documents is read again when you change it, so answers don’t draw on an old version.
