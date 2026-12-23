@@ -37,7 +37,12 @@ struct DocumentSearchModel: View {
                         .help(pull.isPulling ? "Another model is being downloaded" : "Gets \(provider.model) with Ollama")
                 case .notRunning:
                     note("Ollama isn't running. New documents use the built-in search until it is.")
-                    if let ollama { OpenModelAppButton(app: ollama) }
+                    if let ollama {
+                        OpenModelAppButton(app: ollama)
+                    } else if OllamaAddress.current == OllamaAddress.standard {
+                        Link("Get Ollama", destination: URL(string: "https://ollama.com/download")!)
+                            .font(AppTheme.Typography.captionSecondary)
+                    }
                 }
             }
         }

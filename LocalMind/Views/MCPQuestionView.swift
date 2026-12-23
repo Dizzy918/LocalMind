@@ -295,7 +295,7 @@ private struct MCPQuestionField: View {
     /// would look like an answer.
     private func day(withTime: Bool) -> some View {
         HStack {
-            Toggle("Set", isOn: Binding(
+            Toggle(withTime ? "Pick a time" : "Pick a day", isOn: Binding(
                 get: { value != .day(nil) }, set: { value = .day($0 ? Date() : nil) }
             ))
             if case .day(let day?) = value {
