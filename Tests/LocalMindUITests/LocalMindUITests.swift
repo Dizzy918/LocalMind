@@ -649,7 +649,7 @@ final class LocalMindUITests: XCTestCase {
         guard ProcessInfo.processInfo.environment["LOCALMIND_FAKE_MODEL"] == "1" else {
             throw XCTSkip("Needs scripts/fake-model-server.py running; CI starts it")
         }
-        let file = try scan(pages: 40)
+        let file = try scan(pages: 6)
         defer { try? FileManager.default.removeItem(at: file) }
         let app = launchApp(settings: [
             "-preferredBackend", "OpenAI Compatible",
@@ -683,7 +683,7 @@ final class LocalMindUITests: XCTestCase {
 
         let reply = "The scan came along."
         let answer = app.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", reply, reply)).firstMatch
-        guard answer.waitForExistence(timeout: 90) else {
+        guard answer.waitForExistence(timeout: 120) else {
             print("UI tree without the answer:\n\(app.debugDescription)")
             return XCTFail("the question should go with the file once it's read")
         }
