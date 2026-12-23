@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Shortcuts: Ask LocalMind takes files, so a Quick Action in the Finder can summarize a PDF or a voice memo, and a new action, Add Files to LocalMind, puts files into your documents.
 - The Bubble takes files, folders, web links and several pictures: drop them on it, or copy them and press ⌘V. It took one picture at a time.
 - A long scan or recording shows how much of it is read, in a chat and in the library, and can be stopped part-way. Scans are read up to 200 pages, up from 50.
 - Recordings and videos can be opened with LocalMind from the Finder’s Open With, or dropped on its Dock icon.

@@ -17,7 +17,9 @@
 //
 
 import AppIntents
+import AppKit
 import Foundation
+import UniformTypeIdentifiers
 
 // MARK: - Ask
 
@@ -61,8 +63,15 @@ struct AskLocalMindIntent: AppIntent {
     )
     var conversation: ConversationEntity?
 
+    @Parameter(
+        title: "Files",
+        description: "Documents, pictures or recordings to ask about, such as the files a Quick Action was run on."
+    )
+    var files: [IntentFile]?
+
     static var parameterSummary: some ParameterSummary {
         Summary("Ask LocalMind \(\.$prompt)") {
+            \.$files
             \.$conversation
             \.$agentName
             \.$keepInHistory
@@ -84,8 +93,11 @@ struct AskLocalMindIntent: AppIntent {
         if let conversation, AppServices.dataStore?.belongsToActiveProfile(conversation.id) != true {
             throw AutomationIntentError.noSuchChat
         }
+        let read = try await IntentFileReader.read(files ?? [])
         let answer = try await generation.generateForAutomation(
             prompt: trimmed,
+            attachments: read.attachments,
+            images: read.pictures,
             agentName: agentName,
             keepInHistory: keepInHistory,
             continuing: conversation?.id
@@ -190,6 +202,115 @@ struct AddWebPageIntent: AppIntent {
         // As adding one in the app does: documents are only useful switched on.
         UserDefaults.standard.set(true, forKey: "useKnowledgeBase")
         return .result(value: page.name)
+    }
+}
+
+// MARK: - Files
+
+/// Reads the files a shortcut hands over, as the chat reads attached ones.
+@MainActor
+enum IntentFileReader {
+    static func read(_ files: [IntentFile]) async throws -> (attachments: [ComposerAttachment], pictures: [Data]) {
+        var attachments: [ComposerAttachment] = []
+        var pictures: [Data] = []
+        for file in files {
+            try Task.checkCancellation()
+            try await onDisk(file) { url in
+                let type = UTType(filenameExtension: url.pathExtension)
+                if type?.conforms(to: .image) == true, let image = ModelImage.picture(at: url),
+                   let picture = ModelImage.jpegData(from: image) {
+                    guard pictures.count < ChatMessage.maximumImages else { throw AutomationIntentError.tooManyPictures }
+                    pictures.append(picture)
+                } else {
+                    let text = try await text(of: url, named: file.filename)
+                    attachments.append(ComposerAttachment(name: file.filename, fullText: text))
+                }
+            }
+        }
+        return (attachments, pictures)
+    }
+
+    /// The text in the file; it throws, with the reason, when there is none.
+    static func text(of url: URL, named name: String) async throws -> String {
+        let text = await DocumentImporter.extractTextInBackground(from: url)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        try Task.checkCancellation()
+        guard let text, !text.isEmpty else {
+            throw AutomationIntentError.couldNotRead(
+                name, DocumentImporter.isPasswordProtected(url) ? "It needs a password to open."
+                    : RecordingText.isRecording(url) ? RecordingText.failureReason
+                    : "LocalMind couldn’t find any text in it."
+            )
+        }
+        return text
+    }
+
+    /// Calls `use` with the file where it is, or with a copy when the
+    /// shortcut made it itself and it's nowhere on the disk.
+    static func onDisk(_ file: IntentFile, use: (URL) async throws -> Void) async throws {
+        if let url = file.fileURL {
+            let isScoped = url.startAccessingSecurityScopedResource()
+            defer { if isScoped { url.stopAccessingSecurityScopedResource() } }
+            if FileManager.default.isReadableFile(atPath: url.path) { return try await use(url) }
+        }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("shortcut-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        // Only the last part of it: a name isn't to choose the folder.
+        let name = (file.filename as NSString).lastPathComponent
+        var copy = folder.appendingPathComponent(name.isEmpty || name == ".." ? "File" : name)
+        if copy.pathExtension.isEmpty, let ending = file.type?.preferredFilenameExtension {
+            copy.appendPathExtension(ending)
+        }
+        try file.data.write(to: copy)
+        try await use(copy)
+    }
+}
+
+struct AddFilesIntent: AppIntent {
+    static var title: LocalizedStringResource = "Add Files to LocalMind"
+    static var description = IntentDescription(
+        "Add documents, pictures of text or recordings to your LocalMind documents, so chats can cite them.",
+        categoryName: "Knowledge"
+    )
+
+    static var openAppWhenRun: Bool = true
+
+    @Parameter(title: "Files", requestValueDialog: "Which files should I add?")
+    var files: [IntentFile]
+
+    @Parameter(
+        title: "Collection",
+        description: "A collection to file them in. Leave empty to add them ungrouped."
+    )
+    var collection: String?
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Add \(\.$files) to LocalMind documents") {
+            \.$collection
+        }
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ReturnsValue<[String]> {
+        await AppServices.waitUntilReady(needsBackend: false)
+        guard AppServices.isReadyForAutomation else { throw AutomationIntentError.notReady }
+        let group = collection?.trimmingCharacters(in: .whitespacesAndNewlines)
+        var added: [String] = []
+        for file in files {
+            try Task.checkCancellation()
+            try await IntentFileReader.onDisk(file) { url in
+                let text = try await IntentFileReader.text(of: url, named: file.filename)
+                guard await KnowledgeBaseStore.shared.addDocument(
+                    name: file.filename, text: text, collection: group?.isEmpty == false ? group : nil
+                ) > 0 else {
+                    throw AutomationIntentError.couldNotRead(file.filename, "The embedding model isn't available right now.")
+                }
+                added.append(file.filename)
+            }
+        }
+        // As adding them in the app does: documents are only useful switched on.
+        if !added.isEmpty { UserDefaults.standard.set(true, forKey: "useKnowledgeBase") }
+        return .result(value: added)
     }
 }
 
@@ -305,6 +426,8 @@ enum AutomationIntentError: Error, CustomLocalizedStringResourceConvertible {
     case emptyPrompt
     case notAWebAddress
     case couldNotAdd(String)
+    case couldNotRead(String, String)
+    case tooManyPictures
     case noSuchChat
 
     var localizedStringResource: LocalizedStringResource {
@@ -317,6 +440,10 @@ enum AutomationIntentError: Error, CustomLocalizedStringResourceConvertible {
             return "That isn't a web page address. Give it an http or https link."
         case .couldNotAdd(let reason):
             return "The page couldn't be added. \(reason)"
+        case .couldNotRead(let name, let reason):
+            return "“\(name)” couldn't be read. \(reason)"
+        case .tooManyPictures:
+            return "One question takes up to \(ChatMessage.maximumImages) pictures."
         case .noSuchChat:
             return "That chat isn't in LocalMind any more, or belongs to another profile."
         }
@@ -357,6 +484,15 @@ struct LocalMindShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Add Web Page",
             systemImageName: "globe"
+        )
+        AppShortcut(
+            intent: AddFilesIntent(),
+            phrases: [
+                "Add files to \(.applicationName)",
+                "Add documents to \(.applicationName)"
+            ],
+            shortTitle: "Add Files",
+            systemImageName: "doc.badge.plus"
         )
         AppShortcut(
             intent: NewConversationIntent(),

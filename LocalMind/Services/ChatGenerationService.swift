@@ -558,9 +558,12 @@ final class ChatGenerationService {
     /// - Parameter keepInHistory: when false the conversation is removed once
     ///   the answer is read, so a Shortcut that runs on a loop doesn't fill the
     ///   sidebar.
+    /// - Parameter attachments: files' text, and `images`, that go with it.
     /// - Parameter existingID: a chat to ask in, instead of a new one.
     func generateForAutomation(
         prompt: String,
+        attachments: [ComposerAttachment] = [],
+        images: [Data] = [],
         agentName: String? = nil,
         keepInHistory: Bool = true,
         continuing existingID: UUID? = nil,
@@ -575,7 +578,8 @@ final class ChatGenerationService {
         }
         guard hasAvailableBackend else { throw AutomationError.noBackend }
 
-        let question = ChatMessage(role: .user, content: prompt)
+        var question = ChatMessage(role: .user, content: ComposerAttachment.message(text: prompt, attachments: attachments))
+        question.images = images
 
         // Asked in a chat already there: the answer builds on what was said
         // there, as the chat's agent, and the chat is kept whatever
