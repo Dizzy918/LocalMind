@@ -42,7 +42,7 @@ struct AutomationsSettingsView: View {
                         .accessibilityHidden(true)
                         .font(.system(size: 30))
                         .foregroundStyle(.secondary)
-                    Text("Try: \"Summarize anything new in my documents\" every morning at 9.")
+                    Text("Try: \"Summarize anything new in my documents\" every morning at 9, or name a news site\u{2019}s address or feed to have it summed up.")
                         .font(AppTheme.Typography.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -299,8 +299,8 @@ struct ScheduledRunEditorView: View {
                 // Nobody is there to attach them when it runs.
                 let pages = PageAddresses.find(in: prompt).map(PageAddresses.name)
                 if !pages.isEmpty {
-                    Toggle("Read \(pages.formatted(.list(type: .and))) each time it runs", isOn: $readsPages)
-                        .help("Downloads what\u{2019}s there then, a page or a news feed, and puts its text with the prompt. The model sees only the address otherwise.")
+                    Toggle("Read the web \(pages.count == 1 ? "page" : "pages") it names each time it runs", isOn: $readsPages)
+                        .help("Downloads what\u{2019}s at \(pages.formatted(.list(type: .and))) then, and puts its text with the prompt. The model sees only the address otherwise.")
                 }
 
                 Picker("Agent", selection: $agentID) {
