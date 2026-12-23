@@ -775,6 +775,38 @@ final class ScheduleServiceLifecycleTests: XCTestCase {
         XCTAssertTrue(ScheduleService.isDue(try XCTUnwrap(service.runs.first), now: monday(hour: 9, minute: 1), calendar: calendar))
     }
 
+    /// "Every morning, summarize https://…" sent the address alone.
+    func testARunReadsThePagesItNames() async throws {
+        let mock = MockAIService()
+        mock.chunks = ["Done"]
+        aiManager.setServiceForTesting(mock)
+        dataStore.defaults.set(UUID().uuidString, forKey: "activeProfileID")
+        service.readPage = { url in
+            guard url.host == "news.example" else { throw WebPageImporter.ImportError.httpStatus(404) }
+            return ComposerAttachment(name: "News", fullText: "The ferry runs again.", source: url)
+        }
+        var made = ScheduledRun(name: "Morning", prompt: "Sum up https://news.example/today and https://gone.example/x")
+        XCTAssertEqual(made.pagesToRead, [], "one made before it read them")
+        made.readsPages = true
+        service.save(made)
+        let run = try XCTUnwrap(service.runs.first)
+        service.runNow(run)
+        XCTAssertTrue(service.isAnswering(run))
+        XCTAssertTrue(dataStore.conversations.isEmpty)
+        for _ in 0..<200 where service.runs.first?.lastChatID == nil { try await Task.sleep(for: .milliseconds(20)) }
+        let question = try XCTUnwrap(service.lastChat(of: service.runs[0])?.messages.first?.content)
+        let parts = ComposerAttachment.split(question)
+        XCTAssertEqual(parts.attachments.map(\.name), ["News"])
+        XCTAssertTrue(parts.text.hasPrefix("Sum up https://news.example/today"), question)
+        XCTAssertTrue(parts.text.contains("(gone.example/x couldn\u{2019}t be read: "), question)
+
+        // Deleted while its page was coming.
+        service.runNow(service.runs[0])
+        service.delete(service.runs[0])
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(dataStore.conversations.count, 1)
+    }
+
     /// A daily run left a chat in the sidebar for every day.
     func testTheAnswerBeforeIsArchivedOnceRead() async throws {
         let mock = MockAIService()

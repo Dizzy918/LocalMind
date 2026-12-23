@@ -170,6 +170,10 @@ nonisolated enum WebPageImporter {
         let mimeType = response.mimeType?.lowercased() ?? ""
         let host = url.host.map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 } ?? "web page"
 
+        if let feed = FeedText.read(data) {
+            return Page(name: feed.title.map { "\($0) — \(host)" } ?? host + url.path, text: feed.text)
+        }
+
         if mimeType.contains("html") || (mimeType.isEmpty && looksLikeHTML(data)) {
             let html = decodedText(data, declaredEncoding: response.textEncodingName)
             let content = pageText(html: html)

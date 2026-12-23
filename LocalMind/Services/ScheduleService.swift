@@ -64,6 +64,9 @@ nonisolated struct ScheduledRun: Identifiable, Codable, Sendable, Hashable {
     /// The project its chats are made in, with that project's instructions
     /// and files; nil for none.
     var projectID: UUID?
+    /// Whether the web pages its prompt names are read each time. nil for
+    /// runs made before that, whose model saw only the addresses.
+    var readsPages: Bool?
 
     init(
         id: UUID = UUID(),
@@ -96,6 +99,9 @@ nonisolated struct ScheduledRun: Identifiable, Codable, Sendable, Hashable {
         self.armedAt = armedAt
         self.profileID = profileID
     }
+
+    /// The pages it reads when it runs.
+    var pagesToRead: [URL] { readsPages == true ? PageAddresses.find(in: prompt) : [] }
 
     /// Whether the signed-in profile `profile` owns or shares this run.
     func belongs(to profile: UUID?) -> Bool {
@@ -158,6 +164,10 @@ final class ScheduleService {
     private let generationService: ChatGenerationService
     private let fileURL: URL
     private var timer: Timer?
+    /// The runs whose pages are being read, before their chat is made.
+    private var readingPages: Set<UUID> = []
+    /// Reads one page; tests have their own.
+    var readPage: @MainActor (URL) async throws -> ComposerAttachment = ScheduleService.pageOnline
     private let ticksEnabled: Bool
 
     init(dataStore: DataStore, generationService: ChatGenerationService, fileURLOverride: URL? = nil, startTicking: Bool = true) {
@@ -378,6 +388,46 @@ final class ScheduleService {
         // isn't read for an unattended run.
         let stamp = date.formatted(date: .abbreviated, time: .omitted)
         let prompt = PromptSnippet.expandVariables(in: run.prompt, date: date, clipboard: nil)
+        let pages = run.pagesToRead
+        guard !pages.isEmpty else { return ask(prompt, for: run, stamp: stamp) }
+        guard readingPages.insert(run.id).inserted else { return }
+        Task {
+            var read: [ComposerAttachment] = []
+            var question = prompt
+            for page in pages {
+                do {
+                    read.append(try await readPage(page))
+                } catch {
+                    // Said in the chat, to the model too: it would answer as
+                    // if there were nothing new there.
+                    question += "\n\n(\(PageAddresses.name(of: page)) couldn\u{2019}t be read: \(error.localizedDescription))"
+                }
+            }
+            readingPages.remove(run.id)
+            // Deleted meanwhile, or somebody else signed in.
+            guard runs.contains(where: { $0.id == run.id }), run.belongs(to: activeProfileID) else { return }
+            ask(ComposerAttachment.message(text: question, attachments: read), for: run, stamp: stamp)
+        }
+    }
+
+    /// A page as it is now. A Mac just woken for the morning's run has no
+    /// network for the first seconds, so that's waited for.
+    static func pageOnline(_ url: URL) async throws -> ComposerAttachment {
+        var attempts = 0
+        while true {
+            do {
+                let page = try await WebPageImporter.fetch(url)
+                return ComposerAttachment(name: page.name, fullText: page.text, source: url)
+            } catch let error as URLError where attempts < 3 && [
+                .notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed
+            ].contains(error.code) {
+                attempts += 1
+                try await Task.sleep(for: .seconds(10))
+            }
+        }
+    }
+
+    private func ask(_ prompt: String, for run: ScheduledRun, stamp: String) {
         let conversation = Conversation(
             title: "\(run.name) — \(stamp)",
             messages: [ChatMessage(role: .user, content: prompt)],
@@ -406,7 +456,7 @@ final class ScheduleService {
 
     /// Whether that answer is being written, or waits for its turn.
     func isAnswering(_ run: ScheduledRun) -> Bool {
-        run.lastChatID.map(generationService.isStreaming) ?? false
+        readingPages.contains(run.id) || run.lastChatID.map(generationService.isStreaming) ?? false
     }
 
     /// Read, and nothing done with it: not one gone on with, pinned, put in

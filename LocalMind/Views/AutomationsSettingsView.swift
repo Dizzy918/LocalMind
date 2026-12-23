@@ -225,6 +225,7 @@ struct ScheduledRunEditorView: View {
     @State private var weekdays: Set<Int>
     @State private var dayOfMonth: Int
     @State private var archivesRead: Bool
+    @State private var readsPages: Bool
 
     init(
         run: ScheduledRun?,
@@ -254,6 +255,8 @@ struct ScheduledRunEditorView: View {
         _frequency = State(initialValue: run?.frequency ?? .daily)
         _weekdays = State(initialValue: run?.weeklyDays ?? [2]) // Monday
         _dayOfMonth = State(initialValue: run?.monthlyDay ?? 1)
+        // One already naming pages wasn't made to read them.
+        _readsPages = State(initialValue: run?.readsPages ?? PageAddresses.find(in: run?.prompt ?? "").isEmpty)
         _archivesRead = State(initialValue: run.map { $0.archivesRead == true } ?? true)
     }
 
@@ -291,6 +294,13 @@ struct ScheduledRunEditorView: View {
                             RoundedRectangle(cornerRadius: 4)
                                 .stroke(AppTheme.Colors.divider, lineWidth: 1)
                         )
+                }
+
+                // Nobody is there to attach them when it runs.
+                let pages = PageAddresses.find(in: prompt).map(PageAddresses.name)
+                if !pages.isEmpty {
+                    Toggle("Read \(pages.formatted(.list(type: .and))) each time it runs", isOn: $readsPages)
+                        .help("Downloads what\u{2019}s there then, a page or a news feed, and puts its text with the prompt. The model sees only the address otherwise.")
                 }
 
                 Picker("Agent", selection: $agentID) {
@@ -403,6 +413,7 @@ struct ScheduledRunEditorView: View {
         run.weekdays = frequency == .weekly && weekdays.count > 1 ? weekdays.sorted() : nil
         run.dayOfMonth = frequency == .monthly ? dayOfMonth : nil
         run.archivesRead = archivesRead
+        run.readsPages = PageAddresses.find(in: trimmedPrompt).isEmpty ? nil : readsPages
         onSave(run)
     }
 }
