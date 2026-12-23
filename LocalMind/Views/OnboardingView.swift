@@ -315,7 +315,7 @@ struct OnboardingView: View {
                            detail: "A hands-free spoken conversation — speak, pause, hear the answer.")
                 featureRow(icon: "keyboard",
                            title: "Ask from anywhere",
-                           detail: "A global shortcut opens a floating bubble over any app (enable in Settings).")
+                           detail: "A shortcut opens a bubble over any app (enable in Settings). Right-click selected text → Services to have it corrected.")
             }
 
             Spacer()

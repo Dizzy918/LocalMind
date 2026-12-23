@@ -175,6 +175,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Shortcuts & Tips (the ? in the sidebar) is in two columns. As one long list it lost its title and last tips past the window’s edge.
+- “Hi” and “Thanks!” no longer look through your documents and past chats, which held up the answer and put sources under it that had nothing to do with it.
 - LocalMind’s items show in the Services menu. They were missing until ticked in System Settings → Keyboard → Keyboard Shortcuts → Services.
 - The button for a chat’s earlier versions did nothing when clicked in its middle, between the icon and the number. It and the other small icon buttons take a click anywhere on them, and just beside them. Each earlier version is listed by the first message that is different in it, rather than by its last.
 - Closing Your Documents while files were being added hid the import: opened again it showed no progress and no Stop, and files that couldn’t be read were never named.

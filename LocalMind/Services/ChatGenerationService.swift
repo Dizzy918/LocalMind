@@ -770,7 +770,7 @@ final class ChatGenerationService {
         let knowledgeEnabled = UserDefaults.standard.bool(forKey: "useKnowledgeBase")
             || (agent?.useKnowledgeBase ?? false)
             || project?.knowledgeCollections?.isEmpty == false
-        let searchQuery = Self.retrievalQuery(from: lastUserMessage)
+        let searchQuery = SmallTalk.isAll(of: lastUserMessage) ? "" : Self.retrievalQuery(from: lastUserMessage)
         if knowledgeEnabled, !searchQuery.isEmpty {
             let collections = agent?.knowledgeCollections ?? project?.knowledgeCollections
             hits = await KnowledgeBaseStore.shared.retrieve(

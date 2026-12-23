@@ -1466,47 +1466,55 @@ struct SidebarView: View {
         }
     }
 
+    /// In two columns: as one list it was taller than the window, and lost its
+    /// title and its last tips past the popover's edges.
     private var helpPopover: some View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.md) {
             Text("Shortcuts & Tips")
                 .font(.headline)
 
-            VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
-                shortcutRow("⌘N", layout == .tabbed ? "New tab" : "New conversation")
-                shortcutRow("⇧⌘N", "New window")
-                shortcutRow("⌥⌘N", "New temporary chat")
-                // Only advertise the tab bindings where they exist — in the
-                // sidebar layout ⌘W still closes the window.
-                shortcutRow("⌘T", "Open conversation…")
-                if layout == .tabbed {
-                    shortcutRow("⌘W", "Close tab")
-                    shortcutRow("⇧⌘T", "Reopen closed tab")
-                    shortcutRow("⌘1…⌘9", "Tab at that place; ⌘9 the last")
+            HStack(alignment: .top, spacing: AppTheme.Spacing.xl) {
+                VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
+                    helpHeading("Chats")
+                    shortcutRow("⌘N", layout == .tabbed ? "New tab" : "New conversation")
+                    shortcutRow("⇧⌘N", "New window")
+                    shortcutRow("⌥⌘N", "New temporary chat")
+                    // Only advertise the tab bindings where they exist — in the
+                    // sidebar layout ⌘W still closes the window.
+                    shortcutRow("⌘T", "Open conversation…")
+                    if layout == .tabbed {
+                        shortcutRow("⌘W", "Close tab")
+                        shortcutRow("⇧⌘T", "Reopen closed tab")
+                        shortcutRow("⌘1…⌘9", "Tab at that place; ⌘9 the last")
+                    }
+                    shortcutRow("⌃⇥ / ⇧⌃⇥", layout == .tabbed ? "Next / previous tab" : "Next / previous chat")
+                    shortcutRow("⌘ or ⇧ click", "Select several chats in the sidebar")
+                    shortcutRow("⌥⌘F", "Search all chats (↑ ↓ choose, ↩ opens)")
+                    shortcutRow("⌘F", "Search this conversation")
+                    shortcutRow("⌘G / ⇧⌘G", "Next / previous match")
+                    shortcutRow("Esc", "Exit search")
+                    shortcutRow("⌘P", "Print this conversation")
+                    shortcutRow("⌃⌘S", "Toggle the sidebar")
                 }
-                shortcutRow("⌃⇥ / ⇧⌃⇥", layout == .tabbed ? "Next / previous tab" : "Next / previous chat")
-                shortcutRow("⌘ or ⇧ click", "Select several chats in the sidebar")
-                shortcutRow("⌃⌘S", "Toggle the sidebar")
-                shortcutRow("↩ or ⌘↩", "Send message, or line it up during an answer")
-                shortcutRow("⌥↩", "New line in the message")
-                shortcutRow("Esc or ⌘.", "Stop the answer coming in")
-                shortcutRow("⌘R", "Regenerate the last answer")
-                shortcutRow("⇧⌘C", "Copy the last answer")
-                shortcutRow("⇧⌘R", "Quote the selected text in your reply")
-                shortcutRow("↑ ↓", "Cycle previous prompts")
-                shortcutRow("/", "Saved prompts, by name")
-                shortcutRow("⌘F", "Search this conversation")
-                shortcutRow("⌘G / ⇧⌘G", "Next / previous match")
-                shortcutRow("⌘L", "Go to the message box")
-                shortcutRow("⌘+ / ⌘− / ⌘0", "Bigger / smaller / standard text")
-                shortcutRow("⌥⌘F", "Search all chats (↑ ↓ choose, ↩ opens)")
-                shortcutRow("Esc", "Exit search")
-                shortcutRow("⌘P", "Print this conversation")
-                shortcutRow("⌘V", "Paste an image or text")
-                shortcutRow("⇧⌘F", "Focus Timer")
-                // Only advertise the global hotkey when it's actually armed —
-                // otherwise the row would lie. Shows the user's real binding.
-                if globalShortcutEnabled {
-                    shortcutRow(HotkeyManager.shared.currentShortcutDescription(), "Toggle floating bubble")
+                VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
+                    helpHeading("Messages")
+                    shortcutRow("↩ or ⌘↩", "Send message, or line it up during an answer")
+                    shortcutRow("⌥↩", "New line in the message")
+                    shortcutRow("Esc or ⌘.", "Stop the answer coming in")
+                    shortcutRow("⌘R", "Regenerate the last answer")
+                    shortcutRow("⇧⌘C", "Copy the last answer")
+                    shortcutRow("⇧⌘R", "Quote the selected text in your reply")
+                    shortcutRow("↑ ↓", "Cycle previous prompts")
+                    shortcutRow("/", "Saved prompts, by name")
+                    shortcutRow("⌘L", "Go to the message box")
+                    shortcutRow("⌘V", "Paste an image or text")
+                    shortcutRow("⌘+ / ⌘− / ⌘0", "Bigger / smaller / standard text")
+                    shortcutRow("⇧⌘F", "Focus Timer")
+                    // Only advertise the global hotkey when it's actually armed —
+                    // otherwise the row would lie. Shows the user's real binding.
+                    if globalShortcutEnabled {
+                        shortcutRow(HotkeyManager.shared.currentShortcutDescription(), "Toggle floating bubble")
+                    }
                 }
             }
 
@@ -1515,12 +1523,19 @@ struct SidebarView: View {
             VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
                 tipRow("doc.badge.plus", "Drop files, a folder, an image or a web link into the chat")
                 tipRow("arrow.triangle.branch", "Right-click an answer → New Chat from Here to try another direction")
-                tipRow("circle.fill", "Click the status dot for connection details")
+                tipRow("text.badge.checkmark", "In any app, right-click selected text → Services to correct, rewrite or summarize it")
                 tipRow("slider.horizontal.3", "Set custom instructions per conversation from the chat header")
             }
         }
         .padding(AppTheme.Spacing.lg)
-        .frame(width: 340, alignment: .leading)
+        .frame(width: 640, alignment: .leading)
+    }
+
+    private func helpHeading(_ title: String) -> some View {
+        Text(title)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(AppTheme.Colors.textTertiary)
+            .accessibilityAddTraits(.isHeader)
     }
 
     private func shortcutRow(_ keys: String, _ label: String) -> some View {
@@ -1532,7 +1547,8 @@ struct SidebarView: View {
             Text(label)
                 .font(.caption)
                 .foregroundStyle(AppTheme.Colors.textSecondary)
-            Spacer()
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
         }
     }
 
