@@ -28,6 +28,8 @@ struct BubbleView: View {
     /// Why the message wasn't sent, shown above the field until it can be.
     @State private var sendNotice: String?
     @State private var pickedConversationID: UUID?
+    /// The project the next new chat goes in.
+    @State private var pickedProjectID: UUID?
     /// The answer just copied, whose button says so for a moment.
     @State private var copiedAnswerID: UUID?
 
@@ -37,6 +39,16 @@ struct BubbleView: View {
     private var selectedConversationID: UUID? {
         pickedConversationID.flatMap { dataStore.belongsToActiveProfile($0) ? $0 : nil }
     }
+    private var newChatProject: Project? {
+        dataStore.projectsForActiveProfile.first { $0.id == pickedProjectID }
+    }
+
+    /// The chat the message goes to; new, when none is picked. Asking
+    /// something about a project took opening the main window.
+    private var conversationToAsk: Conversation {
+        activeConversation ?? Conversation(toolType: .chat, projectID: newChatProject?.id)
+    }
+
     @FocusState private var inputIsFocused: Bool
 
     /// The bubble reflects the shared generation service, so an answer it
@@ -130,10 +142,17 @@ struct BubbleView: View {
             // Header
             HStack {
                 Picker("Conversation", selection: Binding(
-                    get: { selectedConversationID },
-                    set: { pickedConversationID = $0 }
+                    get: { selectedConversationID ?? newChatProject?.id },
+                    set: { id in
+                        let isProject = dataStore.projectsForActiveProfile.contains { $0.id == id }
+                        pickedProjectID = isProject ? id : nil
+                        pickedConversationID = isProject ? nil : id
+                    }
                 )) {
                     Text("New Conversation").tag(UUID?.none)
+                    ForEach(dataStore.projectsForActiveProfile) { project in
+                        Text("New in \(project.emoji) \(project.name)").tag(UUID?.some(project.id))
+                    }
                     Divider()
                     ForEach(pickerConversations) { conversation in
                         Text(conversation.title).tag(UUID?.some(conversation.id))
@@ -254,7 +273,7 @@ struct BubbleView: View {
                     .lineLimit(1...5)
                     .focused($inputIsFocused)
                     .onChange(of: inputText.isEmpty) { _, isEmpty in
-                        if !isEmpty { generationService.warmUp(for: activeConversation ?? Conversation(toolType: .chat)) }
+                        if !isEmpty { generationService.warmUp(for: conversationToAsk) }
                     }
                     .modifier(SavedPromptKeys(input: inputText, prompts: offeredPrompts, choice: $promptChoice))
                     .modifier(PromptBlankKeys(text: inputText, isFocused: inputIsFocused))
@@ -306,6 +325,7 @@ struct BubbleView: View {
             screenshotNotice = nil
             sendNotice = nil
             pickedConversationID = nil
+            pickedProjectID = nil
         }
         .cornerRadius(AppTheme.Dimensions.cornerRadiusLarge)
         .overlay(
@@ -438,13 +458,7 @@ struct BubbleView: View {
         sendNotice = nil
 
         // Find or create the target conversation.
-        var targetConversation: Conversation
-        if let id = selectedConversationID, let existing = dataStore.conversations.first(where: { $0.id == id }) {
-            targetConversation = existing
-        } else {
-            targetConversation = Conversation(toolType: .chat)
-        }
-
+        var targetConversation = conversationToAsk
         targetConversation.messages.append(message)
         targetConversation.updateTitleIfNeeded()
         targetConversation.updatedAt = Date()
