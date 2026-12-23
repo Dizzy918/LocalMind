@@ -25,6 +25,15 @@ from base64 import b64encode
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MODEL = "test-model"
+# As Ollama lists them, for the model manager. The first is in memory until
+# it's told to let go of it, and doesn't quite fit the graphics cores.
+OLLAMA_MODELS = [
+    {"name": "test-model:4b", "model": "test-model:4b", "size": 3_400_000_000, "digest": "a1",
+     "details": {"family": "test"}, "capabilities": ["completion", "tools", "vision"]},
+    {"name": "test-model:9b", "model": "test-model:9b", "size": 6_600_000_000, "digest": "a2",
+     "details": {"family": "test"}, "capabilities": ["completion", "thinking"]},
+]
+OLLAMA_LOADED = {"test-model:4b"}
 REPLY = "Hello from the test model."
 # For "Give me a long answer": more than a window of it, of every height.
 LONG_REPLY = """## Comparing options
@@ -133,6 +142,12 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.rstrip("/") == "/v1/models":
             self._json(200, {"object": "list", "data": [{"id": MODEL, "object": "model", "owned_by": "test"}]})
+        elif self.path == "/api/tags":
+            self._json(200, {"models": OLLAMA_MODELS})
+        elif self.path == "/api/ps":
+            self._json(200, {"models": [
+                {"name": name, "model": name, "size": 5_000_000_000, "size_vram": 4_000_000_000}
+                for name in sorted(OLLAMA_LOADED)]})
         elif self.path == "/picture.png":
             picture = label_picture()
             self.send_response(200)
@@ -157,6 +172,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(400, {"error": {"message": "Body isn't JSON"}})
         if self.path.rstrip("/") == "/mcp":
             return self._mcp(body)
+        if self.path == "/api/generate" and body.get("keep_alive") == 0:
+            OLLAMA_LOADED.discard(body.get("model"))
+            return self._json(200, {"model": body.get("model"), "done": True, "done_reason": "unload"})
         if self.path.rstrip("/") != "/v1/chat/completions":
             return self._json(404, {"error": {"message": "Not found: " + self.path}})
 

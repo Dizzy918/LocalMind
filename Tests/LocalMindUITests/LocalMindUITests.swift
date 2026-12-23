@@ -340,6 +340,33 @@ final class LocalMindUITests: XCTestCase {
         )
     }
 
+    /// Settings → Providers says what Ollama has in memory, and frees it.
+    @MainActor
+    func testAModelInMemoryCanBeFreed() throws {
+        let app = launchApp(settings: ["-preferredBackend", "Ollama", "-ollamaAddress", "http://localhost:1234"])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        app.typeKey(",", modifierFlags: .command)
+        let providers = app.toolbars.buttons["Providers"].firstMatch
+        guard providers.waitForExistence(timeout: 10) else {
+            return XCTFail("Settings window did not appear")
+        }
+        providers.click()
+
+        let free = app.buttons["Unload test-model:4b"].firstMatch
+        guard free.waitForExistence(timeout: 20) else {
+            return XCTFail("the model in memory should have a button that frees it")
+        }
+        let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        picture.name = "Tool models in memory"
+        picture.lifetime = .keepAlways
+        add(picture)
+        XCTAssertTrue(app.buttons["Update test-model:9b"].firstMatch.exists)
+        free.click()
+        XCTAssertTrue(free.waitForNonExistence(timeout: 10), "a freed model shouldn't be listed as in memory")
+    }
+
     /// Every Settings tab draws: a tab whose view traps on first show would
     /// only be found by someone clicking it.
     @MainActor

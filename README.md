@@ -59,7 +59,7 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **Visible Reasoning** — thinking models' chain-of-thought streams into a collapsed 💭 disclosure instead of being discarded, with a live "Thinking…" state
 - **Smart Context** — messages are selected by token budget (not just count), and a rolling summary keeps the gist of older messages in context on long conversations
 - **Cross-Chat Memory** — opt-in recall of relevant exchanges from your other conversations, embedded and searched entirely on-device
-- **In-App Model Manager** — pull Ollama models with a progress bar, delete them, and browse any backend's catalogue without touching a terminal (Settings → Providers)
+- **In-App Model Manager** — pull Ollama models with a progress bar, update or delete them, see which are in memory and free it, and browse any backend's catalogue without touching a terminal (Settings → Providers)
 - **Hands-Free Voice Mode** — a full spoken conversation loop: talk, pause, and the answer is read back to you, then it listens again — all on-device
 - **Automation** — Shortcuts actions that return the answer to your workflow (plain text if you like), ask about files (a Quick Action in the Finder that summarizes a PDF, say), open a chat by name, search your documents or add files and web pages to them, plus `localmind://ask?prompt=…&agent=Coder` for scripts and other apps (add `&id=` and a chat's id, from Copy Link, to ask in that chat)
 - **Ask LocalMind Anywhere** — select text in any Mac app and right-click → Services → "Ask LocalMind" to send it straight to a chat, or "Summarize with LocalMind" to get a summary; the second works on files in the Finder too

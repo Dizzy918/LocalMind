@@ -524,16 +524,26 @@ actor OllamaService: AIServiceProtocol {
     /// when their keep-alive runs out. A model still answering is freed once
     /// it's done; the next message loads it again.
     func unloadModelsInUse() async {
-        let models = modelsUsed
-        modelsUsed = []
-        for model in models {
-            var request = URLRequest(url: baseURL.appendingPathComponent("api/generate"))
-            request.httpMethod = "POST"
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.timeoutInterval = 10
-            request.httpBody = try? JSONSerialization.data(withJSONObject: ["model": model, "keep_alive": 0])
-            _ = try? await URLSession.shared.data(for: request)
-        }
+        for model in modelsUsed { await unload(model) }
+    }
+
+    /// Lets go of one model.
+    func unload(_ model: String) async {
+        modelsUsed.remove(model)
+        var request = URLRequest(url: baseURL.appendingPathComponent("api/generate"))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.timeoutInterval = 10
+        request.httpBody = try? JSONSerialization.data(withJSONObject: ["model": model, "keep_alive": 0])
+        _ = try? await URLSession.shared.data(for: request)
+    }
+
+    /// The models in memory now, whoever loaded them.
+    func modelsInMemory() async -> [OllamaLoadedModel] {
+        var request = URLRequest(url: baseURL.appendingPathComponent("api/ps"))
+        request.timeoutInterval = 5
+        guard let data = try? await URLSession.shared.data(for: request).0 else { return [] }
+        return OllamaLoadedModel.list(from: data)
     }
 
     /// Removes a model from the local Ollama store.
@@ -810,6 +820,37 @@ nonisolated struct OllamaModel: Identifiable, Decodable, Sendable {
         if megabytes >= 999.5 { return String(format: "%.1f GB", megabytes / 1_000) }
         if megabytes >= 1 { return String(format: "%.0f MB", megabytes) }
         return String(format: "%.0f KB", max(Double(bytes) / 1_000, 0))
+    }
+}
+
+/// One of the models Ollama holds in memory, from `/api/ps`.
+nonisolated struct OllamaLoadedModel: Decodable, Equatable, Sendable {
+    let name: String
+    /// All the memory it takes, and how much of it the graphics cores use.
+    let size: Int64?
+    let sizeOnGPU: Int64?
+
+    private enum CodingKeys: String, CodingKey {
+        case name, size
+        case sizeOnGPU = "size_vram"
+    }
+
+    static func list(from data: Data) -> [OllamaLoadedModel] {
+        struct Response: Decodable { let models: [OllamaLoadedModel]? }
+        return (try? JSONDecoder().decode(Response.self, from: data))?.models ?? []
+    }
+
+    /// "5.6 GB in memory"
+    var label: String {
+        guard let size, size > 0 else { return "in memory" }
+        return ByteCountFormatter.string(fromByteCount: size, countStyle: .memory) + " in memory"
+    }
+
+    /// The part of it that runs on the processor, in percent. Any at all
+    /// makes answers several times slower, and nothing in the app said so.
+    var percentOnProcessor: Int {
+        guard let size, size > 0, let sizeOnGPU, sizeOnGPU < size else { return 0 }
+        return max(1, Int((Double(size - max(sizeOnGPU, 0)) / Double(size) * 100).rounded()))
     }
 }
 

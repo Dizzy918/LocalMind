@@ -20,6 +20,9 @@ final class ModelPullModel {
     private(set) var status = ""
     private(set) var fraction: Double?
     var errorMessage: String?
+    /// Said once a download is through: updating a model that had nothing
+    /// new was over in a blink, as if the button did nothing.
+    private(set) var finishedNote: String?
 
     private let keepAwake: KeepAwake
 
@@ -51,6 +54,7 @@ final class ModelPullModel {
         modelName = name
         isPulling = true
         errorMessage = nil
+        finishedNote = nil
         status = ""
         fraction = nil
         let id = UUID()
@@ -83,7 +87,10 @@ final class ModelPullModel {
                 }
                 if !Task.isCancelled {
                     await refresh()
-                    if pullID == id { onFinished() }
+                    if pullID == id {
+                        finishedNote = "\(name) is ready and up to date."
+                        onFinished()
+                    }
                 }
             } catch {
                 if !Task.isCancelled, pullID == id {

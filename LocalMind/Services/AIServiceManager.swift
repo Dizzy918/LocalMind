@@ -341,6 +341,14 @@ final class AIServiceManager {
     func unloadOllamaModels() async {
         await ollamaService.unloadModelsInUse()
     }
+
+    func ollamaModelsInMemory() async -> [OllamaLoadedModel] {
+        await ollamaService.modelsInMemory()
+    }
+
+    func unloadOllamaModel(_ name: String) async {
+        await ollamaService.unload(name)
+    }
     private var openAIService: OpenAICompatibleService?
     private var appleService: (any AIServiceProtocol)?
 

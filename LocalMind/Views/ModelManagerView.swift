@@ -20,6 +20,8 @@ struct ModelManagerView: View {
     /// The download in progress. It lives outside this view so switching
     /// Settings tabs or closing the window doesn't stop it.
     private let pull = ModelPullModel.shared
+    /// What Ollama has loaded, by name.
+    @State private var inMemory: [String: OllamaLoadedModel] = [:]
 
     private var isPulling: Bool { pull.isPulling }
 
@@ -81,6 +83,7 @@ struct ModelManagerView: View {
                                 .help(ability.label)
                                 .accessibilityLabel(ability.label)
                         }
+                        if let loaded = inMemory[model.name] { memoryLabel(for: loaded) }
                         Spacer()
                         if model.name == aiManager.selectedOllamaModel {
                             Text("active")
@@ -93,6 +96,18 @@ struct ModelManagerView: View {
                                 .help("Makes embeddings for the knowledge base; it can't chat")
                         } else {
                             useButton(for: model.name, on: .ollama)
+                        }
+                        if !model.runsInCloud {
+                            Button {
+                                pull.start(model.name, aiManager: aiManager) {}
+                            } label: {
+                                Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 11))
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(.secondary)
+                            .disabled(isPulling)
+                            .help("Get the newest version. Only what changed is downloaded.")
+                            .accessibilityLabel("Update \(model.name)")
                         }
                         Button {
                             modelPendingDeletion = model
@@ -159,10 +174,22 @@ struct ModelManagerView: View {
                 }
             }
 
+            if !isPulling, let note = pull.finishedNote {
+                Label(note, systemImage: "checkmark.circle")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             if let pullError = pull.errorMessage {
                 Label(pullError, systemImage: "exclamationmark.triangle")
                     .font(.caption)
                     .foregroundStyle(AppTheme.Colors.accentOrange)
+            }
+        }
+        .task {
+            while !Task.isCancelled {
+                await readMemory()
+                try? await Task.sleep(for: .seconds(3))
             }
         }
         .confirmationDialog(
@@ -189,6 +216,34 @@ struct ModelManagerView: View {
                  ? "It only takes it off this list. You can pull it again anytime."
                  : "Frees \(model.formattedSize) of disk space. You can pull it again anytime.")
         }
+    }
+
+    private func readMemory() async {
+        let loaded = await aiManager.ollamaModelsInMemory()
+        inMemory = Dictionary(loaded.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// How much memory a loaded model takes, and a way to have it back. It
+    /// took a Terminal command, or waiting for Ollama to let go of it.
+    @ViewBuilder
+    private func memoryLabel(for model: OllamaLoadedModel) -> some View {
+        let slow = model.percentOnProcessor
+        Text(slow > 0 ? "\(model.label), \(slow)% on the processor" : model.label)
+            .font(AppTheme.Typography.captionSecondary)
+            .foregroundStyle(slow > 0 ? AnyShapeStyle(AppTheme.Colors.statusWarning) : AnyShapeStyle(.secondary))
+            .help(slow > 0 ? "It doesn't fit the memory the graphics cores can use, so it answers slowly. A smaller model or context length helps." : "Loaded, so the next answer starts at once")
+        Button {
+            Task {
+                await aiManager.unloadOllamaModel(model.name)
+                await readMemory()
+            }
+        } label: {
+            Image(systemName: "eject").font(.system(size: 11))
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .help("Free its memory now. The next message loads it again.")
+        .accessibilityLabel("Unload \(model.name)")
     }
 
     /// Makes an installed model the one chats use, right from the list.

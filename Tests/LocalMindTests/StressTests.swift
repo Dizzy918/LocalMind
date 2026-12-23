@@ -367,6 +367,22 @@ final class VisionDetectionTests: XCTestCase {
         XCTAssertFalse(try model("qwen2.5-coder:3b").supportsVision)
     }
 
+    func testModelsInMemorySayWhenPartRunsOnTheProcessor() {
+        let loaded = OllamaLoadedModel.list(from: Data(#"""
+        {"models":[
+          {"name":"whole:4b","size":4000000000,"size_vram":4000000000},
+          {"name":"split:9b","size":10000000000,"size_vram":7500000000},
+          {"name":"nearly:9b","size":10000000000,"size_vram":9999999999},
+          {"name":"old:1b"}
+        ]}
+        """#.utf8))
+        XCTAssertEqual(loaded.map(\.name), ["whole:4b", "split:9b", "nearly:9b", "old:1b"])
+        XCTAssertEqual(loaded.map(\.percentOnProcessor), [0, 25, 1, 0])
+        XCTAssertEqual(loaded.last?.label, "in memory")
+        XCTAssertTrue(loaded[0].label.hasSuffix("GB in memory"))
+        XCTAssertEqual(OllamaLoadedModel.list(from: Data("404 page not found".utf8)), [])
+    }
+
     func testDetailsAreOptionalOnTheWire() throws {
         // Older servers and proxies send no details block at all.
         let data = #"{"models":[{"name":"a"},{"name":"b","details":{}}]}"#.data(using: .utf8)!
