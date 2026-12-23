@@ -49,7 +49,7 @@ nonisolated enum AnswerWish: Hashable, Sendable {
     }
 }
 
-/// Right-click an answer → Regenerate As.
+/// Under an answer: More → Regenerate As.
 struct RegenerateAsMenu: View {
     /// The models that could write it instead.
     let models: [String]

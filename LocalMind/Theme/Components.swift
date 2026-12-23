@@ -301,6 +301,45 @@ struct MessageBubble: View {
                     showDeleteConfirmation = true
                 }
             }
+
+            if isUser {
+                if let onQuote {
+                    MessageActionButton(icon: "text.quote", label: "Quote", action: onQuote)
+                }
+            } else {
+                MessageMoreMenu { moreItems }
+            }
+        }
+    }
+
+    /// What an answer offers beyond the buttons. It was all in the right-click
+    /// menu, and a right-click on the text, where everyone tries, brings up
+    /// macOS's own menu for text instead.
+    @ViewBuilder
+    private var moreItems: some View {
+        // For Mail, Pages or a web form, where Markdown shows as symbols.
+        Button {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(ConversationExport.plainText(of: message), forType: .string)
+        } label: {
+            Label("Copy as Plain Text", systemImage: "doc.plaintext")
+        }
+        if !isStreaming { SaveAnswerMenu(message: message) }
+
+        if let onRegenerate, !message.isFailureNotice {
+            RegenerateAsMenu(models: otherModels.filter { $0 != message.modelUsed }, regenerate: onRegenerate)
+        }
+
+        if let onQuote {
+            Button(action: onQuote) {
+                Label("Quote in Reply", systemImage: "text.quote")
+            }
+        }
+
+        if let onNewChatFromHere {
+            Button(action: onNewChatFromHere) {
+                Label("New Chat from Here", systemImage: "arrow.triangle.branch")
+            }
         }
     }
 
@@ -572,18 +611,9 @@ struct MessageBubble: View {
                 Label("Copy", systemImage: "doc.on.doc")
             }
 
-            // For Mail, Pages or a web form, where Markdown shows as symbols.
             if !isUser {
-                Button {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(ConversationExport.plainText(of: message), forType: .string)
-                } label: {
-                    Label("Copy as Plain Text", systemImage: "doc.plaintext")
-                }
-                if !isStreaming { SaveAnswerMenu(message: message) }
-            }
-
-            if let onQuote {
+                moreItems
+            } else if let onQuote {
                 Button(action: onQuote) {
                     Label("Quote in Reply", systemImage: "text.quote")
                 }
@@ -602,9 +632,6 @@ struct MessageBubble: View {
                 Button { onRegenerate(nil) } label: {
                     Label("Regenerate", systemImage: "arrow.clockwise")
                 }
-                if !message.isFailureNotice {
-                    RegenerateAsMenu(models: otherModels.filter { $0 != message.modelUsed }, regenerate: onRegenerate)
-                }
             }
 
             if !isUser, let onCompare {
@@ -616,12 +643,6 @@ struct MessageBubble: View {
             if !isUser, let onPlay {
                 Button(action: onPlay) {
                     Label("Read aloud", systemImage: "speaker.wave.2")
-                }
-            }
-
-            if !isUser, let onNewChatFromHere {
-                Button(action: onNewChatFromHere) {
-                    Label("New Chat from Here", systemImage: "arrow.triangle.branch")
                 }
             }
 
@@ -1119,30 +1140,67 @@ struct MessageActionButton: View {
 
     private var button: some View {
         Button(action: action) {
-            HStack(spacing: 4) {
-                Image(systemName: icon)
-                    .font(.system(size: 11))
-                if showsLabel {
-                    Text(label)
-                        .font(.system(size: 11))
-                        .lineLimit(1)
-                        .fixedSize()
-                }
-            }
-            .foregroundStyle(isHovered ? AppTheme.Colors.textPrimary : AppTheme.Colors.textTertiary)
-            .padding(.horizontal, AppTheme.Spacing.sm)
-            .padding(.vertical, 4)
-            .background {
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(isHovered ? AppTheme.Colors.hover : AppTheme.Colors.backgroundTertiary)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 6)
-                            .stroke(AppTheme.Colors.border, lineWidth: 0.5)
-                    }
-            }
+            MessageActionLabel(icon: icon, label: label, isHovered: isHovered)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
+        .onHover { h in withAnimation(AppTheme.Animations.quick) { isHovered = h } }
+    }
+}
+
+/// How a button under a message looks.
+private struct MessageActionLabel: View {
+    let icon: String
+    let label: String
+    let isHovered: Bool
+
+    @Environment(\.showsActionLabels) private var showsLabel
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: icon)
+                .font(.system(size: 11))
+                // Three dots are lower than any other symbol.
+                .frame(minHeight: 13)
+            if showsLabel {
+                Text(label)
+                    .font(.system(size: 11))
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+        }
+        .foregroundStyle(isHovered ? AppTheme.Colors.textPrimary : AppTheme.Colors.textTertiary)
+        .padding(.horizontal, AppTheme.Spacing.sm)
+        .padding(.vertical, 4)
+        .background {
+            RoundedRectangle(cornerRadius: 6)
+                .fill(isHovered ? AppTheme.Colors.hover : AppTheme.Colors.backgroundTertiary)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 6)
+                        .stroke(AppTheme.Colors.border, lineWidth: 0.5)
+                }
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+/// The last button under an answer, with the rest of what can be done.
+struct MessageMoreMenu<Items: View>: View {
+    @ViewBuilder let items: Items
+    @State private var isHovered = false
+
+    var body: some View {
+        Menu {
+            items
+        } label: {
+            MessageActionLabel(icon: "ellipsis", label: "More", isHovered: isHovered)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Save, quote, regenerate differently, and more")
+        .accessibilityLabel("More")
         .onHover { h in withAnimation(AppTheme.Animations.quick) { isHovered = h } }
     }
 }

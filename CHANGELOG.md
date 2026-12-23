@@ -9,10 +9,10 @@ Notable changes to LocalMind. Dates are release dates.
 
 ### Added
 - The model manager shows which Ollama models are in memory and how much they take, says when one is slow because part of it runs on the processor, frees it with one click, and updates a model to its newest version.
-- Right-click an answer → Regenerate As: shorter, more detailed, in simpler words, or by another model. The answer before is kept behind the ‹ › arrows.
+- More → Regenerate As under an answer: shorter, more detailed, in simpler words, or by another model. The answer before is kept behind the ‹ › arrows.
 - LocalMind can open at login (Settings → General), staying in the menu bar, so automations and the global shortcut work after a restart.
 - Choose the voice that reads answers aloud, and how fast it speaks.
-- Export a chat as a Word document (.docx), with real headings, lists and tables. Right-click an answer → Save As saves it alone, as Word, PDF or Markdown.
+- Export a chat as a Word document (.docx), with real headings, lists and tables. More → Save As under an answer saves it alone, as Word, PDF or Markdown.
 - Several chats can be selected in the sidebar, with ⌘-click and ⇧-click, to delete, archive, pin, tag or move to a project together; one Undo brings back all that were deleted.
 - Saved prompts can have blanks, like `{{language}}`: the first is selected when the prompt goes in, so you type over it, and Tab goes to the next.
 - A saved prompt can be edited; it had to be deleted and saved again.
@@ -163,6 +163,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Copy as Plain Text, Save As, Quote in Reply and New Chat from Here were only in an answer's right-click menu, which a right-click on the text itself never showed. They are under a new More button below each answer.
 - A weekly automation whose day went by while the Mac was off or asleep was skipped until the next week; it now runs once, the next time LocalMind is open.
 - Text files saved as UTF-16 without a byte-order mark, as some Windows programs do, are read. They came through garbled.
 - Small print in scanned PDFs is read better: pages were looked at in too low a resolution.
