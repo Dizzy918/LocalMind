@@ -135,6 +135,31 @@ final class WatchedFolderTests: XCTestCase {
         XCTAssertEqual(recipes.map(\.documentName), ["bread.txt"])
     }
 
+    /// With documents on for every chat, a poem came with the lease as its
+    /// source.
+    func testAQuestionAboutSomethingElseGetsNoPassages() async throws {
+        for (name, text) in [
+            ("Rent", "The tenant pays the rent on the first day of each month."),
+            ("Pets", "Dogs are welcome in the house and are kept on a lead in the hallway."),
+            ("Repairs", "The landlord repairs the boiler within a week."),
+            ("Deposit", "The deposit is two months of rent and is returned within thirty days."),
+            ("Cellar", "Bicycles are stored in the cellar, prams under the stairs."),
+        ] { await store.addDocument(name: name, text: text) }
+
+        let poem = "Write a short poem about autumn rain falling on city roofs"
+        let unasked = await store.retrieve(poem, onlyIfAbout: poem)
+        XCTAssertTrue(unasked.isEmpty, "\(unasked.map(\.documentName))")
+        let asked = await store.retrieve(poem)
+        XCTAssertFalse(asked.isEmpty, "a search that's asked for finds what comes nearest")
+        let pets = "Are dogs allowed in the hallway of the house?"
+        let hits = await store.retrieve(pets, onlyIfAbout: pets)
+        XCTAssertEqual(hits.first?.documentName, "Pets")
+        // A follow-up is about what came before it.
+        let later = "And what about cats, parrots and goldfish then?"
+        let followUp = await store.retrieve(later, context: pets + "\n" + later, onlyIfAbout: later)
+        XCTAssertFalse(followUp.isEmpty)
+    }
+
     /// The on-device model reads English. A document it can't make sense of
     /// is still added and found by its words.
     func testADocumentInAnotherLanguageIsFoundByItsWords() async throws {

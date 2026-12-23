@@ -182,6 +182,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- With “Use my documents” on, a question that has nothing to do with them no longer gets passages from them, nor names them as its sources.
 - When opening a file starts LocalMind, a slow start no longer opens a second new chat over the one with the file.
 - With “Use my documents” on, agent teams and pipelines look in your documents too. Only agents set to use them did.
 - Shortcuts & Tips (the ? in the sidebar) is in two columns. As one long list it lost its title and last tips past the window’s edge.

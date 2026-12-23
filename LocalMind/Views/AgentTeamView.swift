@@ -702,7 +702,8 @@ struct AgentTeamView: View {
             if looksInDocuments(agent), !SmallTalk.isAll(of: question) {
                 let hits = await KnowledgeBaseStore.shared.retrieve(
                     ChatGenerationService.retrievalQuery(from: question),
-                    collections: agent.knowledgeCollections
+                    collections: agent.knowledgeCollections,
+                    onlyIfAbout: agent.useKnowledgeBase ? nil : DocumentTalk.subject(of: question)
                 )
                 systemPrompt = KnowledgeHit.grounding(systemPrompt, in: hits)
                 if !hits.isEmpty { details.sources = hits.map(\.source) }

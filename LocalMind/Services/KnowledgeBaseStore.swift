@@ -1824,7 +1824,8 @@ final class KnowledgeBaseStore {
     /// Retrieval still works when embeddings are unavailable on the machine —
     /// it simply degrades to the keyword leg instead of returning nothing.
     func retrieve(
-        _ query: String, context: String? = nil, topK: Int = 4, threshold: Double = 0.15, collections: [String]? = nil
+        _ query: String, context: String? = nil, topK: Int = 4, threshold: Double = 0.15, collections: [String]? = nil,
+        onlyIfAbout subject: String? = nil
     ) async -> [KnowledgeHit] {
         guard !chunks.isEmpty else { return [] }
 
@@ -1836,6 +1837,16 @@ final class KnowledgeBaseStore {
             searchable = chunks.filter { allowedDocIDs.contains($0.documentID) }
         }
         guard !searchable.isEmpty else { return [] }
+
+        // A handful of passages all go along anyway. An embedding model made
+        // for searching finds what's said in other words, which this doesn't.
+        if let subject, searchable.count > topK, await resolveProvider() == nil || embedderID == "apple" {
+            let index = await lexicalIndex()
+            let isAbout = await Task.detached(priority: .userInitiated) {
+                index.isAbout(subject) ?? true || context.map { index.isAbout($0) ?? true } ?? false
+            }.value
+            guard isAbout else { return [] }
+        }
 
         // Semantic leg. Thresholded so obviously-unrelated chunks can't ride
         // into the fused list on rank alone.
@@ -1923,19 +1934,20 @@ final class KnowledgeBaseStore {
     /// One index of everything serves searches of a few collections too, its
     /// scores narrowed to them. Those used to build an index of their own
     /// for every question.
+    private func lexicalIndex() async -> LexicalIndex {
+        if let cached = lexicalIndexCache { return cached }
+        let version = chunksVersion
+        let everything = chunks
+        let names = Dictionary(documents.map { ($0.id, Self.searchableName(of: $0)) }, uniquingKeysWith: { first, _ in first })
+        let index = await Task.detached(priority: .userInitiated) {
+            LexicalIndex(documents: everything.map { ($0.id, "\(names[$0.documentID] ?? "")\n\($0.text)") })
+        }.value
+        if version == chunksVersion { lexicalIndexCache = index }
+        return index
+    }
+
     private func lexicalScores(of query: String, in searchable: [KnowledgeChunk]) async -> [UUID: Double] {
-        let index: LexicalIndex
-        if let cached = lexicalIndexCache {
-            index = cached
-        } else {
-            let version = chunksVersion
-            let everything = chunks
-            let names = Dictionary(documents.map { ($0.id, Self.searchableName(of: $0)) }, uniquingKeysWith: { first, _ in first })
-            index = await Task.detached(priority: .userInitiated) {
-                LexicalIndex(documents: everything.map { ($0.id, "\(names[$0.documentID] ?? "")\n\($0.text)") })
-            }.value
-            if version == chunksVersion { lexicalIndexCache = index }
-        }
+        let index = await lexicalIndex()
         return await Task.detached(priority: .userInitiated) {
             let scores = index.scores(for: query)
             guard searchable.count != index.count else { return scores }

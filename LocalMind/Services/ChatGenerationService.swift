@@ -767,14 +767,14 @@ final class ChatGenerationService {
         // save of "restrict to nothing") doesn't count — retrieval would treat
         // it as unrestricted.
         let project = dataStore.project(withID: conversation.projectID)
-        let knowledgeEnabled = UserDefaults.standard.bool(forKey: "useKnowledgeBase")
-            || (agent?.useKnowledgeBase ?? false)
-            || project?.knowledgeCollections?.isEmpty == false
+        let isMadeForDocuments = (agent?.useKnowledgeBase ?? false) || project?.knowledgeCollections?.isEmpty == false
+        let knowledgeEnabled = UserDefaults.standard.bool(forKey: "useKnowledgeBase") || isMadeForDocuments
         let searchQuery = SmallTalk.isAll(of: lastUserMessage) ? "" : Self.retrievalQuery(from: lastUserMessage)
         if knowledgeEnabled, !searchQuery.isEmpty {
             let collections = agent?.knowledgeCollections ?? project?.knowledgeCollections
             hits = await KnowledgeBaseStore.shared.retrieve(
-                searchQuery, context: Self.followUpQuery(in: conversation.messages), collections: collections
+                searchQuery, context: Self.followUpQuery(in: conversation.messages), collections: collections,
+                onlyIfAbout: isMadeForDocuments ? nil : DocumentTalk.subject(of: lastUserMessage)
             )
         }
         if Task.isCancelled { return nil }

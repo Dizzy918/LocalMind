@@ -316,6 +316,31 @@ nonisolated struct LexicalIndex: Sendable {
         return Dictionary(scores.map { (ids[$0.key], $0.value) }, uniquingKeysWith: max)
     }
 
+    /// Whether the documents have anything on what `query` asks: the best
+    /// match has a quarter of its words, a rare word counting for more. Of
+    /// questions the documents answer, one in a hundred falls short of that;
+    /// of those about something else, half to nine in ten do (Doc2Dial,
+    /// XQuAD and AlpacaEval). nil for a question too short to tell.
+    func isAbout(_ query: String) -> Bool? {
+        let terms = Set(Self.tokenize(query)).subtracting(Self.commonWords)
+        guard averageLength > 0, terms.count >= 3 else { return nil }
+        var total = 0.0
+        var scores: [Int: Double] = [:], shares: [Int: Double] = [:]
+        for term in terms.sorted() {
+            let found = frequencies(of: term)
+            let rarity = rarity(foundIn: max(1, found.count))
+            total += rarity
+            for (document, frequency) in found {
+                scores[document, default: 0] += rarity * weight(frequency, in: document)
+                shares[document, default: 0] += rarity
+            }
+        }
+        guard let best = scores.max(by: { ($0.value, $1.key) < ($1.value, $0.key) })?.key else { return false }
+        // Most pairs of characters, where there are no spaces, aren't words.
+        let pairs = terms.count { $0.contains(where: Self.isUnspacedScript) }
+        return shares[best, default: 0] >= total * (pairs * 2 > terms.count ? 0.15 : 0.25)
+    }
+
     /// The same scores, for only those chunks that are about what `query`
     /// is: the ones with near half of its words, a rare word counting for
     /// more than an everyday one. For what should stay out unless it fits.

@@ -565,7 +565,8 @@ struct PipelineRunnerView: View {
                 if AgentPipeline.looksInDocuments(step: index, agent: agent, documentsOn: documentsOn) {
                     let hits = await KnowledgeBaseStore.shared.retrieve(
                         AgentPipeline.stepSearch(request: request, instruction: step.instruction),
-                        collections: agent?.knowledgeCollections
+                        collections: agent?.knowledgeCollections,
+                        onlyIfAbout: agent?.useKnowledgeBase == true ? nil : DocumentTalk.subject(of: request)
                     )
                     if Task.isCancelled || activeRunID != runID { break }
                     systemPrompt = KnowledgeHit.grounding(systemPrompt, in: hits)
