@@ -587,7 +587,7 @@ struct MessageBubble: View {
 
                 // RAG citations — which documents grounded this answer.
                 if !isUser, let sources = message.sources, !sources.isEmpty {
-                    sourcesFooter(sources)
+                    SourcesRow(sources: sources, answer: message.content)
                 }
 
                 // Action bar — always laid out when not editing so hovering
@@ -765,17 +765,6 @@ struct MessageBubble: View {
 
     private var pictures: some View {
         PictureRow(images: message.images, id: message.id, label: "Attached image")
-    }
-
-    /// Chips naming the documents this answer was grounded in.
-    private func sourcesFooter(_ sources: [MessageSource]) -> some View {
-        WrappingRow(spacing: 6) {
-            Image(systemName: "doc.text.magnifyingglass")
-                .accessibilityHidden(true)
-                .font(.system(size: 10))
-                .foregroundStyle(AppTheme.Colors.textTertiary)
-            ForEach(CitedDocument.documents(in: sources, for: message.content)) { SourceChip(document: $0) }
-        }
     }
 }
 

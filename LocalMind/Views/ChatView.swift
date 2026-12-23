@@ -1965,7 +1965,8 @@ struct ChatView: View {
             conversation: upToQuestion,
             agent: agent,
             originalContent: message.content,
-            answeredBy: message.modelUsed
+            answeredBy: message.modelUsed,
+            sources: message.sources ?? []
         )
     }
 
@@ -2793,6 +2794,7 @@ struct ModelComparisonRequest: Identifiable {
     let originalContent: String
     /// The model that wrote it, when that was noted.
     var answeredBy: String?
+    var sources: [MessageSource] = []
 
     /// The model to offer first: one that didn't write the answer. The first
     /// in the list was, often the very model being compared against.
@@ -2859,11 +2861,12 @@ struct ModelCompareView: View {
             }
 
             HStack(alignment: .top, spacing: 0) {
-                compareColumn(title: "Current answer", text: request.originalContent, accent: false, showSpinner: false)
+                compareColumn(title: "Current answer", text: request.originalContent, sources: request.sources, accent: false, showSpinner: false)
                 Divider()
                 compareColumn(
                     title: selectedModel.isEmpty ? "Alternative" : selectedModel,
                     text: altContent.isEmpty && !isGenerating ? "Press Generate to produce an alternative." : altAnswer,
+                    sources: isGenerating ? [] : altDetails.sources ?? [],
                     accent: true,
                     showSpinner: isGenerating && altAnswer.isEmpty
                 )
@@ -2890,7 +2893,7 @@ struct ModelCompareView: View {
         .onDisappear { genTask?.cancel() }
     }
 
-    private func compareColumn(title: String, text: String, accent: Bool, showSpinner: Bool) -> some View {
+    private func compareColumn(title: String, text: String, sources: [MessageSource], accent: Bool, showSpinner: Bool) -> some View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
             Text(title)
                 .font(.system(size: 12, weight: .semibold))
@@ -2904,7 +2907,7 @@ struct ModelCompareView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
-                    MessageMarkdownView(text: text)
+                    SourcedAnswer(text: text, sources: sources)
                         .environment(\.isTextArriving, accent && isGenerating)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }

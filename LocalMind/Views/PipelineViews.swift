@@ -457,7 +457,7 @@ struct PipelineRunnerView: View {
             let raw = index < stepOutputs.count ? stepOutputs[index] : ""
             let shown = raw.strippingThinkBlocks
             if !shown.isEmpty {
-                MessageMarkdownView(text: shown)
+                SourcedAnswer(text: shown, sources: index < stepSources.count ? stepSources[index] : [])
                     .environment(\.isTextArriving, isRunning)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(AppTheme.Spacing.sm)

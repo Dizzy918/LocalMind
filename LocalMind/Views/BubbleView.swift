@@ -210,7 +210,10 @@ struct BubbleView: View {
                         if isStreaming, streamingContent.isEmpty, let id = selectedConversationID {
                             FirstWordWait(generationService: generationService, conversationID: id)
                         } else {
-                            MessageMarkdownView(text: isStreaming ? Self.shownText(streaming: streamingContent) : (latestAnswer ?? "").strippingThinkBlocks)
+                            SourcedAnswer(
+                                text: isStreaming ? Self.shownText(streaming: streamingContent) : (latestAnswer ?? "").strippingThinkBlocks,
+                                sources: finishedAnswer?.sources ?? []
+                            )
                                 .environment(\.isTextArriving, isStreaming)
                         }
                     }

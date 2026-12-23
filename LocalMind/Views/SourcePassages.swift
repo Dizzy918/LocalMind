@@ -10,6 +10,38 @@
 import AppKit
 import SwiftUI
 
+/// An answer outside the chat window, with its sources under it. The bubble,
+/// agent teams and pipelines searched the documents too, and never said what
+/// they found: it showed only once the answer was opened as a chat.
+struct SourcedAnswer: View {
+    let text: String
+    let sources: [MessageSource]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
+            MessageMarkdownView(text: CitationLinks.linking(text, count: sources.count))
+                .environment(\.citedSources, sources)
+            if !sources.isEmpty, !text.isEmpty { SourcesRow(sources: sources, answer: text) }
+        }
+    }
+}
+
+/// The documents an answer was grounded in.
+struct SourcesRow: View {
+    let sources: [MessageSource]
+    let answer: String
+
+    var body: some View {
+        WrappingRow(spacing: 6) {
+            Image(systemName: "doc.text.magnifyingglass")
+                .accessibilityHidden(true)
+                .font(.system(size: 10))
+                .foregroundStyle(AppTheme.Colors.textTertiary)
+            ForEach(CitedDocument.documents(in: sources, for: answer)) { SourceChip(document: $0) }
+        }
+    }
+}
+
 /// Names a document an answer drew on; a click shows the passages.
 struct SourceChip: View {
     let document: CitedDocument

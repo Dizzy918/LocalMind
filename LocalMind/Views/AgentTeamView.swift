@@ -380,7 +380,10 @@ struct AgentTeamView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
-                    MessageMarkdownView(text: run.error.map { visible + "\n\n⚠️ \($0)" } ?? visible)
+                    SourcedAnswer(
+                        text: run.error.map { visible + "\n\n⚠️ \($0)" } ?? visible,
+                        sources: run.isStreaming ? [] : run.details.sources ?? []
+                    )
                         .environment(\.isTextArriving, run.isStreaming)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
