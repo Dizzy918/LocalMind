@@ -200,6 +200,7 @@ struct SettingsView: View {
             }
             
             Section("Window Behavior") {
+                OpenAtLoginToggle()
                 Toggle("Bubble Window Always on Top", isOn: $bubbleWindowAlwaysOnTop)
                     .onChange(of: bubbleWindowAlwaysOnTop) { _, _ in
                         BubbleWindowController.shared.updateWindowLevel()
@@ -216,6 +217,7 @@ struct SettingsView: View {
                     }
                 }
                 .help("What dictation, Voice Mode and attached recordings are listened to in. Automatic goes by the languages in System Settings → General → Language & Region.")
+                SpokenVoiceSettings()
             }
 
             Section("Notifications") {

@@ -306,6 +306,7 @@ struct LocalMindApp: App {
         Self.handOffToRunningInstanceIfNeeded()
         TerminationSignal.install()
         FrontWindow.receiveOpenedFiles()
+        OpenAtLogin.watchForLogin()
 
         // Register the AppStorage default so a fresh install reads `true` here
         // instead of UserDefaults's bool fallback of `false`.

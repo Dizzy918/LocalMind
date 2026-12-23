@@ -133,7 +133,7 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
         let spoken = Self.speakableText(from: text)
         guard !spoken.isEmpty else { return }
         let utterance = AVSpeechUtterance(string: spoken)
-        utterance.rate = 0.5
+        utterance.rate = SpokenVoice.rate()
         if let voice = Self.voice(for: text == whole ? spoken : Self.speakableText(from: whole)) {
             utterance.voice = voice
         }
@@ -209,11 +209,12 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
     /// an American English voice, so a reply in German or Japanese came out
     /// as gibberish. The user's regional variant wins when it matches (a
     /// British voice for someone whose Mac is set to en-GB).
-    nonisolated static func voice(for text: String) -> AVSpeechSynthesisVoice? {
+    nonisolated static func voice(for text: String, chosen: AVSpeechSynthesisVoice? = SpokenVoice.chosen()) -> AVSpeechSynthesisVoice? {
         let recognizer = NLLanguageRecognizer()
         recognizer.processString(String(text.prefix(1000)))
         if let language = recognizer.dominantLanguage, language != .undetermined {
             let code = language.rawValue
+            if let chosen, SpokenVoice.reads(chosen.language, code) { return chosen }
             if let regional = Locale.preferredLanguages.first(where: { $0 == code || $0.hasPrefix(code + "-") }),
                let voice = AVSpeechSynthesisVoice(language: regional) {
                 return bestVoice(like: voice)
@@ -222,6 +223,7 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
                 return bestVoice(like: voice)
             }
         }
+        if let chosen { return chosen }
         return AVSpeechSynthesisVoice(language: AVSpeechSynthesisVoice.currentLanguageCode()).map(bestVoice(like:))
     }
 

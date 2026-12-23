@@ -55,6 +55,7 @@ struct AutomationsSettingsView: View {
                     }
                 }
                 .listStyle(.bordered)
+                OpenAtLoginToggle()
             }
         }
         .padding(AppTheme.Spacing.xl)

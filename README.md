@@ -43,7 +43,7 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **Profiles** — more than one person can use LocalMind on a Mac, each with their own chats, projects, tags, automations, focus sessions and Personal Context; a profile can be deleted with its chats, projects, automations and focus sessions from Settings → Profile or the sign-in screen
 - **Token Counter** — approximate token count shown per conversation, in orange once the chat outgrows the context window
 - **Voice Input** — speech-to-text with live waveform visualization and auto-punctuation
-- **Text-to-Speech** — read AI responses aloud, from the first sentence on while the rest is still being written
+- **Text-to-Speech** — read AI responses aloud, from the first sentence on while the rest is still being written, in the voice and at the speed you pick
 - **Vision** — drag & drop or paste images for analysis, up to six to a message (requires a model that reads them, like Gemma 3)
 - **File Attachments** — right-click a file in the Finder → Open With → LocalMind, drop it on the Dock icon, or drop PDFs, Office and OpenDocument files, spreadsheets, emails, subtitles, notebooks and text files directly into the chat, or a link from your browser to attach the page. They wait as chips above the message box and show folded in the chat; a file longer than the model reads at once can go into the knowledge base with one click
 - **Recordings** — attach a voice memo, a meeting or a video and ask about it; it's written down on your Mac, with times (macOS 26, in the languages macOS recognizes)
@@ -51,7 +51,7 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **Agents** — create reusable AI personas, each with its own instructions, pinned backend & model, creativity level, and tool/knowledge-base access; assign one per conversation. Ships with starter agents (Researcher, Coder, Writer, Critic)
 - **Projects** — group conversations into workspaces that carry defaults: a project picks the agent, knowledge collections, and standing context every chat inside inherits
 - **Agent Pipelines** — chain agents into reusable workflows (Writer drafts → Critic reviews → Writer revises); each step transforms the previous step's output, shows what it was sent and how long it took, and the run saves as a conversation
-- **Automations** — schedule a prompt to run daily, on weekdays, on the days of the week you pick or once a month; the answer arrives as an unread conversation ("every morning, summarize what's new in my documents"); each profile has its own
+- **Automations** — schedule a prompt to run daily, on weekdays, on the days of the week you pick or once a month; the answer arrives as an unread conversation ("every morning, summarize what's new in my documents"); each profile has its own; **Open LocalMind at login** keeps them going after a restart
 - **Agent Team** — send one prompt to up to 4 agents at once and watch them answer in parallel, side by side — even across different backends (Ollama next to Apple Intelligence); then synthesize their answers into one, or continue any answer as a normal chat
 - **Auto-Routing** — flip a conversation to "Auto" and each message is classified and routed to the best-fitting agent; every answer is labeled with the agent and model that produced it
 - **Debate Mode** — after a team run, agents read each other's answers, critique them, and revise over multiple rounds; an impartial moderator can declare a winner
