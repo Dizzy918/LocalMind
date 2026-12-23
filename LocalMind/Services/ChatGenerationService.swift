@@ -955,6 +955,11 @@ final class ChatGenerationService {
         if service.backend == aiManager.currentBackend, aiManager.isKnownNotToSeePictures(effectiveModel) {
             request.messages = Self.withoutEarlierPictures(request.messages)
         }
+        // With tools, it may have one that reads pages.
+        if tools == nil, let note = PageAddresses.note(for: lastUserMessage),
+           let question = request.messages.lastIndex(where: { $0.role == .user }) {
+            request.messages[question].content += note
+        }
         if let wish { request.messages = wish.added(to: request.messages) }
         request.messages = Self.takingTurns(request.messages)
         if spokenConversations.contains(conversationID) {

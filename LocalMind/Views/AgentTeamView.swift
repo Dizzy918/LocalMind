@@ -242,7 +242,7 @@ struct AgentTeamView: View {
     private var promptRow: some View {
         VStack(alignment: .leading, spacing: 0) {
             promptField
-            RequestFilesRow(files: files) { if canRun { run() } }
+            RequestFilesRow(files: files, text: prompt) { if canRun { run() } }
         }
     }
 

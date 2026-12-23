@@ -341,7 +341,7 @@ struct PipelineRunnerView: View {
             }
 
             VStack(alignment: .leading, spacing: 0) {
-                RequestFilesRow(files: files) { if canRun { run() } }
+                RequestFilesRow(files: files, text: input) { if canRun { run() } }
             }
 
             Divider()

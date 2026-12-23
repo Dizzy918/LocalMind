@@ -41,6 +41,8 @@ struct KnowledgeBaseView: View {
     @State private var collectionRenameText = ""
     /// A collection waiting on "Delete its documents?".
     @State private var collectionPendingDeletion: String?
+    /// Asked about only when a project or agent answers from it.
+    @State private var collectionPendingUngrouping: String?
     /// A document waiting on "Remove?": its text and embeddings go, and
     /// bringing it back means adding and indexing it again.
     @State private var documentPendingDeletion: KnowledgeDocument?
@@ -165,9 +167,10 @@ struct KnowledgeBaseView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: { name in
+            let readers = dataStore?.readers(ofCollection: name).map { " It's used by \($0)." } ?? ""
             Text(store.collectionHasWatchedFiles(name)
-                 ? "“\(name)” and its documents are removed from the knowledge base. Files from a watched folder stay out while they're in the folder; the files on disk aren't touched."
-                 : "“\(name)” and its documents are removed from the knowledge base. The files on disk aren't touched.")
+                 ? "“\(name)” and its documents are removed from the knowledge base.\(readers) Files from a watched folder stay out while they're in the folder; the files on disk aren't touched."
+                 : "“\(name)” and its documents are removed from the knowledge base.\(readers) The files on disk aren't touched.")
         }
     }
 
@@ -189,7 +192,11 @@ struct KnowledgeBaseView: View {
                         collectionBeingRenamed = name
                     }
                     Button("Ungroup Documents") {
-                        store.dissolveCollection(name, deletingDocuments: false)
+                        if dataStore?.readers(ofCollection: name) != nil {
+                            collectionPendingUngrouping = name
+                        } else {
+                            store.dissolveCollection(name, deletingDocuments: false)
+                        }
                     }
                     Divider()
                     Button("Delete Collection and Documents…", role: .destructive) {
@@ -204,6 +211,20 @@ struct KnowledgeBaseView: View {
         .menuStyle(.borderlessButton)
         .fixedSize()
         .help("Rename, merge or remove collections")
+        .confirmationDialog(
+            "Ungroup these documents?",
+            isPresented: Binding(
+                get: { collectionPendingUngrouping != nil },
+                set: { if !$0 { collectionPendingUngrouping = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: collectionPendingUngrouping
+        ) { name in
+            Button("Ungroup Documents") { store.dissolveCollection(name, deletingDocuments: false) }
+            Button("Cancel", role: .cancel) {}
+        } message: { name in
+            Text("“\(name)” is used by \(dataStore?.readers(ofCollection: name) ?? ""). The documents stay in Your Documents, but won't be used there any more.")
+        }
     }
 
     // MARK: - Watched Folders

@@ -272,8 +272,12 @@ final class WatchedFolderTests: XCTestCase {
         XCTAssertEqual(store.collections, ["Baking"])
         XCTAssertEqual(chats.project(withID: project.id)?.knowledgeCollections, ["Baking"])
 
+        XCTAssertEqual(chats.readers(ofCollection: "Baking"), "the Baking project")
+        XCTAssertNil(chats.readers(ofCollection: "Bread"))
+
         // Once an agent draws on it too, it isn't the project's alone.
         chats.saveAgent(Agent(name: "Baker", systemPrompt: "You bake.", useKnowledgeBase: true, knowledgeCollections: ["Baking"]))
+        XCTAssertEqual(chats.readers(ofCollection: "Baking"), "the Baking project and the Baker agent")
         XCTAssertNil(chats.project(withID: project.id)?.ownCollection(in: chats, store: store))
     }
 

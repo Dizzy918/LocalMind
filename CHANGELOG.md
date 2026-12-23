@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- A message that names a web page, like “summarize https://…”, has a **Read This Page** button over it, which puts the page’s text with the message. Unread, the model is told it saw only the address; it made up what the page might say.
 - Search in Your Documents looks in their text too, shows where the words are, and opens the text there
 - The floating bubble can start a chat in a project: pick it where chats are picked
 - Shortcuts: **Ask LocalMind** can ask in a project, **Search LocalMind Documents** can keep to a project’s files, and **Add Files to LocalMind** can add to them
@@ -195,6 +196,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Ungrouping or deleting a collection says which projects and agents use it. They were left with nothing to answer from, and nothing said so.
 - A message being typed in one window is no longer offered as “Not sent yet” in another
 - Your Documents: after renaming or ungrouping a watched folder's collection, its next new file no longer brings the old collection back
 - Adding a file by hand that a watched folder already brings in no longer lists it twice

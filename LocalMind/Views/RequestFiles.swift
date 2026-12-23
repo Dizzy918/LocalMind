@@ -95,6 +95,8 @@ final class RequestFiles {
 /// out again.
 struct RequestFilesRow: View {
     let files: RequestFiles
+    /// The request as typed so far.
+    let text: String
     /// The request was waiting for a file that has now been read.
     let send: () -> Void
 
@@ -102,6 +104,7 @@ struct RequestFilesRow: View {
         AttachmentReadingRow(readings: files.readings) {
             if files.settle() { send() }
         }
+        PageOffer(text: text, readings: files.readings, attached: files.attachments.compactMap(\.source))
         if !files.images.isEmpty { pictures }
         if !files.attachments.isEmpty { documents }
     }

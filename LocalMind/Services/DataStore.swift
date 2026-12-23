@@ -1277,6 +1277,18 @@ final class DataStore {
         return imported.count
     }
 
+    /// Who answers from a collection, to say so before it goes: "the House
+    /// project and the Cook agent". Ungrouping its documents left them with
+    /// nothing to find, and nothing said so.
+    func readers(ofCollection name: String) -> String? {
+        let using = projectsForActiveProfile
+            .filter { $0.knowledgeCollections?.contains(name) == true }.map { "the \($0.name) project" }
+        let asking = agents
+            .filter { $0.useKnowledgeBase && $0.knowledgeCollections?.contains(name) == true }.map { "the \($0.name) agent" }
+        let all = using + asking
+        return all.isEmpty ? nil : all.formatted(.list(type: .and))
+    }
+
     /// Points agents and projects that retrieve from a knowledge collection
     /// at its new name, so renaming it doesn't quietly cut them off.
     func renameKnowledgeCollection(_ old: String, to new: String) {

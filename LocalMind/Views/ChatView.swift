@@ -1438,6 +1438,7 @@ struct ChatView: View {
                 }
                 // Attachment preview inside the pill
                 AttachmentReadingRow(readings: readings, settle: settleReadings)
+                PageOffer(text: inputText, readings: readings, attached: pendingAttachments.compactMap(\.source))
                 if isProcessingImage {
                     HStack(spacing: AppTheme.Spacing.sm) {
                         ProgressView().controlSize(.small)

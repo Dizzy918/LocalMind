@@ -243,7 +243,7 @@ struct BubbleView: View {
 
             // Beside the field it goes with; over the answer it looked like
             // part of that.
-            RequestFilesRow(files: files, send: sendMessage)
+            RequestFilesRow(files: files, text: inputText, send: sendMessage)
 
             if let sendNotice {
                 Text(sendNotice)
