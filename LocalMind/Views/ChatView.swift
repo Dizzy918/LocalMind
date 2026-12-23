@@ -903,7 +903,8 @@ struct ChatView: View {
             }
         }
         .padding(AppTheme.Spacing.lg)
-        .frame(width: 380, height: 380)
+        // One version left most of it empty.
+        .frame(width: 380, height: min(120 + 58 * CGFloat(conversation.branches.count), 380))
     }
 
     private func branchRow(_ branch: ConversationBranch) -> some View {
@@ -912,7 +913,7 @@ struct ChatView: View {
                 Text(branch.label)
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(AppTheme.Colors.textPrimary)
-                Text("\(branch.messages.count) messages" + (branch.messages.last.map { " · " + MarkdownPlainText.oneLine($0.content.strippingThinkBlocks, limit: 48) } ?? ""))
+                Text("\(branch.messages.count) messages" + (branch.tellingMessage(besides: conversation.messages).map { " · " + MarkdownPlainText.oneLine($0.content.strippingThinkBlocks, limit: 48) } ?? ""))
                     .font(AppTheme.Typography.captionSecondary)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)

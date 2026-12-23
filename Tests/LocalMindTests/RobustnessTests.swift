@@ -651,4 +651,19 @@ final class KeyedLatestTicketTests: XCTestCase {
         // Claimed once; a later save of the same file starts afresh.
         XCTAssertTrue(tickets.claimIfLatest(tickets.issue(for: "a"), for: "a"))
     }
+
+    func testAnEarlierVersionIsToldByItsFirstDifferentMessage() {
+        let question = ChatMessage(role: .user, content: "Where do herons nest")
+        let answer = ChatMessage(role: .assistant, content: "In trees.")
+        let more = ChatMessage(role: .user, content: "And in winter?")
+        let version = ConversationBranch(label: "Before edit", messages: [question, answer, more, answer])
+
+        let edited = ChatMessage(role: .user, content: "Where do herons nest now")
+        XCTAssertEqual(version.tellingMessage(besides: [edited, answer])?.id, question.id)
+        // Cut short after the first answer.
+        XCTAssertEqual(version.tellingMessage(besides: [question, answer])?.id, more.id)
+        // Nothing in it is different.
+        XCTAssertEqual(version.tellingMessage(besides: version.messages)?.id, answer.id)
+        XCTAssertNil(ConversationBranch(label: "Empty", messages: []).tellingMessage(besides: [question]))
+    }
 }

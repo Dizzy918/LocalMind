@@ -50,6 +50,16 @@ nonisolated struct ConversationBranch: Identifiable, Codable, Sendable {
         self.label = label
         self.messages = messages
     }
+
+    /// The message that tells this version from the chat as it is now: the
+    /// first that isn't the same. Its last is often much like the chat's.
+    func tellingMessage(besides current: [ChatMessage]) -> ChatMessage? {
+        for (index, message) in messages.enumerated()
+        where index >= current.count || current[index].content != message.content {
+            return message
+        }
+        return messages.last
+    }
 }
 
 nonisolated struct Conversation: Identifiable, Codable, Sendable {
