@@ -869,3 +869,26 @@ struct KnowledgeBaseView: View {
     }
 
 }
+
+/// File → Your Documents…, over whichever part of the app the window shows.
+/// They could only be opened from a chat's own books button.
+struct DocumentsCommandReceiver: ViewModifier {
+    let dataStore: DataStore
+    let aiManager: AIServiceManager
+    @State private var isShown = false
+    @Environment(\.controlActiveState) private var controlActiveState
+
+    func body(content: Content) -> some View {
+        content
+            .onReceive(NotificationCenter.default.publisher(for: .showDocuments)) { _ in
+                // Not key: another window is in front, or a sheet over this one.
+                guard controlActiveState == .key else { return }
+                isShown = true
+            }
+            .sheet(isPresented: $isShown) {
+                KnowledgeBaseView(store: KnowledgeBaseStore.shared, dataStore: dataStore, aiManager: aiManager) {
+                    isShown = false
+                }
+            }
+    }
+}

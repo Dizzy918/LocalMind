@@ -1553,6 +1553,7 @@ struct SidebarView: View {
                     shortcutRow("⌘F", "Search this conversation")
                     shortcutRow("⌘G / ⇧⌘G", "Next / previous match")
                     shortcutRow("Esc", "Exit search")
+                    shortcutRow("⇧⌘D", "Your Documents")
                     shortcutRow("⌘P", "Print this conversation")
                     shortcutRow("⌃⌘S", "Toggle the sidebar")
                 }

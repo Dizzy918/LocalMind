@@ -732,6 +732,20 @@ final class LocalMindUITests: XCTestCase {
         )
     }
 
+    /// They could only be opened from a chat.
+    @MainActor
+    func testYourDocumentsOpenWithTheKeyboard() throws {
+        let app = launchApp()
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        app.typeKey("d", modifierFlags: [.command, .shift])
+        let title = app.sheets.staticTexts["Your Documents"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5), "⇧⌘D should open Your Documents")
+        app.sheets.buttons["Done"].firstMatch.click()
+        XCTAssertTrue(title.waitForNonExistence(timeout: 5), "Done should close it")
+    }
+
     /// The app carries on in the menu bar with every window closed. File →
     /// New Conversation has to bring one back: it stands where New Window was.
     @MainActor

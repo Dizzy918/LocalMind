@@ -42,6 +42,8 @@ extension Notification.Name {
     static let toggleAppSidebar = Notification.Name("LocalMind.toggleAppSidebar")
     /// Posted by ⌘T; ContentView raises the searchable conversation picker.
     static let showTabPicker = Notification.Name("LocalMind.showTabPicker")
+    /// Posted by ⇧⌘D; the key window opens Your Documents.
+    static let showDocuments = Notification.Name("LocalMind.showDocuments")
     /// Posted when the floating bubble is summoned, so its field takes focus.
     static let bubbleDidShow = Notification.Name("LocalMind.bubbleDidShow")
     /// Posted by File → Print…; the chat in the key window prints itself.
@@ -541,6 +543,7 @@ struct LocalMindApp: App {
                         profileStore: sharedProfileStore,
                         generationService: sharedGenerationService
                     )
+                    .modifier(DocumentsCommandReceiver(dataStore: sharedDataStore, aiManager: sharedAIManager))
                 } else {
                     SignInView(profileStore: sharedProfileStore, dataStore: sharedDataStore)
                 }
@@ -754,6 +757,11 @@ struct LocalMindApp: App {
                     NotificationCenter.default.post(name: .showTabPicker, object: nil)
                 }
                 .keyboardShortcut("t", modifiers: .command)
+
+                Button("Your Documents…") {
+                    NotificationCenter.default.post(name: .showDocuments, object: nil)
+                }
+                .keyboardShortcut("d", modifiers: [.command, .shift])
 
                 if layout == .tabbed {
                     Button("Reopen Closed Tab") {
