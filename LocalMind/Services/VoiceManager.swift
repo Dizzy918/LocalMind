@@ -87,7 +87,7 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
         let speechStatus = SFSpeechRecognizer.authorizationStatus()
         if speechStatus == .notDetermined {
             let status = await withCheckedContinuation { continuation in
-                SFSpeechRecognizer.requestAuthorization { status in
+                SFSpeechRecognizer.requestAuthorization { @Sendable status in
                     continuation.resume(returning: status)
                 }
             }
@@ -455,13 +455,17 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
 
         removeTap()
         tapInstalled = true
-        inputNode.installTap(onBus: 0, bufferSize: 1024, format: recordingFormat) { [weak self] buffer, _ in
+        // Marked @Sendable, as is the one below: they're called on threads of
+        // the system's own, and as main-actor closures, which they'd be
+        // otherwise, a newer Swift stops the app for that.
+        inputNode.installTap(onBus: 0, bufferSize: 1024, format: recordingFormat) { @Sendable [weak self] buffer, _ in
             guard let channelData = buffer.floatChannelData?[0] else { return }
             let frames = Int(buffer.frameLength)
             var sum: Float = 0
             for i in 0..<frames { sum += channelData[i] * channelData[i] }
             let rms = sqrtf(sum / Float(max(frames, 1)))
             let level = max(0, min(1, rms * 4))
+            nonisolated(unsafe) let buffer = buffer
             Task { @MainActor [weak self] in
                 // Buffers still in flight after Stop must not reach a request
                 // that was told the audio ended, nor light the level meter.
@@ -471,7 +475,7 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
             }
         }
 
-        recognitionTask = speechRecognizer.recognitionTask(with: request) { [weak self] result, error in
+        recognitionTask = speechRecognizer.recognitionTask(with: request) { @Sendable [weak self] result, error in
             if let result = result {
                 let text = result.bestTranscription.formattedString
                 let isFinal = result.isFinal
