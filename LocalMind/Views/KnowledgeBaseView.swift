@@ -324,7 +324,7 @@ struct KnowledgeBaseView: View {
         HStack(spacing: AppTheme.Spacing.md) {
             Toggle(isOn: $useKnowledgeBase) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Use my documents in chats")
+                    Text("Use my documents")
                         .font(AppTheme.Typography.body)
                     Text(store.isEmpty
                          ? "Add a document to enable this."

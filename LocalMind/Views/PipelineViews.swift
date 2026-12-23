@@ -518,10 +518,11 @@ struct PipelineRunnerView: View {
                 // here too. Steps used to run without them, so a pipeline
                 // built around one made up what the documents say.
                 var sources: [MessageSource] = []
-                if let agent, agent.useKnowledgeBase {
+                let documentsOn = UserDefaults.standard.bool(forKey: "useKnowledgeBase")
+                if AgentPipeline.looksInDocuments(step: index, agent: agent, documentsOn: documentsOn) {
                     let hits = await KnowledgeBaseStore.shared.retrieve(
                         AgentPipeline.stepSearch(request: request, instruction: step.instruction),
-                        collections: agent.knowledgeCollections
+                        collections: agent?.knowledgeCollections
                     )
                     if Task.isCancelled || activeRunID != runID { break }
                     systemPrompt = KnowledgeHit.grounding(systemPrompt, in: hits)

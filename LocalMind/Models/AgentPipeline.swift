@@ -65,6 +65,13 @@ extension AgentPipeline {
         """
     }
 
+    /// Whether a step looks in the user's documents: its agent does, or
+    /// "Use my documents" is on. With the switch, only the first step looks, as
+    /// the ones after it work on what the first wrote.
+    nonisolated static func looksInDocuments(step index: Int, agent: Agent?, documentsOn: Bool) -> Bool {
+        agent?.useKnowledgeBase == true || (documentsOn && index == 0)
+    }
+
     /// What a step's agent searches its documents with: the step's own
     /// instruction ("Check it against our style guide"), then the request.
     nonisolated static func stepSearch(request: String, instruction: String) -> String {

@@ -38,6 +38,9 @@ struct AgentTeamView: View {
 
     // Ordered selection so columns keep the order the user picked.
     @State private var selectedAgentIDs: [UUID] = []
+    /// "Use my documents" goes for a team as it does for a chat. The button for
+    /// it stands right beside "Ask multiple agents", and the team ignored it.
+    @AppStorage("useKnowledgeBase") private var documentsOn = false
     @State private var prompt = ""
     /// What the answers on screen were asked. The next question typed into
     /// the field used to stand in for it in a debate, a verdict, a synthesis
@@ -248,6 +251,8 @@ struct AgentTeamView: View {
         }
     }
 
+    private func looksInDocuments(_ agent: Agent) -> Bool { documentsOn || agent.useKnowledgeBase }
+
     // MARK: - Results
 
     /// Selected agents in selection order — the columns shown before a run.
@@ -327,7 +332,7 @@ struct AgentTeamView: View {
             Spacer()
 
             HStack(spacing: AppTheme.Spacing.sm) {
-                if agent.useKnowledgeBase {
+                if looksInDocuments(agent) {
                     Label("Knowledge", systemImage: "books.vertical")
                 }
                 if let temperature = agent.temperature {
@@ -559,7 +564,7 @@ struct AgentTeamView: View {
         for agent in runAgents {
             // All of it has to fit what this agent's model reads at once.
             let window = aiManager.knownWindow(of: agent.backend, model: agent.modelID)
-            let documents = agent.useKnowledgeBase ? (window ?? 0) / 4 : 0
+            let documents = looksInDocuments(agent) ? (window ?? 0) / 4 : 0
             let texts = ToolResultFitting.sharing(
                 previous.map(\.answer),
                 promptTokens: TokenEstimator.estimate(question) + TokenEstimator.estimate(agent.systemPrompt) + documents + 150,
@@ -641,7 +646,7 @@ struct AgentTeamView: View {
             }
             // Ground knowledge-base agents in their documents (respecting
             // their collection subscriptions), same as normal chats.
-            if agent.useKnowledgeBase {
+            if looksInDocuments(agent), !SmallTalk.isAll(of: question) {
                 let hits = await KnowledgeBaseStore.shared.retrieve(
                     ChatGenerationService.retrievalQuery(from: question),
                     collections: agent.knowledgeCollections

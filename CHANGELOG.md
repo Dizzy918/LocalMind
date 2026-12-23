@@ -180,6 +180,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- With “Use my documents” on, agent teams and pipelines look in your documents too. Only agents set to use them did.
 - Shortcuts & Tips (the ? in the sidebar) is in two columns. As one long list it lost its title and last tips past the window’s edge.
 - “Hi” and “Thanks!” no longer look through your documents and past chats, which held up the answer and put sources under it that had nothing to do with it.
 - LocalMind’s items show in the Services menu. They were missing until ticked in System Settings → Keyboard → Keyboard Shortcuts → Services.
@@ -463,7 +464,7 @@ Notable changes to LocalMind. Dates are release dates.
 - After an error in the menu-bar quick panel, the next answer replaces it instead of being added to it
 - Emoji and accented letters that Apple Intelligence writes in two parts show in full
 - Pipeline steps use their agent's documents and your Personal Context, as chats and agent teams do; a step whose agent answers from your documents used to run without them. A run saved as a chat shows each step's sources
-- The menu-bar quick panel uses your Personal Context, and your documents when "Use my documents in chats" is on
+- The menu-bar quick panel uses your Personal Context, and your documents when "Use my documents" is on
 - A watched folder reached through a symbolic link is kept in step like any other: files deleted from it, or the folder no longer being watched, didn't take their documents out
 - Remembering past chats leaves out error messages and "stopped" notes, which could be recalled into other chats as things the assistant had said
 - The running summary of a long chat's older messages covers all of them; the first time one was made it read only the earliest dozen or so and counted the rest as read

@@ -234,6 +234,16 @@ final class PipelinePersistenceTests: XCTestCase {
         XCTAssertLessThanOrEqual(long.count, 2_000)
     }
 
+    func testAPipelineLooksInDocumentsWhenTheyAreOn() {
+        let reader = Agent(name: "Reader", systemPrompt: "", useKnowledgeBase: true)
+        let writer = Agent(name: "Writer", systemPrompt: "")
+        XCTAssertTrue(AgentPipeline.looksInDocuments(step: 0, agent: nil, documentsOn: true))
+        XCTAssertTrue(AgentPipeline.looksInDocuments(step: 0, agent: writer, documentsOn: true))
+        XCTAssertFalse(AgentPipeline.looksInDocuments(step: 1, agent: writer, documentsOn: true))
+        XCTAssertFalse(AgentPipeline.looksInDocuments(step: 0, agent: writer, documentsOn: false))
+        XCTAssertTrue(AgentPipeline.looksInDocuments(step: 2, agent: reader, documentsOn: false))
+    }
+
     func testFoundPassagesGoInFrontOfTheSystemPrompt() {
         XCTAssertEqual(KnowledgeHit.grounding("Be brief.", in: []), "Be brief.")
         let hits = [
