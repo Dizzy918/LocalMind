@@ -1486,7 +1486,7 @@ struct ChatView: View {
                             .focused($isInputFocused)
                             // The placeholder is its name only while it's empty.
                             .accessibilityLabel("Message")
-                            .modifier(PromptBlankKeys(text: inputText))
+                            .modifier(PromptBlankKeys(text: inputText, isFocused: isInputFocused))
                             // Esc in the message box stops an answer coming in,
                             // or being read aloud.
                             .onKeyPress(.escape) {

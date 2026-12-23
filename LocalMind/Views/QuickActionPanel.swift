@@ -163,7 +163,7 @@ struct QuickActionPanel: View {
                         if !isEmpty { generationService.warmUp(for: currentConversation ?? Conversation(toolType: .chat)) }
                     }
                     .modifier(SavedPromptKeys(input: inputText, prompts: offeredPrompts, choice: $promptChoice))
-                    .modifier(PromptBlankKeys(text: inputText))
+                    .modifier(PromptBlankKeys(text: inputText, isFocused: isInputFocused))
                     .onSubmit {
                         let offered = offeredPrompts
                         if !offered.isEmpty {

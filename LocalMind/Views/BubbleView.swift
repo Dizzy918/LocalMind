@@ -259,7 +259,7 @@ struct BubbleView: View {
                         if !isEmpty { generationService.warmUp(for: activeConversation ?? Conversation(toolType: .chat)) }
                     }
                     .modifier(SavedPromptKeys(input: inputText, prompts: offeredPrompts, choice: $promptChoice))
-                    .modifier(PromptBlankKeys(text: inputText))
+                    .modifier(PromptBlankKeys(text: inputText, isFocused: inputIsFocused))
                     .onSubmit {
                         let offered = offeredPrompts
                         if !offered.isEmpty {

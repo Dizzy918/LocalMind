@@ -408,6 +408,40 @@ final class LocalMindUITests: XCTestCase {
         add(picture)
     }
 
+    /// A word selected in an answer is quoted alone, and what's typed next
+    /// goes under the quote instead of replacing it.
+    @MainActor
+    func testSelectedWordsAreQuotedInAReply() throws {
+        let app = launchApp(settings: ["-preferredBackend", "OpenAI Compatible", "-openAIServerURL", "http://localhost:1234"])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        let field = app.textFields["Message LocalMind..."].firstMatch
+        field.click()
+        field.typeText("Say hello")
+        let send = app.buttons["Send"].firstMatch
+        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: send)
+        waitForExpectations(timeout: 20)
+        send.click()
+
+        let answer = app.staticTexts.matching(
+            NSPredicate(format: "value == 'Hello from the test model.' OR label == 'Hello from the test model.'")
+        ).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 20), "no answer came")
+        XCTAssertTrue(app.menuBars.menuBarItems["Chat"].waitForExistence(timeout: 5))
+        answer.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).doubleClick()
+        app.typeKey("r", modifierFlags: [.command, .shift])
+        Thread.sleep(forTimeInterval: 1)
+        app.typeText("Why this word?")
+        Thread.sleep(forTimeInterval: 1)
+        let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        picture.name = "Tool quoted words"
+        picture.lifetime = .keepAlways
+        add(picture)
+        let written = app.textFields["Message"].firstMatch.value as? String ?? ""
+        XCTAssertEqual(written.filter { !$0.isNewline }, "> HelloWhy this word?")
+    }
+
     /// Settings → Providers says what Ollama has in memory, and frees it.
     @MainActor
     func testAModelInMemoryCanBeFreed() throws {

@@ -50,6 +50,26 @@ nonisolated enum PromptBlanks {
         }
     }
 
+    /// Puts the cursor behind what's in a message box that has just got the
+    /// keyboard. macOS selects all of it, so the first letter typed after
+    /// Quote in Reply, a suggestion or a draft come back to replaced it.
+    @MainActor
+    static func moveCursorToEnd() async {
+        for _ in 0..<8 {
+            if let editor = NSApp.keyWindow?.firstResponder as? NSTextView, editor.isEditable {
+                let length = (editor.string as NSString).length
+                if length > 0, editor.selectedRange() == NSRange(location: 0, length: length),
+                   next(in: editor.string)?.length != length {
+                    let end = NSRange(location: length, length: 0)
+                    editor.setSelectedRange(end)
+                    editor.scrollRangeToVisible(end)
+                    return
+                }
+            }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
     @MainActor
     private static func select(_ blank: NSRange, in editor: NSTextView) {
         editor.setSelectedRange(blank)
@@ -58,13 +78,18 @@ nonisolated enum PromptBlanks {
 }
 
 /// Tab in a message box goes to the prompt's next blank, while it has one.
+/// Given the keyboard, the box is ready to go on typing in.
 struct PromptBlankKeys: ViewModifier {
     let text: String
+    let isFocused: Bool
 
     func body(content: Content) -> some View {
         content.onKeyPress(.tab) {
             guard PromptBlanks.next(in: text) != nil, PromptBlanks.selectNext() else { return .ignored }
             return .handled
+        }
+        .onChange(of: isFocused) {
+            if isFocused { Task { await PromptBlanks.moveCursorToEnd() } }
         }
     }
 }
