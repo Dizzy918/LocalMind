@@ -35,6 +35,26 @@ final class ToolPicturesTests: XCTestCase {
         XCTAssertTrue(blind.text.contains("You can't"), blind.text)
     }
 
+    /// Some servers send a chart as a file, not as an image.
+    func testAPictureSentAsAFileIsShownToo() async throws {
+        let file = try block(#"{"type":"resource","resource":{"uri":"file:///chart.png","mimeType":"image/png","blob":"\#(picture())"}}"#)
+        let read = await ToolPictures.read([file], modelSees: true)
+        XCTAssertEqual(read.pictures.count, 1)
+        let other = try block(#"{"type":"resource","resource":{"uri":"file:///a.zip","mimeType":"application/zip","blob":"UEsDBA=="}}"#)
+        let unread = await ToolPictures.read([other], modelSees: true)
+        XCTAssertTrue(unread.pictures.isEmpty)
+        XCTAssertTrue(unread.text.contains("a.zip"), unread.text)
+    }
+
+    @MainActor
+    func testTimeTakenToAnswerAToolIsntTheToolsOwn() {
+        let clock = ToolClock()
+        XCTAssertNil(clock.seconds)
+        clock.start()
+        clock.leaveOut(since: Date(timeIntervalSinceNow: -60))
+        XCTAssertEqual(clock.seconds ?? -1, 0, accuracy: 0.5)
+    }
+
     func testWhatIsntAPictureIsSaidToHaveComeBack() async throws {
         let broken = await ToolPictures.read([try block(#"{"type":"image","data":"bm90IGEgcGljdHVyZQ=="}"#)], modelSees: true)
         XCTAssertTrue(broken.pictures.isEmpty)

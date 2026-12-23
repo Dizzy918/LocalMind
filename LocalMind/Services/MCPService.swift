@@ -96,6 +96,8 @@ final class MCPService {
     /// Scheduled reconnect tasks, keyed by server name. Canceled when the
     /// user disables a server or a connect attempt finally succeeds.
     private var retryTasks: [String: Task<Void, Never>] = [:]
+    /// The clocks of the tools running now, each with its server.
+    private var clocks: [UUID: (server: String, clock: ToolClock)] = [:]
     /// How many consecutive failures we've seen per server — used to pick
     /// the next backoff bucket.
     private var retryAttempts: [String: Int] = [:]
@@ -421,7 +423,7 @@ final class MCPService {
             Task { @MainActor in await self?.refreshTools() }
         }
 
-        await client.setOnQuestion { question in await MCPQuestionDesk.shared.ask(question) }
+        await client.setOnQuestion { [weak self] question in await self?.ask(question) ?? .cancel }
 
         do {
             try await client.connect()
@@ -652,6 +654,15 @@ final class MCPService {
         await refreshTools()
     }
 
+    /// Asks the person what a server's tool wants to know, off the clock of
+    /// the tools it's running.
+    private func ask(_ question: MCPQuestion) async -> MCPQuestion.Answer {
+        let asked = Date()
+        let answer = await MCPQuestionDesk.shared.ask(question)
+        for (server, clock) in clocks.values where server == question.server { clock.leaveOut(since: asked) }
+        return answer
+    }
+
     func callTool(name: String, arguments: [String: Any], clock: ToolClock? = nil) async throws -> [MCPToolContent] {
         guard let route = toolRoute[name], let client = clients[route.serverName] else {
             recordAudit(toolName: name, serverName: "—", arguments: arguments, status: .error, detail: "Server not connected")
@@ -668,6 +679,9 @@ final class MCPService {
         }
 
         clock?.start()
+        let call = UUID()
+        clocks[call] = clock.map { (route.serverName, $0) }
+        defer { clocks[call] = nil }
         do {
             let content = try await client.callTool(name: route.originalName, arguments: arguments)
             let summary = content.compactMap { $0.text }.joined(separator: " ")

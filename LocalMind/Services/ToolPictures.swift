@@ -21,7 +21,7 @@ nonisolated enum ToolPictures {
         var pictures: [Data] = []
         var lines: [String] = []
         for block in content {
-            if block.type == "image", pictures.count < maximum,
+            if block.type == "image" || block.mimeType?.hasPrefix("image/") == true, pictures.count < maximum,
                let data = block.data.flatMap({ Data(base64Encoded: $0, options: .ignoreUnknownCharacters) }),
                let picture = ModelImage.jpegData(from: data) {
                 pictures.append(picture)

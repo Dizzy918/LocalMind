@@ -65,13 +65,17 @@ struct ToolAugmentedAnswer: Sendable {
 }
 
 /// When a tool started, which is once it's allowed: the time someone took
-/// to answer the prompt was counted as the tool's own.
+/// to answer the prompt was counted as the tool's own. So was the time
+/// taken over a question the tool asked.
 @MainActor
 final class ToolClock {
     private var started: Date?
+    private var waited: Double = 0
     func start() { started = Date() }
+    /// Leaves out what someone took to answer the tool, up to now.
+    func leaveOut(since asked: Date) { waited += Date().timeIntervalSince(asked) }
     /// nil for one that never ran.
-    var seconds: Double? { started.map { Date().timeIntervalSince($0) } }
+    var seconds: Double? { started.map { max(0, Date().timeIntervalSince($0) - waited) } }
 }
  
  // MARK: - AI Backend

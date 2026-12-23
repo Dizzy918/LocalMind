@@ -282,6 +282,7 @@ nonisolated struct MCPToolContent: Decodable, Sendable {
         let uri: String?
         let mimeType: String?
         let text: String?
+        let blob: String?
     }
 
     /// Only text blocks used to be read. A tool that answered with a file's
@@ -290,12 +291,12 @@ nonisolated struct MCPToolContent: Decodable, Sendable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         type = try container.decode(String.self, forKey: .type)
-        data = try container.decodeIfPresent(String.self, forKey: .data)
         let ownType = try container.decodeIfPresent(String.self, forKey: .mimeType)
         let ownText = try container.decodeIfPresent(String.self, forKey: .text)
+        let resource = type == "resource" ? try container.decodeIfPresent(Resource.self, forKey: .resource) : nil
+        data = try container.decodeIfPresent(String.self, forKey: .data) ?? resource?.blob
         switch type {
         case "resource":
-            let resource = try container.decodeIfPresent(Resource.self, forKey: .resource)
             mimeType = ownType ?? resource?.mimeType
             text = ownText ?? resource?.text ?? resource?.uri.map {
                 "[A file that isn't text was returned: \($0)]"
