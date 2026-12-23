@@ -39,7 +39,11 @@ final class ThemeContrastTests: XCTestCase {
         ]
         let backgrounds: [(String, Color)] = [
             ("primary", Colors.backgroundPrimary), ("secondary", Colors.backgroundSecondary),
-            ("tertiary", Colors.backgroundTertiary), ("sidebar", Colors.sidebarBackground)
+            ("tertiary", Colors.backgroundTertiary), ("sidebar", Colors.sidebarBackground),
+            // macOS's own, behind the groups in the Settings window.
+            ("settings", Color(nsColor: NSColor(name: nil) { appearance in
+                NSColor(white: appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? 0.16 : 0.93, alpha: 1)
+            }))
         ]
         for name in [NSAppearance.Name.aqua, .darkAqua] {
             let appearance = try XCTUnwrap(NSAppearance(named: name))

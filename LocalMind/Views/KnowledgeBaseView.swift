@@ -599,7 +599,7 @@ struct KnowledgeBaseView: View {
                                 if let collection = document.collection {
                                     Text(collection)
                                         .lineLimit(1)
-                                        .font(.system(size: 9, weight: .medium))
+                                        .font(.system(size: 10, weight: .medium))
                                         .padding(.horizontal, 6)
                                         .padding(.vertical, 1)
                                         .background(Capsule().fill(AppTheme.Colors.accentPrimary.opacity(0.15)))
@@ -608,7 +608,7 @@ struct KnowledgeBaseView: View {
                                 if let path = document.sourcePath {
                                     Image(systemName: "folder.badge.gearshape")
                                         .accessibilityLabel("From a watched folder")
-                                        .font(.system(size: 9))
+                                        .font(.system(size: 10))
                                         .foregroundStyle(AppTheme.Colors.textTertiary)
                                         .help("Synced from a watched folder: \(path)")
                                 }

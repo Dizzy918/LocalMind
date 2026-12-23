@@ -1048,7 +1048,7 @@ private struct ToolRunChip: View {
                     .lineLimit(1)
                 if let duration {
                     Text(duration)
-                        .font(.system(size: 9, design: .monospaced))
+                        .font(.system(size: 10, design: .monospaced))
                         .foregroundStyle(AppTheme.Colors.textTertiary)
                 }
                 Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
@@ -1435,13 +1435,13 @@ struct ConversationRow: View {
                         HStack(spacing: 4) {
                             if conversation.isPinned {
                                 Image(systemName: "pin.fill")
-                                    .font(.system(size: 9))
+                                    .font(.system(size: 10))
                                     .foregroundStyle(AppTheme.Colors.accentPrimary)
                                     .rotationEffect(.degrees(45))
                             }
                             if conversation.isTemporary {
                                 Image(systemName: "hourglass")
-                                    .font(.system(size: 9))
+                                    .font(.system(size: 10))
                                     .foregroundStyle(AppTheme.Colors.textTertiary)
                                     .help("Temporary: gone when you quit LocalMind")
                             }

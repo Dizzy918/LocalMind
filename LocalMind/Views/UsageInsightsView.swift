@@ -172,13 +172,13 @@ struct UsageInsightsView: View {
     private func statTile(_ label: String, value: String, footnote: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label.uppercased())
-                .font(.system(size: 9, weight: .semibold))
+                .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(AppTheme.Colors.textTertiary)
             Text(value)
                 .font(.system(size: 18, weight: .semibold, design: .rounded))
             if let footnote {
                 Text(footnote)
-                    .font(.system(size: 9))
+                    .font(.system(size: 10))
                     .foregroundStyle(AppTheme.Colors.textTertiary)
                     .lineLimit(1)
             }

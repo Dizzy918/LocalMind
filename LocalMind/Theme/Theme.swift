@@ -47,18 +47,19 @@ enum AppTheme {
         static let accentSecondary = adaptiveColor(light: NSColor(white: 0.3, alpha: 1.0), dark: NSColor(white: 0.7, alpha: 1.0))
         static let accentGreen = adaptiveColor(light: NSColor(white: 0.15, alpha: 1.0), dark: NSColor(white: 0.85, alpha: 1.0))
         static let accentOrange = adaptiveColor(light: NSColor(white: 0.4, alpha: 1.0), dark: NSColor(white: 0.6, alpha: 1.0))
-        static let accentRed = adaptiveColor(light: NSColor(white: 0.41, alpha: 1.0), dark: NSColor(white: 0.5, alpha: 1.0))
+        static let accentRed = adaptiveColor(light: NSColor(white: 0.41, alpha: 1.0), dark: NSColor(white: 0.58, alpha: 1.0))
 
         // Text. Each reads at 4.5:1 or better on every background above
         // (ThemeContrastTests); timestamps, captions and hints were as low
-        // as 2.4:1 in light mode.
+        // as 2.4:1 in light mode. Settings' own grey, lighter than any of
+        // them in dark mode, counts too.
         static let textPrimary = adaptiveColor(light: .black, dark: .white)
         static let textSecondary = adaptiveColor(
-            light: NSColor(white: 0.33, alpha: 1.0), dark: NSColor(white: 0.62, alpha: 1.0),
+            light: NSColor(white: 0.33, alpha: 1.0), dark: NSColor(white: 0.68, alpha: 1.0),
             lightContrast: NSColor(white: 0.2, alpha: 1.0), darkContrast: NSColor(white: 0.8, alpha: 1.0)
         )
         static let textTertiary = adaptiveColor(
-            light: NSColor(white: 0.41, alpha: 1.0), dark: NSColor(white: 0.51, alpha: 1.0),
+            light: NSColor(white: 0.41, alpha: 1.0), dark: NSColor(white: 0.58, alpha: 1.0),
             lightContrast: NSColor(white: 0.28, alpha: 1.0), darkContrast: NSColor(white: 0.72, alpha: 1.0)
         )
 
@@ -104,7 +105,7 @@ enum AppTheme {
         )
         static let statusOffline = adaptiveColor(
             light: NSColor(srgbRed: 0.78, green: 0.13, blue: 0.13, alpha: 1),
-            dark: NSColor(srgbRed: 0.95, green: 0.35, blue: 0.35, alpha: 1)
+            dark: NSColor(srgbRed: 0.95, green: 0.42, blue: 0.42, alpha: 1)
         )
         static let statusWarning = adaptiveColor(
             light: NSColor(srgbRed: 0.65, green: 0.3, blue: 0, alpha: 1),
