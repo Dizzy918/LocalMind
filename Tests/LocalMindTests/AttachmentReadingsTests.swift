@@ -31,7 +31,7 @@ final class AttachmentReadingsTests: XCTestCase {
         await settle(again, after: 1)
         XCTAssertTrue(again.waiting.isEmpty)
         XCTAssertTrue(again.sendsWhenRead)
-        XCTAssertEqual(again.takeArrived().map(\.fullText), ["Buy milk."])
+        XCTAssertEqual(again.takeArrived().map(\.text), ["Buy milk."])
         XCTAssertTrue(again.takeArrived().isEmpty)
         XCTAssertTrue(AttachmentReadings.of(UUID()).waiting.isEmpty)
     }
