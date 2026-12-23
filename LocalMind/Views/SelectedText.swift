@@ -14,7 +14,9 @@ import SwiftUI
 enum SelectedText {
     /// What's selected in text that is only read; nil for nothing, and for
     /// the message box.
-    static func current(in window: NSWindow? = NSApp.keyWindow) -> String? {
+    static func current() -> String? { current(in: NSApp.keyWindow) }
+
+    static func current(in window: NSWindow?) -> String? {
         guard let view = window?.firstResponder as? NSTextView, !view.isEditable else { return nil }
         let range = view.selectedRange()
         guard range.length > 0, NSMaxRange(range) <= (view.string as NSString).length else { return nil }
