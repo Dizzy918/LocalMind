@@ -147,6 +147,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Voice Mode answers sooner and as you would in a conversation: a thinking model no longer thinks first, unless the chat is set to, and answers are short instead of lists and tables read out loud.
 - Naming a chat, summaries and other short background answers no longer wait for a thinking model to think in LM Studio either.
 - Find in a chat stops at every paragraph, list or table with the words, and marks the one it’s on. It went from message to message, past everything but the first in a long answer.
 - The time shown for a tool leaves out how long you took to answer its question, and a picture a tool sends as a file is shown like any other.

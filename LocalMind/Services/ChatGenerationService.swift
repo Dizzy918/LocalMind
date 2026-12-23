@@ -147,6 +147,8 @@ final class ChatGenerationService {
     /// Chats whose answer goes to whoever asked (a shortcut, the quick
     /// panel): nothing to announce.
     @ObservationIgnored private var quietConversations: Set<UUID> = []
+    /// Chats whose answer now is one of a talk in Voice Mode.
+    @ObservationIgnored private var spokenConversations: Set<UUID> = []
 
     private let dataStore: DataStore
     private let aiManager: AIServiceManager
@@ -292,14 +294,21 @@ final class ChatGenerationService {
     ///   instructions of its own keeps those.
     /// - Parameter quietly: whoever asked shows or takes the answer itself,
     ///   so there's no notification and no unread dot.
+    /// - Parameter aloud: the answer is one of a talk in Voice Mode.
     func start(
         conversationID: UUID,
         oneShotModel: String? = nil,
         carryVariants: [AnswerVersion]? = nil,
         assistant: String? = nil,
-        quietly: Bool = false
+        quietly: Bool = false,
+        aloud: Bool = false
     ) {
         guard !isStreaming(conversationID) else { return }
+        if aloud {
+            spokenConversations.insert(conversationID)
+        } else {
+            spokenConversations.remove(conversationID)
+        }
         if quietly {
             quietConversations.insert(conversationID)
         } else {
@@ -721,6 +730,15 @@ final class ChatGenerationService {
         var sources: [MessageSource]
         /// Earlier messages that didn't fit the context window.
         var excludedCount: Int
+
+        /// For a talk in Voice Mode. A model that thinks first left a long
+        /// silence, and lists and tables were read out piece by piece.
+        /// `asIs`: the chat has a setting of its own for thinking.
+        mutating func answerAloud(thinkingAsIs asIs: Bool) {
+            if !asIs { parameters.thinksFirst = false }
+            systemPrompt += "\n\nThe user is talking with you by voice, and your answer is read aloud. "
+                + "Answer as in a conversation, in a few short sentences, without lists, tables, headings or code unless asked for them."
+        }
     }
 
     /// Puts together what the next answer in `conversation` is asked with:
@@ -933,6 +951,9 @@ final class ChatGenerationService {
             request.messages = Self.withoutEarlierPictures(request.messages)
         }
         request.messages = Self.takingTurns(request.messages)
+        if spokenConversations.contains(conversationID) {
+            request.answerAloud(thinkingAsIs: conversation.thinksFirstOverride != nil)
+        }
         let retrievedSources = request.sources
 
         live[conversationID]?.details.modelUsed = effectiveModel ?? aiManager.defaultModelLabel(for: service.backend)

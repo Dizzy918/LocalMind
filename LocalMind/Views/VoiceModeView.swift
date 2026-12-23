@@ -266,7 +266,7 @@ struct VoiceModeView: View {
         phase = .thinking
         statusText = "Answering…"
         voiceManager.startFollowing()
-        generationService.start(conversationID: conversation.id)
+        generationService.start(conversationID: conversation.id, aloud: true)
     }
 
     private func advancePhaseManually() {

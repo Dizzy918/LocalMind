@@ -755,6 +755,14 @@ final class ChatGenerationServiceTests: XCTestCase {
         let kept = try JSONDecoder().decode(Conversation.self, from: JSONEncoder().encode(hurried))
         let quick = await generationService.prepare(kept, agent: agent, backend: .ollama)
         XCTAssertEqual(quick?.parameters.thinksFirst, false)
+        var spoken = request
+        spoken.answerAloud(thinkingAsIs: false)
+        XCTAssertEqual(spoken.parameters.thinksFirst, false, "a talk doesn't wait for it")
+        XCTAssertTrue(spoken.systemPrompt.hasPrefix(request.systemPrompt))
+        XCTAssertTrue(spoken.systemPrompt.contains("read aloud"))
+        spoken = request
+        spoken.answerAloud(thinkingAsIs: true)
+        XCTAssertNil(spoken.parameters.thinksFirst)
         let served = await generationService.prepare(conversation, agent: agent, backend: .openAICompatible, serverWindow: 32_768)
         XCTAssertEqual(served?.parameters.contextLength, 32_768, "what the server loaded it with, not the app's setting")
         let apple = await generationService.prepare(conversation, agent: agent, backend: .appleFoundationModels)
