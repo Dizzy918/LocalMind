@@ -27,23 +27,29 @@ final class DocumentImport {
     /// files dropped by mistake had to run to its end. Asked, not cancelled,
     /// or that last file would be indexed only in part.
     private(set) var isStopping = false
-    /// The project whose files are being added now, for its row.
-    private(set) var projectID: UUID?
-    /// What went wrong with a project's files, said over the main window:
-    /// they weren't added from the sheet that shows `problem`.
-    var projectProblem: String?
+    /// The project or agent whose files are being added now, for its row.
+    private(set) var ownerID: UUID?
+    /// What went wrong with its files. They weren't added from the sheet
+    /// that shows `problem`.
+    var ownerProblem: (id: UUID, name: String, text: String)?
     @ObservationIgnored private var readingFile: Task<String?, Never>?
 
     /// Files picked together, and where they go.
     private struct Batch {
         let urls: [URL]
         var collection: String?
-        var projectID: UUID?
+        var owner: (any FilesOwner)?
         /// Called as each file is in.
         var onAdded: (() -> Void)?
     }
 
     @ObservationIgnored private var waiting: [Batch] = []
+
+    /// "3 of 12" while files are being added for this project or agent.
+    func label(forOwner id: UUID) -> String? {
+        guard ownerID == id, let progress else { return nil }
+        return progress.of > 1 ? "\(progress.file) of \(progress.of)" : "Adding…"
+    }
 
     var isRunning: Bool { progress != nil || isFetchingWebPage }
 
@@ -83,27 +89,23 @@ final class DocumentImport {
         await add(Batch(urls: urls), to: store)
     }
 
-    /// Adds files for a project's chats to answer from: they go into a
-    /// collection of its own, which the project keeps to from the first file
-    /// on. That took finding Your Documents, making a collection there, moving
-    /// each file into it, and then picking it in the project.
-    func add(_ urls: [URL], to store: KnowledgeBaseStore, for project: Project, in dataStore: DataStore) async {
-        let collection = Self.collection(for: project, existing: store.collections)
-        await add(Batch(urls: urls, collection: collection, projectID: project.id) {
-            guard var current = dataStore.project(withID: project.id),
-                  current.knowledgeCollections?.contains(collection) != true else { return }
-            current.knowledgeCollections = (current.knowledgeCollections ?? []) + [collection]
-            dataStore.saveProject(current)
+    /// Adds files for a project or an agent to answer from: they go into a
+    /// collection of its own, which it keeps to from the first file on. That took finding Your Documents, making a collection there, moving
+    /// each file into it, and then picking it in the editor.
+    func add(_ urls: [URL], to store: KnowledgeBaseStore, for owner: any FilesOwner, in dataStore: DataStore) async {
+        let collection = Self.collection(for: owner, existing: store.collections)
+        await add(Batch(urls: urls, collection: collection, owner: owner) {
+            dataStore.keep(collection, forOwner: owner.id)
         }, to: store)
     }
 
-    /// Where a project's files go: with those it has, or in a new collection
+    /// Where its files go: with those it has, or in a new collection
     /// named after it. Not into another's that happens to have its name.
-    nonisolated static func collection(for project: Project, existing: [String]) -> String {
-        let own = (project.knowledgeCollections ?? []).filter(existing.contains)
+    nonisolated static func collection(for owner: any FilesOwner, existing: [String]) -> String {
+        let own = (owner.knowledgeCollections ?? []).filter(existing.contains)
         if own.count == 1 { return own[0] }
-        let names = [project.name, "\(project.name) files"] + (2...99).map { "\(project.name) files \($0)" }
-        return names.first { own.contains($0) || !existing.contains($0) } ?? project.name
+        let names = [owner.name, "\(owner.name) files"] + (2...99).map { "\(owner.name) files \($0)" }
+        return names.first { own.contains($0) || !existing.contains($0) } ?? owner.name
     }
 
     private func add(_ batch: Batch, to store: KnowledgeBaseStore) async {
@@ -117,18 +119,18 @@ final class DocumentImport {
             progress = nil
             fileProgress = nil
             readingFile = nil
-            projectID = nil
+            ownerID = nil
         }
         var problems: [String] = []
         while !waiting.isEmpty {
             let next = waiting.removeFirst()
             isStopping = false
             progress = (0, 0)
-            projectID = next.projectID
+            ownerID = next.owner?.id
             guard let found = await addFiles(of: next, to: store) else { continue }
             problems.append(found)
             problem = problems.joined(separator: "\n")
-            if next.projectID != nil { projectProblem = found }
+            if let owner = next.owner { ownerProblem = (owner.id, owner.name, found) }
         }
     }
 
@@ -172,9 +174,9 @@ final class DocumentImport {
                 continue
             }
             batch.onAdded?()
-            // A project's chats use its files whatever the switch says; the
-            // other chats needn't start to.
-            if batch.projectID == nil { Self.useDocumentsInChats() }
+            // A project or agent uses its files whatever the switch says;
+            // the other chats needn't start to.
+            if batch.owner == nil { Self.useDocumentsInChats() }
         }
         var problems: [String] = []
         if wordlessPictures > 0 {

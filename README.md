@@ -311,6 +311,7 @@ LocalMind/
     ├── AgentTeamView.swift     # Parallel agents, debate rounds, moderator, synthesis
     ├── AgentSettingsView.swift # Create/edit/manage agents + pipelines
     ├── ProjectEditorView.swift # Project workspace editor
+    ├── FilesToAdd.swift       # Files for a project or agent, in its editor
     ├── PipelineViews.swift     # Pipeline editor + runner
     ├── AutomationsSettingsView.swift # Scheduled-run editor
     ├── ModelManagerView.swift  # In-app model pull/delete/browse

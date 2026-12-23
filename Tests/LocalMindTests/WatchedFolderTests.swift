@@ -155,8 +155,8 @@ final class WatchedFolderTests: XCTestCase {
         let saved = try XCTUnwrap(chats.project(withID: thesis.id))
         XCTAssertEqual(saved.knowledgeCollections, ["Recipes files"])
         XCTAssertEqual(store.documents.first { $0.name == "bread.txt" }?.collection, "Recipes files")
-        XCTAssertTrue(store.imports.projectProblem?.contains("empty.txt") == true)
-        XCTAssertNil(store.imports.projectID)
+        XCTAssertTrue(store.imports.ownerProblem?.text.contains("empty.txt") == true)
+        XCTAssertNil(store.imports.ownerID)
 
         // More go to the same place, and a second project has its own copy.
         try write("rye.txt", "Rye needs a sour starter.")
@@ -167,6 +167,12 @@ final class WatchedFolderTests: XCTestCase {
         await store.imports.add([files[0]], to: store, for: second, in: chats)
         XCTAssertEqual(store.documentCount(inCollection: "Recipes files"), 2)
         XCTAssertEqual(store.documentCount(inCollection: "Baking"), 1)
+
+        let agent = Agent(name: "Baker", systemPrompt: "You bake.")
+        chats.saveAgent(agent)
+        await store.imports.add([files[0]], to: store, for: agent, in: chats)
+        XCTAssertEqual(chats.agent(withID: agent.id)?.knowledgeCollections, ["Baker"])
+        XCTAssertEqual(chats.agent(withID: agent.id)?.useKnowledgeBase, true)
     }
 
     func testFilesPickedDuringAnImportComeNext() async throws {

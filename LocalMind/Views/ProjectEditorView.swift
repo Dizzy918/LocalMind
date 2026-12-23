@@ -89,7 +89,11 @@ struct ProjectEditorView: View {
                         )
                 }
 
-                filesRow
+                FilesToAdd(
+                    title: "Files its chats answer from",
+                    none: "None yet. With files of its own, a project's chats keep to those.",
+                    owner: existing, files: $newFiles
+                )
 
                 let collections = KnowledgeBaseStore.shared.collections
                 if !collections.isEmpty {
@@ -109,69 +113,9 @@ struct ProjectEditorView: View {
         }
         .padding(AppTheme.Spacing.xl)
         .frame(width: 480)
-        .dropDestination(for: URL.self) { urls, _ in
-            let files = urls.filter(\.isFileURL)
-            guard store.isAvailable, !files.isEmpty else { return false }
-            addFiles(files)
-            return true
-        }
+        .takesDroppedFiles($newFiles)
         // Typing the name used to go into the emoji field, the first one.
         .onAppear { isNameFocused = true }
-    }
-
-    private var store: KnowledgeBaseStore { .shared }
-
-    private var filesRow: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text("Files its chats answer from")
-                    .font(AppTheme.Typography.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button("Add Files…") { addFiles(KnowledgeBaseView.pickedFiles(title: "Add files to the project")) }
-                    .controlSize(.small)
-                    .disabled(!store.isAvailable)
-                    .help("Pick files or a folder, or drop them here")
-            }
-            if newFiles.isEmpty {
-                Text(filesSummary)
-                    .font(AppTheme.Typography.captionSecondary)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else {
-                ForEach(newFiles.prefix(4), id: \.self) { url in
-                    HStack(spacing: AppTheme.Spacing.sm) {
-                        Image(systemName: url.hasDirectoryPath ? "folder" : "doc.text")
-                            .accessibilityHidden(true)
-                        Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle)
-                        Button {
-                            newFiles.removeAll { $0 == url }
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                        }
-                        .buttonStyle(.roomy)
-                        .foregroundStyle(.secondary)
-                        .accessibilityLabel("Leave out \(url.lastPathComponent)")
-                    }
-                    .font(AppTheme.Typography.caption)
-                }
-                Text(newFiles.count > 4 ? "and \(newFiles.count - 4) more. Added when you save." : "Added when you save.")
-                    .font(AppTheme.Typography.captionSecondary)
-                    .foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    /// What the project's chats answer from as it is.
-    private var filesSummary: String {
-        let own = Set(existing?.knowledgeCollections ?? []).intersection(store.collections)
-        guard !own.isEmpty else { return "None yet. With files of its own, a project's chats keep to those." }
-        let count = own.reduce(0) { $0 + store.documentCount(inCollection: $1) }
-        return "\(KnowledgeBaseView.count(count, "document")) in \(own.sorted().formatted(.list(type: .and)))"
-    }
-
-    private func addFiles(_ urls: [URL]) {
-        newFiles += urls.filter { !newFiles.contains($0) }
     }
 
     private func save() {
@@ -198,8 +142,8 @@ struct ProjectEditorView: View {
         }
         onSave(project)
         if !newFiles.isEmpty {
-            Task { [newFiles, dataStore, store] in
-                await store.imports.add(newFiles, to: store, for: project, in: dataStore)
+            Task { [newFiles, dataStore] in
+                await KnowledgeBaseStore.shared.imports.add(newFiles, to: .shared, for: project, in: dataStore)
             }
         }
     }

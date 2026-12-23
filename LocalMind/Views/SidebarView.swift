@@ -558,27 +558,13 @@ struct SidebarView: View {
 
             if !dataStore.projectsForActiveProfile.isEmpty {
                 Divider().overlay(AppTheme.Colors.divider)
-                    .alert("Some files weren't added to the project", isPresented: Binding(
-                        get: { KnowledgeBaseStore.shared.imports.projectProblem != nil },
-                        set: { if !$0 { KnowledgeBaseStore.shared.imports.projectProblem = nil } }
-                    )) {
-                        Button("OK") {}
-                    } message: {
-                        Text(KnowledgeBaseStore.shared.imports.projectProblem ?? "")
-                    }
+                    .saysWhichFilesFailed { dataStore.project(withID: $0) != nil }
             }
         }
     }
 
     private func chatCountLabel(_ count: Int) -> String {
         count == 1 ? "1 chat" : "\(count) chats"
-    }
-
-    /// "3 of 12" while a project's files are being added.
-    private func addingLabel(for project: Project) -> String? {
-        let imports = KnowledgeBaseStore.shared.imports
-        guard imports.projectID == project.id, let progress = imports.progress else { return nil }
-        return progress.of > 1 ? "\(progress.file) of \(progress.of)" : "Adding…"
     }
 
     private func addFiles(to project: Project) {
@@ -607,7 +593,7 @@ struct SidebarView: View {
                         .lineLimit(1)
                     Spacer()
                     let count = dataStore.conversationCount(inProject: project.id)
-                    if let adding = addingLabel(for: project) {
+                    if let adding = KnowledgeBaseStore.shared.imports.label(forOwner: project.id) {
                         ProgressView().controlSize(.mini)
                         Text(adding)
                             .font(AppTheme.Typography.captionSecondary)
@@ -661,7 +647,7 @@ struct SidebarView: View {
                 Label("Add Files…", systemImage: "doc.badge.plus")
             }
             .disabled(!KnowledgeBaseStore.shared.isAvailable)
-            if KnowledgeBaseStore.shared.imports.projectID == project.id {
+            if KnowledgeBaseStore.shared.imports.ownerID == project.id {
                 Button("Stop Adding Files") { KnowledgeBaseStore.shared.imports.stop() }
             }
             Divider()

@@ -109,14 +109,15 @@ struct AgentSettingsView: View {
         .padding(AppTheme.Spacing.xl)
         // Anchor to the top — see the note in CustomToolSettingsView.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .saysWhichFilesFailed { dataStore.agent(withID: $0) != nil }
         .sheet(isPresented: $isCreating) {
             AgentEditorView(
                 agent: nil,
                 aiManager: aiManager,
                 mcpToolNames: aiManager.getAvailableTools().map(\.name),
                 otherAgentNames: dataStore.agents.map(\.name),
-                onSave: { agent in
-                    dataStore.saveAgent(agent)
+                onSave: { agent, files in
+                    save(agent, adding: files)
                     isCreating = false
                 },
                 onCancel: { isCreating = false }
@@ -128,8 +129,8 @@ struct AgentSettingsView: View {
                 aiManager: aiManager,
                 mcpToolNames: aiManager.getAvailableTools().map(\.name),
                 otherAgentNames: dataStore.agents.filter { $0.id != agent.id }.map(\.name),
-                onSave: { updated in
-                    dataStore.saveAgent(updated)
+                onSave: { updated, files in
+                    save(updated, adding: files)
                     editingAgent = nil
                 },
                 onCancel: { editingAgent = nil }
@@ -275,6 +276,20 @@ struct AgentSettingsView: View {
         }.joined(separator: " → ")
     }
 
+    private func save(_ edited: Agent, adding files: [URL]) {
+        var agent = edited
+        // Files still being added since the editor opened gave it their
+        // collection, which the edit doesn't know of.
+        let before = editingAgent?.knowledgeCollections ?? []
+        let arrived = (dataStore.agent(withID: agent.id)?.knowledgeCollections ?? []).filter { !before.contains($0) }
+        if !arrived.isEmpty { agent.knowledgeCollections = Set((agent.knowledgeCollections ?? []) + arrived).sorted() }
+        dataStore.saveAgent(agent)
+        guard !files.isEmpty else { return }
+        Task { [agent, dataStore] in
+            await KnowledgeBaseStore.shared.imports.add(files, to: .shared, for: agent, in: dataStore)
+        }
+    }
+
     private func agentRow(_ agent: Agent) -> some View {
         HStack(spacing: AppTheme.Spacing.md) {
             Text(agent.emoji)
@@ -322,6 +337,14 @@ struct AgentSettingsView: View {
             }
 
             Spacer()
+
+            if let adding = KnowledgeBaseStore.shared.imports.label(forOwner: agent.id) {
+                ProgressView().controlSize(.mini)
+                Text(adding)
+                    .font(AppTheme.Typography.captionSecondary)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
 
             Button("Edit") { editingAgent = agent }
                 .buttonStyle(.plain)
@@ -456,7 +479,8 @@ struct AgentEditorView: View {
     let mcpToolNames: [String]
     /// The other agents' names, to warn about a duplicate.
     var otherAgentNames: [String] = []
-    let onSave: (Agent) -> Void
+    /// The agent, and files to add for it.
+    let onSave: (Agent, [URL]) -> Void
     let onCancel: () -> Void
 
     private let existing: Agent?
@@ -477,6 +501,8 @@ struct AgentEditorView: View {
     @State private var useKnowledgeBase: Bool
     @State private var restrictCollections: Bool
     @State private var selectedCollections: Set<String>
+    /// Files picked here, added once the agent is saved.
+    @State private var newFiles: [URL] = []
 
     /// Models offered by the picked backend, loaded live when it changes.
     @State private var backendModels: [String] = []
@@ -488,7 +514,7 @@ struct AgentEditorView: View {
         aiManager: AIServiceManager,
         mcpToolNames: [String],
         otherAgentNames: [String] = [],
-        onSave: @escaping (Agent) -> Void,
+        onSave: @escaping (Agent, [URL]) -> Void,
         onCancel: @escaping () -> Void
     ) {
         self.existing = agent
@@ -634,11 +660,17 @@ struct AgentEditorView: View {
                         }
                     }
 
-                    Toggle("Use knowledge base (chat with your documents)", isOn: $useKnowledgeBase)
+                    Toggle("Answer from your documents", isOn: $useKnowledgeBase)
                     if useKnowledgeBase {
+                        FilesToAdd(
+                            title: "Files of its own",
+                            none: "None yet. With files of its own, the agent keeps to those.",
+                            owner: existing, files: $newFiles
+                        )
+                        .padding(.leading, AppTheme.Spacing.lg)
                         let collections = KnowledgeBaseStore.shared.collections
                         if !collections.isEmpty {
-                            Toggle("Limit to specific collections", isOn: $restrictCollections)
+                            Toggle("Keep to some of your collections", isOn: $restrictCollections)
                                 .padding(.leading, AppTheme.Spacing.lg)
                             if restrictCollections {
                                 CollectionChoice(collections: collections, selected: $selectedCollections)
@@ -659,6 +691,7 @@ struct AgentEditorView: View {
         .padding(AppTheme.Spacing.xl)
         // Low enough for a small screen, where Save was behind the Dock.
         .frame(width: 540, height: 540)
+        .takesDroppedFiles($newFiles) { useKnowledgeBase = true }
         // Typing the name used to go into the emoji field, the first one.
         .onAppear { isNameFocused = true }
         .task(id: backend) {
@@ -712,6 +745,6 @@ struct AgentEditorView: View {
         let collections = selectedCollections.intersection(KnowledgeBaseStore.shared.collections).sorted()
         agent.knowledgeCollections = (useKnowledgeBase && restrictCollections && !collections.isEmpty) ? collections : nil
         agent.updatedAt = Date()
-        onSave(agent)
+        onSave(agent, useKnowledgeBase ? newFiles : [])
     }
 }

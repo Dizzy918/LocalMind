@@ -1349,6 +1349,22 @@ final class DataStore {
         saveConversation(moved)
     }
 
+    /// Has a project or an agent answer from `collection`, which holds the
+    /// files just added for it.
+    func keep(_ collection: String, forOwner id: UUID) {
+        func adding(_ own: [String]?) -> [String]? {
+            own?.contains(collection) == true ? nil : (own ?? []) + [collection]
+        }
+        if var project = project(withID: id), let collections = adding(project.knowledgeCollections) {
+            project.knowledgeCollections = collections
+            saveProject(project)
+        } else if var agent = agent(withID: id), let collections = adding(agent.knowledgeCollections) {
+            agent.knowledgeCollections = collections
+            agent.useKnowledgeBase = true
+            saveAgent(agent)
+        }
+    }
+
     func project(withID id: UUID?) -> Project? {
         guard let id else { return nil }
         return projects.first { $0.id == id }

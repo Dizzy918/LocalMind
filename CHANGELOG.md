@@ -9,6 +9,7 @@ Notable changes to LocalMind. Dates are release dates.
 
 ### Added
 - Projects have files: add them while making a project, or right-click it → **Add Files…**, and its chats answer from those.
+- Agents have files too: switch on **Answer from your documents** in an agent and add the ones it should know.
 - A file you added to your documents is read again when you change it, so answers don’t draw on an old version.
 - Three pipelines to start with: Draft and Review, Summarize for Someone Busy, and Write and Check Code.
 - Agent teams and pipelines take files, folders, web links and pictures, and open with what’s in the message box.
