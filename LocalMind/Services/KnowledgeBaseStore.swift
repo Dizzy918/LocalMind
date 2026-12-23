@@ -1168,6 +1168,8 @@ final class KnowledgeBaseStore {
     static let shared = KnowledgeBaseStore()
 
     private(set) var documents: [KnowledgeDocument] = []
+    /// What's being added from the sheet.
+    let imports = DocumentImport()
     /// True while a document is being chunked + embedded.
     var isIndexing: Bool { indexingJobs > 0 }
     /// Imports and rebuilds overlap (a watched folder can import during a
@@ -1410,6 +1412,13 @@ final class KnowledgeBaseStore {
         removeDocument(document)
     }
 
+    /// Several at once, saved once.
+    func deleteDocuments(_ removed: [KnowledgeDocument]) {
+        let doomed = Set(removed.map(\.id))
+        excludeFromSync(removed)
+        if removeDocuments(where: { doomed.contains($0.id) }) { save() }
+    }
+
     private func excludeFromSync(_ removed: [KnowledgeDocument]) {
         for document in removed {
             guard let path = document.sourcePath,
@@ -1478,9 +1487,16 @@ final class KnowledgeBaseStore {
 
     /// Moves a document into a collection (nil = uncategorised).
     func setCollection(_ collection: String?, for document: KnowledgeDocument) {
-        guard let index = documents.firstIndex(where: { $0.id == document.id }) else { return }
+        setCollection(collection, for: [document])
+    }
+
+    func setCollection(_ collection: String?, for moved: [KnowledgeDocument]) {
+        let ids = Set(moved.map(\.id))
         let trimmed = collection?.trimmingCharacters(in: .whitespacesAndNewlines)
-        documents[index].collection = (trimmed?.isEmpty ?? true) ? nil : trimmed
+        let name = (trimmed?.isEmpty ?? true) ? nil : trimmed
+        for index in documents.indices where ids.contains(documents[index].id) {
+            documents[index].collection = name
+        }
         save()
     }
 
@@ -1523,11 +1539,8 @@ final class KnowledgeBaseStore {
     func dissolveCollection(_ name: String, deletingDocuments: Bool) {
         if deletingDocuments {
             let removed = documents.filter { $0.collection == name }
-            let doomed = Set(removed.map(\.id))
-            guard !doomed.isEmpty else { return }
-            excludeFromSync(removed)
-            chunks.removeAll { doomed.contains($0.documentID) }
-            documents.removeAll { doomed.contains($0.id) }
+            deleteDocuments(removed)
+            return
         } else {
             for index in documents.indices where documents[index].collection == name {
                 documents[index].collection = nil

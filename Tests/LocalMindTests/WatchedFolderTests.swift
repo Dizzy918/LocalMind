@@ -96,6 +96,32 @@ final class WatchedFolderTests: XCTestCase {
         XCTAssertEqual(names, ["bread.txt"])
     }
 
+    /// The sheet can be closed meanwhile: what was read, and what wasn't, is
+    /// the store's to say.
+    func testAddingAFolderSaysWhatCouldntBeRead() async throws {
+        let wasOn = UserDefaults.standard.object(forKey: "useKnowledgeBase")
+        defer { UserDefaults.standard.set(wasOn, forKey: "useKnowledgeBase") }
+        try write("bread.txt", "Knead the dough for ten minutes.")
+        try write("empty.txt", "  ")
+        try write("icon.png", "not much of a picture")
+        await store.imports.add([folder], to: store)
+        XCTAssertEqual(names, ["Recipes/bread.txt"])
+        XCTAssertEqual(store.imports.problem, "Left out 1 picture with no words in it.\nCouldn't index 1 file: Recipes/empty.txt")
+        XCTAssertFalse(store.imports.isRunning)
+        XCTAssertTrue(UserDefaults.standard.bool(forKey: "useKnowledgeBase"))
+    }
+
+    func testSeveralDocumentsMoveAndGoTogether() async throws {
+        for name in ["One", "Two", "Three"] { await store.addDocument(name: name, text: "About \(name).") }
+        let two = store.documents.filter { $0.name != "Three" }
+        store.setCollection(" Numbers ", for: two)
+        XCTAssertEqual(store.documentCount(inCollection: "Numbers"), 2)
+        store.deleteDocuments(two)
+        XCTAssertEqual(names, ["Three"])
+        let hits = await store.retrieve("About One")
+        XCTAssertFalse(hits.contains { $0.documentName == "One" })
+    }
+
     func testSearchingACollectionLeavesTheRestOut() async throws {
         try write("bread.txt", "Knead the sourdough for ten minutes.")
         await store.addWatchedFolder(folder)

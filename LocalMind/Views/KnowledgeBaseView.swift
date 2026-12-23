@@ -22,27 +22,15 @@ struct KnowledgeBaseView: View {
 
     @AppStorage("useKnowledgeBase") private var useKnowledgeBase = false
     @AppStorage("embeddingProvider") private var embeddingProvider = "apple"
-    @State private var importError: String?
+    private var imports: DocumentImport { store.imports }
     @State private var isAskingForWebPage = false
     @State private var webPageAddress = ""
-    @State private var isFetchingWebPage = false
-    /// Which file of an import is being read, for the button that started
-    /// it. Reading a long scan takes minutes before any indexing begins, and
-    /// nothing showed that anything was happening.
-    @State private var importProgress: (file: Int, of: Int)?
-    /// How much of a long scan or recording is read.
-    @State private var fileProgress: Double?
-    @State private var readingFile: Task<String?, Never>?
-    /// The import ends after the file being added: a folder of thousands of
-    /// files dropped by mistake had to run to its end. Asked, not cancelled,
-    /// or that last file would be indexed only in part.
-    @State private var isStoppingImport = false
     @State private var isDropTargeted = false
     /// Outcome of the last rebuild, shown inline so a partial result is stated
     /// rather than looking like a clean success.
     @State private var rebuildSummary: String?
-    // "New collection…" prompt state: which document it's for + the name field.
-    @State private var collectionPromptDocument: KnowledgeDocument?
+    // "New collection…" prompt state: which documents it's for + the name field.
+    @State private var collectionPromptDocuments: [KnowledgeDocument] = []
     @State private var newCollectionName = ""
     @State private var documentFilter = ""
     /// The collection being renamed, and the name typed for it.
@@ -53,6 +41,8 @@ struct KnowledgeBaseView: View {
     /// A document waiting on "Remove?": its text and embeddings go, and
     /// bringing it back means adding and indexing it again.
     @State private var documentPendingDeletion: KnowledgeDocument?
+    /// The documents a filter found, waiting on the same.
+    @State private var documentsPendingDeletion: [KnowledgeDocument] = []
     @State private var documentOnShow: KnowledgeDocument?
     /// A watched folder waiting on "Stop watching?": all it added goes. One
     /// click on its ✕ used to take out every document in it.
@@ -90,8 +80,8 @@ struct KnowledgeBaseView: View {
                 documentList
             }
 
-            if let importError {
-                Label(importError, systemImage: "exclamationmark.triangle")
+            if let problem = imports.problem {
+                Label(problem, systemImage: "exclamationmark.triangle")
                     .font(AppTheme.Typography.captionSecondary)
                     .foregroundStyle(AppTheme.Colors.statusOffline)
             }
@@ -116,16 +106,14 @@ struct KnowledgeBaseView: View {
             Text("LocalMind downloads the page once and keeps only its text, on this Mac. Paste several addresses to add them all.")
         }
         .alert("New Collection", isPresented: Binding(
-            get: { collectionPromptDocument != nil },
-            set: { if !$0 { collectionPromptDocument = nil } }
+            get: { !collectionPromptDocuments.isEmpty },
+            set: { if !$0 { collectionPromptDocuments = [] } }
         )) {
             TextField("Collection name", text: $newCollectionName)
-            Button("Cancel", role: .cancel) { collectionPromptDocument = nil }
+            Button("Cancel", role: .cancel) { collectionPromptDocuments = [] }
             Button("Create") {
-                if let document = collectionPromptDocument {
-                    store.setCollection(newCollectionName, for: document)
-                }
-                collectionPromptDocument = nil
+                store.setCollection(newCollectionName, for: collectionPromptDocuments)
+                collectionPromptDocuments = []
             }
         } message: {
             Text("Group documents so agents can retrieve from just this set.")
@@ -323,7 +311,11 @@ struct KnowledgeBaseView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
-            Button("Done", action: onClose)
+            Button("Done") {
+                // Read, so it isn't there again next time.
+                if !imports.isRunning { imports.problem = nil }
+                onClose()
+            }
                 .keyboardShortcut(.cancelAction)
         }
     }
@@ -336,7 +328,7 @@ struct KnowledgeBaseView: View {
                         .font(AppTheme.Typography.body)
                     Text(store.isEmpty
                          ? "Add a document to enable this."
-                         : "\(Self.count(store.documents.count, "document")) · \(Self.count(store.totalChunks, "chunk")) indexed")
+                         : "\(Self.count(store.documents.count, "document")) · \(Self.count(store.totalChunks, "passage"))")
                         .font(AppTheme.Typography.captionSecondary)
                         .foregroundStyle(.secondary)
                 }
@@ -361,12 +353,12 @@ struct KnowledgeBaseView: View {
                     Label("Web Page…", systemImage: "globe")
                 }
             } label: {
-                if isFetchingWebPage {
+                if imports.isFetchingWebPage {
                     HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Downloading…") }
-                } else if let importProgress {
+                } else if let progress = imports.progress {
                     HStack(spacing: 6) {
                         ProgressView().controlSize(.small)
-                        Text(importLabel(importProgress))
+                        Text(importLabel(progress))
                             .monospacedDigit()
                     }
                 } else if let rebuilding = store.rebuildProgress {
@@ -383,15 +375,12 @@ struct KnowledgeBaseView: View {
             }
             .fixedSize()
             .help("Add files, a folder or a web page")
-            .disabled(store.isIndexing || isFetchingWebPage || importProgress != nil || !store.isAvailable)
+            .disabled(store.isIndexing || imports.isFetchingWebPage || imports.progress != nil || !store.isAvailable)
 
-            if importProgress != nil {
-                Button("Stop") {
-                    isStoppingImport = true
-                    readingFile?.cancel()
-                }
+            if imports.progress != nil {
+                Button("Stop") { imports.stop() }
                     .controlSize(.small)
-                    .disabled(isStoppingImport)
+                    .disabled(imports.isStopping)
                     .help("Stop adding files; the ones already in stay")
             }
         }
@@ -400,7 +389,7 @@ struct KnowledgeBaseView: View {
     private func importLabel(_ progress: (file: Int, of: Int)) -> String {
         guard progress.of > 0 else { return "Looking…" }
         let label = progress.of == 1 ? "Adding…" : "Adding \(progress.file) of \(progress.of)…"
-        guard let fileProgress else { return label }
+        guard let fileProgress = imports.fileProgress else { return label }
         return label + " " + fileProgress.formatted(.percent.precision(.fractionLength(0)))
     }
 
@@ -559,6 +548,8 @@ struct KnowledgeBaseView: View {
                         .textFieldStyle(.plain)
                         .font(.system(size: 12))
                     if !documentFilter.isEmpty {
+                        let found = visibleDocuments
+                        if found.count > 1 { foundMenu(found) }
                         Button {
                             documentFilter = ""
                         } label: {
@@ -586,31 +577,64 @@ struct KnowledgeBaseView: View {
         }
     }
 
+    private func collectionMenu(for documents: [KnowledgeDocument]) -> some View {
+        Menu("Move to collection") {
+            ForEach(store.collections, id: \.self) { collection in
+                Button(collection) { store.setCollection(collection, for: documents) }
+            }
+            if !store.collections.isEmpty { Divider() }
+            Button("New collection…") {
+                newCollectionName = ""
+                collectionPromptDocuments = documents
+            }
+            if documents.contains(where: { $0.collection != nil }) {
+                Divider()
+                Button("Remove from collection") { store.setCollection(nil, for: documents) }
+            }
+        }
+    }
+
+    /// For every document the filter found: twenty reports went into a
+    /// collection, or out, one at a time.
+    private func foundMenu(_ found: [KnowledgeDocument]) -> some View {
+        Menu("All \(found.count) found") {
+            collectionMenu(for: found)
+            Divider()
+            Button("Remove \(found.count) Documents…", role: .destructive) { documentsPendingDeletion = found }
+                .disabled(store.isIndexing)
+        }
+        .menuStyle(.borderlessButton)
+        .font(.system(size: 12))
+        .fixedSize()
+        .help("Move or remove the documents the filter found")
+        .confirmationDialog(
+            "Remove \(documentsPendingDeletion.count) documents from the knowledge base?",
+            isPresented: Binding(
+                get: { !documentsPendingDeletion.isEmpty },
+                set: { if !$0 { documentsPendingDeletion = [] } }
+            ),
+            titleVisibility: .visible,
+            presenting: documentsPendingDeletion
+        ) { documents in
+            Button("Remove \(documents.count) Documents", role: .destructive) { store.deleteDocuments(documents) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Answers stop drawing on them, and adding them back means indexing them again. The files on disk aren't touched.")
+        }
+    }
+
     /// What can be done with a document. It was only in the right-click menu,
     /// where few would look for "Update from Web" or a collection.
     @ViewBuilder
     private func actions(for document: KnowledgeDocument) -> some View {
         Button("Show Text") { documentOnShow = document }
-        Menu("Move to collection") {
-            ForEach(store.collections, id: \.self) { collection in
-                Button(collection) { store.setCollection(collection, for: document) }
-            }
-            if !store.collections.isEmpty { Divider() }
-            Button("New collection…") {
-                newCollectionName = ""
-                collectionPromptDocument = document
-            }
-            if document.collection != nil {
-                Divider()
-                Button("Remove from collection") { store.setCollection(nil, for: document) }
-            }
-        }
+        collectionMenu(for: [document])
         #if os(macOS)
         if let address = document.webAddress, let url = URL(string: address) {
             Button("Open Web Page") { NSWorkspace.shared.open(url) }
             // What's kept is the page as it was that day.
             Button("Update from Web") { addWebPages([url]) }
-                .disabled(isFetchingWebPage)
+                .disabled(imports.isFetchingWebPage)
         }
         if let path = document.sourcePath, FileManager.default.fileExists(atPath: path) {
             Button("Show in Finder") {
@@ -657,7 +681,7 @@ struct KnowledgeBaseView: View {
                                         .help("Synced from a watched folder: \(path)")
                                 }
                             }
-                            Text("\(Self.count(document.chunkCount, "chunk")) · added \(document.addedAt.formatted(date: .abbreviated, time: .omitted))")
+                            Text("\(Self.count(document.chunkCount, "passage")) · added \(document.addedAt.formatted(date: .abbreviated, time: .omitted))")
                                 .font(AppTheme.Typography.captionSecondary)
                                 .foregroundStyle(.secondary)
                         }
@@ -739,94 +763,18 @@ struct KnowledgeBaseView: View {
     private func addWebPage(_ input: String) {
         // Several pasted at once are added one after another.
         guard let urls = WebPageImporter.webAddresses(from: input) else {
-            importError = "That isn't a web address — try something like https://example.com/article. To add several, put spaces between them."
+            imports.problem = "That isn't a web address — try something like https://example.com/article. To add several, put spaces between them."
             return
         }
         addWebPages(urls)
     }
 
-    /// Downloads and indexes pages one after another — typed in, or links
-    /// dragged in from a browser.
     private func addWebPages(_ urls: [URL]) {
-        guard !urls.isEmpty, !isFetchingWebPage else { return }
-        importError = nil
-        isFetchingWebPage = true
-        Task {
-            defer { isFetchingWebPage = false }
-            var problems: [String] = []
-            for url in urls {
-                do {
-                    let page = try await WebPageImporter.fetch(url)
-                    if await store.addDocument(name: page.name, text: page.text, webAddress: url.absoluteString) > 0 {
-                        useKnowledgeBase = true
-                    } else {
-                        problems.append("Couldn't index \(page.name) — its search model isn't available right now.")
-                    }
-                } catch {
-                    problems.append(urls.count == 1 ? error.localizedDescription : "\(url.host ?? url.absoluteString): \(error.localizedDescription)")
-                }
-            }
-            importError = problems.isEmpty ? nil : problems.joined(separator: "\n")
-        }
+        Task { await imports.addWebPages(urls, to: store) }
     }
 
-    /// Imports a mix of files and folders. Folders are scanned recursively; each
-    /// supported file is extracted and indexed, with a summary of any failures.
     private func importURLs(_ urls: [URL]) {
-        // A second drop while one import runs would lose track of the first.
-        guard importProgress == nil else {
-            importError = "Still adding the last files. Try again when they're in."
-            return
-        }
-        importError = nil
-        importProgress = (0, 0)
-        isStoppingImport = false
-        Task {
-            KeepAwake.shared.jobStarted()
-            defer {
-                KeepAwake.shared.jobEnded()
-                importProgress = nil
-                fileProgress = nil
-            }
-            // In the background: looking through a big folder froze the window.
-            let files = await Task.detached(priority: .userInitiated) { Self.namedFiles(in: urls) }.value
-            guard !files.isEmpty else {
-                importError = "Nothing LocalMind can read in that selection — it takes documents (PDF, Word, PowerPoint, Excel, EPUB, web pages, emails, subtitles, notebooks, text), images and code."
-                return
-            }
-            var failures: [String] = []
-            var anyAdded = false
-            for (index, (url, name)) in files.enumerated() {
-                if isStoppingImport { break }
-                importProgress = (index + 1, files.count)
-                fileProgress = nil
-                let reading = Task {
-                    await DocumentImporter.extractTextInBackground(from: url) { fraction in
-                        Task { @MainActor in
-                            if importProgress?.file == index + 1 { fileProgress = fraction }
-                        }
-                    }
-                }
-                readingFile = reading
-                let text = await reading.value
-                if isStoppingImport { break }
-                guard let text,
-                      !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                      await store.addDocument(name: name, text: text) > 0 else {
-                    failures.append(DocumentImporter.isTooLargeToRead(url) ? "\(name) (over 50 MB)"
-                        : DocumentImporter.isPasswordProtected(url) ? "\(name) (needs a password)" : name)
-                    continue
-                }
-                anyAdded = true
-            }
-            if anyAdded { useKnowledgeBase = true }
-            if failures.isEmpty {
-                importError = nil
-            } else {
-                let shown = failures.prefix(3).joined(separator: ", ")
-                importError = "Couldn't index \(failures.count) file\(failures.count == 1 ? "" : "s"): \(shown)\(failures.count > 3 ? "…" : "")"
-            }
-        }
+        Task { await imports.add(urls, to: store) }
     }
 
     /// The files to import from a selection, with the names they get. A

@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Your Documents: with a filter on, “All 12 found” moves those documents to a collection, or removes them, together.
 - Return opens a chat found with the sidebar's search, at the words you searched for. ↑ and ↓ choose another result first.
 - An automation’s last answer opens from Settings → Automations, which shows when one is being written; Run now showed nothing there. New automations archive the answer before when the next arrives, once you’ve read it, so a daily one doesn’t fill the sidebar. Turn that on or off for each in its editor.
 - Settings → Data → **Back Up Everything…** saves every profile’s chats, documents, agents, projects, automations, memory and settings in one file, and **Restore from Backup…** brings them back, here or on another Mac. Exports carried chats alone.
@@ -170,6 +171,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Closing Your Documents while files were being added hid the import: opened again it showed no progress and no Stop, and files that couldn’t be read were never named.
 - Words found in a table show in the sidebar’s search as its cells, without the bars and dashes a table is written with.
 - An MCP server's log stays where you scroll it while new lines arrive, instead of jumping back to the end every second, and "Copy All" copies the whole log.
 - A long chat could open in its middle, and one whose last answer has code or a table a little short of its end. It opens at the latest message, and stays there as the window or the message box changes size, too.

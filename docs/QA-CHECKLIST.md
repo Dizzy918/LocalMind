@@ -338,6 +338,9 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 - [ ] Right-click a project with two chats → Delete Project…: the dialog says
       the 2 chats move to Chats. Cancel keeps the project; Delete removes it
       and the chats show under Chats.
+- [ ] Add a big folder there, click **Done** and open Your Documents again: it
+      still counts the files and has **Stop**. Then type in the filter: **All N
+      found** moves those documents to a collection, or removes them, together.
 - [ ] In the knowledge base, click a document's trash button: a dialog asks
       first. Cancel keeps it; Remove takes it out of the list.
 - [ ] In Shortcuts, Ask LocalMind "List three fruits in bold" with Without
