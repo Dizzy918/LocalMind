@@ -26,6 +26,7 @@ struct ChatView: View {
     /// so an answer coming in doesn't pull the chat back down a token at a
     /// time; scrolling back down, sending, or the jump button resumes it.
     @State private var isFollowingLatest = true
+    @State private var lastSpot = LastScrollSpot()
 
     /// Streaming state lives in the generation service (keyed by conversation
     /// ID) so an in-flight answer survives switching conversations.
@@ -1146,11 +1147,17 @@ struct ChatView: View {
             }
             // A chat opens at its latest message, not its first.
             .defaultScrollAnchor(.bottom, for: .initialOffset)
+            // And stays there as messages find their height, the window is
+            // made narrower or the message box grows: a chat with code or a
+            // table in its last answer opened short of its end.
+            .defaultScrollAnchor(isFollowingLatest ? .bottom : nil, for: .sizeChanges)
             .onScrollGeometryChange(for: ChatScrollSpot.self, of: { ChatScrollSpot($0) }) { old, new in
+                lastSpot.value = new
                 let follows = ChatScrollSpot.follows(was: isFollowingLatest, from: old, to: new)
-                if follows != isFollowingLatest {
-                    withAnimation(AppTheme.Animations.quick) { isFollowingLatest = follows }
-                }
+                // Set every time, not compared first: as a chat opens, several
+                // of these come in one pass, where what was just set still
+                // reads as before. The arrow stayed up at the very end.
+                withAnimation(AppTheme.Animations.quick) { isFollowingLatest = follows }
             }
             .overlay(alignment: .bottom) {
                 if !isFollowingLatest {
@@ -1173,6 +1180,7 @@ struct ChatView: View {
                 }
             }
             .onAppear { scrollProxy = proxy }
+            .task { await settleAtLatest(proxy: proxy) }
             .onChange(of: conversation.messages.count) { _, _ in
                 // A message just sent: show it, wherever the chat was.
                 if conversation.messages.last?.role == .user { isFollowingLatest = true }
@@ -1962,6 +1970,21 @@ struct ChatView: View {
         generationService.stop(conversationID: conversation.id)
     }
     
+    /// A chat of long and short messages opened somewhere in its middle: the
+    /// list goes to where it guesses the end is, then finds the messages it
+    /// draws there taller or shorter than it thought. Sent there again as
+    /// they settle, unless that isn't where the chat is wanted.
+    private func settleAtLatest(proxy: ScrollViewProxy) async {
+        for pause in [50, 150, 300] {
+            try? await Task.sleep(for: .milliseconds(pause))
+            guard !Task.isCancelled, !isChatSearching else { return }
+            if (lastSpot.value?.fromBottom ?? .infinity) >= ChatScrollSpot.nearBottom {
+                isFollowingLatest = true
+                scrollToBottom(proxy: proxy)
+            }
+        }
+    }
+
     /// Goes there in one step. Animated, the scroll could chase its own tail:
     /// the list only guesses the height of messages it hasn't drawn, and from
     /// further up the chat each frame of the animation changed the guess, back
@@ -3012,6 +3035,11 @@ enum PendingChatFind {
     static var queries: [UUID: String] = [:]
 }
 
+/// The chat's newest `ChatScrollSpot`, kept without redrawing the chat for it.
+private final class LastScrollSpot {
+    var value: ChatScrollSpot?
+}
+
 /// Where the chat is scrolled to, for telling a reader's scroll from the
 /// chat growing under them.
 nonisolated struct ChatScrollSpot: Equatable {
@@ -3035,10 +3063,11 @@ nonisolated struct ChatScrollSpot: Equatable {
 
     /// Following resumes at the bottom and stops when the reader scrolls up;
     /// the chat growing below the view, which leaves `top` where it was,
-    /// changes neither.
+    /// changes neither. Nor does the list finding messages above shorter than
+    /// it guessed, which leaves as much below the view as there was.
     static func follows(was following: Bool, from old: ChatScrollSpot, to new: ChatScrollSpot) -> Bool {
         if new.fromBottom < nearBottom { return true }
-        if new.top < old.top - 1 { return false }
+        if new.top < old.top - 1, new.fromBottom > old.fromBottom + 1 { return false }
         return following
     }
 }

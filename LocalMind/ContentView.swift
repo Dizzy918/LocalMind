@@ -786,7 +786,7 @@ struct ContentView: View {
             if let draft = draftConversations[id] {
                 return ChatTab(
                     id: id,
-                    title: "New Chat",
+                    title: draftTitle(of: draft),
                     emoji: draft.displayEmoji,
                     isStreaming: false,
                     hasUnseenReply: false
@@ -794,6 +794,13 @@ struct ContentView: View {
             }
             return nil
         }
+    }
+
+    /// What was begun in a new chat names its tab: several of them all read
+    /// "New Chat".
+    private func draftTitle(of draft: Conversation) -> String {
+        if draft.isTemporary { return "Temporary Chat" }
+        return dataStore.unsentChats.contains { $0.id == draft.id } ? dataStore.unsentPreview(of: draft.id) : "New Chat"
     }
 
     /// The one way to change which conversation is on screen.

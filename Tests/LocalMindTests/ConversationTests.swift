@@ -244,6 +244,8 @@ final class AppAppearanceTests: XCTestCase {
                       "back at the end, it follows again")
         XCTAssertTrue(ChatScrollSpot.follows(was: true, from: atEnd, to: ChatScrollSpot(top: 860, fromBottom: 10)),
                       "a nudge near the end doesn't stop it")
+        XCTAssertTrue(ChatScrollSpot.follows(was: true, from: grown, to: ChatScrollSpot(top: 500, fromBottom: 300)),
+                      "messages above turning out shorter isn't scrolling up")
     }
 
     func testAChatOpenedFromASearchFindsTheWordsItShows() {
