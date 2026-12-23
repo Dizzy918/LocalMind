@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Settings → Data → **Back Up Everything…** saves every profile’s chats, documents, agents, projects, automations, memory and settings in one file, and **Restore from Backup…** brings them back, here or on another Mac. Exports carried chats alone.
 - Pick a custom tool’s icon from a set of 48. Its name in Apple’s symbol list had to be typed.
 - ⌘Return saves an agent, automation, project, tool, saved prompt or a chat’s instructions, also from the box for longer text, where Return starts a new line.
 - Reply to one sentence of an answer: select it, then Chat → Quote Selection in Reply (⇧⌘R). Quote in Reply takes the selected words too, where it always took the whole message.
@@ -381,7 +382,7 @@ Notable changes to LocalMind. Dates are release dates.
 - A chat with a picture in it carries on after switching to a model that can't see pictures; LM Studio refused every message
 - The bubble's screenshot is of the screen the bubble is on, not always the main one
 - A picture waiting in the message box is still there after switching to another chat and back
-- Text and files left in a new chat that was never sent are removed at the next launch instead of staying in the app's preferences
+- Text and files left unsent in a chat that no longer exists are removed at the next launch instead of staying in the app's preferences
 - With Apple Intelligence, attaching a picture says that it can't be read, and the model says so too instead of guessing what it shows
 - Memory of past chats works in languages other than English: those exchanges are remembered and recalled by the words they share with your question
 - An embedding model such as nomic-embed-text is no longer offered for chat, or picked by itself after you pulled it for the knowledge base, which made every message fail

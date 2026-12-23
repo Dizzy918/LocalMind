@@ -312,6 +312,8 @@ struct LocalMindApp: App {
 
     init() {
         Self.handOffToRunningInstanceIfNeeded()
+        // Before anything reads the data or the settings.
+        Backup.restoreAtLaunch()
         TerminationSignal.install()
         FrontWindow.receiveOpenedFiles()
         OpenAtLogin.watchForLogin()

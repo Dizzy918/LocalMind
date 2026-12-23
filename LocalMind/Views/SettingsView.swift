@@ -690,6 +690,8 @@ struct SettingsView: View {
     // MARK: - Data Tab
     private var dataTab: some View {
         Form {
+            BackupSettings()
+
             Section("Export") {
                 Button("Export All Conversations") {
                     exportAllData()
@@ -733,7 +735,7 @@ struct SettingsView: View {
                 Button("Show in Finder") {
                     NSWorkspace.shared.activateFileViewerSelecting([dataStore.baseDirectory])
                 }
-                Text("Conversations, agents, projects, the knowledge base and memory stay on this Mac, in Application Support → LocalMind. Back it up with the rest of your Mac, or copy it to move LocalMind to another one.")
+                Text("Conversations, agents, projects, the knowledge base and memory stay on this Mac, in Application Support → LocalMind.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

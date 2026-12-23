@@ -64,6 +64,8 @@ nonisolated enum ChatHistoryImport {
         return FileManager.default.fileExists(atPath: folder.path) ? folder : nil
     }
 
+    static let isABackup = "That\u{2019}s a LocalMind backup. Use Restore from Backup, above."
+
     /// Every chat in what was picked: files, folders (Safari unpacks a
     /// download into one) or zips, from either service or LocalMind itself.
     /// `failure` says why when nothing could be read.
@@ -105,6 +107,9 @@ nonisolated enum ChatHistoryImport {
             }
         }
         if files.isEmpty {
+            if picked.contains(where: { !DocumentImporter.zippedFiles(in: $0, named: { $0 == Backup.infoName.lowercased() }).isEmpty }) {
+                failure = isABackup
+            }
             failure = failure ?? "There's no conversations.json in that, where ChatGPT and Claude keep your chats."
         }
         return (chats, unreadable, chats.isEmpty ? failure : nil)

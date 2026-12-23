@@ -136,6 +136,10 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 - [ ] Settings → Data → Storage shows the data folder's size within a moment
       of opening; **Show in Finder** opens Application Support with LocalMind
       selected.
+- [ ] Settings → Data → **Back Up Everything…**, then delete a chat and change
+      the appearance. **Restore from Backup…** with that file: LocalMind
+      reopens with the chat and the old appearance, and the Trash holds
+      "LocalMind before restoring".
 - [ ] Right-click a chat in the sidebar → **Open in New Window**: a second
       window opens showing that chat, and the first keeps its own. The Window
       menu lists both windows by their chats' titles.
