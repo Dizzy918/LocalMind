@@ -267,7 +267,10 @@ final class LocalMindUITests: XCTestCase {
     /// ⌘-click chooses several chats, deleted and brought back together.
     @MainActor
     func testSeveralChatsAreDeletedTogether() throws {
-        let app = launchApp()
+        let app = launchApp(settings: [
+            "-preferredBackend", "OpenAI Compatible",
+            "-openAIServerURL", "http://localhost:1234",
+        ])
         guard reachWelcome(app) else {
             return XCTFail("app did not reach the welcome screen")
         }
@@ -276,7 +279,10 @@ final class LocalMindUITests: XCTestCase {
             let message = app.textFields["Message LocalMind..."].firstMatch
             message.click()
             app.typeText("Hello \(count)")
-            app.typeText("\r")
+            let send = app.buttons["Send"].firstMatch
+            expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: send)
+            waitForExpectations(timeout: 20)
+            send.click()
             expectation(for: NSPredicate(format: "count == \(count)"), evaluatedWith: rows)
             waitForExpectations(timeout: 30)
             Thread.sleep(forTimeInterval: 1)
