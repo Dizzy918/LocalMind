@@ -76,6 +76,30 @@ nonisolated enum ConversationExport {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// Somewhere Find in Conversation stops: a paragraph, list, table or
+    /// other block of a message with the words.
+    struct FindPlace: Hashable, Sendable {
+        let messageID: UUID
+        /// Counted within the message.
+        let place: Int
+    }
+
+    /// Where the words appear, in the chat's order, ignoring case and
+    /// accents. Only what the chat shows is searched: a hit in a hidden tool
+    /// turn, or in an attached file's text an older chat kept in the message,
+    /// used to count as a match with nothing to show.
+    static func places(of query: String, in messages: [ChatMessage]) -> [FindPlace] {
+        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return [] }
+        return visibleMessages(messages).flatMap { message -> [FindPlace] in
+            let text = visibleText(of: message)
+            guard text.localizedStandardContains(query) else { return [] }
+            let blocks = MessageMarkdownView.places(in: MessageMarkdownView.cachedParse(text), holding: query)
+            // Words that run over from one block to the next are in neither.
+            return (0..<max(1, blocks.count)).map { FindPlace(messageID: message.id, place: $0) }
+        }
+    }
+
     static func markdown(title: String, messages: [ChatMessage], exportedAt: Date = Date()) -> String {
         var output = "# \(title)\n\n"
         output += "_Exported \(exportedAt.formatted(date: .abbreviated, time: .shortened))_\n\n---\n\n"

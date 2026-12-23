@@ -949,16 +949,8 @@ struct ChatView: View {
 
     // MARK: - In-conversation Search
 
-    /// IDs of messages containing the search text, in conversation order,
-    /// ignoring case and accents. Only what the chat shows is searched: a hit
-    /// in a hidden tool turn, or in an attached file's text an older chat
-    /// kept in the message, used to count as a match with nothing to show.
-    private var searchMatches: [UUID] {
-        let query = chatSearchQuery.trimmingCharacters(in: .whitespaces)
-        guard !query.isEmpty else { return [] }
-        return ConversationExport.visibleMessages(conversation.messages)
-            .filter { ConversationExport.visibleText(of: $0).localizedStandardContains(query) }
-            .map(\.id)
+    private var searchMatches: [ConversationExport.FindPlace] {
+        ConversationExport.places(of: chatSearchQuery, in: conversation.messages)
     }
 
     /// The search text for the message holding the current match, so its
@@ -968,7 +960,7 @@ struct ChatView: View {
         return chatSearchQuery.trimmingCharacters(in: .whitespaces)
     }
 
-    private var currentMatchID: UUID? {
+    private var currentMatch: ConversationExport.FindPlace? {
         let matches = searchMatches
         guard !matches.isEmpty else { return nil }
         return matches[min(currentMatchIndex, matches.count - 1)]
@@ -1078,13 +1070,13 @@ struct ChatView: View {
     }
 
     private func jumpToCurrentMatch() {
-        guard let id = currentMatchID else { return }
+        guard let match = currentMatch else { return }
         // Without an animation, as in `scrollToBottom`.
-        scrollProxy?.scrollTo(id, anchor: .center)
+        scrollProxy?.scrollTo(match.messageID, anchor: .center)
         // Then to the words themselves, once the message is laid out.
         Task {
             try? await Task.sleep(for: .milliseconds(80))
-            guard isChatSearching, currentMatchID == id else { return }
+            guard isChatSearching, currentMatch == match else { return }
             scrollProxy?.scrollTo(MessageMarkdownView.matchID, anchor: .center)
         }
     }
@@ -1107,7 +1099,8 @@ struct ChatView: View {
                 LazyVStack(spacing: AppTheme.Spacing.xl) {
                     // Worked out once, not per message: each lookup filters
                     // the whole conversation.
-                    let spotlightID = isChatSearching ? currentMatchID : nil
+                    let spotlight = isChatSearching ? currentMatch : nil
+                    let spotlightID = spotlight?.messageID
                     let dayDividers = dayDividerCache.dividers(in: conversation.messages)
                     ForEach(conversation.messages) { message in
                         if let day = dayDividers[message.id] {
@@ -1133,6 +1126,7 @@ struct ChatView: View {
                         )
                         .id(message.id)
                         .environment(\.revealedText, revealedText(in: message.id, spotlightID: spotlightID))
+                        .environment(\.revealedPlace, spotlightID == message.id ? spotlight?.place : nil)
                         .background {
                             // Spotlight the active search match.
                             if spotlightID == message.id {

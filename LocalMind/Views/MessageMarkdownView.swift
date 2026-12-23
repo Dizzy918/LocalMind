@@ -43,6 +43,7 @@ struct MessageMarkdownView: View {
     let text: String
     /// The words Find in Conversation is on, marked where they appear.
     @Environment(\.revealedText) private var revealedText
+    @Environment(\.revealedPlace) private var revealedPlace
     @Environment(\.messageTextSize) private var textSize
 
     @Environment(\.isTextArriving) private var isTextArriving
@@ -503,12 +504,21 @@ struct MessageMarkdownView: View {
 
     var body: some View {
         let blocks = self.blocks
-        let match = Self.firstBlock(in: blocks, holding: revealedText)
+        let places = revealedPlace == nil ? [] : Self.places(in: blocks, holding: revealedText)
+        let match = places.isEmpty ? nil : places[min(revealedPlace ?? 0, places.count - 1)]
         VStack(alignment: .leading, spacing: AppTheme.Spacing.md) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { offset, block in
                 blockView(block)
                     .background(alignment: .top) {
                         if offset == match { Color.clear.frame(height: 1).id(Self.matchID) }
+                    }
+                    .background {
+                        // Which of them it's on, when there are more.
+                        if offset == match, places.count > 1 {
+                            RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusSmall)
+                                .fill(AppTheme.Colors.accentPrimary.opacity(0.12))
+                                .padding(-4)
+                        }
                     }
             }
         }
@@ -524,10 +534,13 @@ struct MessageMarkdownView: View {
     /// so in an answer longer than the window the words were out of sight.
     nonisolated static let matchID = "find-match"
 
-    /// The first block with the words Find is on.
-    nonisolated static func firstBlock(in blocks: [MarkdownBlock], holding term: String?) -> Int? {
-        guard let term = term?.trimmingCharacters(in: .whitespacesAndNewlines), !term.isEmpty else { return nil }
-        return blocks.firstIndex { block in
+    /// The blocks with the words Find is on: the places it stops at. It went
+    /// from message to message, past everything but the first in a long
+    /// answer.
+    nonisolated static func places(in blocks: [MarkdownBlock], holding term: String?) -> [Int] {
+        guard let term = term?.trimmingCharacters(in: .whitespacesAndNewlines), !term.isEmpty else { return [] }
+        return blocks.indices.filter { index in
+            let block = blocks[index]
             let texts: [String]
             switch block {
             case .text(let text), .quote(let text), .heading(_, let text), .code(_, let text), .attachment(_, let text):
@@ -578,6 +591,7 @@ struct MessageMarkdownView: View {
                 // dashes and backticks.
                 if Self.quotedBlocks(quoted) != nil {
                     MessageMarkdownView(text: quoted)
+                        .environment(\.revealedPlace, nil)
                 } else {
                     Self.inline(quoted, marking: revealedText)
                         .font(Self.bodyFont(textSize))
@@ -837,6 +851,18 @@ extension EnvironmentValues {
     nonisolated var revealedText: String? {
         get { self[RevealedTextKey.self] }
         set { self[RevealedTextKey.self] = newValue }
+    }
+}
+
+private nonisolated struct RevealedPlaceKey: EnvironmentKey {
+    static let defaultValue: Int? = nil
+}
+
+extension EnvironmentValues {
+    /// Which of the message's places with that text Find is on.
+    nonisolated var revealedPlace: Int? {
+        get { self[RevealedPlaceKey.self] }
+        set { self[RevealedPlaceKey.self] = newValue }
     }
 }
 

@@ -213,7 +213,7 @@ final class ComposerAttachmentTests: XCTestCase {
         let total = 40
         ```
         """)
-        func first(_ term: String?) -> Int? { MessageMarkdownView.firstBlock(in: blocks, holding: term) }
+        func first(_ term: String?) -> Int? { MessageMarkdownView.places(in: blocks, holding: term).first }
         XCTAssertEqual(first("costs"), 1)
         XCTAssertEqual(first("cafe"), 2)
         XCTAssertEqual(first("40"), 3, "the first of two")
@@ -221,5 +221,18 @@ final class ComposerAttachmentTests: XCTestCase {
         XCTAssertNil(first("nowhere"))
         XCTAssertNil(first(" "))
         XCTAssertNil(first(nil))
+    }
+
+    /// Find went from message to message, past everything but the first
+    /// place in a long answer.
+    func testFindStopsAtEveryPlaceInALongAnswer() {
+        let question = ChatMessage(role: .user, content: "Which trains go to Kyoto?")
+        let answer = ChatMessage(role: .assistant, content: "The fast trains.\n\n## Trains\n\nNothing here.\n\n- a train\n- another train")
+        let places = ConversationExport.places(of: " TRAIN ", in: [question, answer])
+        XCTAssertEqual(places.map(\.messageID), [question.id, answer.id, answer.id, answer.id])
+        XCTAssertEqual(places.map(\.place), [0, 0, 1, 2])
+        XCTAssertEqual(ConversationExport.places(of: "train.\n\n## T", in: [answer]).count, 0)
+        XCTAssertEqual(ConversationExport.places(of: "trains.\n\n## T", in: [answer]).count, 1, "over two blocks")
+        XCTAssertTrue(ConversationExport.places(of: " ", in: [answer]).isEmpty)
     }
 }

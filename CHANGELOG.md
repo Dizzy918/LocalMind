@@ -144,6 +144,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Find in a chat stops at every paragraph, list or table with the words, and marks the one it’s on. It went from message to message, past everything but the first in a long answer.
 - The time shown for a tool leaves out how long you took to answer its question, and a picture a tool sends as a file is shown like any other.
 - A message lined up behind an answer is back in the message box after a crash, or after quitting from the bubble with the main window closed; it used to be lost
 - A new chat’s icon and title come from one request instead of two, in the language of the message, so a quick second question waits less. Chats started in the Bubble get them too, and a chat whose first answer failed gets them after the next.
