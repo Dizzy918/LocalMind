@@ -580,6 +580,8 @@ struct ChatView: View {
                 }
                 .buttonStyle(.plain)
                 .help("Earlier versions of this conversation")
+                .accessibilityLabel("Earlier versions")
+                .accessibilityValue("\(conversation.branches.count)")
                 .popover(isPresented: $showingBranches, arrowEdge: .bottom) {
                     branchListPopover
                 }

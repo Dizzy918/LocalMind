@@ -18,6 +18,8 @@ extension Notification.Name {
 struct KeyboardReturn: ViewModifier {
     let focusMessageBox: () -> Void
     @State private var place = WindowPlace()
+    /// Whether something was being typed in when this window went behind.
+    @State private var wasTyping = false
 
     func body(content: Content) -> some View {
         content
@@ -28,6 +30,17 @@ struct KeyboardReturn: ViewModifier {
             }
             .onReceive(NotificationCenter.default.publisher(for: .keyboardIsFree)) { _ in
                 takeBack(in: NSApp.keyWindow)
+            }
+            // Opening a second window can take the keyboard from the first,
+            // which came back with ⌘` and nothing to type in. Selected text
+            // and the like are left as they were.
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { note in
+                guard let window = note.object as? NSWindow, window === place.view?.window else { return }
+                wasTyping = !Self.isFree(window.firstResponder, in: window)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
+                guard wasTyping, let window = note.object as? NSWindow else { return }
+                takeBack(in: window)
             }
             // With a second window closed, the one under it is in front with
             // nothing to type in. Menus, tips and panels are left out.
