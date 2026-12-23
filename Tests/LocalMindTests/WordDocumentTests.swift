@@ -38,9 +38,9 @@ final class WordDocumentTests: XCTestCase {
             XCTAssertTrue(read.string.contains(words), "\(words) is missing from:\n\(read.string)")
         }
         XCTAssertFalse(read.string.contains("**"))
-        let place = (read.string as NSString).range(of: "a link")
-        let link = read.attribute(.link, at: place.location, effectiveRange: nil)
-        XCTAssertEqual((link as? URL)?.absoluteString ?? link as? String, "https://example.com/?a=1&b=2")
+        // macOS's reader leaves links out; Word finds them here.
+        let file = try Data(contentsOf: url)
+        XCTAssertNotNil(file.range(of: Data("Target=\"https://example.com/?a=1&amp;b=2\" TargetMode=\"External\"".utf8)))
     }
 
     /// And the app's own reader of Word files.
