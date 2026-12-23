@@ -596,7 +596,7 @@ final class LocalMindUITests: XCTestCase {
         let field = app.textFields["Message LocalMind..."].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.click()
-        field.typeText("When can the first honey be taken from the hive?")
+        field.typeText("When can the first honey be taken from the hive, in one word?")
         let send = app.buttons["Send"].firstMatch
         expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: send)
         waitForExpectations(timeout: 20)
@@ -610,6 +610,19 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertTrue(app.popovers.buttons["Open Web Page"].firstMatch.waitForExistence(timeout: 5))
         let passage = app.popovers.staticTexts.matching(NSPredicate(format: "value CONTAINS 'taken in June' OR label CONTAINS 'taken in June'")).firstMatch
         XCTAssertTrue(passage.exists, "the passage should be there to read")
+        app.typeKey(.escape, modifierFlags: [])
+
+        // The number in the answer shows it too.
+        let number = app.links["[1]"].firstMatch
+        guard number.waitForExistence(timeout: 5) else {
+            return XCTFail("the number should be a link\n\(app.windows.firstMatch.debugDescription)")
+        }
+        number.click()
+        XCTAssertTrue(app.popovers.buttons["Open Web Page"].firstMatch.waitForExistence(timeout: 5))
+        let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        picture.name = "Tool passage of a number"
+        picture.lifetime = .keepAlways
+        add(picture)
     }
 
     /// A word selected in an answer is quoted alone, and what's typed next

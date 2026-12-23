@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Answers from your documents say which passage each point comes from, as “[2]”; click the number to read that passage where you are.
 - Sources under an answer show what was used: click one to read the passages, open the file, or go to the web page. For a PDF they name the page, **Show in PDF** opens it there with the passage marked, and the model is told the page, so it can answer “which page is that on?”. Documents added before this need adding again to have page numbers. Pointing at a source showed only how the passage began.
 - An empty Prompt Library offers a few prompts to start with: summarize or answer what you copied, translate, explain, compare, plan.
 - **Correct Spelling and Grammar with LocalMind** and **Rewrite More Clearly with LocalMind** in the Services menu change the selected text where it is, in any app you can type in. Bold words, links and pictures stay. ⌘Z there brings the old text back, and a small window by the pointer shows the wait and can stop it.

@@ -271,6 +271,9 @@ class Handler(BaseHTTPRequestHandler):
             if "slowly" in text:
                 time.sleep(6)
             reply = "Here is the corrected text:\n\n" + text.replace("teh", "the").replace("<text>\n", "").replace("\n</text>", "")
+        if "<documents>" in str(last.get("content")) and str(last.get("content")).endswith("in one word?"):
+            # An answer from the user's documents, naming the first passage.
+            reply = "It says so here [1]."
         if results:
             said = str(results[-1].get("content"))
             reply = "The shop says: " + said[max(said.find("sent to"), 0):].split("\n")[0]

@@ -157,7 +157,7 @@ nonisolated enum ConversationExport {
     /// an exported answer still says where it came from.
     static func citedSources(of message: ChatMessage) -> [CitedDocument] {
         guard message.role == .assistant, let sources = message.sources else { return [] }
-        return CitedDocument.documents(in: sources)
+        return CitedDocument.documents(in: sources, for: visibleText(of: message))
     }
 
     /// A web page source's address, when it's one a reader can open.

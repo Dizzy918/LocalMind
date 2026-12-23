@@ -152,10 +152,17 @@ nonisolated struct CitedDocument: Identifiable {
         pages.isEmpty ? "" : ", p. " + pages.map(String.init).joined(separator: ", ")
     }
 
-    var label: String { documentName + pageNote }
+    /// Whether the answer names passages by number, "[2]".
+    var isNumbered = false
+
+    var label: String { (isNumbered ? "[\(numbers)] " : "") + documentName + pageNote }
+
+    var numbers: String { passages.map { String($0.number) }.joined(separator: ", ") }
 
     /// The documents of `sources`, each once, in the order they were found.
-    static func documents(in sources: [MessageSource]) -> [CitedDocument] {
+    /// `answer` is the text they're the sources of.
+    static func documents(in sources: [MessageSource], for answer: String = "") -> [CitedDocument] {
+        let isNumbered = !CitationLinks.numbers(in: answer, count: sources.count).isEmpty
         var documents: [CitedDocument] = []
         for (index, source) in sources.enumerated() {
             let passage = Passage(number: index + 1, source: source)
@@ -165,7 +172,8 @@ nonisolated struct CitedDocument: Identifiable {
                 documents[known].passages.append(passage)
             } else {
                 documents.append(CitedDocument(
-                    documentName: source.documentName, webAddress: source.webAddress, passages: [passage]
+                    documentName: source.documentName, webAddress: source.webAddress, passages: [passage],
+                    isNumbered: isNumbered
                 ))
             }
         }

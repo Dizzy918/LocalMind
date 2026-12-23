@@ -44,6 +44,7 @@ struct MessageMarkdownView: View {
     /// The words Find in Conversation is on, marked where they appear.
     @Environment(\.revealedText) private var revealedText
     @Environment(\.revealedPlace) private var revealedPlace
+    @Environment(\.citedSources) private var citedSources
     @Environment(\.messageTextSize) private var textSize
 
     @Environment(\.isTextArriving) private var isTextArriving
@@ -526,7 +527,11 @@ struct MessageMarkdownView: View {
         // so only web and mail links open. A localmind:// link would start a
         // new request with its prompt, and file or app links run things.
         .environment(\.openURL, OpenURLAction { url in
-            MarkdownHTML.isOpenableLink(url) ? .systemAction : .discarded
+            if let number = CitationLinks.number(of: url) {
+                PassagePopover.show(number, of: citedSources)
+                return .handled
+            }
+            return MarkdownHTML.isOpenableLink(url) ? .systemAction : .discarded
         })
     }
 
@@ -930,6 +935,18 @@ extension EnvironmentValues {
     nonisolated var revealedPlace: Int? {
         get { self[RevealedPlaceKey.self] }
         set { self[RevealedPlaceKey.self] = newValue }
+    }
+}
+
+private nonisolated struct CitedSourcesKey: EnvironmentKey {
+    static let defaultValue: [MessageSource] = []
+}
+
+extension EnvironmentValues {
+    /// The passages the numbers in an answer stand for.
+    nonisolated var citedSources: [MessageSource] {
+        get { self[CitedSourcesKey.self] }
+        set { self[CitedSourcesKey.self] = newValue }
     }
 }
 

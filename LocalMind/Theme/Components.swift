@@ -532,6 +532,7 @@ struct MessageBubble: View {
                     } else {
                         MessageMarkdownView(text: displayContent(for: message))
                             .environment(\.isTextArriving, isStreaming)
+                            .environment(\.citedSources, isUser ? [] : message.sources ?? [])
                     }
                 }
                 .padding(isUser ? AppTheme.Spacing.md : 0)
@@ -729,6 +730,9 @@ struct MessageBubble: View {
 
     private func displayContent(for message: ChatMessage) -> String {
         let text = ConversationExport.visibleText(of: message)
+        if message.role == .assistant, let sources = message.sources {
+            return CitationLinks.linking(text, count: sources.count)
+        }
         return text.isEmpty && message.attachedFileName != nil ? "Analyze this file" : text
     }
 
@@ -770,12 +774,7 @@ struct MessageBubble: View {
                 .accessibilityHidden(true)
                 .font(.system(size: 10))
                 .foregroundStyle(AppTheme.Colors.textTertiary)
-            ForEach(CitedDocument.documents(in: sources)) { document in
-                SourceChip(
-                    document: document,
-                    isNumbered: document.passages.contains { message.content.contains("[\($0.number)]") }
-                )
-            }
+            ForEach(CitedDocument.documents(in: sources, for: message.content)) { SourceChip(document: $0) }
         }
     }
 }

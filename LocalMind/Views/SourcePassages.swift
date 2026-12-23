@@ -13,16 +13,14 @@ import SwiftUI
 /// Names a document an answer drew on; a click shows the passages.
 struct SourceChip: View {
     let document: CitedDocument
-    /// Whether the answer names its passages by number, "[2]".
-    let isNumbered: Bool
 
     @State private var isOpen = false
 
     var body: some View {
         Button { isOpen.toggle() } label: {
             HStack(spacing: 4) {
-                if isNumbered {
-                    Text(document.passages.map { "\($0.number)" }.joined(separator: ", "))
+                if document.isNumbered {
+                    Text(document.numbers)
                         .foregroundStyle(AppTheme.Colors.textTertiary)
                 }
                 Text(document.documentName)
@@ -43,11 +41,38 @@ struct SourceChip: View {
         }
         .buttonStyle(.plain)
         .help("Show what was used of it")
-        .accessibilityLabel("Source: \(document.label)")
+        .accessibilityLabel("Source: \(document.documentName)\(document.pageNote)")
         .accessibilityHint("Shows the passages the answer drew on")
         .popover(isPresented: $isOpen, arrowEdge: .bottom) {
             SourcePassages(document: document) { isOpen = false }
         }
+    }
+}
+
+/// The passage a "[2]" in an answer stands for, shown where it was clicked:
+/// the sources are at the end of the answer, perhaps far below.
+@MainActor
+enum PassagePopover {
+    static func show(_ number: Int, of sources: [MessageSource]) {
+        guard sources.indices.contains(number - 1),
+              let window = NSApp.currentEvent?.window ?? NSApp.keyWindow, let view = window.contentView else { return }
+        let source = sources[number - 1]
+        let document = CitedDocument(
+            documentName: source.documentName, webAddress: source.webAddress,
+            passages: [.init(number: number, source: source)]
+        )
+        let popover = NSPopover()
+        popover.behavior = .transient
+        let content = NSHostingController(rootView: SourcePassages(document: document) { [weak popover] in popover?.close() })
+        content.sizingOptions = .preferredContentSize
+        popover.contentViewController = content
+        var place = view.convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        // Opened from the keyboard or by VoiceOver, the pointer is anywhere.
+        if !view.bounds.contains(place) { place = NSPoint(x: view.bounds.midX, y: view.bounds.midY) }
+        popover.show(
+            relativeTo: NSRect(x: place.x - 6, y: place.y - 8, width: 12, height: 16), of: view,
+            preferredEdge: view.isFlipped ? .maxY : .minY
+        )
     }
 }
 
