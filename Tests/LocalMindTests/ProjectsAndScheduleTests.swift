@@ -248,6 +248,16 @@ final class PipelinePersistenceTests: XCTestCase {
         XCTAssertEqual(hits[1].source.snippet.count, 180)
     }
 
+    func testAChatsQuestionComesWithWhatWasFoundForIt() {
+        XCTAssertEqual(KnowledgeHit.question("When?", with: []), "When?")
+        let hits = [KnowledgeHit(documentName: "Guide.md", text: "At nine.", score: 1)]
+        let asked = KnowledgeHit.question("When?", with: hits, memories: "- [Trip] Kyoto")
+        XCTAssertTrue(asked.hasPrefix("<documents>\n[1] (Guide.md) At nine.\n</documents>"), asked)
+        XCTAssertTrue(asked.contains("- [Trip] Kyoto"))
+        XCTAssertTrue(asked.hasSuffix("When?"))
+        XCTAssertFalse(KnowledgeHit.question("When?", with: [], memories: "- Kyoto").contains("documents"))
+    }
+
     func testPipelineStepDurationsReadNaturally() {
         XCTAssertEqual(AgentPipeline.durationLabel(0.84), "0.8 s")
         // Carrying on from the third step keeps the two before it.

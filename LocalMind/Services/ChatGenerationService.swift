@@ -758,7 +758,7 @@ final class ChatGenerationService {
 
         // Retrieval-augmented generation, enabled globally or by the agent.
         // Agents can narrow retrieval to their subscribed collections.
-        var retrievedSources: [MessageSource] = []
+        var hits: [KnowledgeHit] = []
         // A project that subscribes to collections implies its chats want the
         // knowledge base even when the global toggle is off. Empty (a legacy
         // save of "restrict to nothing") doesn't count — retrieval would treat
@@ -770,14 +770,13 @@ final class ChatGenerationService {
         let searchQuery = Self.retrievalQuery(from: lastUserMessage)
         if knowledgeEnabled, !searchQuery.isEmpty {
             let collections = agent?.knowledgeCollections ?? project?.knowledgeCollections
-            let hits = await KnowledgeBaseStore.shared.retrieve(
+            hits = await KnowledgeBaseStore.shared.retrieve(
                 searchQuery, context: Self.followUpQuery(in: conversation.messages), collections: collections
             )
-            systemPrompt = KnowledgeHit.grounding(systemPrompt, in: hits)
-            retrievedSources = hits.map(\.source)
         }
         if Task.isCancelled { return nil }
 
+        var recalled = ""
         // Cross-conversation memory: recall similar exchanges from other
         // chats (opt-in), so "as we discussed last week" actually works.
         if UserDefaults.standard.bool(forKey: "rememberPastChats"), !conversation.isTemporary, !searchQuery.isEmpty {
@@ -788,15 +787,9 @@ final class ChatGenerationService {
                 within: visible
             )
             if !memories.isEmpty {
-                let lines = memories
+                recalled = memories
                     .map { "- [\($0.title), \($0.date.formatted(date: .abbreviated, time: .omitted))] \($0.text)" }
                     .joined(separator: "\n")
-                systemPrompt += """
-
-
-                Relevant moments from the user's past conversations (bring them up only when helpful):
-                \(lines)
-                """
             }
         }
         if Task.isCancelled { return nil }
@@ -826,7 +819,8 @@ final class ChatGenerationService {
         let maxMessages = contextLimit > 0 ? contextLimit : Self.defaultMessageLimit
         let tokenBudget = max(
             512,
-            (effectiveParameters.contextLength ?? 4096) - TokenEstimator.estimate(systemPrompt) - toolTokens - 1024
+            (effectiveParameters.contextLength ?? 4096) - TokenEstimator.estimate(systemPrompt)
+                - TokenEstimator.estimate(KnowledgeHit.question("", with: hits, memories: recalled)) - toolTokens - 1024
         )
         let selection = Self.startingAtAQuestion(Self.selectSteadyContext(
             messages: conversation.messages,
@@ -835,7 +829,12 @@ final class ChatGenerationService {
             tokenBudget: tokenBudget
         ))
         // Failure notices are for the user, not part of the conversation.
-        let recentMessages = selection.included.filter { !$0.isFailureNotice }.map(\.forModel)
+        var recentMessages = selection.included.filter { !$0.isFailureNotice }.map(\.forModel)
+        if let question = recentMessages.lastIndex(where: { $0.role == .user }) {
+            recentMessages[question].content = KnowledgeHit.question(
+                recentMessages[question].content, with: hits, memories: recalled
+            )
+        }
 
         // When older turns fell out of the window, stand in for them with the
         // rolling summary (refreshed in the background after each answer).
@@ -853,7 +852,7 @@ final class ChatGenerationService {
             systemPrompt: systemPrompt,
             messages: recentMessages,
             parameters: effectiveParameters,
-            sources: retrievedSources,
+            sources: hits.map(\.source),
             excludedCount: selection.excludedCount
         )
     }
