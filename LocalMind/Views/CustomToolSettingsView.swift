@@ -43,11 +43,13 @@ struct CustomToolSettingsView: View {
                             Button("Edit") {
                                 toolBeingEdited = tool
                             }
+                            .accessibilityLabel("Edit \(tool.name)")
                             .buttonStyle(.plain)
                             .foregroundStyle(AppTheme.Colors.accentPrimary)
                             Button("Delete", role: .destructive) {
                                 toolPendingDeletion = tool
                             }
+                            .accessibilityLabel("Delete \(tool.name)")
                             .buttonStyle(.plain)
                             .foregroundStyle(AppTheme.Colors.accentRed)
                         }

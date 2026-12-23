@@ -252,12 +252,17 @@ struct AgentSettingsView: View {
                             .lineLimit(1)
                     }
                     Spacer()
+                    // The names are for VoiceOver and Voice Control: in a
+                    // list of seven, each button only said "Edit".
                     Button("Run") { runningPipeline = pipeline }
+                        .accessibilityLabel("Run \(pipeline.name)")
                         .controlSize(.small)
                     Button("Edit") { editingPipeline = pipeline }
+                        .accessibilityLabel("Edit \(pipeline.name)")
                         .buttonStyle(.plain)
                         .foregroundStyle(AppTheme.Colors.accentPrimary)
                     Button("Delete", role: .destructive) { pipelinePendingDeletion = pipeline }
+                        .accessibilityLabel("Delete \(pipeline.name)")
                         .buttonStyle(.plain)
                         .foregroundStyle(AppTheme.Colors.accentRed)
                 }
@@ -347,6 +352,7 @@ struct AgentSettingsView: View {
             }
 
             Button("Edit") { editingAgent = agent }
+                .accessibilityLabel("Edit \(agent.name)")
                 .buttonStyle(.plain)
                 .foregroundStyle(AppTheme.Colors.accentPrimary)
 
@@ -376,6 +382,7 @@ struct AgentSettingsView: View {
             Button("Delete", role: .destructive) {
                 agentPendingDeletion = agent
             }
+            .accessibilityLabel("Delete \(agent.name)")
             .buttonStyle(.plain)
             .foregroundStyle(AppTheme.Colors.accentRed)
         }

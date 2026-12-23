@@ -185,6 +185,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- VoiceOver and Voice Control name what each Edit, Run and Delete button in Settings belongs to.
 - Files dropped on Your Documents while others are being added come after them; they were refused.
 - Adding a second file with the same name from another folder no longer replaces the first in your documents.
 - “Rebuild index” reads files you added yourself again, so older PDFs get their page numbers.

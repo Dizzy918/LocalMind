@@ -175,11 +175,13 @@ struct AutomationsSettingsView: View {
             }
             if let chat = scheduleService.lastChat(of: run) {
                 Button("Last answer") { FrontWindow.show(chat.id) }
+                    .accessibilityLabel("Last answer of \(run.name)")
                     .buttonStyle(.plain)
                     .foregroundStyle(AppTheme.Colors.accentPrimary)
                     .help("Open the chat with its newest answer")
             }
             Button("Run now") { scheduleService.runNow(run) }
+            .accessibilityLabel("Run now: \(run.name)")
             .buttonStyle(.plain)
             .foregroundStyle(AppTheme.Colors.accentPrimary)
             .disabled(!scheduleService.canRunNow)
@@ -187,9 +189,11 @@ struct AutomationsSettingsView: View {
                   ? "Run it once now — the answer arrives as an unread chat; the schedule is unchanged"
                   : "Connect a model backend first")
             Button("Edit") { editingRun = run }
+                .accessibilityLabel("Edit \(run.name)")
                 .buttonStyle(.plain)
                 .foregroundStyle(AppTheme.Colors.accentPrimary)
             Button("Delete", role: .destructive) { runPendingDeletion = run }
+                .accessibilityLabel("Delete \(run.name)")
                 .buttonStyle(.plain)
                 .foregroundStyle(AppTheme.Colors.accentRed)
         }
