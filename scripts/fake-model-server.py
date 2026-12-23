@@ -34,6 +34,14 @@ OLLAMA_MODELS = [
      "details": {"family": "test"}, "capabilities": ["completion", "thinking"]},
 ]
 OLLAMA_LOADED = {"test-model:4b"}
+# A web page to add to the documents.
+ARTICLE = """<!DOCTYPE html><html><head><title>Keeping bees</title></head><body><article>
+<h1>Keeping bees</h1>
+<p>A hive needs a sunny place out of the wind, and water close by. The bees come back to the same spot,
+so choose it with care: moving a hive later is a job for the winter.</p>
+<p>Look inside about once a week from April on, on a warm day without wind. Each visit should be short.</p>
+<p>The first honey can be taken in June. Leave the bees enough of it for themselves.</p>
+</article></body></html>"""
 REPLY = "Hello from the test model."
 # For "Give me a long answer": more than a window of it, of every height.
 LONG_REPLY = """## Comparing options
@@ -142,6 +150,13 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.rstrip("/") == "/v1/models":
             self._json(200, {"object": "list", "data": [{"id": MODEL, "object": "model", "owned_by": "test"}]})
+        elif self.path == "/article":
+            page = ARTICLE.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(page)))
+            self.end_headers()
+            self.wfile.write(page)
         elif self.path == "/api/tags":
             self._json(200, {"models": OLLAMA_MODELS})
         elif self.path == "/api/ps":

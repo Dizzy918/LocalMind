@@ -371,6 +371,43 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertTrue(count.waitForExistence(timeout: 20), "the new answer should join the first")
     }
 
+    /// A web page added to the documents, and the text that was read in it.
+    @MainActor
+    func testADocumentsTextCanBeRead() throws {
+        let app = launchApp()
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        app.buttons["Chat with your documents"].firstMatch.click()
+        let addButton = app.sheets.menuButtons["Add documents…"].firstMatch
+        guard addButton.waitForExistence(timeout: 10) else {
+            return XCTFail("the documents window should have an Add button")
+        }
+        // The button adds files, the arrow at its end a web page.
+        addButton.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).click()
+        app.menuItems["Add web page…"].firstMatch.click()
+        app.typeText("http://localhost:1234/article\r")
+
+        let actions = app.menuButtons.matching(NSPredicate(format: "label BEGINSWITH 'Actions for Keeping bees'")).firstMatch
+        guard actions.waitForExistence(timeout: 30) else {
+            return XCTFail("the page should be listed with a menu")
+        }
+        actions.click()
+        app.menuItems["Show Text"].firstMatch.click()
+        let search = app.textFields["Find in text"].firstMatch
+        guard search.waitForExistence(timeout: 10) else {
+            return XCTFail("Show Text should open the page's text")
+        }
+        search.click()
+        search.typeText("bees")
+        let count = app.staticTexts.matching(NSPredicate(format: "value BEGINSWITH '1 of ' OR label BEGINSWITH '1 of '")).firstMatch
+        XCTAssertTrue(count.waitForExistence(timeout: 5), "the search should say how many it found")
+        let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        picture.name = "Tool document text"
+        picture.lifetime = .keepAlways
+        add(picture)
+    }
+
     /// Settings → Providers says what Ollama has in memory, and frees it.
     @MainActor
     func testAModelInMemoryCanBeFreed() throws {
