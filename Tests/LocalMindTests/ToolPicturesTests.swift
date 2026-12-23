@@ -46,6 +46,21 @@ final class ToolPicturesTests: XCTestCase {
         XCTAssertTrue(unread.text.contains("a.zip"), unread.text)
     }
 
+    func testADocumentSentAsAFileIsRead() async throws {
+        func file(_ uri: String, _ type: String, _ data: Data) throws -> MCPToolContent {
+            try block(#"{"type":"resource","resource":{"uri":"\#(uri)","mimeType":"\#(type)","blob":"\#(data.base64EncodedString())"}}"#)
+        }
+        let csv = await ToolPictures.read([try file("mail://1/My%20costs.csv", "application/octet-stream", Data("Train,40".utf8))], modelSees: false)
+        XCTAssertTrue(csv.text.hasPrefix("[The text of My costs.csv]"), csv.text)
+        XCTAssertTrue(csv.text.contains("40"), csv.text)
+
+        let rtf = await ToolPictures.read([try file("drive://abc123", "application/rtf", Data(#"{\rtf1\ansi Hello from Kyoto}"#.utf8))], modelSees: false)
+        XCTAssertTrue(rtf.text.contains("Hello from Kyoto"), rtf.text)
+
+        let broken = await ToolPictures.read([try file("file:///a.pdf", "application/pdf", Data("no".utf8))], modelSees: false)
+        XCTAssertTrue(broken.text.contains("isn't text"), broken.text)
+    }
+
     @MainActor
     func testTimeTakenToAnswerAToolIsntTheToolsOwn() {
         let clock = ToolClock()
