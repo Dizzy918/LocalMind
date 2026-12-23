@@ -164,6 +164,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Models are told today's date, in chats, teams and pipelines. They guessed it from their training, so "what day is it" and "how long until" came out a year or two off.
+- Your Documents can be opened from the welcome screen. Its button only appeared once a chat had an answer.
 - In dark mode, captions and hints in Settings were too dim to read comfortably on its grey. They are lighter now, and the smallest print is a size larger.
 - The buttons under a message (Copy, Edit, Regenerate and the rest) only came up under the pointer, so VoiceOver never found them. They stay up while VoiceOver or Switch Control is on.
 - Copy as Plain Text, Save As, Quote in Reply and New Chat from Here were only in an answer's right-click menu, which a right-click on the text itself never showed. They are under a new More button below each answer.

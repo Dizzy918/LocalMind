@@ -490,7 +490,7 @@ struct PipelineRunnerView: View {
         askedRequest = request
         let runID = UUID()
         activeRunID = runID
-        let personalContext = ProfileStore.currentPersonalContext()
+        let personalContext = ProfileStore.currentBackground()
 
         runTask = Task {
             var previousOutput = start > 0 ? stepOutputs[start - 1] : request

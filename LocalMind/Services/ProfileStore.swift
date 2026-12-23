@@ -210,4 +210,21 @@ final class ProfileStore {
         }
         return profile.personalContext
     }
+
+    /// What every answer is written knowing: who asks, and what day it is.
+    /// Models guess a date from their training otherwise, a year or two ago:
+    /// "what's today's date" and "is it overdue" came out wrong.
+    static func currentBackground(on date: Date = Date()) -> String {
+        [currentPersonalContext(), todayLine(for: date)].filter { !$0.isEmpty }.joined(separator: "\n\n")
+    }
+
+    /// The day and no time: what a server has read of a chat can be used
+    /// again only while its beginning stays the same.
+    nonisolated static func todayLine(for date: Date, timeZone: TimeZone = .current) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = timeZone
+        formatter.dateFormat = "EEEE, d MMMM yyyy"
+        return "Today is \(formatter.string(from: date))."
+    }
 }

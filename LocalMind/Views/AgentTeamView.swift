@@ -593,7 +593,7 @@ struct AgentTeamView: View {
         runs[agent.id] = run
         let runID = run.id
 
-        let personalContext = ProfileStore.currentPersonalContext()
+        let personalContext = ProfileStore.currentBackground()
 
         let parameters: AIParameters = {
             var params = aiManager.aiParameters

@@ -682,7 +682,7 @@ final class ChatGenerationService {
     /// Builds the effective system prompt for a conversation: global default
     /// (or custom-tool prompt), replaced by the agent's instructions, replaced
     /// by the per-conversation override — with the active profile's Personal
-    /// Context prepended and the owning project's context appended. Shared
+    /// Context and today's date prepended and the owning project's context appended. Shared
     /// with the compare view so alternatives are produced under identical
     /// conditions.
     func resolvedSystemPrompt(for conversation: Conversation, agent: Agent?, assistant: String? = nil) -> String {
@@ -711,11 +711,7 @@ final class ChatGenerationService {
             systemPrompt += "\n\nProject context (\(project.name)):\n\(projectPrompt)"
         }
 
-        let personalContext = ProfileStore.currentPersonalContext()
-        if !personalContext.isEmpty {
-            systemPrompt = personalContext + "\n\n---\n\n" + systemPrompt
-        }
-        return systemPrompt
+        return ProfileStore.currentBackground() + "\n\n---\n\n" + systemPrompt
     }
 
     /// The agent that will answer the next turn of this conversation —

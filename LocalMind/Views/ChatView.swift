@@ -1192,6 +1192,22 @@ struct ChatView: View {
         .accessibilityAddTraits(conversation.isTemporary ? .isSelected : [])
     }
 
+    /// The documents had no button until a chat had its first answer, when
+    /// adding some is the first thing many come to do.
+    private var welcomeDocumentsButton: some View {
+        Button {
+            showingKnowledgeBase = true
+        } label: {
+            Label("Your documents", systemImage: useKnowledgeBase ? "books.vertical.fill" : "books.vertical")
+                .font(AppTheme.Typography.caption)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(useKnowledgeBase ? AppTheme.Colors.accentPrimary : AppTheme.Colors.textTertiary)
+        .help(useKnowledgeBase ? "Your documents are being used in chats" : "Chat with your documents")
+        .accessibilityLabel("Chat with your documents")
+        .accessibilityValue(useKnowledgeBase ? "On" : "Off")
+    }
+
     private var welcomeLayout: some View {
         VStack(spacing: 0) {
             if !hasSeenWelcomeHint {
@@ -1219,6 +1235,7 @@ struct ChatView: View {
                 HStack(spacing: AppTheme.Spacing.md) {
                     agentPicker
                     temporaryToggle
+                    welcomeDocumentsButton
                     if !dataStore.agents.isEmpty {
                         Button {
                             showingAgentTeam = true

@@ -465,6 +465,16 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertEqual(last?.modelUsed, "some-model", "a stopped answer still says which model wrote it")
     }
 
+    func testTheModelIsToldTheDate() async {
+        let conversation = makeConversation()
+        generationService.start(conversationID: conversation.id)
+        await waitForFinish(conversation.id)
+        XCTAssertTrue(mock.streamCalls.last?.systemPrompt?.contains(ProfileStore.todayLine(for: Date())) ?? false)
+
+        let newYear = Date(timeIntervalSince1970: 1_798_761_600)
+        XCTAssertEqual(ProfileStore.todayLine(for: newYear, timeZone: .gmt), "Today is Friday, 1 January 2027.")
+    }
+
     func testAWishGoesWithTheQuestionButNotIntoTheChat() async {
         let conversation = makeConversation()
         let question = conversation.messages.last?.content ?? ""
