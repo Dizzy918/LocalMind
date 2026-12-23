@@ -686,7 +686,9 @@ final class LocalMindUITests: XCTestCase {
         let window = app.windows["Little Page"]
         XCTAssertTrue(window.waitForExistence(timeout: 10), "the page should open in a window named after it")
         func shows(_ text: String) -> Bool {
-            let found = window.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", text, text)).firstMatch
+            // Whole: a heading's value is its level, a number, and asking a
+            // number what it contains throws.
+            let found = window.staticTexts.matching(NSPredicate(format: "value == %@ OR label == %@", text, text)).firstMatch
             if found.waitForExistence(timeout: 10) { return true }
             print("UI tree of the preview without “\(text)”:\n\(window.debugDescription)")
             return false
