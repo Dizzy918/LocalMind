@@ -14,11 +14,11 @@ nonisolated enum Arithmetic {
     /// The most worked out for one message.
     static let limit = 5
 
-    /// Goes with a question that has sums in it, or asks about days on the
-    /// calendar; nil when there is nothing to work out.
+    /// Goes with a question that has sums in it, converts units or asks about
+    /// days on the calendar; nil when there is nothing to work out.
     static func note(for message: String, today: Date = Date()) -> String? {
         let text = ComposerAttachment.split(message).text
-        let results = results(in: text) + DateSums.results(in: text, today: today)
+        let results = results(in: text) + UnitSums.results(in: text) + DateSums.results(in: text, today: today)
         guard !results.isEmpty else { return nil }
         return "\n\n(Worked out exactly by a calculator, for you to answer from: \(results.joined(separator: "; ")).)"
     }
@@ -171,6 +171,16 @@ nonisolated enum Arithmetic {
         return Decimal(string: text, locale: Locale(identifier: "en_US_POSIX"))
     }
 
+    /// "-40" and "1,200" as numbers.
+    static func signedNumber(_ text: String) -> Decimal? {
+        text.hasPrefix("-") ? number(String(text.dropFirst())).map { -$0 } : number(text)
+    }
+
+    /// A number as it's written: 1200.5, without a comma or an exponent.
+    static func plain(_ value: Decimal) -> String {
+        NSDecimalNumber(decimal: value).description(withLocale: Locale(identifier: "en_US_POSIX"))
+    }
+
     /// Works a sum out in the order everyone learned at school, or not at
     /// all: nil when it doesn't add up to a sum, or its result has more
     /// digits than can be held exactly.
@@ -265,6 +275,6 @@ nonisolated enum Arithmetic {
     }
 
     fileprivate static func written(_ value: Decimal) -> String {
-        NSDecimalNumber(decimal: rounded(value)).description(withLocale: Locale(identifier: "en_US_POSIX"))
+        plain(rounded(value))
     }
 }
