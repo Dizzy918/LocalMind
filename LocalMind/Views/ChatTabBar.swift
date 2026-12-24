@@ -19,8 +19,7 @@ struct ChatTab: Identifiable, Equatable {
     let hasUnseenReply: Bool
 }
 
-/// Safari-style tab strip. It sits *inside* the window's title bar (see
-/// `WindowChrome`), so it reserves room for the traffic lights on the leading
+/// Safari-style tab strip. It sits *inside* the window's title bar, so it reserves room for the traffic lights on the leading
 /// edge and leaves the trailing end draggable.
 struct ChatTabBar: View {
     let tabs: [ChatTab]
@@ -78,17 +77,10 @@ struct ChatTabBar: View {
     /// instead of cutting, the way AppKit's segmented controls do.
     @Namespace private var tabHighlight
 
-    // No traffic-light inset here on purpose.
-    //
-    // The strip was originally indented ~72pt to clear the window buttons, on
-    // the assumption it would sit *inside* the title bar. It doesn't:
-    // `.fullSizeContentView` is set, but SwiftUI insets its content below the
-    // title bar anyway, so the strip renders as its own row with the buttons on
-    // the row above. Reserving space for buttons that aren't on this row just
-    // pushed the sidebar icon and first tab needlessly right.
-    //
-    // If the strip is ever genuinely merged into the title bar (see the note on
-    // WindowChrome), the inset has to come back.
+    /// The window's buttons are on the strip's leading edge, but not in full
+    /// screen.
+    @State private var isFullScreen = false
+
     private let minTabWidth: CGFloat = 110
     private let maxTabWidth: CGFloat = 240
 
@@ -172,8 +164,11 @@ struct ChatTabBar: View {
                 action: onNewTab
             )
         }
-        .padding(.horizontal, AppTheme.Spacing.sm)
+        .padding(.trailing, AppTheme.Spacing.sm)
+        .padding(.leading, isFullScreen ? AppTheme.Spacing.sm : 80)
         .frame(height: 42)
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { _ in isFullScreen = true }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { _ in isFullScreen = false }
         .background {
             ZStack {
                 AppTheme.Colors.backgroundSecondary

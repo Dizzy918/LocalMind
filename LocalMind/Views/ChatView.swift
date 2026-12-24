@@ -1340,9 +1340,12 @@ struct ChatView: View {
                     RecentChatCards(dataStore: dataStore, current: conversation.id)
                 }
 
-                Text("Drop files, a folder, an image or a web link here, or paste them with ⌘V")
-                    .font(AppTheme.Typography.captionSecondary)
-                    .foregroundStyle(AppTheme.Colors.textTertiary)
+                VStack(spacing: AppTheme.Spacing.xs) {
+                    FeaturesLink()
+                    Text("Drop files, a folder, an image or a web link here, or paste them with ⌘V")
+                        .font(AppTheme.Typography.captionSecondary)
+                        .foregroundStyle(AppTheme.Colors.textTertiary)
+                }
             }
             .padding(.bottom, AppTheme.Spacing.xl)
         }

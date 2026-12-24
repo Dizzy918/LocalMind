@@ -527,6 +527,7 @@ struct LocalMindApp: App {
                     .modifier(SlidesCommandReceiver(dataStore: sharedDataStore, aiManager: sharedAIManager))
                     .modifier(BookmarksCommandReceiver(dataStore: sharedDataStore))
                     .modifier(ToDosReceiver())
+                    .modifier(FeaturesReceiver())
                     .modifier(RecordingBarHost())
                     .modifier(CommandPaletteHost(dataStore: sharedDataStore, generationService: sharedGenerationService))
                     .environment(sharedProfileStore)
@@ -871,6 +872,12 @@ struct LocalMindApp: App {
                 .disabled(messageTextSize == MessageTextSize.standard)
 
                 Divider()
+            }
+
+            CommandGroup(before: .help) {
+                Button("What LocalMind Can Do") {
+                    NotificationCenter.default.post(name: .showFeatures, object: nil)
+                }
             }
 
             CommandGroup(after: .appInfo) {

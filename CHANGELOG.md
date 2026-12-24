@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- **What LocalMind Can Do**, in the Help menu and on a new chat, shows what’s here on one page, with a button to try it.
 - **Add to Reminders…** in an answer’s More menu puts the to-dos in it, with the dates they name, in the Reminders app. You pick which, and can change the wording first.
 - **Slides** (⌥⌘P): a presentation written from a topic, an answer or a document, in six looks. Change the words on the slide itself, show it on the whole screen (with your notes and the next slide on the Mac when there is a second screen), or save it for PowerPoint, Keynote or as a PDF.
 - **Record a Meeting or Voice Note** (⌥⌘R, File menu or ⌘K) records it, writes down what was said on your Mac, and writes it up in a new chat: the main points, what was decided, and what has to be done. A recording that was cut short by quitting waits to be written up. Needs macOS 26.
@@ -256,6 +257,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Changed
+- With the tabbed layout, the tabs are in the title bar, without the empty strip over them. Voice Mode has a new orb, in your accent colour.
 - The chat reaches up to the top edge of the window. The title bar above it said the chat's name a second time.
 - Done, warning and delete are green, orange and red again instead of three greys.
 

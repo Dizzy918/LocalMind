@@ -645,6 +645,22 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertTrue(page.waitForNonExistence(timeout: 5))
     }
 
+    /// The page of what there is, and one of them tried from it.
+    @MainActor
+    func testWhatItCanDoIsShownAndTried() throws {
+        let app = launchApp(settings: ["-seenFeaturesEdition", "0"])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        let link = app.buttons["See what LocalMind can do"].firstMatch
+        XCTAssertTrue(link.waitForExistence(timeout: 5))
+        link.click()
+        let study = app.sheets.buttons["Try Study"].firstMatch
+        XCTAssertTrue(study.waitForExistence(timeout: 5))
+        study.click()
+        XCTAssertTrue(app.sheets.staticTexts["Learn it for good"].waitForExistence(timeout: 10), "it should open Study")
+    }
+
     /// What an answer says has to be done, into Reminders.
     @MainActor
     func testToDosGoToReminders() throws {

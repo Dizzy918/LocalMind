@@ -25,7 +25,6 @@ struct VoiceModeView: View {
         case speaking
     }
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var phase: Phase = .idle
     @State private var silenceTask: Task<Void, Never>?
     @State private var statusText = "Starting…"
@@ -152,25 +151,13 @@ struct VoiceModeView: View {
     // MARK: - Orb
 
     private var orb: some View {
-        ZStack {
-            Circle()
-                .fill(orbColor.opacity(0.15))
-                .frame(width: 160, height: 160)
-                .scaleEffect(orbPulse)
-                .animation(.easeInOut(duration: 0.25), value: orbPulse)
-            Circle()
-                .fill(orbColor.opacity(0.3))
-                .frame(width: 110, height: 110)
-                .scaleEffect(orbPulse)
-                .animation(.easeInOut(duration: 0.2), value: orbPulse)
-            Circle()
-                .fill(orbColor)
-                .frame(width: 72, height: 72)
-            Image(systemName: orbIcon)
-                .font(.system(size: 26, weight: .semibold))
-                .foregroundStyle(.white)
+        let mood: VoiceOrb.Mood = switch shownPhase {
+        case .idle: .off
+        case .listening: .listening
+        case .thinking: .thinking
+        case .speaking: .speaking
         }
-        .contentShape(Circle())
+        return VoiceOrb(mood: mood, symbol: orbIcon, level: Double(voiceManager.audioLevel))
     }
 
     /// What the orb shows. A microphone that couldn't start, or stopped on
@@ -181,15 +168,6 @@ struct VoiceModeView: View {
         return micIsOff ? .idle : phase
     }
 
-    private var orbColor: Color {
-        switch shownPhase {
-        case .idle: return AppTheme.Colors.textTertiary
-        case .listening: return .blue
-        case .thinking: return .purple
-        case .speaking: return .green
-        }
-    }
-
     private var orbIcon: String {
         switch shownPhase {
         case .idle: return "mic.slash"
@@ -197,13 +175,6 @@ struct VoiceModeView: View {
         case .thinking: return "brain"
         case .speaking: return "speaker.wave.2.fill"
         }
-    }
-
-    /// Listening: swells with your voice. Other phases: gentle steady size.
-    /// With Reduce Motion on it keeps its size; its colour and the words
-    /// below say the same.
-    private var orbPulse: CGFloat {
-        phase == .listening && !reduceMotion ? 1 + CGFloat(voiceManager.audioLevel) * 0.5 : 1
     }
 
     private var phaseLabel: String {

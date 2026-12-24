@@ -192,6 +192,7 @@ struct CommandPalette: View {
             command("appearance", colorScheme == .dark ? "Switch to Light" : "Switch to Dark",
                     colorScheme == .dark ? "sun.max" : "moon", words: "theme appearance mode night day"),
             command("sidebar", "Show or Hide Sidebar", "sidebar.left", "⌃⌘S", words: "toggle"),
+            command("features", "What LocalMind Can Do", "sparkles", words: "help new features tour discover"),
             command("settings", "Settings", "gear", "⌘,", words: "preferences options")
         ]
         if MeetingRecorder.isOffered {
@@ -288,6 +289,7 @@ struct CommandPalette: View {
         case "bookmarks": post(.showBookmarks)
         case "study": post(.showStudy)
         case "slides": post(.showSlides)
+        case "features": post(.showFeatures)
         case "record": post(.recordMeeting)
         case "search": post(.searchChats)
         case "focus": openWindow(id: "focus-timer")

@@ -194,6 +194,13 @@ struct ToDosView: View {
 private struct ToDoRow: View {
     @Binding var toDo: ToDo
 
+    /// With the year unless it's this one, and the time if there is one.
+    private func style(for due: Date) -> Date.FormatStyle {
+        var style = Date.FormatStyle.dateTime.weekday().day().month()
+        if !Calendar.current.isDate(due, equalTo: Date(), toGranularity: .year) { style = style.year() }
+        return toDo.due?.hour == nil ? style : style.hour().minute()
+    }
+
     var body: some View {
         HStack(spacing: AppTheme.Spacing.md) {
             Toggle("Add it", isOn: $toDo.isWanted).labelsHidden().toggleStyle(.checkbox)
@@ -202,10 +209,7 @@ private struct ToDoRow: View {
                 Button {
                     toDo.due = nil
                 } label: {
-                    Label(
-                        toDo.due?.hour == nil ? due.formatted(.dateTime.weekday().day().month()) : due.formatted(.dateTime.weekday().day().month().hour().minute()),
-                        systemImage: "calendar"
-                    )
+                    Label(due.formatted(style(for: due)), systemImage: "calendar")
                 }
                 .buttonStyle(.roomy)
                 .font(AppTheme.Typography.captionSecondary)

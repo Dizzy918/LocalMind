@@ -663,6 +663,8 @@ struct ContentView: View {
             }
             .animation(AppTheme.Animations.drawer, value: isTabbedSidebarVisible)
         }
+        // The tabs are the title bar: an empty strip of it was left over them.
+        .ignoresSafeArea(.container, edges: .top)
         .background(AppTheme.Colors.backgroundSecondary)
     }
 
