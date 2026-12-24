@@ -158,4 +158,14 @@ final class MarkdownBlockTests: XCTestCase {
         XCTAssertEqual(cells("| `a | b"), ["`a", "b"], "never closed: not code")
         XCTAssertEqual(MessageMarkdownView.parse("| `a|b` | c |\n|---|---|\n| 1 | 2 |").count, 1)
     }
+
+    func testABlockOfMarkdownWithBlocksInIt() {
+        let readme = MarkdownBlock.code(language: "markdown", code: "# Tool\n```bash\nls\n```\nmore")
+        XCTAssertEqual(MessageMarkdownView.parse("```markdown\n# Tool\n```bash\nls\n```\nmore\n```\nAfter"), [readme, .text("After")])
+        XCTAssertEqual(MessageMarkdownView.parse("```markdown\n# Tool\n```bash\nls\n```\nmore\n```\nAfter\n```sh\nx\n```"),
+                       [readme, .text("After"), .code(language: "sh", code: "x")])
+        // Closed first, then another.
+        XCTAssertEqual(MessageMarkdownView.parse("```markdown\n# Tool\n```\n\n```bash\nls\n```\nAfter"),
+                       [.code(language: "markdown", code: "# Tool"), .code(language: "bash", code: "ls"), .text("After")])
+    }
 }
