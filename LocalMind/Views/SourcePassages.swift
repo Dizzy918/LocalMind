@@ -138,6 +138,12 @@ private struct SourcePassages: View {
                     close()
                 }
                 .help(address)
+            } else if let note = stored?.noteID {
+                // One of the notes had no way to it from here.
+                Button("Open Note") {
+                    NotificationCenter.default.post(name: .openNote, object: note)
+                    close()
+                }
             } else if let file {
                 HStack {
                     Button("Open File") {
