@@ -600,4 +600,17 @@ final class OversizedTextFileTests: XCTestCase {
         XCTAssertEqual(DocumentImporter.readText(at: url), "hello")
         XCTAssertFalse(DocumentImporter.isTooLargeToRead(url))
     }
+
+    func testCalendarsAndContactsAreReadFromFiles() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let event = folder.appendingPathComponent("Dentist.ics")
+        try "BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART;VALUE=DATE:20270114\nSUMMARY:Dentist\nEND:VEVENT\nEND:VCALENDAR".write(to: event, atomically: true, encoding: .utf8)
+        let person = folder.appendingPathComponent("Ana.vcf")
+        try "BEGIN:VCARD\nFN:Ana\nTEL;TYPE=HOME:123\nEND:VCARD".write(to: person, atomically: true, encoding: .utf8)
+        XCTAssertEqual(DocumentImporter.collectSupportedFiles(from: [folder]).count, 2)
+        XCTAssertEqual(DocumentImporter.extractText(from: event), "Thursday, 14 January 2027 (all day): Dentist")
+        XCTAssertEqual(DocumentImporter.extractText(from: person), "Ana\nPhone (home): 123")
+    }
 }

@@ -36,6 +36,8 @@
 				<string>public.audio</string>
 				<string>public.movie</string>
 				<string>public.email-message</string>
+				<string>com.apple.ical.ics</string>
+				<string>public.vcard</string>
 				<string>com.apple.webarchive</string>
 				<string>com.microsoft.word.doc</string>
 				<string>org.openxmlformats.wordprocessingml.document</string>
@@ -114,6 +116,8 @@
 				<string>public.audio</string>
 				<string>public.movie</string>
 				<string>public.email-message</string>
+				<string>com.apple.ical.ics</string>
+				<string>public.vcard</string>
 				<string>com.adobe.pdf</string>
 				<string>org.openxmlformats.wordprocessingml.document</string>
 				<string>com.microsoft.word.doc</string>

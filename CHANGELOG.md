@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Calendars (.ics) and contacts (.vcf) can be attached to a chat or added to your documents. An event has its time in this Mac's time zone, and how often it repeats in words.
 - What LocalMind worked out exactly for a question is shown under the answer, so a figure the model misquotes can be spotted. Click it for all of them.
 - Percentages, days between dates, units and the time around the world are worked out exactly in some twenty languages, not only in English: “Колко е 15% от 80?”, “Wie viele Tage bis zum 5. Juni?”, “180 cm en pieds”, “¿Qué hora es en Japón?”. Follow-ups like “And in London?” are too.
 - Ask about part of a spreadsheet, “How much did I spend at Lidl in March?”, and LocalMind adds up the rows that say so, in files attached to the chat and in your documents. “Last month”, “this year”, “the last 30 days” and “Q3” work too, and so do some twenty languages. “What was my biggest expense in March?” gets the row itself, and follow-ups work: “And in April?”, “And at Billa?”.

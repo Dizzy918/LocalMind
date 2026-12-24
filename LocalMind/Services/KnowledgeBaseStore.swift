@@ -191,6 +191,8 @@ nonisolated enum DocumentImporter {
         "ipynb",
         // Emails saved from Mail (drag a message to the Finder)
         "eml",
+        // Calendars and contacts, exported or attached to an invitation
+        "ics", "vcf",
         // Spreadsheets
         "xlsx", "xlsm", "ods",
         // Images (indexed via on-device OCR)
@@ -501,6 +503,14 @@ nonisolated enum DocumentImporter {
         case "eml":
             guard let data = try? Data(contentsOf: url) else { return nil }
             return EmailText.text(from: data)
+
+        case "ics":
+            guard let raw = readText(at: url) else { return nil }
+            return CalendarAndContactsText.calendar(raw) ?? raw
+
+        case "vcf":
+            guard let raw = readText(at: url) else { return nil }
+            return CalendarAndContactsText.contacts(raw) ?? raw
 
         case "html", "htm", "xhtml":
             // Often a page saved from a browser: read as a downloaded page

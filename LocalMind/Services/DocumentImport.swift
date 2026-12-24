@@ -142,7 +142,7 @@ final class DocumentImport {
         // In the background: looking through a big folder froze the window.
         let files = await Task.detached(priority: .userInitiated) { KnowledgeBaseView.namedFiles(in: urls) }.value
         guard !files.isEmpty else {
-            return "Nothing LocalMind can read in that selection — it takes documents (PDF, Word, PowerPoint, Excel, EPUB, web pages, emails, subtitles, notebooks, text), images and code."
+            return "Nothing LocalMind can read in that selection — it takes documents (PDF, Word, PowerPoint, Excel, EPUB, web pages, emails, calendars, contacts, subtitles, notebooks, text), images and code."
         }
         var failures: [String] = []
         var unread: [String: Date] = [:]

@@ -211,7 +211,7 @@ extension AttachmentReadings {
                 progress(Double(tried) / Double(min(found.count, ComposerAttachment.folderFileLimit)))
             }
             guard !files.isEmpty else {
-                ChatAttachmentFailure.show(fileName: name, reason: "There's nothing in it LocalMind can read. It reads documents, emails, subtitles, notebooks, code and plain-text files; pictures in a folder are left out.")
+                ChatAttachmentFailure.show(fileName: name, reason: "There's nothing in it LocalMind can read. It reads documents, emails, calendars, contacts, subtitles, notebooks, code and plain-text files; pictures in a folder are left out.")
                 return false
             }
             if Task.isCancelled { return false }

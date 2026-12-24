@@ -131,6 +131,9 @@ but running any says Shortcuts couldn't communicate with the app.
 - [ ] Drag a message from Mail to the Desktop and add the .eml file. Ask
       who sent it and what it says: the answer knows, and an attachment's
       contents aren't in the cited passage.
+- [ ] In Calendar, File → Export → Export…, and drag a few people out of
+      Contacts. Add both files: "When is …?" and "What's …'s address?" are
+      answered, with the times Calendar shows.
 - [ ] Add a PDF of several pages and ask about something in the middle: the
       source under the answer names the page. Click it: the passage is there
       to read, and Show in PDF opens that page with the passage marked.
