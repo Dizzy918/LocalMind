@@ -20,7 +20,21 @@ nonisolated enum DateSums {
 
     /// What a message asks about dates, worked out: "From today to Saturday,
     /// 5 June 2027 is 163 days (23 weeks and 2 days)".
-    static func results(in text: String, today: Date = Date(), timeZone: TimeZone = .current) -> [String] {
+    static func results(in text: String, after earlier: [String] = [], today: Date = Date(), timeZone: TimeZone = .current) -> [String] {
+        let own = results(asked: text, today: today, timeZone: timeZone)
+        guard own.isEmpty, text.count <= 80, text.split(whereSeparator: \.isWhitespace).count <= 7 else { return own }
+        // "And until Christmas?" "А до Коледа?"
+        let recent = earlier.suffix(4).filter { $0.count <= 2_000 }
+        guard let counted = recent.last(where: { asksHowLong($0) || !manyDays.matches(in: MonthNames.folded($0)).isEmpty }),
+              recent.reversed().prefix(while: { $0 != counted }).allSatisfy({ $0.count <= 80 }) else { return [] }
+        for start in asksHowLong(counted) ? ["how many days ", "how many days until "] : ["колко дни "] {
+            let found = results(asked: start + text, today: today, timeZone: timeZone)
+            if !found.isEmpty { return found }
+        }
+        return []
+    }
+
+    private static func results(asked text: String, today: Date, timeZone: TimeZone) -> [String] {
         guard text.count <= 2_000 else { return [] }
         var here = Calendar(identifier: .gregorian)
         here.timeZone = timeZone

@@ -787,7 +787,8 @@ final class ChatGenerationService {
         }
         if Task.isCancelled { return nil }
 
-        let figures = await figures(for: lastUserMessage, in: conversation, hits: hits)
+        let earlier = Self.earlierQuestions(in: conversation)
+        let figures = await figures(for: lastUserMessage, after: earlier, in: conversation, hits: hits)
         if Task.isCancelled { return nil }
 
         var recalled = ""
@@ -850,7 +851,7 @@ final class ChatGenerationService {
         if let question = recentMessages.lastIndex(where: { $0.role == .user }) {
             recentMessages[question].content = KnowledgeHit.question(
                 recentMessages[question].content, with: hits, memories: recalled
-            ) + (Arithmetic.note(for: lastUserMessage, tables: figures) ?? "")
+            ) + (Arithmetic.note(for: lastUserMessage, after: earlier, tables: figures) ?? "")
         }
 
         // When older turns fell out of the window, stand in for them with the
@@ -870,20 +871,23 @@ final class ChatGenerationService {
             messages: recentMessages,
             parameters: effectiveParameters,
             sources: hits.map(\.source),
-            figures: Arithmetic.figures(for: lastUserMessage, tables: figures),
+            figures: Arithmetic.figures(for: lastUserMessage, after: earlier, tables: figures),
             excludedCount: selection.excludedCount
         )
     }
 
+    /// The few questions before the last, as they were typed.
+    static func earlierQuestions(in conversation: Conversation) -> [String] {
+        conversation.messages.filter { $0.role == .user }.dropLast().suffix(4).map { ComposerAttachment.split($0.content).text }
+    }
+
     /// What the rows a question names add up to, in the tables attached to
     /// the chat and those its passages are from.
-    private func figures(for question: String, in conversation: Conversation, hits: [KnowledgeHit]) async -> [String] {
+    private func figures(for question: String, after earlier: [String], in conversation: Conversation, hits: [KnowledgeHit]) async -> [String] {
         let attached = conversation.messages.reversed().filter { $0.role == .user }.map(\.content)
         let passages = KnowledgeBaseStore.shared.passages(ofDocuments: Set(hits.compactMap(\.documentID)))
         return await Task.detached(priority: .userInitiated) {
             let typed = ComposerAttachment.split(question).text
-            // Newest first, and this one before them all.
-            let earlier = attached.dropFirst().prefix(4).reversed().map { ComposerAttachment.split($0).text }
             let files = attached.filter { TableQuestions.hasTables($0) }
                 .flatMap { ComposerAttachment.split($0).attachments.map(\.text) }
             return TableQuestions.results(for: typed, after: earlier, in: files + passages.map { KnowledgeBaseStore.stitch($0) })

@@ -12,13 +12,37 @@ import Foundation
 nonisolated enum WorldClock {
     /// The time here and in the places a question about the time names:
     /// "It is now 14:05 on Thursday, 24 December in Tokyo (UTC+9)".
-    static func results(in text: String, now: Date = Date(), here: TimeZone = .current) -> [String] {
+    static func results(in text: String, after earlier: [String] = [], now: Date = Date(), here: TimeZone = .current) -> [String] {
+        let own = results(asked: text, now: now, here: here)
+        guard own.isEmpty, let language = language(of: earlier.suffix(4)), isFewWords(text) else { return own }
+        // "And in London?"
+        let words = MonthNames.folded(text).split { !$0.isLetter }.map(String.init)
+        let places = language == "en" ? places(in: text) : placesElsewhere(in: words, language: language)
+        return places.isEmpty ? [] : answer(places, now: now, here: here)
+    }
+
+    private static func isFewWords(_ text: String) -> Bool { text.count <= 80 && text.split(whereSeparator: \.isWhitespace).count <= 6 }
+
+    /// The language the time was last asked in, if it is what the last
+    /// questions were about.
+    private static func language(of earlier: ArraySlice<String>) -> String? {
+        guard let last = earlier.last, last.count <= 400 else { return nil }
+        if matches(asksForTime, last) { return "en" }
+        let folded = MonthNames.folded(last)
+        if let asked = asking.first(where: { folded.range(of: ask($0.pattern), options: .regularExpression) != nil }) { return asked.language }
+        return isFewWords(last) ? language(of: earlier.dropLast()) : nil
+    }
+
+    private static func answer(_ places: [(name: String, zone: TimeZone)], now: Date, here: TimeZone) -> [String] {
+        ["It is now \(time(now, in: here)) where I am"] + places.prefix(4).map { "\(time(now, in: $0.zone)) in \($0.name)" }
+    }
+
+    private static func results(asked text: String, now: Date, here: TimeZone) -> [String] {
         guard text.count <= 400 else { return [] }
         guard matches(asksForTime, text) else { return resultsElsewhere(in: text, now: now, here: here) }
         let places = places(in: text)
         guard !places.isEmpty || matches(asksForTimeNow, text) else { return [] }
-        return ["It is now \(time(now, in: here)) where I am"]
-            + places.prefix(4).map { "\(time(now, in: $0.zone)) in \($0.name)" }
+        return answer(places, now: now, here: here)
     }
 
     // MARK: - In other languages
@@ -34,14 +58,15 @@ nonisolated enum WorldClock {
         ("el", "τι ώρα είναι"), ("hu", "hány óra van|mennyi az idő"), ("fi", "paljonko kello on|mitä kello on"),
     ]
 
+    private static func ask(_ pattern: String) -> String { "(?<!\\p{L})(?:" + MonthNames.folded(pattern) + ")(?!\\p{L})" }
+
     /// "Колко е часът в Токио?"
     private static func resultsElsewhere(in text: String, now: Date, here: TimeZone) -> [String] {
         let text = MonthNames.folded(text)
         for (language, pattern) in asking {
-            let ask = "(?<!\\p{L})(?:" + MonthNames.folded(pattern) + ")(?!\\p{L})"
             // "Сколько времени" is also how long something takes.
             let bare = language == "ru" ? "|" + MonthNames.folded("сколько времени") + "(?=\\s*[?!.]*\\s*$|\\s(?:в|сейчас|на)\\s)" : ""
-            guard let asked = text.range(of: ask + bare, options: .regularExpression) else { continue }
+            guard let asked = text.range(of: ask(pattern) + bare, options: .regularExpression) else { continue }
             let rest = text.replacingCharacters(in: asked, with: " ")
             let words = rest.split { !$0.isLetter }.map(String.init)
             let places = placesElsewhere(in: words, language: language)
@@ -49,7 +74,7 @@ nonisolated enum WorldClock {
             // isn't the answer.
             let isHereAndNow = words.allSatisfy(nowWords.contains)
             guard !places.isEmpty || isHereAndNow else { return [] }
-            return ["It is now \(time(now, in: here)) where I am"] + places.prefix(4).map { "\(time(now, in: $0.zone)) in \($0.name)" }
+            return answer(places, now: now, here: here)
         }
         return []
     }

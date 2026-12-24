@@ -19,6 +19,10 @@ final class DateSumsTests: XCTestCase {
         XCTAssertEqual(result("Quel jour est le 14.07.2027 ?"), "That day is a Wednesday, 14 July 2027")
         XCTAssertEqual(result("Коя дата е след 90 дни?"), "90 days from today is Wednesday, 24 March 2027")
         XCTAssertEqual(result("Срещата е на 5 юни"), "")
+        for (first, then) in [("How many days until 5 June?", "And until New Year's Eve?"), ("How many days until 5 June?", "And 31 December?"), ("Колко дни има до 5 юни?", "А до 31 декември?")] {
+            XCTAssertEqual(DateSums.results(in: then, after: [first], today: today, timeZone: .gmt), ["From today to Thursday, 31 December 2026 is 7 days"], then)
+            XCTAssertEqual(DateSums.results(in: then, after: ["Tell me about June"], today: today, timeZone: .gmt), [], then)
+        }
     }
 
     /// Thursday, 24 December 2026, late in the evening in Sofia.

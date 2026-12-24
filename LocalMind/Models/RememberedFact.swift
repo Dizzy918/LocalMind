@@ -20,7 +20,7 @@ nonisolated enum RememberedFact {
     static func asked(in message: String) -> String? {
         var text = message.prefix(1_000).replacingOccurrences(of: "’", with: "'")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        for polite in ["hey,", "hi,", "please", "can you", "could you", "please"] { strip(polite + " ", from: &text) }
+        for polite in ["hey,", "hi,", "please", "can you", "could you", "please", "моля,", "моля", "bitte", "пожалуйста,", "пожалуйста", "por favor,", "por favor", "s'il te plaît,", "per favore,"] { strip(polite + " ", from: &text) }
         guard let lead = leads.first(where: { strip($0, from: &text) }) else {
             // "Remember my name is Ana": all but the verb is the fact.
             guard openings.contains(where: { text.range(of: $0, options: [.anchored, .caseInsensitive]) != nil }),
@@ -68,7 +68,15 @@ nonisolated enum RememberedFact {
     private static let leads = [
         "remember that ", "remember this:", "remember:", "always remember that ", "don't forget that ", "keep in mind that ",
         "запомни, че ", "запомни че ", "запомни:", "помни, че ",
-        "merk dir, dass ", "merk dir:", "recuerda que ", "recuerda:", "souviens-toi que ", "retiens que ", "ricorda che ", "ricordati che "
+        "merk dir, dass ", "merk dir:", "recuerda que ", "recuerda:", "souviens-toi que ", "retiens que ", "ricorda che ", "ricordati che ",
+        "не забравяй, че ", "не забравяй че ", "помни че ", "имай предвид, че ", "имай предвид че ",
+        "запомни, что ", "запомни что ", "помни, что ", "не забудь, что ", "учти, что ", "запам'ятай, що ", "пам'ятай, що ",
+        "merke dir, dass ", "merk dir dass ", "denk daran, dass ", "vergiss nicht, dass ", "no olvides que ", "ten en cuenta que ",
+        "n'oublie pas que ", "rappelle-toi que ", "retiens bien que ", "non dimenticare che ", "tieni presente che ",
+        "lembre-se de que ", "lembre-se que ", "lembra-te que ", "lembra-te de que ", "não se esqueça de que ", "não te esqueças que ",
+        "onthoud dat ", "vergeet niet dat ", "pamiętaj, że ", "zapamiętaj, że ", "nie zapomnij, że ", "pamatuj si, že ", "zapamatuj si, že ",
+        "zapamti da ", "запамти да ", "ține minte că ", "nu uita că ", "kom ihåg att ", "glöm inte att ", "husk at ", "husk, at ", "glem ikke at ",
+        "muista että ", "muista, että ", "θυμήσου ότι ", "jegyezd meg, hogy ", "ne feledd, hogy "
     ]
     private static let openings = ["remember i ", "remember i'm ", "remember i've ", "remember my ", "remember we "]
 

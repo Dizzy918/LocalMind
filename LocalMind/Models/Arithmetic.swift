@@ -16,11 +16,12 @@ nonisolated enum Arithmetic {
 
     /// Goes with a question that has sums in it, converts units or asks about
     /// days on the calendar or the time somewhere; nil when there is nothing to work out.
-    /// `tables` is what `TableQuestions` found for it.
-    static func note(for message: String, tables: [String] = [], today: Date = Date()) -> String? {
+    /// `tables` is what `TableQuestions` found for it, `earlier` the
+    /// questions before it, for "And in London?"
+    static func note(for message: String, after earlier: [String] = [], tables: [String] = [], today: Date = Date()) -> String? {
         let text = ComposerAttachment.split(message).text
-        let results = figures(for: message, tables: tables, today: today)
-        let clock = WorldClock.results(in: text, now: today)
+        let results = figures(for: message, after: earlier, tables: tables, today: today)
+        let clock = WorldClock.results(in: text, after: earlier, now: today)
         let notes = [
             results.isEmpty ? "" : "Worked out exactly by a calculator, for you to answer from: \(results.joined(separator: "; ")).",
             clock.isEmpty ? "" : "From this Mac's clock: \(clock.joined(separator: "; ")).",
@@ -30,9 +31,9 @@ nonisolated enum Arithmetic {
 
     /// What was worked out for a question, a line each, as it's shown under
     /// the answer. Not the time, which would be another by then.
-    static func figures(for message: String, tables: [String] = [], today: Date = Date()) -> [String] {
+    static func figures(for message: String, after earlier: [String] = [], tables: [String] = [], today: Date = Date()) -> [String] {
         let text = ComposerAttachment.split(message).text
-        return tables + results(in: text) + UnitSums.results(in: text) + DateSums.results(in: text, today: today)
+        return tables + results(in: text) + UnitSums.results(in: text) + DateSums.results(in: text, after: earlier, today: today)
     }
 
     /// Each sum in the text with its result: "4837 * 269 = 1301153".

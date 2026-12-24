@@ -16,6 +16,12 @@ final class WorldClockTests: XCTestCase {
             XCTAssertTrue(said.last?.contains("21:00") == true, "\(question): \(said)")
         }
         XCTAssertTrue(WorldClock.results(in: "Который час в Москве?", now: noon, here: sofia).last?.hasSuffix("in Moscow") == true)
+        for (first, then) in [("What time is it in Tokyo?", "And in London?"), ("Колко е часът в Токио?", "А в Лондон?"), ("Wie spät ist es in Tokio?", "Und in London?")] {
+            XCTAssertTrue(WorldClock.results(in: then, after: [first], now: noon, here: sofia).last?.contains("12:00") == true, then)
+            XCTAssertEqual(WorldClock.results(in: then, after: [first, then], now: noon, here: sofia).count, 2, then)
+            XCTAssertEqual(WorldClock.results(in: then, after: ["Tell me about Tokyo"], now: noon, here: sofia), [], then)
+            XCTAssertEqual(WorldClock.results(in: "OK!", after: [first], now: noon, here: sofia), [])
+        }
         XCTAssertEqual(WorldClock.results(in: "Колко е часът?", now: noon, here: sofia).count, 1)
         for question in ["Колко е часът в Нарния?", "Сколько времени осталось в игре, когда Денвер довел счет до 24-10?", "Es ist spät in Tokio"] {
             XCTAssertEqual(WorldClock.results(in: question, now: noon, here: sofia), [], question)

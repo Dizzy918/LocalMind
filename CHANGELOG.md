@@ -9,7 +9,7 @@ Notable changes to LocalMind. Dates are release dates.
 
 ### Added
 - What LocalMind worked out exactly for a question is shown under the answer, so a figure the model misquotes can be spotted. Click it for all of them.
-- Percentages, days between dates, units and the time around the world are worked out exactly in some twenty languages, not only in English: “Колко е 15% от 80?”, “Wie viele Tage bis zum 5. Juni?”, “180 cm en pieds”, “¿Qué hora es en Japón?”.
+- Percentages, days between dates, units and the time around the world are worked out exactly in some twenty languages, not only in English: “Колко е 15% от 80?”, “Wie viele Tage bis zum 5. Juni?”, “180 cm en pieds”, “¿Qué hora es en Japón?”. Follow-ups like “And in London?” are too.
 - Ask about part of a spreadsheet, “How much did I spend at Lidl in March?”, and LocalMind adds up the rows that say so, in files attached to the chat and in your documents. “Last month”, “this year”, “the last 30 days” and “Q3” work too, and so do some twenty languages. “What was my biggest expense in March?” gets the row itself, and follow-ups work: “And in April?”, “And at Billa?”.
 - “What time is it in Tokyo?” is answered from the Mac's clock, with the time where you are and the difference; a model only knew the date.
 - Units are converted exactly too: “72°F in Celsius”, “26.2 miles to km”, “how many grams are in 3 pounds?”.
@@ -219,6 +219,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- “Remember that…” offers to add to your Personal Context in some fifteen more languages.
 - What was spent in a month is found in bank statements with dates like 14.03.2026, 3/14/26 or 14 Mar 2026, not only 2026-03-14, and a statement's totals come by month too.
 - With only a document or two in Your Documents, one question in four about them was answered without them, because the word it turned on was in every part. Now it is one in fifty.
 - OpenDocument presentations (.odp) have slide numbers, as PowerPoint files do.

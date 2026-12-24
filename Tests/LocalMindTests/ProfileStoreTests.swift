@@ -61,6 +61,10 @@ final class ProfileStoreTests: XCTestCase {
                        "I live in Sofia. I have two cats.")
         XCTAssertEqual(RememberedFact.asked(in: "Don’t forget that I work nights"), "I work nights")
         XCTAssertEqual(RememberedFact.asked(in: "Запомни, че пия кафе без захар."), "Пия кафе без захар.")
+        XCTAssertEqual(RememberedFact.asked(in: "Моля, не забравяй, че живея в София."), "Живея в София.")
+        XCTAssertEqual(RememberedFact.asked(in: "Запомни, что я живу в Риге."), "Я живу в Риге.")
+        XCTAssertEqual(RememberedFact.asked(in: "Pamiętaj, że jestem weganką."), "Jestem weganką.")
+        XCTAssertEqual(RememberedFact.asked(in: "N’oublie pas que je suis végétarien."), "Je suis végétarien.")
         for other in ["Do you remember that film?", "Remember that film with the boat?", "Remember to buy milk",
                       "Remember when we met?", "I remember my first day", "What does remember mean", "Remember", ""] {
             XCTAssertNil(RememberedFact.asked(in: other), other)
