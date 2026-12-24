@@ -247,6 +247,7 @@ nonisolated enum TableQuestions {
                     ends = ", highest \(end(most)), lowest \(end(least))"
                 }
                 return "\(header[column]) total \(ColumnFigures.text(total))"
+                    + (ColumnFigures.sides(of: values).map { " (\($0))" } ?? "")
                     + (values.count == 1 ? "" : ", average \(ColumnFigures.text(ColumnFigures.rounded(total / Decimal(values.count), to: 2)))")
                     + ends
             }

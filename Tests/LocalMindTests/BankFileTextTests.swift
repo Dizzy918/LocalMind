@@ -40,6 +40,16 @@ final class BankFileTextTests: XCTestCase {
         check(BankFileText.text(raw.replacingOccurrences(of: "\n", with: "\r\n"), named: "march"), facts)
     }
 
+    func testWhatAnEntryIsAbout() {
+        let entries = [
+            "<NAME>AUTOMATIC WITHDR<MEMO>AUTOMATIC WITHDRAWAL, ELECTRIC", "<TRNTYPE>CHECK<CHECKNUM>1025", "<NAME>Lidl<MEMO>lidl"
+        ].map { "<STMTTRN><DTPOSTED>20260302<TRNAMT>-1\($0)</STMTTRN>" }
+        XCTAssertEqual(
+            BankFileText.text("<STMTRS>\(entries.joined())</STMTRS>", named: "x")?.components(separatedBy: "\n").suffix(3),
+            ["2026-03-02 | AUTOMATIC WITHDRAWAL, ELECTRIC | 1", "2026-03-02 | Check 1025 | 1", "2026-03-02 | Lidl | 1"]
+        )
+    }
+
     func testQIF() {
         let raw = """
         !Type:Bank

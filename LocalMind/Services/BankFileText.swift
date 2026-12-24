@@ -39,8 +39,13 @@ nonisolated enum BankFileText {
             for entry in account.entries {
                 let amount = entry.amount.map { ColumnFigures.text($0 < 0 ? -$0 : $0) } ?? ""
                 let isOut = (entry.amount ?? 0) < 0
-                var about: [String] = []
-                for words in entry.about where !about.contains(where: { $0.localizedCaseInsensitiveContains(words) }) { about.append(words) }
+                // The note often is the name again, or the whole of a name
+                // that was cut short.
+                let about = entry.about.enumerated().filter { index, words in
+                    !entry.about.enumerated().contains { other, longer in
+                        other != index && longer.localizedCaseInsensitiveContains(words) && (longer.count > words.count || other < index)
+                    }
+                }.map(\.element)
                 rows.append([entry.day, about.joined(separator: ", ").replacingOccurrences(of: "|", with: "/")]
                     + (hasCategories ? [entry.category] : []) + [isOut ? amount : "", isOut ? "" : amount])
             }
@@ -65,9 +70,10 @@ nonisolated enum BankFileText {
                 account.balances.append("\(name) on \(day(value("DTASOF", in: balance))): \(ColumnFigures.text(amount))")
             }
             account.entries = blocks("STMTTRN", in: statement).map { entry in
-                Entry(
-                    day: day(value("DTPOSTED", in: entry)),
-                    about: [value("NAME", in: entry), value("MEMO", in: entry)].filter { !$0.isEmpty },
+                var about = [value("NAME", in: entry), value("MEMO", in: entry)].filter { !$0.isEmpty }
+                if about.isEmpty { about = [(value("TRNTYPE", in: entry).capitalized + " " + value("CHECKNUM", in: entry)).trimmingCharacters(in: .whitespaces)] }
+                return Entry(
+                    day: day(value("DTPOSTED", in: entry)), about: about,
                     amount: amount(value("TRNAMT", in: entry))
                 )
             }

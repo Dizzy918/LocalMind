@@ -53,7 +53,7 @@ nonisolated enum StatementLines {
             guard lines.entries.count >= 3 else { continue }
             if let found = byBalance(lines.entries, others: lines.others) ?? bySign(lines.entries, unspaced: spaced) {
                 let days = days(of: lines.entries.map(\.day), in: text)
-                let rows = zip(lines.entries, found.values).enumerated().map { index, row in [days[index], row.0.about] + row.1 }
+                let rows = zip(lines.entries, found.values).enumerated().map { index, row in [days[index], row.0.about.split(separator: " ").joined(separator: " ")] + row.1 }
                 return (["Date", "Description"] + found.names, rows)
             }
         }

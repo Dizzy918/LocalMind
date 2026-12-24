@@ -55,6 +55,8 @@ final class StatementLinesTests: XCTestCase {
         Neuer Saldo 3.052,25 EUR
         """
         XCTAssertEqual(answers("Wie viel habe ich bei Rewe ausgegeben?", german), ["In the statement, 2 rows mention “Rewe”: Amount total -35.75, average -17.88"])
+        // The salary isn't taken off what was spent.
+        XCTAssertEqual(answers("Wie viel habe ich im März ausgegeben?", german), ["In the statement, 3 rows in March: Amount total 2064.25 (2100 above zero, -35.75 below), average 688.08"])
         let card = "Mar 2 WHOLE FOODS 31.00\nMar 9 PAYMENT THANK YOU 50.00 CR\nMar 12 SHELL 60.10\nMar 15 WHOLE FOODS 9.00"
         let table = try XCTUnwrap(StatementLines.table(in: card))
         XCTAssertEqual(table.header, ["Date", "Description", "Money out", "Money in"])

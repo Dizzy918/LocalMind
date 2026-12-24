@@ -7,6 +7,13 @@ import XCTest
 @testable import LocalMind
 
 final class ColumnFiguresTests: XCTestCase {
+    func testWhatCameInIsToldFromWhatWentOut() {
+        let rows = [["Date", "Amount"], ["2026-03-01", "-20.50"], ["2026-03-05", "2100"], ["2026-03-20", "-15.25"], ["2026-04-01", "-7"], ["2026-04-02", "-3"]]
+        let lines = ColumnFigures.lines(rows: rows, commaGroups: false)
+        XCTAssertTrue(lines.contains { $0.hasPrefix("Amount: total 2054.25 (2100 above zero, -45.75 below), average") }, "\(lines)")
+        XCTAssertEqual(lines.last, "Total Amount by month: 2026-03 2064.25 (3 rows, average 688.08, 2100 above zero, -35.75 below), 2026-04 -10 (2 rows, average -5)")
+    }
+
     func testDatesAsBanksWriteThem() {
         let day = "2026-03-14"
         for cell in ["14.03.2026", "14.3.2026 г.", "14/03/2026", "3/14/26", "14.03.26", "14 Mar 2026", "14-Mar-2026", "March 14, 2026",

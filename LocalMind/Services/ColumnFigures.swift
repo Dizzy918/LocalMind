@@ -64,7 +64,7 @@ nonisolated enum ColumnFigures {
                 guard let name, at.count == 1, !columns[name][at[0]].isEmpty else { return said(value) }
                 return "\(said(value)) (\(columns[name][at[0]].prefix(40)))"
             }
-            var parts = isShare ? [] : ["total \(said(total))"]
+            var parts = isShare ? [] : ["total \(said(total))\(sides(of: values).map { " (\($0))" } ?? "")"]
             parts.append("average \(said(rounded(total / Decimal(values.count), to: places)))")
             parts.append("lowest \(place(least))")
             parts.append("highest \(place(most))")
@@ -76,6 +76,16 @@ nonisolated enum ColumnFigures {
         return ["\(opening)\(body.count) rows, so there is no need to add them up:"]
             + figures
             + groups(header: header, columns: columns, numbers: numbers, adding: Array(added.prefix(2)))
+    }
+
+    /// What came in and what went out, where a column has both: a month's
+    /// total was the salary less the groceries, and was given as what was
+    /// spent. nil where all are on one side of zero.
+    static func sides(of values: [Decimal]) -> String? {
+        let over = values.filter { $0 > 0 }
+        let under = values.filter { $0 < 0 }
+        guard !over.isEmpty, !under.isEmpty else { return nil }
+        return "\(text(over.reduce(0, +))) above zero, \(text(under.reduce(0, +))) below"
     }
 
     /// Without line breaks and runs of spaces.
@@ -103,16 +113,16 @@ nonisolated enum ColumnFigures {
             hasMonths = hasMonths || isDates
             for value in adding {
                 guard let found = numbers[value] else { continue }
-                var totals: [String: (sum: Decimal, rows: Int)] = [:]
+                var totals: [String: [Decimal]] = [:]
                 for (kind, amount) in zip(kinds, found) {
                     guard let amount else { continue }
-                    let before = totals[kind.isEmpty ? "none" : kind] ?? (0, 0)
-                    totals[kind.isEmpty ? "none" : kind] = (before.sum + amount, before.rows + 1)
+                    totals[kind.isEmpty ? "none" : kind, default: []].append(amount)
                 }
-                let sorted = totals.sorted { isDates || $0.value.sum == $1.value.sum ? $0.key < $1.key : $0.value.sum > $1.value.sum }
+                let sums = totals.mapValues { (sum: $0.reduce(Decimal(0), +), rows: $0.count, sides: sides(of: $0)) }
+                let sorted = sums.sorted { isDates || $0.value.sum == $1.value.sum ? $0.key < $1.key : $0.value.sum > $1.value.sum }
                 lines.append("Total \(header[value]) by \(isDates ? "month" : header[column]): " + sorted.map { kind, total in
                     let average = rounded(total.sum / Decimal(total.rows), to: 2)
-                    return "\(kind) \(text(total.sum))" + (total.rows == 1 ? "" : " (\(total.rows) rows, average \(text(average)))")
+                    return "\(kind) \(text(total.sum))" + (total.rows == 1 ? "" : " (\(total.rows) rows, average \(text(average))\(total.sides.map { ", " + $0 } ?? ""))")
                 }.joined(separator: ", "))
             }
         }
