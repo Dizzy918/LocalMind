@@ -899,6 +899,30 @@ final class LocalMindUITests: XCTestCase {
         wait(for: [expectation(for: isSorted, evaluatedWith: nil)], timeout: 10)
     }
 
+    /// The model plays the other side, and says how it went when asked.
+    @MainActor
+    func testAnInterviewIsPractised() throws {
+        let app = launchApp(settings: ["-preferredBackend", "OpenAI Compatible", "-openAIServerURL", "http://localhost:1234"])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        app.menuBars.menuBarItems["File"].click()
+        app.menuBars.menuItems["Practice a Conversation…"].click()
+        let field = app.sheets.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.click()
+        field.typeText("Beekeeper")
+        app.sheets.buttons["Start"].click()
+        XCTAssertTrue(app.staticTexts["Good morning, please sit down. What brings you to us?"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Give me a hint"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["How did I do?"].exists, "nothing has been said yet")
+        app.typeText("I have kept bees for years.\r")
+        let feedback = app.buttons["How did I do?"].firstMatch
+        XCTAssertTrue(feedback.waitForExistence(timeout: 20))
+        feedback.click()
+        XCTAssertTrue(app.staticTexts["You were clear about your experience. Say next time what you did yourself."].waitForExistence(timeout: 20))
+    }
+
     /// Corrections are taken one by one, and taken back.
     @MainActor
     func testATextIsProofread() throws {

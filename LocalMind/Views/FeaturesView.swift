@@ -78,6 +78,8 @@ struct Feature: Identifiable {
                     text: "A subject, an answer or a document drawn as branches. Click one to go deeper or ask about it.", shortcut: "⌥⌘I", start: .window(MindMapsView.windowID)),
             Feature(symbol: "headphones", title: "Podcasts",
                     text: "Two voices talk through a subject, an answer or a document. Listen here, or take the sound along.", shortcut: "⌥⌘A", start: .window(PodcastsView.windowID)),
+            Feature(symbol: "theatermasks", title: "Practice",
+                    text: "A job interview, a difficult talk or a new language, with your model on the other side. Then ask how you did.", start: .post(.practice)),
             Feature(symbol: "text.badge.checkmark", title: "Proofread",
                     text: "Mistakes in a text underlined, each to take or leave, and why. Or have it clearer, shorter or friendlier.", shortcut: "⌥⌘G", start: .window(ProofreadView.windowID)),
             Feature(symbol: "translate", title: "Translate",

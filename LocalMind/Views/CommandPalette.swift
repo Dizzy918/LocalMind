@@ -189,6 +189,7 @@ struct CommandPalette: View {
             command("slides", "Slides", "rectangle.on.rectangle", "⌥⌘P", words: "presentation powerpoint keynote pptx talk deck"),
             command("report", "Write a Report", "doc.richtext", "⌥⌘E", words: "essay paper long document research write article"),
             command("translate", "Translate", "translate", "⌥⌘L", words: "translation language translator text file"),
+            command("practice", "Practice a Conversation", "theatermasks", words: "practise roleplay interview language speak negotiation exam rehearse"),
             command("proofread", "Proofread", "text.badge.checkmark", "⌥⌘G", words: "correct spelling grammar mistakes typos rewrite clearer shorter formal text"),
             command("podcast", "Podcasts", "headphones", "⌥⌘A", words: "listen audio voices talk conversation sound overview"),
             command("notes", "Notes", "note.text", "⌥⌘J", words: "write jot memo journal text notebook"),
@@ -307,6 +308,7 @@ struct CommandPalette: View {
         case "study": post(.showStudy)
         case "slides": post(.showSlides)
         case "report": post(.writeReport)
+        case "practice": post(.practice)
         case "features": post(.showFeatures)
         case "record": post(.recordMeeting)
         case "search": post(.searchChats)

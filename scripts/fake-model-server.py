@@ -308,6 +308,11 @@ class Handler(BaseHTTPRequestHandler):
             reply = "Tomas climbed the hill and met Wren, who mends a net for falling stars."
         if "What do they come to?" in str(last.get("content")):
             reply = "The rent goes up, and pets have to go." if "REMOVED: Pets" in str(last.get("content")) else "I wasn't given the changes."
+        if "You begin." in str(last.get("content")):
+            played = "This is practice" in str((body.get("messages") or [{}])[0].get("content"))
+            reply = "Good morning, please sit down. What brings you to us?" if played else "Begin what?"
+        if "How did I do?" in str(last.get("content")):
+            reply = "You were clear about your experience. Say next time what you did yourself."
         if "I has two apple" in str(last.get("content")):
             reply = "Every garden needs bees. I have two apples and a pear."
         if "We was very happy too hear" in str(last.get("content")):

@@ -535,6 +535,7 @@ struct LocalMindApp: App {
                     .modifier(StudyCommandReceiver(dataStore: sharedDataStore, aiManager: sharedAIManager))
                     .modifier(SlidesCommandReceiver(dataStore: sharedDataStore, aiManager: sharedAIManager))
                     .modifier(ReportCommandReceiver(dataStore: sharedDataStore))
+                    .modifier(PracticeReceiver())
                     .modifier(BookmarksCommandReceiver(dataStore: sharedDataStore))
                     .modifier(ToDosReceiver())
                     .modifier(FeaturesReceiver())
@@ -783,6 +784,10 @@ struct LocalMindApp: App {
                         FrontWindow.send(.writeReport)
                     }
                     .keyboardShortcut("e", modifiers: [.command, .option])
+
+                    Button("Practice a Conversation…") {
+                        FrontWindow.send(.practice)
+                    }
 
                     TranslateButton()
 

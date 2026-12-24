@@ -24,7 +24,7 @@ struct FollowUpThinker: View {
     }
 
     private func think() async {
-        guard isOn, let answer, let question = conversation.messages.last(where: { $0.role == .user })?.content else { return }
+        guard isOn, !Practice.isPractice(conversation.systemPromptOverride), let answer, let question = conversation.messages.last(where: { $0.role == .user })?.content else { return }
         guard FollowUps.shared.known[answer.id] == nil else { return }
         // Not for a chat opened to read: the model is only asked right after
         // it has answered.

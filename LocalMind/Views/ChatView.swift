@@ -1915,7 +1915,12 @@ struct ChatView: View {
     }
 
     private func followUps(under message: ChatMessage) -> [String] {
-        guard suggestsFollowUps, !isStreaming, message.id == conversation.messages.last?.id else { return [] }
+        guard !isStreaming, message.id == conversation.messages.last?.id else { return [] }
+        if Practice.isPractice(conversation.systemPromptOverride) {
+            guard message.role == .assistant, !message.isFailureNotice else { return [] }
+            return Practice.offers(after: conversation.messages.filter { $0.role == .user }.map(\.content))
+        }
+        guard suggestsFollowUps else { return [] }
         return FollowUps.shared.known[message.id] ?? []
     }
 
