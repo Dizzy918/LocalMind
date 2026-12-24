@@ -138,11 +138,16 @@ final class ReadingDesk {
         go(to: book.place)
     }
 
+    /// Now, rather than in a second.
+    func save(in dataStore: DataStore) {
+        saving?.cancel()
+        if let book { dataStore.saveReadingBook(book) }
+    }
+
     func close(in dataStore: DataStore) {
         stop()
         speaker.stop()
-        if let book { dataStore.saveReadingBook(book) }
-        saving?.cancel()
+        save(in: dataStore)
         book = nil
         chapters = []
         jump = nil

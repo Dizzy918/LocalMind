@@ -47,4 +47,14 @@ final class ReadingDeskTests: XCTestCase {
         XCTAssertEqual(desk.book?.id, book.id)
         XCTAssertNotEqual(desk.jump?.id, jump)
     }
+
+    func testThePlaceIsKeptOnQuitting() async throws {
+        let store = DataStore(baseDirectoryOverride: folder)
+        let desk = try await added([.text(title: "Garden", text: "Roses.\nTulips.", source: nil)], to: store)
+        desk.moved(first: 7, last: 15, in: store)
+        XCTAssertEqual(store.readingBooks.first?.place, 0, "a second later")
+        desk.save(in: store)
+        XCTAssertEqual(store.readingBooks.first?.place, 7)
+        XCTAssertEqual(store.readingBooks.first?.reached, 15)
+    }
 }

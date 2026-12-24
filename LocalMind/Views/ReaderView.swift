@@ -38,6 +38,8 @@ struct ReaderView: View {
         .onChange(of: desk.wanted.count) { desk.addWanted(to: dataStore) }
         // What was scrolled to in the last second isn't saved yet.
         .onDisappear { desk.close(in: dataStore) }
+        // Quitting doesn't close the window first.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in desk.save(in: dataStore) }
     }
 }
 
