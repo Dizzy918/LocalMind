@@ -78,6 +78,26 @@ LONG_REPLY = """## Comparing options
 That is *everything*."""
 
 # For "Make me a page": it keeps something, and tries to reach out.
+TABLE_REPLY = """Here are the figures:
+
+| Year | Revenue | Costs | Growth |
+|:--|--:|--:|--:|
+| 2020 | $410,000 | $390,000 | 2% |
+| 2021 | $520,000 | $430,000 | 27% |
+| 2022 | $610,000 | $480,000 | 17% |
+| 2023 | $590,000 | $510,000 | -3% |
+| 2024 | $740,000 | $560,000 | 25% |
+
+And by country:
+
+| Country | Customers |
+|:--|--:|
+| Germany | 1,240 |
+| Bulgaria | 860 |
+| United Kingdom | 430 |
+| Austria | 210 |
+
+That's all."""
 PAGE_REPLY = """Here it is:
 
 ```html
@@ -259,6 +279,8 @@ class Handler(BaseHTTPRequestHandler):
         reply = REPLY
         if last.get("content") == "Make me a page":
             reply = PAGE_REPLY
+        if last.get("content") == "Show me the figures":
+            reply = TABLE_REPLY
         if last.get("content") in ("Draw me a diagram", "Draw me a slow diagram"):
             reply = DIAGRAM_REPLY
         if last.get("content") == "Did you think?":

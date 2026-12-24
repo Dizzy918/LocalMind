@@ -388,7 +388,7 @@ nonisolated enum ColumnFigures {
         }
     }
 
-    private static func month(_ word: Substring) -> Int? {
+    static func month(_ word: Substring) -> Int? {
         let word = MonthNames.folded(String(word))
         return english.firstIndex { $0 == word || $0.prefix(3) == word || (word == "sept" && $0 == "september") }.map { $0 + 1 } ?? MonthNames.elsewhere[word]
     }

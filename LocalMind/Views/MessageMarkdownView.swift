@@ -584,7 +584,7 @@ struct MessageMarkdownView: View {
         case .rule:
             Divider()
         case .table(let table):
-            MarkdownTableView(table: table)
+            ChartableTable(table: table)
         case .list(let items):
             MarkdownListView(items: items)
         case .quote(let quoted):

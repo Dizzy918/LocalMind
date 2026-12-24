@@ -547,6 +547,31 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertTrue(count.waitForExistence(timeout: 20), "the new answer should join the first")
     }
 
+    /// Numbers in an answer's table can be drawn, and read again.
+    @MainActor
+    func testATableCanBeShownAsAChart() throws {
+        let app = launchApp(settings: ["-preferredBackend", "OpenAI Compatible", "-openAIServerURL", "http://localhost:1234"])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        let field = app.textFields["Message LocalMind..."].firstMatch
+        field.click()
+        field.typeText("Show me the figures")
+        let send = app.buttons["Send"].firstMatch
+        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: send)
+        waitForExpectations(timeout: 20)
+        send.click()
+
+        let show = app.buttons["Show as Chart"].firstMatch
+        XCTAssertTrue(show.waitForExistence(timeout: 20), "a table of numbers should offer a chart")
+        show.click()
+        let back = app.buttons["Show as Table"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "the chart should take the table's place")
+        XCTAssertTrue(app.buttons["Copy Picture"].firstMatch.exists)
+        back.click()
+        XCTAssertTrue(back.waitForNonExistence(timeout: 5), "the table should come back")
+    }
+
     /// A web page added to the documents, and the text that was read in it.
     @MainActor
     func testADocumentsTextCanBeRead() throws {

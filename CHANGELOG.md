@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- "Show as Chart" under a table with numbers in an answer: lines for years and months, bars for the rest, with a copy as a picture.
 - ⌘K goes to anything by name: chats, projects, agents, tools, documents, settings and commands. What it doesn't find it can ask in a new chat.
 - Colour: pick one of eight accent colours in Settings → General. Buttons, links, selections and your own messages take it.
 - A new home screen: a greeting by name, quick starts under the message box, and your last three chats to go on with.
