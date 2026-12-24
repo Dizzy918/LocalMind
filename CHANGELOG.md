@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Ask about a mailbox by person and time: “What did Ana write last week?”, “How many emails did I get from the bank in March?”, “What’s the latest email from Boris?”. The emails are looked up and counted, not guessed from four passages.
 - Bank files for money apps (OFX, QFX, QIF, and the camt.053 XML of European banks) are read as a table, so “How much did I spend at Lidl in March?” is added up exactly.
 - Add an exported mailbox (.mbox, from Mail’s Mailbox > Export Mailbox or from Google Takeout) and ask about its emails; the newest 2,000 are read.
 - “How much did I spend at Lidl in March?” is added up exactly from a bank statement in a PDF too, when its balances or signs prove what each number is.

@@ -290,6 +290,7 @@ LocalMind/
 │   ├── WebPageImporter.swift   # A web page's readable text for the knowledge base
 │   ├── EmailText.swift         # Saved emails (.eml) as text
 │   ├── MailboxText.swift       # Exported mailboxes (.mbox)
+│   ├── MailboxQuestions.swift  # "What did Ana write last week?"
 │   ├── BankFileText.swift      # OFX, QIF and camt.053 bank files as tables
 │   ├── EmbeddingProvider.swift # Embedding backends (NaturalLanguage, Ollama)
 │   ├── EmbeddingService.swift  # On-device embeddings

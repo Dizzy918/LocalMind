@@ -18,9 +18,10 @@ nonisolated enum Arithmetic {
     /// days on the calendar or the time somewhere; nil when there is nothing to work out.
     /// `tables` is what `TableQuestions` found for it, `earlier` the
     /// questions before it, for "And in London?", `plans` what
-    /// `CalendarQuestions` looked up.
+    /// `CalendarQuestions` looked up and `emails` what `MailboxQuestions` did.
     static func note(
-        for message: String, after earlier: [String] = [], tables: [String] = [], plans: [String] = [], today: Date = Date()
+        for message: String, after earlier: [String] = [], tables: [String] = [], plans: [String] = [], emails: [String] = [],
+        today: Date = Date()
     ) -> String? {
         let text = ComposerAttachment.split(message).text
         let results = figures(for: message, after: earlier, tables: tables, today: today)
@@ -28,6 +29,7 @@ nonisolated enum Arithmetic {
         let notes = [
             results.isEmpty ? "" : "Worked out exactly by a calculator, for you to answer from: \(results.joined(separator: "; ")).",
             plans.isEmpty ? "" : "Looked up in the calendar, repeating events included, for you to answer from: \(plans.joined(separator: ". ")).",
+            emails.isEmpty ? "" : "Looked up in the mailbox, for you to answer from: \(emails.joined(separator: ". ")).",
             clock.isEmpty ? "" : "From this Mac's clock: \(clock.joined(separator: "; ")).",
         ].filter { !$0.isEmpty }
         return notes.isEmpty ? nil : "\n\n(" + notes.joined(separator: " ") + ")"

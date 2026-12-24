@@ -2200,10 +2200,12 @@ final class KnowledgeBaseStore {
         // page. A spreadsheet with the rows it names is what it's about.
         let question = subject ?? query
         let asksForFigures = TableQuestions.asksForFigures(question) || context.map(TableQuestions.asksForFigures) ?? false
-        // No word of "What do I have next week?" is in a calendar.
+        // No word of "What do I have next week?" is in a calendar, and none
+        // of "Who wrote to me last week?" in a mailbox.
         let (counted, planned) = await Task.detached(priority: .userInitiated) {
             (asksForFigures ? TableQuestions.documents(with: question, in: searchable) : [],
-             CalendarQuestions.documents(with: question, context: context, in: searchable))
+             CalendarQuestions.documents(with: question, context: context, in: searchable)
+                + MailboxQuestions.documents(with: question, context: context, in: searchable))
         }.value
         var hits = await closest(
             to: query, context: context, topK: topK, threshold: threshold, among: searchable, onlyIfAbout: counted.isEmpty ? subject : nil

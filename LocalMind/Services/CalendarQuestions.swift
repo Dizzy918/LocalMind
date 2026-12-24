@@ -124,9 +124,11 @@ nonisolated enum CalendarQuestions {
         return Asked(terms: terms.isEmpty ? before.terms : terms, periods: periods, isAboutPlans: true, isAhead: true)
     }
 
-    private static func periods(in question: String, today: Date, timeZone: TimeZone, firstWeekday: Int) -> [Period] {
+    /// `looksBack` where a day named is one that was; otherwise the question
+    /// tells.
+    static func periods(in question: String, today: Date, timeZone: TimeZone, firstWeekday: Int, looksBack: Bool = false) -> [Period] {
         let now = Day(today, in: timeZone)
-        let looksBack = matches(backs, question)
+        let looksBack = looksBack || matches(backs, question)
         let dates = DateSums.days(namedIn: question, today: today, timeZone: timeZone, looksBack: looksBack)
         if !dates.isEmpty {
             let days = dates.map { Day($0, in: .gmt) }

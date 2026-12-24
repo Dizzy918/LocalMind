@@ -788,7 +788,7 @@ final class ChatGenerationService {
         if Task.isCancelled { return nil }
 
         let earlier = Self.earlierQuestions(in: conversation)
-        let (figures, plans) = await figuresAndPlans(for: lastUserMessage, after: earlier, in: conversation, hits: hits)
+        let (figures, plans, emails) = await figuresAndPlans(for: lastUserMessage, after: earlier, in: conversation, hits: hits)
         if Task.isCancelled { return nil }
 
         var recalled = ""
@@ -851,7 +851,7 @@ final class ChatGenerationService {
         if let question = recentMessages.lastIndex(where: { $0.role == .user }) {
             recentMessages[question].content = KnowledgeHit.question(
                 recentMessages[question].content, with: hits, memories: recalled
-            ) + (Arithmetic.note(for: lastUserMessage, after: earlier, tables: figures, plans: plans) ?? "")
+            ) + (Arithmetic.note(for: lastUserMessage, after: earlier, tables: figures, plans: plans, emails: emails) ?? "")
         }
 
         // When older turns fell out of the window, stand in for them with the
@@ -883,21 +883,22 @@ final class ChatGenerationService {
 
     /// What the rows a question names add up to, in the tables attached to
     /// the chat and those its passages are from, and what's in the calendars
-    /// among them on the days it asks about.
+    /// and mailboxes among them on the days it asks about.
     private func figuresAndPlans(
         for question: String, after earlier: [String], in conversation: Conversation, hits: [KnowledgeHit]
-    ) async -> (figures: [String], plans: [String]) {
+    ) async -> (figures: [String], plans: [String], emails: [String]) {
         let attached = conversation.messages.reversed().filter { $0.role == .user }.map(\.content)
         let passages = KnowledgeBaseStore.shared.passages(ofDocuments: Set(hits.compactMap(\.documentID)))
         return await Task.detached(priority: .userInitiated) {
             let typed = ComposerAttachment.split(question).text
-            let files = attached.filter { TableQuestions.hasTables($0) || CalendarQuestions.hasCalendar($0) }
+            let files = attached.filter { TableQuestions.hasTables($0) || CalendarQuestions.hasCalendar($0) || MailboxQuestions.hasMailbox($0) }
                 .flatMap { ComposerAttachment.split($0).attachments.map(\.text) }
             let documents = passages.map { KnowledgeBaseStore.stitch($0) }
             return (
                 TableQuestions.results(for: typed, after: earlier, in: files + documents),
                 CalendarQuestions.results(for: typed, after: earlier, in: files, attached: true)
-                    + CalendarQuestions.results(for: typed, after: earlier, in: documents)
+                    + CalendarQuestions.results(for: typed, after: earlier, in: documents),
+                MailboxQuestions.results(for: typed, after: earlier, in: files + documents)
             )
         }.value
     }

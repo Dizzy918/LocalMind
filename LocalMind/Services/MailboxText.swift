@@ -4,6 +4,9 @@ import Foundation
 /// Google hands over with all of someone's Gmail. One file, a message after
 /// the other, each after a line that starts with "From ".
 nonisolated enum MailboxText {
+    /// What the first message of every mailbox starts with.
+    static let opening = "── Email 1 ──\n"
+
     /// More than this is left out, the oldest first.
     static let mostMessages = 2_000
 
