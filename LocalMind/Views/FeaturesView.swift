@@ -63,6 +63,8 @@ struct Feature: Identifiable {
                     text: "A presentation from a topic, an answer or a document. Show it, or save it for PowerPoint.", shortcut: "⌥⌘P", start: .post(.showSlides)),
             Feature(symbol: "doc.richtext", title: "Reports",
                     text: "Several pages on a subject, looked up in your documents part by part, with the sources.", shortcut: "⌥⌘E", start: .post(.writeReport)),
+            Feature(symbol: "note.text", title: "Notes",
+                    text: "Write your own, have your model go on or change them, and let chats answer from the ones you choose.", shortcut: "⌥⌘J", start: .window(NotesView.windowID)),
             Feature(symbol: "point.3.connected.trianglepath.dotted", title: "Mind Maps",
                     text: "A subject, an answer or a document drawn as branches. Click one to go deeper or ask about it.", shortcut: "⌥⌘I", start: .window(MindMapsView.windowID)),
             Feature(symbol: "headphones", title: "Podcasts",

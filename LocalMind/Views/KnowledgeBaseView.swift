@@ -735,7 +735,12 @@ struct KnowledgeBaseView: View {
         MakeMindMapButton(about: { (document.name, store.text(of: document)) }, then: onClose).labelStyle(.titleOnly)
         collectionMenu(for: [document])
         #if os(macOS)
-        if let address = document.webAddress, let url = URL(string: address) {
+        if let note = document.noteID {
+            Button("Open Note") {
+                onClose()
+                NotificationCenter.default.post(name: .openNote, object: note)
+            }
+        } else if let address = document.webAddress, let url = URL(string: address) {
             Button("Open Web Page") { NSWorkspace.shared.open(url) }
             // What's kept is the page as it was that day.
             Button("Update from Web") { addWebPages([url]) }
@@ -764,11 +769,11 @@ struct KnowledgeBaseView: View {
             LazyVStack(spacing: 6) {
                 ForEach(visibleDocuments) { document in
                     HStack(spacing: AppTheme.Spacing.sm) {
-                        Image(systemName: document.webAddress == nil ? "doc.text" : "globe")
+                        Image(systemName: document.noteID != nil ? "note.text" : document.webAddress == nil ? "doc.text" : "globe")
                             .accessibilityHidden(true)
                             .foregroundStyle(AppTheme.Colors.accentPrimary)
                             .frame(width: 20)
-                            .help(document.webAddress ?? document.addedFrom ?? "")
+                            .help(document.noteID != nil ? "One of your notes" : document.webAddress ?? document.addedFrom ?? "")
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
                                 Text(document.name)
@@ -858,6 +863,8 @@ struct KnowledgeBaseView: View {
         } message: { document in
             Text(document.sourcePath != nil
                  ? "Answers stop drawing on it. It stays out while it's in the watched folder; the file on disk isn't touched."
+                 : document.noteID != nil
+                 ? "Answers stop drawing on it. The note itself stays in Notes."
                  : document.webAddress != nil
                  ? "Answers stop drawing on it. Adding it back means downloading the page again, as it is then."
                  : "Answers stop drawing on it, and adding it back means indexing it again. The file on disk isn't touched.")

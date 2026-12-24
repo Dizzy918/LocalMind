@@ -133,7 +133,7 @@ struct CommandPalette: View {
         })
         .onChange(of: query) { _, _ in search() }
         .onAppear {
-            items = commands + chats + places + documents + settings
+            items = commands + chats + notes + places + documents + settings
             search()
         }
         .task {
@@ -190,6 +190,7 @@ struct CommandPalette: View {
             command("report", "Write a Report", "doc.richtext", "⌥⌘E", words: "essay paper long document research write article"),
             command("translate", "Translate", "translate", "⌥⌘L", words: "translation language translator text file"),
             command("podcast", "Podcasts", "headphones", "⌥⌘A", words: "listen audio voices talk conversation sound overview"),
+            command("notes", "Notes", "note.text", "⌥⌘J", words: "write jot memo journal text notebook"),
             command("mindmap", "Mind Maps", "point.3.connected.trianglepath.dotted", "⌥⌘I", words: "brainstorm ideas branches outline concept diagram"),
             command("compare", "Compare Documents", "doc.on.doc", words: "diff changes versions redline contract difference"),
             command("search", "Search All Chats", "text.magnifyingglass", "⌥⌘F", words: "find messages history"),
@@ -226,6 +227,12 @@ struct CommandPalette: View {
             PaletteItem(id: "agent." + $0.id.uuidString, kind: .agent, title: $0.name, words: $0.tagline, emoji: $0.emoji)
         } + dataStore.customTools.map {
             PaletteItem(id: "tool." + $0.id, kind: .tool, title: $0.name, symbol: $0.icon)
+        }
+    }
+
+    private var notes: [PaletteItem] {
+        dataStore.notesForActiveProfile.map {
+            PaletteItem(id: "note." + $0.id.uuidString, kind: .note, title: $0.title, symbol: "note.text")
         }
     }
 
@@ -269,6 +276,8 @@ struct CommandPalette: View {
             chat.agentID = agent.id
             chat.emoji = agent.emoji
             begin(chat)
+        case .note:
+            if let subjectID { post(.openNote, subjectID) }
         case .document:
             openDocument(subjectID)
         case .setting:
@@ -300,6 +309,7 @@ struct CommandPalette: View {
         case "search": post(.searchChats)
         case "translate": openWindow(id: TranslateView.windowID)
         case "podcast": openWindow(id: PodcastsView.windowID)
+        case "notes": openWindow(id: NotesView.windowID)
         case "mindmap": openWindow(id: MindMapsView.windowID)
         case "compare": openWindow(id: CompareDocumentsView.windowID)
         case "focus": openWindow(id: "focus-timer")

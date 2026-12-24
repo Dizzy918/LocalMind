@@ -798,6 +798,33 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertTrue(wax.exists)
     }
 
+    /// A note written, gone on with, found again and let into the documents.
+    @MainActor
+    func testANoteIsWrittenAndGoneOnWith() throws {
+        let app = launchApp(settings: ["-preferredBackend", "OpenAI Compatible", "-openAIServerURL", "http://localhost:1234"])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        app.typeKey("j", modifierFlags: [.command, .option])
+        let window = app.windows["Notes"].firstMatch
+        let new = window.buttons["New note (⌘N)"].firstMatch
+        XCTAssertTrue(new.waitForExistence(timeout: 10))
+        new.click()
+        let text = window.textViews["Page"].firstMatch
+        XCTAssertTrue(text.waitForExistence(timeout: 5))
+        text.click()
+        text.typeText("Garden diary\nIt was a quiet May.")
+        XCTAssertTrue(window.buttons["Garden diary"].firstMatch.waitForExistence(timeout: 5), "it should be listed by its first line")
+        window.menuButtons["Change the page"].firstMatch.click()
+        app.menuItems["Continue Writing"].firstMatch.click()
+        let isGoneOn = NSPredicate { _, _ in
+            (text.value as? String)?.hasPrefix("Garden diary\nIt was a quiet May.\n\nThen the bees came back") == true
+        }
+        wait(for: [expectation(for: isGoneOn, evaluatedWith: nil)], timeout: 20)
+        window.buttons["Let chats answer from this note"].firstMatch.click()
+        XCTAssertTrue(window.buttons["Keep this note out of chats"].firstMatch.waitForExistence(timeout: 30))
+    }
+
     /// A text typed in the Translate window is translated by itself.
     @MainActor
     func testATextIsTranslated() throws {

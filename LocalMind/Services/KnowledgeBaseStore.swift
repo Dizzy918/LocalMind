@@ -86,6 +86,9 @@ nonisolated struct KnowledgeDocument: Codable, Identifiable, Sendable {
     /// when the file is deleted or moved.
     var addedFrom: String?
 
+    /// The note it holds, for one of the Notes window's.
+    var noteID: UUID? { webAddress.flatMap(Note.id(from:)) }
+
     /// The document's file, while it's where it was.
     var file: URL? {
         guard let path = sourcePath ?? addedFrom, FileManager.default.fileExists(atPath: path) else { return nil }
@@ -1808,6 +1811,8 @@ final class KnowledgeBaseStore {
         _ document: KnowledgeDocument, name: String, sourcePath: String?, webAddress: String?, addedFrom: String? = nil
     ) -> Bool {
         if let sourcePath { return document.sourcePath == sourcePath }
+        // A note is only ever itself, whatever else has its title.
+        if document.noteID != nil || webAddress.flatMap(Note.id(from:)) != nil { return document.webAddress == webAddress }
         guard document.sourcePath == nil else { return false }
         if let webAddress, let known = document.webAddress { return known == webAddress }
         // A file never replaces a page that happens to share its name.

@@ -425,6 +425,9 @@ struct LocalMindApp: App {
         case "new":
             FrontWindow.requestNewChat()
 
+        case "note":
+            if let id = Note.id(from: url.absoluteString) { NotificationCenter.default.post(name: .openNote, object: id) }
+
         case "open":
             // Another profile's chat stays closed, as it is in the sidebar.
             guard let id = ConversationLink.conversationID(from: url),
@@ -529,6 +532,7 @@ struct LocalMindApp: App {
                     .modifier(BookmarksCommandReceiver(dataStore: sharedDataStore))
                     .modifier(ToDosReceiver())
                     .modifier(FeaturesReceiver())
+                    .modifier(NotesReceiver(dataStore: sharedDataStore))
                     .modifier(RecordingBarHost())
                     .modifier(CommandPaletteHost(dataStore: sharedDataStore, generationService: sharedGenerationService))
                     .environment(sharedProfileStore)
@@ -773,6 +777,8 @@ struct LocalMindApp: App {
 
                     MindMapsButton()
 
+                    NotesButton()
+
                     CompareDocumentsButton()
                 }
 
@@ -927,6 +933,15 @@ struct LocalMindApp: App {
                 .tint(AppTheme.Colors.controlTint)
         }
         .defaultSize(width: 520, height: 640)
+        .commandsRemoved()
+
+        Window("Notes", id: NotesView.windowID) {
+            NotesView(dataStore: sharedDataStore, aiManager: sharedAIManager)
+                .frame(minWidth: 640, minHeight: 400)
+                .preferredColorScheme(appearance.colorScheme)
+                .tint(AppTheme.Colors.controlTint)
+        }
+        .defaultSize(width: 880, height: 620)
         .commandsRemoved()
 
         Window("Mind Maps", id: MindMapsView.windowID) {

@@ -44,6 +44,7 @@ final class DataStore {
     private(set) var presentations: [Presentation] = []
     private(set) var podcasts: [Podcast] = []
     private(set) var mindMaps: [MindMap] = []
+    private(set) var notes: [Note] = []
     /// New chats typed in and never sent, the latest last; see `noteUnsent`.
     private(set) var unsentChats: [Conversation] = []
     /// The chats each window has open: on screen, or in a tab.
@@ -168,6 +169,7 @@ final class DataStore {
                 self?.deletePresentations(ownedBy: id)
                 self?.deletePodcasts(ownedBy: id)
                 self?.deleteMindMaps(ownedBy: id)
+                self?.deleteNotes(ownedBy: id)
                 self?.deleteUnsentChats(ownedBy: id)
             }
         }
@@ -189,7 +191,7 @@ final class DataStore {
     // MARK: - Directory Management
 
     private func ensureDirectories() {
-        let dirs = ["conversations", "focus_sessions", "custom_tools", "agents", "prompt_snippets", "projects", "pipelines", "study_decks", "presentations", "podcasts", "mind_maps"]
+        let dirs = ["conversations", "focus_sessions", "custom_tools", "agents", "prompt_snippets", "projects", "pipelines", "study_decks", "presentations", "podcasts", "mind_maps", "notes"]
         for dir in dirs {
             let path = baseDirectory.appendingPathComponent(dir, isDirectory: true)
             try? fileManager.createDirectory(at: path, withIntermediateDirectories: true)
@@ -1102,6 +1104,7 @@ final class DataStore {
         podcasts.sort { $0.createdAt > $1.createdAt }
         mindMaps = loadItems(from: "mind_maps")
         mindMaps.sort { $0.createdAt > $1.createdAt }
+        notes = loadItems(from: "notes")
         unsentChats = savedUnsentChats()
         forgetOrphanedDrafts()
     }
@@ -1484,6 +1487,39 @@ final class DataStore {
 
     private func mindMapURL(for id: UUID) -> URL {
         baseDirectory.appendingPathComponent("mind_maps").appendingPathComponent("\(id.uuidString).json")
+    }
+
+    // MARK: - Notes
+
+    var notesForActiveProfile: [Note] {
+        let profile = activeProfileID()
+        return notes.filter { $0.profileID == profile }
+    }
+
+    func saveNote(_ note: Note) {
+        var note = note
+        if let index = notes.firstIndex(where: { $0.id == note.id }) {
+            notes[index] = note
+        } else {
+            note.profileID = activeProfileID()
+            notes.append(note)
+        }
+        if let data = try? JSONEncoder().encode(note) { writeOrLog(data, to: noteURL(for: note.id)) }
+    }
+
+    /// Chats stop knowing it, too.
+    func deleteNote(_ note: Note) {
+        notes.removeAll { $0.id == note.id }
+        try? fileManager.removeItem(at: noteURL(for: note.id))
+        NotesDesk.shared.setInDocuments(false, note)
+    }
+
+    func deleteNotes(ownedBy profileID: UUID) {
+        for note in notes where note.profileID == profileID { deleteNote(note) }
+    }
+
+    private func noteURL(for id: UUID) -> URL {
+        baseDirectory.appendingPathComponent("notes").appendingPathComponent("\(id.uuidString).json")
     }
 
     // MARK: - Study decks

@@ -296,6 +296,8 @@ class Handler(BaseHTTPRequestHandler):
             reply = "# Bees\n- What they make\n  - Honey, from two million flowers a jar\n  - Wax for the comb\n- **The hive**\n  - One queen\n    - Lays 2,000 eggs a day\n    - Lives up to five years\n  - Thousands of workers\n- How they talk\n  - The waggle dance\n    - Shows direction and distance\n- What they need\n  - Flowers from spring to autumn\n  - Shallow water\n  - No sprays\n- What harms them\n  - The varroa mite"
         if "Go deeper into one entry" in str(last.get("content")):
             reply = "- Candles that burn clean\n- Polish for wood and leather\n- Made by young workers"
+        if "Write what comes next in the text" in str(last.get("content")):
+            reply = "Then the bees came back, and the garden was loud again."
         if "What do they come to?" in str(last.get("content")):
             reply = "The rent goes up, and pets have to go." if "REMOVED: Pets" in str(last.get("content")) else "I wasn't given the changes."
         if "Translate into " in str(last.get("content")) and "<text>" in str(last.get("content")):

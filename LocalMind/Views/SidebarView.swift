@@ -1583,6 +1583,7 @@ struct SidebarView: View {
                     shortcutRow("⌥⌘E", "Write a report from your documents")
                     shortcutRow("⌥⌘L", "Translate a text or a file")
                     shortcutRow("⌥⌘A", "Podcasts: hear two voices talk about a subject")
+                    shortcutRow("⌥⌘J", "Notes: write your own, with your model at hand")
                     shortcutRow("⌥⌘I", "Mind Maps: see a subject drawn as branches")
                     shortcutRow("⌥⌘R", "Record a meeting")
                     if layout == .tabbed {

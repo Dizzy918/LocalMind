@@ -71,43 +71,26 @@ struct PagePane: View {
     let aiManager: AIServiceManager
 
     @State private var page = WritingPage(text: "")
-    @State private var selection: TextSelection?
-    @State private var wish = ""
-    @State private var showsPreview = false
     @State private var isLoaded = false
-    /// The change being made and what has come of it so far.
-    @State private var working: PageChange?
-    @State private var arriving = ""
-    @State private var change: Task<Void, Never>?
-    @State private var failure: String?
     @State private var saving: Task<Void, Never>?
-    @FocusState private var isWishFocused: Bool
 
     var body: some View {
-        VStack(spacing: 0) {
-            toolbar
-            Divider().overlay(AppTheme.Colors.divider)
-            text.frame(maxWidth: .infinity, maxHeight: .infinity)
-            if let failure {
-                Label(failure, systemImage: "exclamationmark.triangle")
-                    .font(AppTheme.Typography.caption)
-                    .foregroundStyle(AppTheme.Colors.statusWarning)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, AppTheme.Spacing.lg)
-                    .padding(.top, AppTheme.Spacing.sm)
+        Group {
+            if isLoaded {
+                PageEditor(page: $page, model: conversation.modelOverride, aiManager: aiManager, startsWithWish: true) {
+                    HoverIconButton(systemName: "xmark", size: 14, helpText: "Close the page") {
+                        OpenPages.shared.chats.remove(conversation.id)
+                    }
+                }
+            } else {
+                AppTheme.Colors.backgroundPrimary
             }
-            wishes
         }
-        .background(AppTheme.Colors.backgroundPrimary)
         .onAppear {
             page = conversation.page ?? WritingPage(text: "")
             isLoaded = true
-            if page.text.isEmpty { Task { isWishFocused = true } }
         }
-        .onDisappear {
-            change?.cancel()
-            save()
-        }
+        .onDisappear(perform: save)
         // Another answer opened on it while it's here.
         .onChange(of: conversation.page) { _, stored in
             if let stored, saving == nil, stored != page { page = stored }
@@ -133,13 +116,59 @@ struct PagePane: View {
         changed.page = kept
         conversation = changed
     }
+}
+
+/// A text to edit by hand or by asking for changes, with `more` at the end of
+/// its buttons.
+struct PageEditor<More: View>: View {
+    @Binding var page: WritingPage
+    var title: String?
+    var model: String?
+    let aiManager: AIServiceManager
+    /// An empty page begins with asking for a text rather than typing one.
+    var startsWithWish = false
+    @ViewBuilder let more: More
+
+    @State private var selection: TextSelection?
+    @State private var wish = ""
+    @State private var showsPreview = false
+    /// The change being made and what has come of it so far.
+    @State private var working: PageChange?
+    @State private var arriving = ""
+    @State private var change: Task<Void, Never>?
+    @State private var failure: String?
+    @FocusState private var isWishFocused: Bool
+    @FocusState private var isTextFocused: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            toolbar
+            Divider().overlay(AppTheme.Colors.divider)
+            text.frame(maxWidth: .infinity, maxHeight: .infinity)
+            if let failure {
+                Label(failure, systemImage: "exclamationmark.triangle")
+                    .font(AppTheme.Typography.caption)
+                    .foregroundStyle(AppTheme.Colors.statusWarning)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, AppTheme.Spacing.lg)
+                    .padding(.top, AppTheme.Spacing.sm)
+            }
+            wishes
+        }
+        .background(AppTheme.Colors.backgroundPrimary)
+        .onAppear {
+            guard page.text.isEmpty else { return }
+            Task { if startsWithWish { isWishFocused = true } else { isTextFocused = true } }
+        }
+        .onDisappear { change?.cancel() }
+    }
 
     // MARK: - Parts
 
     private var toolbar: some View {
         HStack(spacing: AppTheme.Spacing.sm) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(page.title)
+                Text(title ?? page.title)
                     .font(AppTheme.Typography.headline)
                     .foregroundStyle(AppTheme.Colors.textPrimary)
                     .lineLimit(1)
@@ -170,9 +199,7 @@ struct PagePane: View {
                     .fixedSize()
                     .tint(AppTheme.Colors.textTertiary)
                     .disabled(page.text.isEmpty)
-                HoverIconButton(systemName: "xmark", size: 14, helpText: "Close the page") {
-                    OpenPages.shared.chats.remove(conversation.id)
-                }
+                more
             }
         }
         .padding(.horizontal, AppTheme.Spacing.lg)
@@ -182,7 +209,7 @@ struct PagePane: View {
 
     @ViewBuilder
     private var text: some View {
-        if working != nil, selected == nil {
+        if let working, working == .goOn || selected == nil {
             // As it's written, in place of the text it will replace.
             ScrollView {
                 MessageMarkdownView(text: arriving.isEmpty ? "…" : arriving)
@@ -204,6 +231,7 @@ struct PagePane: View {
                 .scrollContentBackground(.hidden)
                 .padding(AppTheme.Spacing.lg)
                 .disabled(working != nil)
+                .focused($isTextFocused)
                 .accessibilityLabel("Page")
         }
     }
@@ -283,18 +311,19 @@ struct PagePane: View {
         failure = nil
         arriving = ""
         let whole = page.text
-        let part = selected
+        // What comes next comes at the end.
+        let part = wanted == .goOn ? nil : selected
         let original = part.map { String(whole[$0]) } ?? whole
         working = wanted
         change = Task {
             defer { working = nil }
             var raw = ""
             do {
-                let new = try await aiManager.changed(original, by: wanted, model: conversation.modelOverride) {
+                let new = try await aiManager.changed(original, by: wanted, model: model) {
                     raw += $0
-                    arriving = raw.strippingThinkBlocks
+                    arriving = wanted.applied(original, with: raw.strippingThinkBlocks)
                 }
-                page.replace(with: part.map { whole.replacingCharacters(in: $0, with: new) } ?? new)
+                page.replace(with: part.map { whole.replacingCharacters(in: $0, with: new) } ?? wanted.applied(whole, with: new))
                 selection = nil
             } catch {
                 // Stopped by hand, there's nothing to say.
