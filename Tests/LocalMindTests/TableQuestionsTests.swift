@@ -22,7 +22,7 @@ final class TableQuestionsTests: XCTestCase {
 
     func testTheRowsAQuestionNamesAreAddedUp() {
         XCTAssertEqual(result("How much did I spend at Lidl?"), ["In bank, 3 rows mention “Lidl”: Amount total 45.75, average 15.25"])
-        XCTAssertEqual(result("And at Whole Foods?").first, "In bank, 2 rows mention “Whole”: Amount total 40, average 20")
+        XCTAssertEqual(result("And at Whole Foods?").first, "In bank, 2 rows mention “Whole” and “Foods”: Amount total 40, average 20")
         XCTAssertEqual(result("what did the cinema cost"), ["In bank, 1 row mentions “cinema”: Amount total 12"])
     }
 
