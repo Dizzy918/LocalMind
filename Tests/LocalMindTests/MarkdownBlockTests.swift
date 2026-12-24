@@ -145,4 +145,17 @@ final class MarkdownBlockTests: XCTestCase {
                        [.text("That was the first part of it."), .rule, .text("Next.")])
         XCTAssertEqual(MessageMarkdownView.parse("**Note** and **this**\n---"), [.text("**Note** and **this**"), .rule])
     }
+
+    private func cells(_ row: String) -> [String] {
+        guard case .table(let table)? = MessageMarkdownView.parse("| Code | Meaning |\n|---|---|\n" + row).first else { return [] }
+        return table.rows.first ?? []
+    }
+
+    func testPipesInCodeInATable() {
+        XCTAssertEqual(cells("| `a || b` | or |"), ["`a || b`", "or"])
+        XCTAssertEqual(cells("| ``a`|`b`` | x |"), ["``a`|`b``", "x"])
+        XCTAssertEqual(cells("| `a \\| b` | y |"), ["`a | b`", "y"])
+        XCTAssertEqual(cells("| `a | b"), ["`a", "b"], "never closed: not code")
+        XCTAssertEqual(MessageMarkdownView.parse("| `a|b` | c |\n|---|---|\n| 1 | 2 |").count, 1)
+    }
 }
