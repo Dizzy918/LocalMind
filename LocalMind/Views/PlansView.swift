@@ -279,7 +279,11 @@ private struct PlanPage: View {
                 ForEach(plan.steps) { step in
                     PlanStepRow(
                         step: step, isNext: step.id == plan.next?.id, isBreaking: maker.breaking == step.id, isBusy: maker.isBusy,
-                        change: { changed in change { plan in plan.steps.firstIndex { $0.id == step.id }.map { plan.steps[$0] = changed } } },
+                        change: { changed in
+                            change { plan in
+                                if let index = plan.steps.firstIndex(where: { $0.id == step.id }) { plan.steps[index] = changed }
+                            }
+                        },
                         tick: { isDone in change { $0.setDone(isDone, step: step.id) } },
                         breakDown: { maker.breakDown(step, in: plan, dataStore: dataStore, aiManager: aiManager) },
                         help: { help(step, plan) },
@@ -442,7 +446,7 @@ private struct PlanStepRow: View {
                         HStack(alignment: .firstTextBaseline, spacing: AppTheme.Spacing.sm) {
                             TickButton(isDone: part.isDone, size: 14, name: part.title) {
                                 var changed = step
-                                changed.parts.firstIndex { $0.id == part.id }.map { changed.parts[$0].isDone.toggle() }
+                                if let index = changed.parts.firstIndex(where: { $0.id == part.id }) { changed.parts[index].isDone.toggle() }
                                 change(changed)
                             }
                             Text(part.title)

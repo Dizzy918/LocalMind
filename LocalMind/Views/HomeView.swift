@@ -80,7 +80,7 @@ struct GoingOn: Identifiable {
         // The step that comes first, once it's to be done in the next days.
         let steps = dataStore.plansForActiveProfile.compactMap { plan in plan.next.flatMap { step in step.due.map { (plan, step, $0) } } }
         if let (plan, step, due) = steps.min(by: { $0.2 < $1.2 }), Plan.days(from: now, to: due) <= 3 {
-            found.append(GoingOn(kind: .plan(plan.id), symbol: "flag.checkered", title: step.title, detail: step.isLate(now: now) ? "late" : PlansView.day(due, now: now).lowercased()))
+            found.append(GoingOn(kind: .plan(plan.id), symbol: "flag.checkered", title: step.title, detail: step.isLate(now: now) ? "Late" : PlansView.day(due, now: now)))
         }
         if let book = dataStore.readingBooksForActiveProfile.first(where: { $0.reached > 0 && $0.progress < 0.995 && isRecent($0.openedAt, days: 30) }) {
             found.append(GoingOn(kind: .book(book), symbol: "book", title: book.title, detail: "\(Int(book.progress * 100))% read"))

@@ -56,6 +56,7 @@ final class GoingOnTests: XCTestCase {
         plan.schedule()
         store.savePlan(plan)
         XCTAssertEqual(GoingOn.found(in: store).map(\.title), ["Call Ana"])
+        plan = store.plans[0]
         plan.setDone(true, step: plan.steps[0].id)
         store.savePlan(plan)
         XCTAssertTrue(GoingOn.found(in: store).isEmpty, "the next is weeks away")
