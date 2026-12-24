@@ -5,6 +5,7 @@
 //  Created by Radoslav Slavov on 20.06.26.
 //
 
+import Combine
 import SwiftUI
 import UniformTypeIdentifiers
 import AppKit
@@ -100,6 +101,8 @@ struct SidebarView: View {
     @State private var conversationPendingDeletion: Conversation?
     /// Whether the archived chats under the list are showing.
     @State private var showsArchived = false
+    /// When the list was last drawn again for a new day.
+    @State private var dayBegan = Date.distantPast
     /// The archived chats Delete All Archived… is asking about.
     @State private var archivedPendingDeletion: [Conversation] = []
     @State private var showingProfileMenu = false
@@ -784,6 +787,11 @@ struct SidebarView: View {
             }
             // Opened some other way, a chat has to show as the open one.
             .onChange(of: selectedConversationID) { _, _ in chosenChats.clear() }
+            // In a window left open overnight, yesterday's chats were still
+            // under Today. It isn't always said on the main thread.
+            .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
+                dayBegan = Date()
+            }
             // Tags and search words are the last profile's own.
             .onChange(of: profileStore.currentProfileID) { _, _ in
                 activeTag = nil
@@ -912,7 +920,7 @@ struct SidebarView: View {
                         } else {
                             // Headed by when each was last active; search results
                             // aren't pinned first, so they're grouped by date alone.
-                            let grouper = Conversation.ListGrouper()
+                            let grouper = Conversation.ListGrouper(now: max(Date(), dayBegan))
                             let groups = conversations.map {
                                 grouper.group(lastActive: $0.updatedAt, isPinned: !hasSearchWords && $0.isPinned)
                             }
