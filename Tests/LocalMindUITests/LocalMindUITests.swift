@@ -187,6 +187,11 @@ final class LocalMindUITests: XCTestCase {
         let typed = field.value as? String
         if typed != "quick question" { print("UI tree when the panel didn't take typing:\n\(app.debugDescription)") }
         XCTAssertEqual(typed, "quick question")
+
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5), "Esc should put the panel away")
+        item.click()
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "one click should bring it back")
     }
 
     /// What's typed after a dialog or a search is closed goes in the message
