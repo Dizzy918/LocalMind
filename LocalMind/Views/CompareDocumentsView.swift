@@ -354,7 +354,12 @@ private struct ComparedParagraph: View {
         var text = AttributedString()
         for (index, sentence) in paragraph.sentences.enumerated() {
             if index > 0 { text += AttributedString(" ") }
-            for piece in sentence.pieces {
+            for (place, piece) in sentence.pieces.enumerated() {
+                // "fifthfirst": the space is after both of them.
+                if piece.kind == .added, place > 0, sentence.pieces[place - 1].kind == .removed,
+                   sentence.pieces[place - 1].text.last?.isWhitespace == false, piece.text.first?.isWhitespace == false {
+                    text += AttributedString(" ")
+                }
                 var part = AttributedString(piece.text)
                 switch piece.kind {
                 case .same: if !paragraph.isChanged { part.foregroundColor = AppTheme.Colors.textSecondary }

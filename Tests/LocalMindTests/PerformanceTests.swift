@@ -79,18 +79,6 @@ final class HistoryScaleTests: XCTestCase {
         }
     }
 
-    /// Resident memory of this process, for before/after deltas.
-    private func residentBytes() -> Int {
-        var info = mach_task_basic_info()
-        var count = mach_msg_type_number_t(MemoryLayout<mach_task_basic_info>.size / MemoryLayout<natural_t>.size)
-        let result = withUnsafeMutablePointer(to: &info) {
-            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                task_info(mach_task_self_, task_flavor_t(MACH_TASK_BASIC_INFO), $0, &count)
-            }
-        }
-        return result == KERN_SUCCESS ? Int(info.resident_size) : 0
-    }
-
     private func megabytes(_ bytes: Int) -> Double { Double(bytes) / 1_048_576 }
 
     // MARK: - Search latency
@@ -149,9 +137,7 @@ final class HistoryScaleTests: XCTestCase {
 
     // MARK: - Memory
     //
-    // Reported rather than asserted: resident size is noisy and depends on the
-    // allocator, so a hard threshold would be flaky. The comparison between the
-    // two numbers is the point.
+    // Reported for the comparison between the two numbers, which is the point.
 
     func testLegacySearchIndexMemoryCost() throws {
         let conversations = makeConversations(count: conversationCount)
