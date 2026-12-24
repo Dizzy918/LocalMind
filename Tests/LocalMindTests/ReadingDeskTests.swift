@@ -1,0 +1,36 @@
+import XCTest
+@testable import LocalMind
+
+@MainActor
+final class ReadingDeskTests: XCTestCase {
+    private var folder = URL(fileURLWithPath: "/")
+
+    override func setUp() async throws {
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("ReadingDesk-\(UUID().uuidString)")
+    }
+
+    override func tearDown() async throws {
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    private func added(_ wanted: [ReadingDesk.Wanted], to store: DataStore) async throws -> ReadingDesk {
+        let desk = ReadingDesk()
+        desk.wanted = wanted
+        desk.addWanted(to: store)
+        for _ in 0..<500 where desk.isAdding { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertFalse(desk.isAdding)
+        return desk
+    }
+
+    func testOneThatCantBeReadIsStillSaidOnceTheOthersAreIn() async throws {
+        let store = DataStore(baseDirectoryOverride: folder)
+        let desk = try await added([
+            .text(title: "Blank", text: " \n", source: nil),
+            .text(title: "Garden", text: "Roses.", source: nil),
+            .text(title: "Bees", text: "Honey.", source: nil),
+        ], to: store)
+        XCTAssertEqual(store.readingBooks.map(\.title), ["Garden", "Bees"])
+        XCTAssertEqual(desk.book?.title, "Bees")
+        XCTAssertTrue(desk.failure?.contains("Blank") == true)
+    }
+}

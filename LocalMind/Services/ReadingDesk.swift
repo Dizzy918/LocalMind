@@ -9,6 +9,7 @@ final class ReadingDesk {
     /// To be added and opened by the window.
     enum Wanted {
         case file(URL)
+        case page(URL)
         case text(title: String, text: String, source: String?)
     }
 
@@ -29,6 +30,8 @@ final class ReadingDesk {
     private(set) var unanswered: ReadingBook.Mark?
     let speaker = BookSpeaker()
     var failure: String?
+    /// Why each of those added together that can't be read can't.
+    @ObservationIgnored private var missed: [String] = []
     @ObservationIgnored private var saving: Task<Void, Never>?
     @ObservationIgnored private var asking: Task<Void, Never>?
 
@@ -38,7 +41,22 @@ final class ReadingDesk {
 
     func addWanted(to dataStore: DataStore) {
         guard !isAdding, !wanted.isEmpty else { return }
+        failure = nil
+        missed = []
+        addNext(to: dataStore)
+    }
+
+    private func addNext(to dataStore: DataStore) {
         switch wanted.removeFirst() {
+        // A link saved to the desktop: its page, not the link's own code.
+        case .file(let url) where WebPageImporter.address(inLinkFile: url) != nil:
+            if let page = WebPageImporter.address(inLinkFile: url) { wanted.insert(.page(page), at: 0) }
+            addNext(to: dataStore)
+        case .page(let url):
+            add(dataStore) {
+                let page = try await WebPageImporter.fetch(url, marksHeadings: true)
+                return (page.name, nil, page.text, url.absoluteString)
+            }
         case .file(let url):
             add(dataStore) {
                 let name = url.deletingPathExtension().lastPathComponent
@@ -51,27 +69,20 @@ final class ReadingDesk {
         }
     }
 
-    func add(page url: URL, to dataStore: DataStore) {
-        add(dataStore) {
-            let page = try await WebPageImporter.fetch(url, marksHeadings: true)
-            return (page.name, nil, page.text, url.absoluteString)
-        }
-    }
-
     private struct Unreadable: LocalizedError {
         let text: String
         var errorDescription: String? { text }
     }
 
     private func add(_ dataStore: DataStore, reading: @escaping () async throws -> (title: String, author: String?, text: String, source: String?)) {
-        guard !isAdding else { return }
-        failure = nil
         isAdding = true
         let profile = UserDefaults.standard.string(forKey: "activeProfileID")
         Task {
             defer {
                 isAdding = false
-                addWanted(to: dataStore)
+                // Opening the ones that could be read took these away.
+                if !missed.isEmpty { failure = missed.joined(separator: "\n") }
+                if !wanted.isEmpty { addNext(to: dataStore) }
             }
             do {
                 let read = try await reading()
@@ -90,7 +101,7 @@ final class ReadingDesk {
                 guard dataStore.addReadingBook(book, text: tidied.book.text) else { throw Unreadable(text: "It couldn’t be saved. Is the disk full?") }
                 open(book, in: dataStore)
             } catch {
-                failure = error.localizedDescription
+                missed.append(error.localizedDescription)
             }
         }
     }

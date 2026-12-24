@@ -30,9 +30,7 @@ struct ReaderView: View {
                 .allowsHitTesting(false)
         }
         .dropDestination(for: URL.self) { urls, _ in
-            for url in urls {
-                if url.isFileURL { desk.wanted.append(.file(url)) } else { desk.add(page: url, to: dataStore) }
-            }
+            desk.wanted += urls.map { $0.isFileURL ? .file($0) : .page($0) }
             desk.addWanted(to: dataStore)
             return !urls.isEmpty
         } isTargeted: { isTargeted = $0 }
@@ -134,7 +132,7 @@ private struct Shelf: View {
             return
         }
         address = ""
-        desk.add(page: url, to: dataStore)
+        desk.wanted.append(.page(url))
     }
 
     private func choose() {
@@ -235,6 +233,8 @@ private struct BookPage: View {
         VStack(spacing: 0) {
             header
                 .onChange(of: desk.speaker.word) { desk.follow($1, after: $0) }
+                // What went wrong is said there.
+                .onChange(of: desk.failure) { if desk.failure != nil { showsNotes = true } }
             Divider().overlay(AppTheme.Colors.divider)
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
