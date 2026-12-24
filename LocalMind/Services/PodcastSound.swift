@@ -1,4 +1,4 @@
-import AVFoundation
+@preconcurrency import AVFoundation
 
 /// Speaks a podcast into a sound file, each line in its host's voice.
 nonisolated enum PodcastSound {
