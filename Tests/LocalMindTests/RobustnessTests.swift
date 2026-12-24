@@ -395,6 +395,10 @@ final class StoreRobustnessTests: XCTestCase {
         let tools = CustomTool.starters(language: "German")
         XCTAssertNil(DataStore.newName(of: "Cook", from: tools, to: tools.filter { $0.name != "Cook" }))
         XCTAssertTrue(tools[0].systemPrompt.contains("German"))
+        let english = Locale(identifier: "en")
+        XCTAssertEqual(CustomTool.languageName("en-US", in: english), "English")
+        XCTAssertEqual(CustomTool.languageName("bg", in: english), "Bulgarian")
+        XCTAssertTrue(CustomTool.languageName("zh-Hant-TW", in: english).contains("Traditional"))
         for tool in tools { XCTAssertTrue(IconPicker.choices.contains { $0.symbol == tool.icon }, tool.icon) }
     }
 

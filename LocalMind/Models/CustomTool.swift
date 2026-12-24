@@ -19,7 +19,7 @@ struct CustomTool: Identifiable, Codable, Sendable, Hashable {
 
 extension CustomTool {
     /// Some to begin with, to change before they're saved.
-    static func starters(language: String = Locale.current.localizedString(forIdentifier: Locale.preferredLanguages.first ?? "en") ?? "English") -> [CustomTool] {
+    static func starters(language: String = languageName(Locale.preferredLanguages.first ?? "en")) -> [CustomTool] {
         [
             CustomTool(
                 name: "Translator", icon: "globe",
@@ -31,8 +31,17 @@ extension CustomTool {
             ),
             CustomTool(
                 name: "Cook", icon: "fork.knife",
-                systemPrompt: "I'll tell you what I have in the kitchen. Suggest three dishes I could make with it, a line each, and say what's missing for each. When I pick one, give me the recipe with amounts, numbered steps and times."
+                systemPrompt: "Suggest three dishes I could make with what I say is in the kitchen. Give each a line, and what's missing for it. When I pick one, give me the recipe with amounts, numbered steps and times."
             )
         ]
+    }
+
+    /// "English" for "en-US", not "English (United States)", but still
+    /// "Chinese, Traditional" for "zh-Hant-TW".
+    nonisolated static func languageName(_ identifier: String, in locale: Locale = .current) -> String {
+        // A region has two letters or three digits, a script four letters.
+        let parts = identifier.split(whereSeparator: { "-_".contains($0) })
+        let language = parts.enumerated().filter { $0.offset == 0 || $0.element.count == 4 }.map(\.element).joined(separator: "-")
+        return locale.localizedString(forIdentifier: language) ?? "English"
     }
 }
