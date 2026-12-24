@@ -608,6 +608,43 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertTrue(app.sheets.firstMatch.waitForNonExistence(timeout: 5), "and go to it")
     }
 
+    /// An answer on the page beside the chat, changed by the model and back.
+    @MainActor
+    func testAnAnswerIsEditedBesideTheChat() throws {
+        let app = launchApp(settings: ["-preferredBackend", "OpenAI Compatible", "-openAIServerURL", "http://localhost:1234"])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        let field = app.textFields["Message LocalMind..."].firstMatch
+        field.click()
+        field.typeText("Give me a long answer")
+        let send = app.buttons["Send"].firstMatch
+        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: send)
+        waitForExpectations(timeout: 20)
+        send.click()
+        let done = app.staticTexts.matching(NSPredicate(format: "value CONTAINS 'A quoted remark' OR label CONTAINS 'A quoted remark'")).firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 40), "no answer came")
+        Thread.sleep(forTimeInterval: 4)
+        done.hover()
+        let more = app.menuButtons["More"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 10))
+        more.click()
+        app.menuItems["Edit Beside the Chat"].firstMatch.click()
+
+        let page = app.textViews["Page"].firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: 5), "the answer should be on a page")
+        XCTAssertTrue((page.value as? String ?? "").contains("Comparing options"))
+        let wish = app.textFields["Ask for a change…"].firstMatch
+        wish.click()
+        wish.typeText("Say hello instead\n")
+        let changed = NSPredicate { _, _ in (page.value as? String) == "Hello from the test model." }
+        wait(for: [expectation(for: changed, evaluatedWith: nil)], timeout: 20)
+        app.buttons["Take back the last change"].firstMatch.click()
+        XCTAssertTrue((page.value as? String ?? "").contains("Comparing options"), "Undo should bring the text back")
+        app.buttons["Close the page"].firstMatch.click()
+        XCTAssertTrue(page.waitForNonExistence(timeout: 5))
+    }
+
     /// A web page added to the documents, and the text that was read in it.
     @MainActor
     func testADocumentsTextCanBeRead() throws {

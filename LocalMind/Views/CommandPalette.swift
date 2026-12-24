@@ -181,6 +181,7 @@ struct CommandPalette: View {
         ]
         if let conversation {
             all.insert(contentsOf: [
+                command("page", "Open a Page Beside This Chat", "rectangle.righthalf.inset.filled", words: "canvas write document edit text"),
                 command("rename", "Rename This Chat", "pencil", words: "title"),
                 command("pin", conversation.isPinned ? "Unpin This Chat" : "Pin This Chat", conversation.isPinned ? "pin.slash" : "pin"),
                 command("archive", conversation.isArchived ? "Unarchive This Chat" : "Archive This Chat", "archivebox"),
@@ -274,6 +275,7 @@ struct CommandPalette: View {
             let values = AppAppearance.opposite(of: colorScheme).storedValues(currentDarkMode: isDarkMode)
             matchSystem = values.matchSystem
             isDarkMode = values.isDarkMode
+        case "page": if let conversation { OpenPages.shared.chats.insert(conversation.id) }
         case "rename": post(.renameConversation)
         case "pin": if let conversation { dataStore.togglePin(conversation) }
         case "archive": if let conversation { dataStore.toggleArchive(conversation) }

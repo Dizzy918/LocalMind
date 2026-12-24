@@ -85,6 +85,8 @@ nonisolated struct Conversation: Identifiable, Codable, Sendable {
     /// Free-form labels for organising loose chats without forcing them into a
     /// project. Stored lowercased and de-duplicated via `setTags`.
     var tags: [String] = []
+    /// The text worked on beside the chat.
+    var page: WritingPage?
     /// A chat that's never written to disk nor remembered, and is gone when
     /// the app quits. Not in the coding keys: one that is saved isn't this.
     var isTemporary: Bool = false
@@ -131,7 +133,7 @@ nonisolated struct Conversation: Identifiable, Codable, Sendable {
         case id, title, messages, toolType, customToolID, emoji
         case isPinned, isArchived, systemPromptOverride, profileID, createdAt, updatedAt
         case modelOverride, temperatureOverride, thinksFirstOverride, branches, agentID, autoRouteAgent
-        case contextSummary, summarizedMessageCount, projectID, tags
+        case contextSummary, summarizedMessageCount, projectID, tags, page
     }
 
     init(from decoder: Decoder) throws {
@@ -156,6 +158,7 @@ nonisolated struct Conversation: Identifiable, Codable, Sendable {
         self.branches = try c.decodeIfPresent([ConversationBranch].self, forKey: .branches) ?? []
         self.profileID = try c.decodeIfPresent(UUID.self, forKey: .profileID)
         self.tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
+        self.page = try c.decodeIfPresent(WritingPage.self, forKey: .page)
         self.createdAt = try c.decode(Date.self, forKey: .createdAt)
         self.updatedAt = try c.decode(Date.self, forKey: .updatedAt)
     }
@@ -181,6 +184,7 @@ nonisolated struct Conversation: Identifiable, Codable, Sendable {
         try c.encodeIfPresent(projectID, forKey: .projectID)
         if !branches.isEmpty { try c.encode(branches, forKey: .branches) }
         if !tags.isEmpty { try c.encode(tags, forKey: .tags) }
+        try c.encodeIfPresent(page, forKey: .page)
         try c.encodeIfPresent(profileID, forKey: .profileID)
         try c.encode(createdAt, forKey: .createdAt)
         try c.encode(updatedAt, forKey: .updatedAt)

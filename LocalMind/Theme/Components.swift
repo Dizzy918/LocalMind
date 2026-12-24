@@ -344,6 +344,12 @@ struct MessageBubble: View {
         }
         if !isStreaming { SaveAnswerMenu(message: message) }
 
+        if let openAsPage, !isStreaming, !message.isFailureNotice {
+            Button { openAsPage(ConversationExport.visibleText(of: message)) } label: {
+                Label("Edit Beside the Chat", systemImage: "rectangle.righthalf.inset.filled")
+            }
+        }
+
         if let onRegenerate, !message.isFailureNotice {
             RegenerateAsMenu(models: otherModels.filter { $0 != message.modelUsed }, regenerate: onRegenerate)
         }
@@ -391,6 +397,7 @@ struct MessageBubble: View {
     @State private var editingAttachments: [ComposerAttachment] = []
     @State private var showDeleteConfirmation = false
     @Environment(\.toggleBookmark) private var toggleBookmark
+    @Environment(\.openAsPage) private var openAsPage
     @Environment(\.messageTextSize) private var textSize
     @Environment(\.accessibilityVoiceOverEnabled) private var usesVoiceOver
     @Environment(\.accessibilitySwitchControlEnabled) private var usesSwitchControl

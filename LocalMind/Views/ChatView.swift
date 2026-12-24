@@ -591,6 +591,8 @@ struct ChatView: View {
                 }
             }
 
+            PageButton(conversation: conversation)
+
             // Agent persona for this conversation.
             agentPicker
 
@@ -1165,6 +1167,7 @@ struct ChatView: View {
                     }
                 }
                 .environment(\.toggleBookmark, toggleBookmark)
+                .environment(\.openAsPage, openAsPage)
                 .frame(maxWidth: 720)
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, AppTheme.Spacing.xl)
@@ -1808,6 +1811,15 @@ struct ChatView: View {
         var changed = conversation
         changed.messages[index].isBookmarked = changed.messages[index].isBookmarked == true ? nil : true
         conversation = changed
+    }
+
+    /// An answer on the page beside the chat. What's on the page already can
+    /// be brought back with its Undo.
+    private func openAsPage(_ text: String) {
+        var page = conversation.page ?? WritingPage(text: text)
+        page.replace(with: text)
+        change { $0.page = page }
+        OpenPages.shared.chats.insert(conversation.id)
     }
 
     private func askFollowUp(_ question: String) {

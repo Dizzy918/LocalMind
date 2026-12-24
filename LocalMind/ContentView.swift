@@ -757,13 +757,21 @@ struct ContentView: View {
             // a ZStack would mark them all as "appeared", and ChatView clears
             // its unseen-reply badge on appear — every background tab would
             // silently mark itself read.
-            ChatView(
-                aiManager: aiManager,
-                dataStore: dataStore,
-                generationService: generationService,
-                conversation: bindingForConversation(id)
-            )
-            .id(id)
+            HStack(spacing: 0) {
+                ChatView(
+                    aiManager: aiManager,
+                    dataStore: dataStore,
+                    generationService: generationService,
+                    conversation: bindingForConversation(id)
+                )
+                .id(id)
+                if OpenPages.shared.chats.contains(id) {
+                    Divider().overlay(AppTheme.Colors.divider)
+                    PagePane(conversation: bindingForConversation(id), aiManager: aiManager)
+                        .frame(minWidth: 320, maxWidth: .infinity)
+                        .id(id)
+                }
+            }
             // Switching tabs swaps the whole pane. A plain crossfade — not a
             // slide — because the panes have no spatial relationship to each
             // other, and sliding would imply one.

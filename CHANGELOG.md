@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Work on a text beside the chat: More → Edit Beside the Chat puts an answer on a page of its own, to edit by hand or have changed, all of it or the part you select, with Undo for each change. The page is saved with the chat, and ⌘K opens an empty one.
 - Bookmark an answer with the button under it, and find it again in File → Bookmarks (⇧⌘B), which opens its chat at that answer.
 - Up to three follow-up questions under a new answer; a click asks one. Settings → Chat turns them off.
 - "Show as Chart" under a table with numbers in an answer: lines for years and months, bars for the rest, with a copy as a picture.
