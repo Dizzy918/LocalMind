@@ -250,9 +250,11 @@ final class ReadingDesk {
         guard let book else { return }
         let passage = words(at: range)
         let from = max(0, range.location - 1_200)
-        let around = words(at: text.rangeOfComposedCharacterSequences(for: NSRange(location: from, length: min(text.length, NSMaxRange(range) + 600) - from)))
+        // A chapter selected whole was put in twice, more than a model takes.
+        let to = min(text.length, range.location + min(range.length, 4_000) + 600)
+        let around = words(at: text.rangeOfComposedCharacterSequences(for: NSRange(location: from, length: to - from)))
         start(.init(kind: .explained, start: range.location, length: range.length, quote: passage), dataStore: dataStore, aiManager: aiManager) { write in
-            try await write(BookQuestion.instructions, BookQuestion.explain(String(passage.prefix(4_000)), in: around, of: book.title))
+            try await write(BookQuestion.instructions, BookQuestion.explain(String(passage.prefix(4_000)), in: around, of: book.title), "")
         }
     }
 
@@ -262,10 +264,26 @@ final class ReadingDesk {
         let language = NLLanguageRecognizer.dominantLanguage(for: passage)?.rawValue
         let target = Translating.target(chosen: home, detected: language, recent: [], home: home)
         start(.init(kind: .translated, start: range.location, length: range.length, quote: passage), dataStore: dataStore, aiManager: aiManager) { write in
-            Translating.read(try await write(
-                Translating.instructions(tone: .asIs), Translating.prompt(part: String(passage.prefix(6_000)), into: target, after: "")
-            ))
+            // Only the beginning of a long passage was translated.
+            var done = ""
+            for part in await Self.partsToTranslate(passage, window: aiManager.contextWindow) {
+                let around = Translating.surroundings(of: part)
+                done += around.before
+                guard around.before.count < part.count else { continue }
+                let reply = try await write(
+                    Translating.instructions(tone: .asIs), Translating.prompt(part: part, into: target, after: Translating.context(from: done)), done
+                )
+                let translation = Translating.read(reply)
+                // With a hole in it, it isn't one.
+                guard !translation.isEmpty else { return "" }
+                done += translation + around.after
+            }
+            return done.trimmingCharacters(in: .whitespacesAndNewlines)
         }
+    }
+
+    @concurrent private nonisolated static func partsToTranslate(_ passage: String, window: Int) async -> [String] {
+        WholeReading.parts(of: passage, tokens: Translating.partTokens(window: window), estimate: TokenEstimator.estimate)
     }
 
     func ask(_ question: String, about range: NSRange?, isSoFar: Bool, dataStore: DataStore, aiManager: AIServiceManager) {
@@ -280,7 +298,7 @@ final class ReadingDesk {
             let excerpts = await Self.excerpts(for: question + " " + passage.prefix(300), in: known, limit: limit)
             return try await write(BookQuestion.instructions, BookQuestion.ask(
                 question, about: book.title, excerpts: excerpts, passage: String(passage.prefix(4_000)), isSoFar: isSoFar && book.progress < 1
-            ))
+            ), "")
         }
     }
 
@@ -307,7 +325,7 @@ final class ReadingDesk {
                 let words = words(at: NSRange(location: part.range.location, length: min(part.end, book.reached) - part.range.location))
                 let recap = try await write(BookQuestion.instructions, BookQuestion.recap(
                     chapter: StudyCards.sample(of: words, limit: limit), titled: part.title, of: book.title
-                ))
+                ), "")
                 recaps.append("\(part.title): \(recap)")
                 if isWhole, self.book?.id == book.id {
                     self.book?.recaps[part.id] = recaps[recaps.count - 1]
@@ -316,7 +334,7 @@ final class ReadingDesk {
                 if parts.count == 1 { return recap }
             }
             step = nil
-            return try await write(BookQuestion.instructions, BookQuestion.soFar(Self.fitting(recaps, limit: limit), of: book.title))
+            return try await write(BookQuestion.instructions, BookQuestion.soFar(Self.fitting(recaps, limit: limit), of: book.title), "")
         }
     }
 
@@ -334,7 +352,8 @@ final class ReadingDesk {
         return kept.reversed()
     }
 
-    private typealias Write = (_ instructions: String, _ prompt: String) async throws -> String
+    /// `before` is what's written already, shown with what comes.
+    private typealias Write = (_ instructions: String, _ prompt: String, _ before: String) async throws -> String
 
     private func start(_ mark: ReadingBook.Mark, dataStore: DataStore, aiManager: AIServiceManager, working: @escaping (Write) async throws -> String) {
         stop()
@@ -346,7 +365,7 @@ final class ReadingDesk {
             return
         }
         pending = mark
-        let write: Write = { [weak self] instructions, prompt in
+        let write: Write = { [weak self] instructions, prompt, before in
             var reply = ""
             _ = try await aiManager.streamChatWithTools(
                 service: service, messages: [ChatMessage(role: .user, content: prompt)], systemPrompt: instructions,
@@ -354,7 +373,7 @@ final class ReadingDesk {
                 shouldContinue: { !Task.isCancelled },
                 onDelta: {
                     reply += $0
-                    if self?.pending?.id == mark.id { self?.pending?.answer = reply.strippingThinkBlocks }
+                    if self?.pending?.id == mark.id { self?.pending?.answer = before + reply.strippingThinkBlocks }
                 }
             )
             try Task.checkCancellation()
