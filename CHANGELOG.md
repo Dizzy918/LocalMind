@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- “How much did I spend at Lidl in March?” is added up exactly from a bank statement in a PDF too, when its balances or signs prove what each number is.
 - A table of figures in a Word or OpenDocument text has its totals worked out exactly, as spreadsheets do, and a long one repeats its column names in every passage.
 - Web pages saved from Chrome or Edge (.mhtml), TextEdit documents with pictures (.rtfd) and FictionBook e-books (.fb2) can be read, and a link saved to the desktop (.webloc) dropped on LocalMind attaches its page.
 - Attach a .zip as it is, or add it to your documents: the documents in it are read, each under its name.

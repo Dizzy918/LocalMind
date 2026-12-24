@@ -108,9 +108,14 @@ nonisolated enum TableQuestions {
 
     // MARK: - Tables
 
-    static func hasTables(_ text: String) -> Bool { text.contains("## Table: ") || text.contains("## Sheet: ") }
+    static func hasTables(_ text: String) -> Bool { hasWrittenTables(text) || StatementLines.mayBeIn(text) }
+
+    private static func hasWrittenTables(_ text: String) -> Bool { text.contains("## Table: ") || text.contains("## Sheet: ") }
 
     static func tables(in text: String) -> [Table] {
+        if !hasWrittenTables(text) {
+            return StatementLines.table(in: text).map { [Table(name: "the statement", header: $0.header, rows: $0.rows)] } ?? []
+        }
         var tables: [Table] = []
         var counted: Set<String>?
         var expected: Int?
