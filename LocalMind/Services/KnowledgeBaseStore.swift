@@ -171,7 +171,7 @@ private nonisolated struct KnowledgeArchive: Codable, Sendable {
 
 /// File collection + text extraction shared by manual imports and
 /// watched-folder syncing. Handles plain text, PDFs (with on-device OCR
-/// fallback for scans), Word, PowerPoint, Excel, OpenDocument and EPUB archives,
+/// fallback for scans), Word, PowerPoint, Excel, Pages, Numbers, Keynote, OpenDocument and EPUB archives,
 /// HTML, RTF, images (OCR), and common source-code files.
 ///
 /// `nonisolated` opts out of the module's MainActor default so extraction can
@@ -186,7 +186,7 @@ nonisolated enum DocumentImporter {
         "srt", "vtt",
         // Documents
         "pdf", "rtf", "doc", "docx", "docm", "pptx", "pptm", "odt", "odp", "epub",
-        "html", "htm", "xhtml", "webarchive", "xml",
+        "pages", "key", "html", "htm", "xhtml", "webarchive", "xml",
         // Jupyter notebooks
         "ipynb",
         // Emails saved from Mail (drag a message to the Finder)
@@ -194,7 +194,7 @@ nonisolated enum DocumentImporter {
         // Calendars and contacts, exported or attached to an invitation
         "ics", "vcf",
         // Spreadsheets
-        "xlsx", "xlsm", "ods",
+        "xlsx", "xlsm", "ods", "numbers",
         // Images (indexed via on-device OCR)
         "png", "jpg", "jpeg", "heic", "heif", "tiff", "tif", "webp", "bmp", "gif",
         // Source code
@@ -238,13 +238,34 @@ nonisolated enum DocumentImporter {
         return isThere() ? files : nil
     }
 
+    static let iWorkExtensions: Set<String> = ["pages", "numbers", "key"]
+
+    /// Whether to read what's in it, file by file. Pages, Numbers and Keynote
+    /// can save a document as a folder, which is one document all the same.
+    static func isFolder(_ url: URL) -> Bool {
+        guard !iWorkExtensions.contains(url.pathExtension.lowercased()) else { return false }
+        return url.hasDirectoryPath || (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+    }
+
+    /// Whether a file is a Keynote deck: a zip archive, or a folder.
+    static func isKeynote(_ url: URL) -> Bool {
+        guard let file = try? FileHandle(forReadingFrom: url), let start = try? file.read(upToCount: 2) else {
+            return (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+        }
+        try? file.close()
+        return start == Data("PK".utf8)
+    }
+
     static func collectSupportedFiles(from urls: [URL]) -> [URL] {
         let fm = FileManager.default
         var result: [URL] = []
         for url in urls {
             var isDir: ObjCBool = false
             guard fm.fileExists(atPath: url.path, isDirectory: &isDir) else { continue }
-            if isDir.boolValue {
+            if isDir.boolValue, iWorkExtensions.contains(url.pathExtension.lowercased()) {
+                // A document that is a folder, as Pages can save them.
+                result.append(url)
+            } else if isDir.boolValue {
                 // Packages (an app, a Photos library) and dependency folders
                 // are skipped: a watched project folder otherwise indexed all
                 // of node_modules, and a library inside one had every photo
@@ -260,7 +281,11 @@ nonisolated enum DocumentImporter {
                             enumerator.skipDescendants()
                             continue
                         }
-                        if supportedExtensions.contains(file.pathExtension.lowercased()) {
+                        let ext = file.pathExtension.lowercased()
+                        // A private key is a ".key" too.
+                        if ext == "key", !isKeynote(file) { continue }
+                        if supportedExtensions.contains(ext) {
+                            if iWorkExtensions.contains(ext) { enumerator.skipDescendants() }
                             result.append(file)
                         }
                     }
@@ -306,7 +331,7 @@ nonisolated enum DocumentImporter {
     /// apply to.
     static let formatsWithOwnReader: Set<String> = [
         "pdf", "png", "jpg", "jpeg", "heic", "heif", "tiff", "tif", "webp", "bmp", "gif",
-        "doc", "docx", "docm", "pptx", "pptm", "odt", "odp", "xlsx", "xlsm", "ods", "epub",
+        "doc", "docx", "docm", "pptx", "pptm", "odt", "odp", "xlsx", "xlsm", "ods", "epub", "pages", "numbers", "key",
         "ipynb", "eml", "html", "htm", "xhtml", "webarchive", "rtf"
     ]
 
@@ -333,6 +358,12 @@ nonisolated enum DocumentImporter {
             guard let file = try? FileHandle(forReadingFrom: url) else { return false }
             defer { try? file.close() }
             return (try? file.read(upToCount: 8)) == Data([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1])
+        #if os(macOS)
+        case "pages", "numbers", "key":
+            // With one, there's a file to check it by.
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: url.path)) ?? zipEntryNames(of: url) ?? []
+            return names.contains { $0.hasSuffix(".iwpv2") }
+        #endif
         default:
             return false
         }
@@ -399,7 +430,7 @@ nonisolated enum DocumentImporter {
     ) -> String? {
         let ext = url.pathExtension.lowercased()
         // Some source code has form feeds of its own, between its parts.
-        if keepingPages, !["pdf", "pptx", "pptm", "odp"].contains(ext) {
+        if keepingPages, !["pdf", "pptx", "pptm", "odp", "key"].contains(ext) {
             return extractText(from: url, progress: progress)?.replacingOccurrences(of: DocumentPages.mark, with: "\n")
         }
         #if os(macOS)
@@ -456,6 +487,9 @@ nonisolated enum DocumentImporter {
             return presentationText(
                 Dictionary(entries.map { ($0.path, $0.text) }, uniquingKeysWith: { first, _ in first }), keepingPages: keepingPages
             )
+
+        case "pages", "numbers", "key":
+            return iWorkText(of: url, keepingPages: keepingPages)
 
         case "odt", "odp":
             // OpenDocument (Pages, LibreOffice and Keynote exports): the
@@ -656,9 +690,42 @@ nonisolated enum DocumentImporter {
         (unzippedEntries(of: url) { named(($0 as NSString).lastPathComponent) } ?? []).map { Data($0.text.utf8) }
     }
 
+    /// A Pages, Numbers or Keynote document, which is an archive or a folder
+    /// with an archive in it. From before 2013, there's the picture of it
+    /// that the Finder shows, a PDF in which the text is still text.
+    private static func iWorkText(of url: URL, keepingPages: Bool) -> String? {
+        func isWanted(_ path: String) -> Bool {
+            path.hasSuffix(".iwa") || path.hasSuffix("/index.zip") || path == "/quicklook/preview.pdf"
+        }
+        var files: [(path: String, data: Data)] = []
+        if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+            for case let path as String in FileManager.default.enumerator(atPath: url.path) ?? .init() where isWanted("/" + path.lowercased()) {
+                if let data = try? Data(contentsOf: url.appendingPathComponent(path)) { files.append((path.lowercased(), data)) }
+            }
+        } else {
+            files = unzippedData(of: url, matching: isWanted) ?? []
+        }
+        for index in files.filter({ $0.path.hasSuffix("index.zip") }) {
+            let inner = FileManager.default.temporaryDirectory.appendingPathComponent("localmind-index-\(UUID().uuidString).zip")
+            defer { try? FileManager.default.removeItem(at: inner) }
+            guard (try? index.data.write(to: inner)) != nil else { continue }
+            files += unzippedData(of: inner) { $0.hasSuffix(".iwa") } ?? []
+        }
+        let parts = files.filter { $0.path.hasSuffix(".iwa") }.map(\.data)
+        if !parts.isEmpty { return IWorkText.text(of: parts, between: keepingPages ? "\n\n" + DocumentPages.mark : "\n\n") }
+        guard let preview = files.first(where: { $0.path.hasSuffix("preview.pdf") }), let document = PDFDocument(data: preview.data) else { return nil }
+        return pdfText(document)
+    }
+
     /// `unzippedContents` with each entry's path, lowercased and without the
     /// leading slash ("xl/worksheets/sheet1.xml").
     private static func unzippedEntries(of url: URL, matching predicate: (String) -> Bool) -> [(path: String, text: String)]? {
+        // Not always UTF-8: a chapter in another encoding was left out.
+        let entries = unzippedData(of: url, matching: predicate)?.compactMap { entry in decodeText(entry.data).map { (path: entry.path, text: $0) } }
+        return entries?.isEmpty == false ? entries : nil
+    }
+
+    private static func unzippedData(of url: URL, matching predicate: (String) -> Bool) -> [(path: String, data: Data)]? {
         let workDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("localmind-unzip-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: workDir) }
@@ -687,11 +754,9 @@ nonisolated enum DocumentImporter {
         // Finder's order, which reads numbers as numbers: slide10 comes
         // after slide9, not between slide1 and slide2.
         matches.sort { $0.localizedStandardCompare($1) == .orderedAscending }
-        let entries = matches.compactMap { relative -> (path: String, text: String)? in
-            let file = workDir.appendingPathComponent(relative)
-            // Not always UTF-8: a chapter in another encoding was left out.
-            guard let data = try? Data(contentsOf: file), let text = decodeText(data) else { return nil }
-            return (relative.lowercased(), text)
+        let entries = matches.compactMap { relative -> (path: String, data: Data)? in
+            guard let data = try? Data(contentsOf: workDir.appendingPathComponent(relative)) else { return nil }
+            return (relative.lowercased(), data)
         }
         return entries.isEmpty ? nil : entries
     }

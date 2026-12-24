@@ -456,7 +456,7 @@ nonisolated enum SpreadsheetText {
 
     /// A sheet's rows under its name, after the totals of its number columns.
     /// They come first because the end of a long file may not fit the model.
-    private static func described(named name: String, rows: [[String]], label: String = "Sheet", commaGroups: Bool = true, isWhole: Bool = true) -> String? {
+    static func described(named name: String, rows: [[String]], label: String = "Sheet", commaGroups: Bool = true, isWhole: Bool = true) -> String? {
         guard let text = section(named: name, rows: rows, label: label) else { return nil }
         // A sheet that wasn't read to its end has no totals to give.
         guard isWhole else { return text }

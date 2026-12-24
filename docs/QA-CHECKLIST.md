@@ -131,6 +131,9 @@ but running any says Shortcuts couldn't communicate with the app.
 - [ ] Drag a message from Mail to the Desktop and add the .eml file. Ask
       who sent it and what it says: the answer knows, and an attachment's
       contents aren't in the cited passage.
+- [ ] Attach a Pages document, a Numbers spreadsheet and a Keynote deck of
+      your own, and ask about each: text, tables and speaker notes are read,
+      and a question about a slide says which one.
 - [ ] In Calendar, File → Export → Export…, and drag a few people out of
       Contacts. Add both files: "When is …?" and "What's …'s address?" are
       answered, with the times Calendar shows. "What do I have next week?"

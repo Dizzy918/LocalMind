@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Pages, Numbers and Keynote documents can be attached to a chat or added to your documents, tables and speaker notes included.
 - “What do I have next week?”, “Am I free on Friday?” and “When is my next dentist appointment?” are looked up in a calendar you attached or added, repeating events included.
 - Calendars (.ics) and contacts (.vcf) can be attached to a chat or added to your documents. An event has its time in this Mac's time zone, and how often it repeats in words.
 - What LocalMind worked out exactly for a question is shown under the answer, so a figure the model misquotes can be spotted. Click it for all of them.

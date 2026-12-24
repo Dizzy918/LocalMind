@@ -349,7 +349,7 @@ struct KnowledgeBaseView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Your Documents")
                     .font(AppTheme.Typography.headline)
-                Text("Add documents — PDF, Word, PowerPoint, Excel, EPUB, text, code — images or web pages; LocalMind pulls in the relevant parts when you chat. Everything is indexed and stored on-device.")
+                Text("Add documents — PDF, Word, PowerPoint, Excel, Pages, Numbers, Keynote, EPUB, text, code — images or web pages; LocalMind pulls in the relevant parts when you chat. Everything is indexed and stored on-device.")
                     .font(AppTheme.Typography.captionSecondary)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -881,7 +881,7 @@ struct KnowledgeBaseView: View {
     nonisolated static func namedFiles(in urls: [URL]) -> [(url: URL, name: String)] {
         var files: [(url: URL, name: String)] = []
         for url in urls {
-            let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+            let isFolder = DocumentImporter.isFolder(url)
             for file in DocumentImporter.collectSupportedFiles(from: [url]) {
                 let name = isFolder
                     ? url.lastPathComponent + "/" + ComposerAttachment.relativePath(of: file, in: url)

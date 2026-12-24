@@ -142,7 +142,7 @@ final class DocumentImport {
         // In the background: looking through a big folder froze the window.
         let files = await Task.detached(priority: .userInitiated) { KnowledgeBaseView.namedFiles(in: urls) }.value
         guard !files.isEmpty else {
-            return "Nothing LocalMind can read in that selection — it takes documents (PDF, Word, PowerPoint, Excel, EPUB, web pages, emails, calendars, contacts, subtitles, notebooks, text), images and code."
+            return "Nothing LocalMind can read in that selection — it takes documents (PDF, Word, PowerPoint, Excel, Pages, Numbers, Keynote, EPUB, web pages, emails, calendars, contacts, subtitles, notebooks, text), images and code."
         }
         var failures: [String] = []
         var unread: [String: Date] = [:]
@@ -191,7 +191,7 @@ final class DocumentImport {
         // A project's folder is followed from here on. Not one that was
         // stopped: that would add the rest of it after all.
         if !isStopping, let collection = batch.collection {
-            for folder in urls where folder.hasDirectoryPath || (try? folder.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+            for folder in urls where DocumentImporter.isFolder(folder) {
                 await store.keepInStep(folder, with: collection, unread: unread)
             }
         }

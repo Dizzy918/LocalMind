@@ -51,6 +51,62 @@ final class DocumentFormatTests: XCTestCase {
         #"<p:sld><p:txBody><a:p><a:r><a:t>\#(text)</a:t></a:r></a:p></p:txBody></p:sld>"#
     }
 
+    /// Zips a folder's contents, which needn't be text.
+    private func zip(_ files: [String: Data], into output: URL) throws {
+        let source = workDir.appendingPathComponent("src-\(UUID().uuidString)")
+        for (path, contents) in files {
+            let file = source.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try contents.write(to: file)
+        }
+        let zip = Process()
+        zip.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
+        zip.currentDirectoryURL = source
+        zip.arguments = ["-q", "-r", output.path, "."]
+        try zip.run()
+        zip.waitUntilExit()
+        XCTAssertEqual(zip.terminationStatus, 0)
+    }
+
+    func testPagesAndKeynoteDocumentsAreRead() throws {
+        let letter = workDir.appendingPathComponent("Quote.pages")
+        try zip(["Index/Document.iwa": IWorkTextTests.letter, "preview.jpg": Data([0xFF, 0xD8])], into: letter)
+        let text = try XCTUnwrap(DocumentImporter.extractText(from: letter, keepingPages: true))
+        XCTAssertTrue(text.contains("Dear Ana,"), text)
+        XCTAssertTrue(text.contains("Oak table"), text)
+        XCTAssertFalse(DocumentImporter.isPasswordProtected(letter))
+
+        // A document that is a folder, with the files in an archive inside.
+        let deck = workDir.appendingPathComponent("Year.key")
+        try FileManager.default.createDirectory(at: deck, withIntermediateDirectories: true)
+        try zip(["Index/Presentation.iwa": IWorkTextTests.deck], into: deck.appendingPathComponent("Index.zip"))
+        let slides = try XCTUnwrap(DocumentImporter.extractText(from: deck, keepingPages: true))
+        XCTAssertEqual(
+            DocumentPages.labelled(slides, name: "Year.key").components(separatedBy: "[Slide ").count, 3, slides
+        )
+        XCTAssertTrue(slides.contains("Notes: Thank the Sofia team"), slides)
+        XCTAssertFalse(DocumentImporter.isFolder(deck))
+
+        let locked = workDir.appendingPathComponent("Secret.numbers")
+        try zip([".iwpv2": Data([2, 0]), "Index/Document.iwa": Data([9, 9, 9])], into: locked)
+        XCTAssertNil(DocumentImporter.extractText(from: locked))
+        XCTAssertTrue(DocumentImporter.isPasswordProtected(locked))
+    }
+
+    func testAFoldersDecksAreFoundAndItsPrivateKeysLeftAlone() throws {
+        let folder = workDir.appendingPathComponent("Work")
+        let deck = folder.appendingPathComponent("Year.key")
+        try FileManager.default.createDirectory(at: deck.appendingPathComponent("Data"), withIntermediateDirectories: true)
+        try Data("PK".utf8).write(to: deck.appendingPathComponent("Index.zip"))
+        try Data("a caption".utf8).write(to: deck.appendingPathComponent("Data/notes.txt"))
+        try Data("PK\u{3}\u{4}".utf8).write(to: folder.appendingPathComponent("Plan.key"))
+        try Data("-----BEGIN PRIVATE KEY-----".utf8).write(to: folder.appendingPathComponent("server.key"))
+        XCTAssertEqual(
+            DocumentImporter.collectSupportedFiles(from: [folder]).map(\.lastPathComponent).sorted(), ["Plan.key", "Year.key"]
+        )
+        XCTAssertEqual(DocumentImporter.collectSupportedFiles(from: [deck]).map(\.lastPathComponent), ["Year.key"])
+    }
+
     func testPowerPointSlidesComeOutInSlideOrder() throws {
         var entries: [String: String] = [:]
         for number in 1...11 {

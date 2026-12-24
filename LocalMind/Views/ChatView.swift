@@ -2526,7 +2526,7 @@ struct ChatView: View {
         let collection = owner.map { DocumentImport.collection(for: $0, existing: KnowledgeBaseStore.shared.collections) }
         read(name, isRecording: RecordingText.isRecording(source)) { progress in
             var added = false
-            if source.hasDirectoryPath || (try? source.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+            if DocumentImporter.isFolder(source) {
                 let files = await Task.detached(priority: .userInitiated) {
                     DocumentImporter.collectSupportedFiles(from: [source])
                 }.value
@@ -2768,7 +2768,7 @@ enum ChatAttachmentFailure {
     static func show(fileName: String, reason: String? = nil, headline: String? = nil) {
         let alert = NSAlert()
         alert.messageText = headline ?? "“\(fileName)” couldn't be attached"
-        alert.informativeText = reason ?? "LocalMind couldn't find any text in it. It reads PDFs (scans included), Word, PowerPoint, Excel, CSV, OpenDocument, EPUB, HTML, RTF, emails, calendars, contacts, subtitles, Jupyter notebooks, code and plain-text files, and images."
+        alert.informativeText = reason ?? "LocalMind couldn't find any text in it. It reads PDFs (scans included), Word, PowerPoint, Excel, Pages, Numbers, Keynote, CSV, OpenDocument, EPUB, HTML, RTF, emails, calendars, contacts, subtitles, Jupyter notebooks, code and plain-text files, and images."
         alert.alertStyle = .warning
         alert.runModal()
     }

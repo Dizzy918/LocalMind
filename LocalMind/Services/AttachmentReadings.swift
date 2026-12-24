@@ -158,8 +158,8 @@ extension AttachmentReadings {
     /// Reads a picked or dropped file or folder that isn't a picture, and
     /// says so when nothing comes of it.
     func readDocument(at url: URL) {
-        let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .contentTypeKey])
-        if values?.isDirectory == true, values?.contentType?.conforms(to: .package) != true {
+        let values = try? url.resourceValues(forKeys: [.contentTypeKey])
+        if DocumentImporter.isFolder(url), values?.contentType?.conforms(to: .package) != true {
             readFolder(at: url)
             return
         }
