@@ -690,6 +690,9 @@ final class ChatGenerationService {
     /// - Parameter existingID: a chat to ask in, instead of a new one.
     /// - Parameter projectID: where a new one is made.
     /// - Parameter toolID: the custom tool a new one is made with.
+    /// - Parameter timeout: how long nothing may arrive. Counted from the
+    ///   start, it cut off long answers of slow models while they were being
+    ///   written, and the shortcut got none of it.
     func generateForAutomation(
         prompt: String,
         attachments: [ComposerAttachment] = [],
@@ -699,7 +702,7 @@ final class ChatGenerationService {
         continuing existingID: UUID? = nil,
         projectID: UUID? = nil,
         toolID: String? = nil,
-        timeout: TimeInterval = 180
+        timeout: TimeInterval = 300
     ) async throws -> String {
         // A Shortcut that launches LocalMind cold runs before backend
         // detection has finished — the first probe is still in flight, or
@@ -758,8 +761,14 @@ final class ChatGenerationService {
         let keepInHistory = !removeAfter
         start(conversationID: id, quietly: true)
 
-        let deadline = Date().addingTimeInterval(timeout)
+        var deadline = Date().addingTimeInterval(timeout)
+        var written = 0
         while isStreaming(id) {
+            let length = streamingText(id).utf8.count
+            if length != written {
+                written = length
+                deadline = Date().addingTimeInterval(timeout)
+            }
             // The shortcut was stopped. Task.sleep returns at once in a
             // cancelled task, so without this the loop spun flat out until
             // the answer finished or the timeout passed.
