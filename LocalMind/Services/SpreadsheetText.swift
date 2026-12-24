@@ -35,7 +35,7 @@ nonisolated enum SpreadsheetText {
         var sections: [String] = []
         for sheet in orderedSheets(entries: entries, workbook: workbook) {
             let rows = xlsxRows(sheet.xml, sharedStrings: sharedStrings, numberKinds: formats, uses1904: uses1904)
-            if let text = section(named: sheet.name, rows: rows) {
+            if let text = described(named: sheet.name, rows: rows, isWhole: rows.count <= maxRowsPerSheet * 2) {
                 sections.append(text)
             }
         }
@@ -308,10 +308,10 @@ nonisolated enum SpreadsheetText {
         if let firstLine = text.split(maxSplits: 1, omittingEmptySubsequences: false, whereSeparator: \.isNewline).first,
            firstLine.lowercased().hasPrefix("sep="), firstLine.count == 5, let named = firstLine.last {
             text = String(text.dropFirst(6))
-            return section(named: name, rows: delimitedRows(text, separator: named), label: "Table")
+            return described(named: name, rows: delimitedRows(text, separator: named), label: "Table", commaGroups: named == ",")
         }
         let fieldSeparator = separator(for: text, fileExtension: fileExtension)
-        return section(named: name, rows: delimitedRows(text, separator: fieldSeparator), label: "Table")
+        return described(named: name, rows: delimitedRows(text, separator: fieldSeparator), label: "Table", commaGroups: fieldSeparator == ",")
     }
 
     /// The field separator: a tab for .tsv; otherwise whichever of comma,
@@ -432,7 +432,7 @@ nonisolated enum SpreadsheetText {
                 rows.append(cells)
                 if rows.count > maxRowsPerSheet * 2 { break }
             }
-            if let text = section(named: name, rows: rows) {
+            if let text = described(named: name, rows: rows, isWhole: rows.count <= maxRowsPerSheet * 2) {
                 sections.append(text)
             }
         }
@@ -453,6 +453,17 @@ nonisolated enum SpreadsheetText {
     /// of about 700 characters, so each block, with its heading and header
     /// row, comes back whole.
     static let blockCharacters = 600
+
+    /// A sheet's rows under its name, after the totals of its number columns.
+    /// They come first because the end of a long file may not fit the model.
+    private static func described(named name: String, rows: [[String]], label: String = "Sheet", commaGroups: Bool = true, isWhole: Bool = true) -> String? {
+        guard let text = section(named: name, rows: rows, label: label) else { return nil }
+        // A sheet that wasn't read to its end has no totals to give.
+        guard isWhole else { return text }
+        let figures = ColumnFigures.lines(rows: rows, commaGroups: commaGroups)
+        guard !figures.isEmpty else { return text }
+        return "## Totals of \(name)\n" + figures.joined(separator: "\n") + "\n\n" + text
+    }
 
     /// A sheet's rows as lines under its name; nil when it has no values.
     /// A long sheet is cut into blocks, each starting again with the sheet's

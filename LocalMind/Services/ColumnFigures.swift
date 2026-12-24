@@ -1,0 +1,276 @@
+//
+//  ColumnFigures.swift
+//  LocalMind
+//
+//  The totals of a table's number columns, worked out here and read by the
+//  model with the table. "What did I spend in total?" was answered by a
+//  language model adding up a hundred rows in its head, which it does with
+//  great confidence and gets wrong; and a long table reaches it only in part.
+//  A column that could be read two ways ("1.200" is a thousand or one and a
+//  bit) gets none: no total is better than a wrong one.
+//
+
+import Foundation
+
+nonisolated enum ColumnFigures {
+    /// A column shorter than this is as easily read as described.
+    static let fewestValues = 3
+    private static let mostColumns = 8
+    private static let mostGroups = 12
+    private static let mostMonths = 24
+
+    /// A few lines about the number columns of a table, for a model to
+    /// answer from; empty when there is nothing to add up. `commaGroups` is
+    /// false where a comma may well be the decimal mark: a file whose fields
+    /// are separated by semicolons.
+    static func lines(rows: [[String]], commaGroups: Bool = true) -> [String] {
+        let rows = rows
+            .map { $0.map(tidied) }
+            .filter { $0.contains { !$0.isEmpty } }
+        // A title above the table is a row of one cell.
+        guard let top = rows.prefix(10).firstIndex(where: { row in row.filter { !$0.isEmpty }.count >= 2 }) else { return [] }
+        let header = rows[top]
+        // The columns' names, or the first row of a table without any.
+        guard header.contains(where: { !$0.isEmpty && number($0, decimal: ".") == nil }),
+              header.allSatisfy({ $0.isEmpty || number($0, decimal: ".") == nil || isYear($0) }) else { return [] }
+        // A total that is already in the table would be counted twice.
+        let body = rows.dropFirst(top + 1).filter { !isTotal($0) }
+        guard body.count >= fewestValues else { return [] }
+
+        let columns = header.indices.map { column in body.map { $0.indices.contains(column) ? $0[column] : "" } }
+        let numbers = columns.map { values(in: $0, commaGroups: commaGroups) }
+        // What tells the rows apart: "highest 900 (Rent)" helps, "(Male)" doesn't.
+        let name = header.indices.first { column in
+            guard !header[column].isEmpty, numbers[column] == nil else { return false }
+            let filled = columns[column].filter { !$0.isEmpty }
+            return !filled.isEmpty && Set(filled).count * 5 >= filled.count * 4
+        }
+
+        var figures: [String] = []
+        var added: [Int] = []
+        for column in header.indices where !header[column].isEmpty && figures.count < mostColumns {
+            guard let found = numbers[column], !isLabel(header[column], found) else { continue }
+            let values = found.compactMap { $0 }
+            guard let least = values.min(), let most = values.max() else { continue }
+            let total = values.reduce(Decimal(0), +)
+            // Percentages don't add up to anything.
+            let isShare = columns[column].contains { $0.contains("%") }
+            let places = min(4, max(2, values.map { max(0, -$0.exponent) }.max() ?? 0))
+            func said(_ value: Decimal) -> String { text(value) + (isShare ? "%" : "") }
+            func place(_ value: Decimal) -> String {
+                let at = found.indices.filter { found[$0] == value }
+                guard let name, at.count == 1, !columns[name][at[0]].isEmpty else { return said(value) }
+                return "\(said(value)) (\(columns[name][at[0]].prefix(40)))"
+            }
+            var parts = isShare ? [] : ["total \(said(total))"]
+            parts.append("average \(said(rounded(total / Decimal(values.count), to: places)))")
+            parts.append("lowest \(place(least))")
+            parts.append("highest \(place(most))")
+            if values.count < body.count { parts.append("\(values.count) values") }
+            figures.append("\(header[column]): " + parts.joined(separator: ", "))
+            if !isShare { added.append(column) }
+        }
+        guard !figures.isEmpty else { return [] }
+        return ["Worked out exactly from all \(body.count) rows, so there is no need to add them up:"]
+            + figures
+            + groups(header: header, columns: columns, numbers: numbers, adding: Array(added.prefix(2)))
+    }
+
+    /// Without line breaks and runs of spaces.
+    private static func tidied(_ cell: String) -> String {
+        guard cell.utf8.contains(where: { $0 <= 32 || $0 >= 128 }) else { return cell }
+        return cell.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    /// Totals by month, and by a column that sorts the rows into a few kinds:
+    /// what was spent on food is asked about as often as what was spent.
+    /// What was spent on average goes with it.
+    private static func groups(header: [String], columns: [[String]], numbers: [[Decimal?]?], adding: [Int]) -> [String] {
+        var lines: [String] = []
+        var hasMonths = false
+        for column in header.indices where !header[column].isEmpty && numbers[column] == nil && lines.count < 4 {
+            let cells = columns[column]
+            let filled = cells.filter { !$0.isEmpty }
+            let isDates = !filled.isEmpty && filled.allSatisfy(isDay)
+            if isDates && hasMonths { continue }
+            let kinds = isDates ? cells.map { String($0.prefix(7)) } : cells
+            let distinct = Set(kinds.filter { !$0.isEmpty })
+            guard distinct.count > 1, distinct.count <= (isDates ? mostMonths : mostGroups),
+                  distinct.count * 2 <= filled.count, distinct.allSatisfy({ $0.count <= 40 }) else { continue }
+            hasMonths = hasMonths || isDates
+            for value in adding {
+                guard let found = numbers[value] else { continue }
+                var totals: [String: (sum: Decimal, rows: Int)] = [:]
+                for (kind, amount) in zip(kinds, found) {
+                    guard let amount else { continue }
+                    let before = totals[kind.isEmpty ? "none" : kind] ?? (0, 0)
+                    totals[kind.isEmpty ? "none" : kind] = (before.sum + amount, before.rows + 1)
+                }
+                let sorted = totals.sorted { isDates || $0.value.sum == $1.value.sum ? $0.key < $1.key : $0.value.sum > $1.value.sum }
+                lines.append("Total \(header[value]) by \(isDates ? "month" : header[column]): " + sorted.map { kind, total in
+                    let average = rounded(total.sum / Decimal(total.rows), to: 2)
+                    return "\(kind) \(text(total.sum))" + (total.rows == 1 ? "" : " (\(total.rows) rows, average \(text(average)))")
+                }.joined(separator: ", "))
+            }
+        }
+        return lines
+    }
+
+    // MARK: - Reading numbers
+
+    /// A column's numbers, nil where a cell is empty; nil altogether when
+    /// something in it isn't a number, or could be either of two.
+    static func values(in cells: [String], commaGroups: Bool) -> [Decimal?]? {
+        let filled = cells.filter { !isBlank($0) }
+        guard filled.count >= fewestValues, let decimal = decimalMark(of: filled, commaGroups: commaGroups) else { return nil }
+        // 007 and 02134 are names made of digits.
+        guard !filled.contains(where: { $0.count > 1 && $0.first == "0" && $0.allSatisfy(\.isNumber) }) else { return nil }
+        var result: [Decimal?] = []
+        var units: Set<String> = []
+        for cell in cells {
+            if isBlank(cell) { result.append(nil); continue }
+            guard let value = number(cell, decimal: decimal) else { return nil }
+            units.insert(cell.filter { $0.isLetter || $0.isCurrencySymbol || $0 == "%" }.lowercased().replacingOccurrences(of: "e", with: ""))
+            result.append(value)
+        }
+        // Euros and dollars don't add up, whatever the sum says.
+        return units.subtracting([""]).count > 1 ? nil : result
+    }
+
+    /// "." or "," as a column's decimal mark; nil when it can't be told.
+    static func decimalMark(of cells: [String], commaGroups: Bool) -> Character? {
+        var says: Set<Character> = []
+        var unsure: Set<Character> = []
+        for cell in cells where cell.utf8.contains(where: { $0 == 46 || $0 == 44 }) {
+            // Up to the last digit: the point in "12 лв." is no mark.
+            let cell = cell[..<(cell.lastIndex { $0.isNumber }.map(cell.index(after:)) ?? cell.startIndex)]
+            let marks = cell.filter { $0 == "." || $0 == "," }
+            guard let last = marks.last else { continue }
+            let other: Character = last == "." ? "," : "."
+            if Set(marks).count == 2 {
+                says.insert(last)
+            } else if marks.count > 1 {
+                says.insert(other)
+            } else if let place = cell.firstIndex(of: last) {
+                let after = cell[cell.index(after: place)...].prefix { $0.isNumber }.count
+                let before = cell[..<place].filter(\.isNumber)
+                if after != 3 || before.isEmpty || before.first == "0" || before.count > 3 {
+                    says.insert(last)
+                } else {
+                    unsure.insert(last)
+                }
+            }
+        }
+        if says.count > 1 { return nil }
+        if let told = says.first { return told }
+        if unsure.isEmpty { return "." }
+        return unsure == [","] && commaGroups ? "." : nil
+    }
+
+    /// "1,234.50", "€ 12", "(40)", "-3.5%" or "12 лв." as a number.
+    static func number(_ cell: String, decimal: Character) -> Decimal? {
+        // Most cells are plain, and a long export has half a million.
+        var points = 0
+        let isPlain = cell.utf8.allSatisfy { byte in
+            if byte == 46 { points += 1 }
+            return (48...57).contains(byte) || byte == 46
+        }
+        if isPlain, points == 0 || (points == 1 && decimal == "."), cell.utf8.first != 46, cell.utf8.last != 46, !cell.isEmpty {
+            return Decimal(string: cell, locale: Locale(identifier: "en_US_POSIX"))
+        }
+        guard cell.contains(where: \.isNumber) else { return nil }
+        var text = cell.replacingOccurrences(of: "\u{2212}", with: "-")
+        var isNegative = false
+        if text.hasPrefix("("), text.hasSuffix(")") {
+            isNegative = true
+            text = String(text.dropFirst().dropLast())
+        }
+        let plain = NSRange(text.startIndex..., in: text)
+        guard let match = shape?.firstMatch(in: text, range: plain),
+              let digits = Range(match.range(at: 2), in: text) else { return nil }
+        let signs = text[..<digits.lowerBound] + text[digits.upperBound...]
+        if signs.contains("-") { isNegative.toggle() }
+        let group: Character = decimal == "." ? "," : "."
+        var body = String(text[digits]).filter { !$0.isWhitespace && $0 != "'" && $0 != "’" }
+        // Groups are of two or three digits, as in 1,234,567 and 12,34,567.
+        let parts = body.split(separator: decimal, omittingEmptySubsequences: false)
+        guard parts.count <= 2, !(parts.last?.contains(group) == true && parts.count == 2) else { return nil }
+        if parts[0].contains(group) {
+            let groups = parts[0].split(separator: group, omittingEmptySubsequences: false)
+            guard groups.last?.count == 3, groups.dropFirst().allSatisfy({ (2...3).contains($0.count) }),
+                  (1...3).contains(groups[0].count) else { return nil }
+        }
+        body.removeAll { $0 == group }
+        if decimal == "," { body = body.replacingOccurrences(of: ",", with: ".") }
+        guard let value = Decimal(string: body, locale: Locale(identifier: "en_US_POSIX")) else { return nil }
+        return isNegative ? -value : value
+    }
+
+    /// A sign and a currency on either side of the digits, and nothing else:
+    /// "12 kg" is left alone, since the next row may be in grams.
+    private static let shape = try? NSRegularExpression(pattern:
+        #"^([-+]?\s?(?:\p{Sc}|[A-Z]{1,3}\p{Sc}|[A-Z]{3})?\s?[-+]?)((?:\d[\d.,'’\s]*|[.,]\d+)(?:[eE][-+]?\d+)?)(\s?-?(?:\p{Sc}|[A-Z]{3}|лв\.?|kr\.?|zł|Kč|Ft|lei|%)?-?)$"#)
+
+    private static func isBlank(_ cell: String) -> Bool {
+        ["", "-", "–", "—", "n/a", "na", "null", "none", "?"].contains(cell.lowercased())
+    }
+
+    // MARK: - What not to add up
+
+    /// A row whose name is Total, Subtotal, or the same in another language.
+    private static func isTotal(_ row: [String]) -> Bool {
+        guard let first = row.first(where: { !$0.isEmpty }) else { return false }
+        let words = first.lowercased().split { !$0.isLetter }.map(String.init)
+        guard let start = words.first, let end = words.last else { return false }
+        return totals.contains(start) || totals.contains(end)
+    }
+
+    private static let totals: Set<String> = [
+        "total", "totals", "subtotal", "sum", "totale", "totaal", "gesamt", "gesamtsumme", "summe", "zwischensumme",
+        "suma", "razem", "celkem", "итого", "всего", "общо", "всичко", "сума", "toplam", "summa", "totalt", "yhteensä",
+        "合計", "合计", "总计", "小計", "小计", "합계",
+    ]
+
+    /// Numbers that name something: an ID, a year, a postcode, a running
+    /// count. Adding them up says nothing.
+    private static func isLabel(_ name: String, _ found: [Decimal?]) -> Bool {
+        let words = name.lowercased().split { !$0.isLetter && $0 != "#" }.map(String.init)
+        if words.contains(where: labels.contains) || name.hasSuffix("ID") || name.hasSuffix("Id") { return true }
+        let values = found.compactMap { $0 }
+        if values.allSatisfy({ $0 >= 1900 && $0 <= 2100 && $0.exponent >= 0 }) { return true }
+        return zip(values, values.dropFirst()).allSatisfy { $1 - $0 == 1 }
+    }
+
+    private static let labels: Set<String> = [
+        "id", "ids", "no", "nr", "#", "number", "year", "month", "day", "zip", "postcode", "postal", "phone", "mobile", "tel", "code",
+        "balance", "saldo", "index", "row", "rank", "latitude", "longitude", "lat", "lon", "lng", "isbn", "ean", "sku", "account", "iban",
+        "година", "код", "номер", "телефон", "jahr", "plz", "telefon", "año", "année",
+    ]
+
+    private static func isYear(_ text: String) -> Bool {
+        text.count == 4 && (text.hasPrefix("19") || text.hasPrefix("20")) && text.allSatisfy(\.isNumber)
+    }
+
+    /// "2026-03-14", with or without a time, as spreadsheets' dates come out.
+    private static func isDay(_ text: String) -> Bool {
+        text.range(of: #"^\d{4}-(0[1-9]|1[0-2])-\d{2}($|[ T])"#, options: .regularExpression) != nil
+    }
+
+    // MARK: - Writing numbers
+
+    private static func rounded(_ value: Decimal, to places: Int) -> Decimal {
+        var value = value, result = Decimal()
+        NSDecimalRound(&result, &value, places, .plain)
+        return result
+    }
+
+    private static func text(_ value: Decimal) -> String {
+        NSDecimalNumber(decimal: rounded(value, to: 6)).description(withLocale: Locale(identifier: "en_US_POSIX"))
+    }
+}
+
+private extension Character {
+    nonisolated var isCurrencySymbol: Bool {
+        unicodeScalars.first?.properties.generalCategory == .currencySymbol
+    }
+}

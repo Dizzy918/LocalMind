@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Spreadsheets and CSV files come with their totals: LocalMind adds up each column of numbers itself, also by month and by category, with the average, lowest and highest. “What did I spend on food?” no longer rests on a language model's mental arithmetic. A document already in Your Documents gets them once it is read again.
 - An automation can run just once, on the day you pick.
 - **Run on a Schedule…** in the menu of a message of yours makes an automation that asks it again, in the same project and with the same agent.
 - “Remember that I'm vegetarian” in a chat gets a **Remember in Every Chat** button, which adds it to your Personal Context; Forget takes it out again. Any message of yours can be remembered from its menu.

@@ -277,6 +277,7 @@ LocalMind/
 │   ├── ModelImage.swift        # Images sized for vision models
 │   ├── KnowledgeBaseStore.swift # Documents, collections, OCR, watched folders
 │   ├── SpreadsheetText.swift   # Excel, OpenDocument and CSV sheets as text
+│   ├── ColumnFigures.swift     # Totals of a sheet's columns, so the model needn't add up
 │   ├── WebPageClutter.swift    # Menus, adverts and hidden parts left out of web pages
 │   ├── WebPageImporter.swift   # A web page's readable text for the knowledge base
 │   ├── EmailText.swift         # Saved emails (.eml) as text
