@@ -207,11 +207,12 @@ nonisolated enum DocumentImporter {
         "proto", "graphql"
     ]
 
-    /// The above, and recordings where this Mac can write them down. Those
-    /// are read when picked themselves, not when they're in a folder:
-    /// listening to one takes a while.
+    /// The above, zip archives, and recordings where this Mac can write them
+    /// down. Those are read when picked themselves, not when they're in a
+    /// folder: listening to one takes a while, and Downloads is full of zips
+    /// nobody meant.
     static var pickableExtensions: Set<String> {
-        RecordingText.isAvailable ? supportedExtensions.union(RecordingText.extensions) : supportedExtensions
+        supportedExtensions.union(["zip"]).union(RecordingText.isAvailable ? RecordingText.extensions : [])
     }
 
     /// Flattens a selection of files and folders into supported document URLs.
@@ -334,7 +335,7 @@ nonisolated enum DocumentImporter {
     static let formatsWithOwnReader: Set<String> = [
         "pdf", "png", "jpg", "jpeg", "heic", "heif", "tiff", "tif", "webp", "bmp", "gif",
         "doc", "docx", "docm", "pptx", "pptm", "odt", "odp", "xlsx", "xlsm", "ods", "epub", "pages", "numbers", "key",
-        "xls", "ppt", "pps", "ppsx", "ppsm", "msg",
+        "xls", "ppt", "pps", "ppsx", "ppsm", "msg", "zip",
         "ipynb", "eml", "html", "htm", "xhtml", "webarchive", "rtf"
     ]
 
@@ -366,6 +367,12 @@ nonisolated enum DocumentImporter {
             guard let file = try? FileHandle(forReadingFrom: url) else { return false }
             defer { try? file.close() }
             return (try? file.read(upToCount: 8)) == Data([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1])
+        case "zip":
+            // The first file's flags say so.
+            guard let file = try? FileHandle(forReadingFrom: url) else { return false }
+            defer { try? file.close() }
+            let start = (try? file.read(upToCount: 8)).map { [UInt8]($0) } ?? []
+            return start.uint32(0) == 0x0403_4B50 && start.uint16(6) & 1 != 0
         #if os(macOS)
         case "pages", "numbers", "key":
             // With one, there's a file to check it by.
@@ -563,6 +570,9 @@ nonisolated enum DocumentImporter {
             guard let data = try? Data(contentsOf: url) else { return nil }
             return EmailText.text(from: data, readingFiles: attachedFileText)
 
+        case "zip":
+            return archiveText(url, progress: progress)
+
         case "ics":
             guard let raw = readText(at: url) else { return nil }
             return CalendarAndContactsText.calendar(raw) ?? raw
@@ -719,10 +729,51 @@ nonisolated enum DocumentImporter {
         return SpreadsheetText.xlsx(entries: Dictionary(entries.map { ($0.path, $0.text) }, uniquingKeysWith: { first, _ in first }))
     }
 
+    /// The files in a zip archive that LocalMind reads, each under its path,
+    /// as a dropped folder's are. Pictures are left out, as there, and so
+    /// are archives in the archive.
+    private static func archiveText(_ url: URL, progress: (@Sendable (Double) -> Void)?) -> String? {
+        // Resolved, so that the paths of what's found start with it.
+        let folder = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
+            .appendingPathComponent("localmind-zip-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        guard unzippedSize(of: url).map({ $0 < 1 << 30 }) == true,
+              (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil else { return nil }
+        // It says it failed over one file with a name it can't write, with
+        // the others there.
+        _ = unzip(url, entries: [], into: folder)
+        let found = collectSupportedFiles(from: [folder]).filter { file in
+            // A link could lead anywhere on this Mac.
+            (try? file.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink != true
+                && file.resolvingSymlinksInPath().path.hasPrefix(folder.path + "/")
+                && UTType(filenameExtension: file.pathExtension)?.conforms(to: .image) != true
+                && !file.pathComponents.contains("__MACOSX")
+        }
+        .map { (path: ComposerAttachment.relativePath(of: $0, in: folder), url: $0) }
+        .sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+        var parts: [String] = []
+        for (index, file) in found.prefix(500).enumerated() {
+            if Task.isCancelled { return nil }
+            let text = extractText(from: file.url)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !text.isEmpty { parts.append("── \(file.path) ──\n\(text)") }
+            progress?(Double(index + 1) / Double(min(found.count, 500)))
+        }
+        if parts.isEmpty { return nil }
+        if found.count > 500 { parts.append("[… \(found.count - 500) more files not included]") }
+        return parts.joined(separator: "\n\n")
+    }
+
+    /// How many bytes an archive's files come to unpacked.
+    private static func unzippedSize(of url: URL) -> Int? {
+        guard let totals = unzipOutput(["-Zt", url.path]),
+              let range = totals.range(of: #"\d+(?= bytes? uncompressed)"#, options: .regularExpression) else { return nil }
+        return Int(totals[range])
+    }
+
     /// What a file attached to an email says, read as the file itself is.
     private static func attachedFileText(name: String, data: Data) -> String? {
         let ext = (name as NSString).pathExtension.lowercased()
-        guard !Task.isCancelled, supportedExtensions.contains(ext) else { return nil }
+        guard !Task.isCancelled, supportedExtensions.contains(ext) || ext == "zip" else { return nil }
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("localmind-attached-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         // Not under its own name, which could be anything. A table is named
@@ -828,9 +879,13 @@ nonisolated enum DocumentImporter {
 
     /// The names of the entries in a zip archive, or nil if it can't be listed.
     private static func zipEntryNames(of url: URL) -> [String]? {
+        unzipOutput(["-Z1", url.path])?.split(whereSeparator: \.isNewline).map(String.init)
+    }
+
+    private static func unzipOutput(_ arguments: [String]) -> String? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
-        process.arguments = ["-Z1", url.path]
+        process.arguments = arguments
         let output = Pipe()
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
@@ -842,8 +897,7 @@ nonisolated enum DocumentImporter {
         // Read before waiting: a long listing fills the pipe and would stall.
         let data = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-        guard process.terminationStatus == 0, let listing = String(data: data, encoding: .utf8) else { return nil }
-        return listing.split(whereSeparator: \.isNewline).map(String.init)
+        return process.terminationStatus == 0 ? String(data: data, encoding: .utf8) : nil
     }
 
     /// An EPUB's chapters in reading order: the package file's spine. File

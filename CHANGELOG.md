@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Attach a .zip as it is, or add it to your documents: the documents in it are read, each under its name.
 - Files attached to a saved email (.eml or .msg) are read along with it, so “what does the bill come to?” can be answered from the PDF in the message. Those that can’t be read are still named.
 - Old Office files can be read too: Excel’s .xls (also the web pages, text and XML that banks and shops export under that name), PowerPoint’s .ppt with its speaker notes, and slide shows (.ppsx, .pps). So can emails saved from Outlook (.msg).
 - Pages, Numbers and Keynote documents can be attached to a chat or added to your documents, tables and speaker notes included.

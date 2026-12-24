@@ -115,6 +115,37 @@ final class DocumentFormatTests: XCTestCase {
         }
     }
 
+    func testAZipArchivesFilesAreReadUnderTheirPaths() throws {
+        let bundle = workDir.appendingPathComponent("From Ana.zip")
+        try zip([
+            "notes/b.txt": Data("Second".utf8), "notes/a.txt": Data("First".utf8), "costs.csv": Data("Item,Sum\nLamp,40".utf8),
+            "__MACOSX/notes/a.txt": Data("Noise".utf8), "photo.png": Data([1, 2]), "inner.zip": Data("PK".utf8)
+        ], into: bundle)
+        XCTAssertEqual(
+            DocumentImporter.extractText(from: bundle),
+            "── costs.csv ──\n## Table: costs\nItem | Sum\nLamp | 40\n\n── notes/a.txt ──\nFirst\n\n── notes/b.txt ──\nSecond"
+        )
+        XCTAssertFalse(DocumentImporter.isPasswordProtected(bundle))
+        // When it's picked, not for lying in a folder.
+        XCTAssertEqual(DocumentImporter.collectSupportedFiles(from: [bundle]), [bundle])
+        XCTAssertEqual(DocumentImporter.collectSupportedFiles(from: [workDir]).filter { $0.pathExtension == "zip" }, [])
+
+        // A link to a file outside isn't followed.
+        let outside = workDir.appendingPathComponent("secret.txt")
+        try Data("Private".utf8).write(to: outside)
+        let source = workDir.appendingPathComponent("linked")
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: source.appendingPathComponent("link.txt"), withDestinationURL: outside)
+        let linked = workDir.appendingPathComponent("Linked.zip")
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
+        process.currentDirectoryURL = source
+        process.arguments = ["-q", "-y", "-r", linked.path, "."]
+        try process.run()
+        process.waitUntilExit()
+        XCTAssertNil(DocumentImporter.extractText(from: linked))
+    }
+
     func testAFoldersDecksAreFoundAndItsPrivateKeysLeftAlone() throws {
         let folder = workDir.appendingPathComponent("Work")
         let deck = folder.appendingPathComponent("Year.key")

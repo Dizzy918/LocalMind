@@ -2768,7 +2768,7 @@ enum ChatAttachmentFailure {
     static func show(fileName: String, reason: String? = nil, headline: String? = nil) {
         let alert = NSAlert()
         alert.messageText = headline ?? "“\(fileName)” couldn't be attached"
-        alert.informativeText = reason ?? "LocalMind couldn't find any text in it. It reads PDFs (scans included), Word, PowerPoint, Excel, Pages, Numbers, Keynote, CSV, OpenDocument, EPUB, HTML, RTF, emails, calendars, contacts, subtitles, Jupyter notebooks, code and plain-text files, and images."
+        alert.informativeText = reason ?? "LocalMind couldn't find any text in it. It reads PDFs (scans included), Word, PowerPoint, Excel, Pages, Numbers, Keynote, CSV, OpenDocument, EPUB, HTML, RTF, emails, calendars, contacts, subtitles, Jupyter notebooks, code and plain-text files, zip archives of these, and images."
         alert.alertStyle = .warning
         alert.runModal()
     }
