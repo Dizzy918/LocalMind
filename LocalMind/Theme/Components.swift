@@ -441,9 +441,7 @@ struct MessageBubble: View {
     @Environment(\.accessibilitySwitchControlEnabled) private var usesSwitchControl
 
     var body: some View {
-        HStack(alignment: .top, spacing: AppTheme.Spacing.md) {
-            if isUser { Spacer(minLength: 80) }
-
+        MessageLine(isUser: isUser) {
             if !isUser {
                 Image(systemName: "sparkles")
                     .accessibilityHidden(true)
@@ -700,8 +698,6 @@ struct MessageBubble: View {
                     }
                 }
             }
-
-            if !isUser { Spacer(minLength: 80) }
         }
         // The full row rect must count as hoverable — without this, hover only
         // tracks rendered pixels, so crossing the transparent gap between the
@@ -1255,6 +1251,36 @@ private struct MessageActionLabel: View {
                 }
         }
         .contentShape(Rectangle())
+    }
+}
+
+/// A picture of who's talking and what they say, or what the user said at
+/// the other side, with some room left opposite.
+///
+/// An `HStack` with a `Spacer` first tries how narrow and how wide the words
+/// could be, which laid out every table and code block three times.
+private nonisolated struct MessageLine: Layout {
+    let isUser: Bool
+    private static let gap: CGFloat = 12, picture: CGFloat = 28, room: CGFloat = 80
+
+    private func words(in width: CGFloat) -> ProposedViewSize {
+        ProposedViewSize(width: max(40, width - Self.room - Self.gap - (isUser ? 0 : Self.picture + Self.gap)), height: nil)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let words = subviews.last else { return .zero }
+        let width = proposal.width.map { $0.isFinite ? $0 : 720 } ?? 720
+        return CGSize(width: width, height: max(words.sizeThatFits(self.words(in: width)).height, isUser ? 0 : Self.picture))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let words = subviews.last else { return }
+        if isUser {
+            words.place(at: CGPoint(x: bounds.maxX, y: bounds.minY), anchor: .topTrailing, proposal: self.words(in: bounds.width))
+        } else {
+            subviews.first?.place(at: bounds.origin, proposal: .unspecified)
+            words.place(at: CGPoint(x: bounds.minX + Self.picture + Self.gap, y: bounds.minY), proposal: self.words(in: bounds.width))
+        }
     }
 }
 
