@@ -81,6 +81,11 @@ final class ReadingBookTests: XCTestCase {
         XCTAssertEqual(titles("第一章\n\n\(text)\n\n第二天他很早就回家了。\n\n\(text)\n\n第十二章 雨\n\n\(text)"), ["第一章", "第十二章 雨"])
     }
 
+    func testMarkedHeadingsStayOutOfWrappedText() {
+        let part = Array(repeating: "It was a long and quiet afternoon in the garden, and warm.", count: 5).joined(separator: "\n")
+        XCTAssertEqual(titles("***START OF THE PROJECT\n\n# Trip\n\(part)\n## Day 1\n\(part)\n## Day 2\n\(part)\n***END OF THE PROJECT"), ["Trip", "Day 1", "Day 2"])
+    }
+
     func testProgress() {
         var book = ReadingBook(title: "Garden", length: 1000, words: 23_000)
         XCTAssertEqual(book.minutesLeft, 100)

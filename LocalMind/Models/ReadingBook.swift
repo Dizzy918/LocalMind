@@ -109,8 +109,9 @@ nonisolated enum BookText {
             .components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: "\u{feff}\u{ad}"))) }
         // Project Gutenberg's licence around the book.
-        if let start = lines.firstIndex(where: { $0.hasPrefix("*** START OF") }) { lines.removeSubrange(...start) }
-        if let end = lines.lastIndex(where: { $0.hasPrefix("*** END OF") }) { lines.removeSubrange(end...) }
+        // Its older books have no space after the stars.
+        if let start = lines.firstIndex(where: { $0.hasPrefix("*** START OF") || $0.hasPrefix("***START OF") }) { lines.removeSubrange(...start) }
+        if let end = lines.lastIndex(where: { $0.hasPrefix("*** END OF") || $0.hasPrefix("***END OF") }) { lines.removeSubrange(end...) }
         lines = joiningWrapped(lines)
 
         let isMarked = lines.contains { level(marked: $0) != nil }
@@ -193,13 +194,14 @@ nonisolated enum BookText {
         var joined: [String] = []
         var isOpen = false
         for line in lines {
-            if isOpen, !line.isEmpty, let last = joined.last {
+            let isHeading = level(marked: line) != nil
+            if isOpen, !isHeading, !line.isEmpty, let last = joined.last {
                 joined[joined.count - 1] = last + " " + line
             } else {
                 joined.append(line)
             }
             // A short line is the end of one, or a poem's.
-            isOpen = line.count >= 45
+            isOpen = line.count >= 45 && !isHeading
         }
         return joined
     }
