@@ -44,6 +44,7 @@ final class DocumentImport {
     }
 
     @ObservationIgnored private var waiting: [Batch] = []
+    @ObservationIgnored private var waitingPages: [URL] = []
 
     /// "3 of 12" while files are being added for this project or agent.
     func label(forOwner id: UUID) -> String? {
@@ -60,14 +61,17 @@ final class DocumentImport {
     }
 
     /// Downloads and indexes pages one after another — typed in, or links
-    /// dragged in from a browser.
+    /// dragged in from a browser. More of them dropped meanwhile come after
+    /// those; they were dropped for nothing.
     func addWebPages(_ urls: [URL], to store: KnowledgeBaseStore) async {
-        guard !urls.isEmpty, !isFetchingWebPage else { return }
+        waitingPages += urls
+        guard !waitingPages.isEmpty, !isFetchingWebPage else { return }
         problem = nil
         isFetchingWebPage = true
         defer { isFetchingWebPage = false }
         var problems: [String] = []
-        for url in urls {
+        while !waitingPages.isEmpty {
+            let url = waitingPages.removeFirst()
             do {
                 guard let page = try await BuiltPage.fetchAsking(url) else { continue }
                 if await store.addDocument(name: page.name, text: page.text, webAddress: url.absoluteString) > 0 {
