@@ -151,9 +151,12 @@ private struct RecentChatCard: View {
                     .foregroundStyle(AppTheme.Colors.textSecondary)
                     .lineLimit(2, reservesSpace: true)
                     .multilineTextAlignment(.leading)
-                Text(conversation.updatedAt.formatted(.relative(presentation: .named)))
-                    .font(AppTheme.Typography.captionSecondary)
-                    .foregroundStyle(AppTheme.Colors.textTertiary)
+                // Said again as time passes, as the greeting above is.
+                TimelineView(.periodic(from: .now, by: 300)) { _ in
+                    Text(conversation.updatedAt.formatted(.relative(presentation: .named)))
+                        .font(AppTheme.Typography.captionSecondary)
+                        .foregroundStyle(AppTheme.Colors.textTertiary)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(AppTheme.Spacing.md)
