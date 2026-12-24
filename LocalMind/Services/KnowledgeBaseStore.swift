@@ -1864,6 +1864,13 @@ final class KnowledgeBaseStore {
         Self.stitch(chunks.filter { $0.documentID == document.id }.map(\.text))
     }
 
+    /// The passages of each of some documents, for `stitch` to put together
+    /// away from the main thread.
+    func passages(ofDocuments ids: Set<UUID>) -> [[String]] {
+        guard !ids.isEmpty else { return [] }
+        return Dictionary(grouping: chunks.filter { ids.contains($0.documentID) }, by: \.documentID).values.map { $0.map(\.text) }
+    }
+
     /// The documents with a passage that has every word of `search`.
     func documents(saying search: String) async -> [UUID: DocumentWords.Found] {
         let chunks = chunks

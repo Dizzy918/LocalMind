@@ -785,6 +785,9 @@ final class ChatGenerationService {
         }
         if Task.isCancelled { return nil }
 
+        let figures = await figures(for: lastUserMessage, in: conversation, hits: hits)
+        if Task.isCancelled { return nil }
+
         var recalled = ""
         // Cross-conversation memory: recall similar exchanges from other
         // chats (opt-in), so "as we discussed last week" actually works.
@@ -845,7 +848,7 @@ final class ChatGenerationService {
         if let question = recentMessages.lastIndex(where: { $0.role == .user }) {
             recentMessages[question].content = KnowledgeHit.question(
                 recentMessages[question].content, with: hits, memories: recalled
-            ) + (Arithmetic.note(for: lastUserMessage) ?? "")
+            ) + (Arithmetic.note(for: lastUserMessage, tables: figures) ?? "")
         }
 
         // When older turns fell out of the window, stand in for them with the
@@ -867,6 +870,19 @@ final class ChatGenerationService {
             sources: hits.map(\.source),
             excludedCount: selection.excludedCount
         )
+    }
+
+    /// What the rows a question names add up to, in the tables attached to
+    /// the chat and those its passages are from.
+    private func figures(for question: String, in conversation: Conversation, hits: [KnowledgeHit]) async -> [String] {
+        let attached = conversation.messages.reversed().filter { $0.role == .user }.map(\.content)
+        let passages = KnowledgeBaseStore.shared.passages(ofDocuments: Set(hits.compactMap(\.documentID)))
+        return await Task.detached(priority: .userInitiated) {
+            let typed = ComposerAttachment.split(question).text
+            let files = attached.filter { TableQuestions.hasTables($0) }
+                .flatMap { ComposerAttachment.split($0).attachments.map(\.text) }
+            return TableQuestions.results(for: typed, in: files + passages.map { KnowledgeBaseStore.stitch($0) })
+        }.value
     }
 
     private func run(conversationID: UUID, oneShotModel: String?, assistant: String?, wish: AnswerWish?) async {

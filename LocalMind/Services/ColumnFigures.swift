@@ -15,6 +15,8 @@ import Foundation
 nonisolated enum ColumnFigures {
     /// A column shorter than this is as easily read as described.
     static let fewestValues = 3
+    /// How the figures begin, before the number of rows.
+    static let opening = "Worked out exactly from all "
     private static let mostColumns = 8
     private static let mostGroups = 12
     private static let mostMonths = 24
@@ -71,7 +73,7 @@ nonisolated enum ColumnFigures {
             if !isShare { added.append(column) }
         }
         guard !figures.isEmpty else { return [] }
-        return ["Worked out exactly from all \(body.count) rows, so there is no need to add them up:"]
+        return ["\(opening)\(body.count) rows, so there is no need to add them up:"]
             + figures
             + groups(header: header, columns: columns, numbers: numbers, adding: Array(added.prefix(2)))
     }
@@ -218,7 +220,7 @@ nonisolated enum ColumnFigures {
     // MARK: - What not to add up
 
     /// A row whose name is Total, Subtotal, or the same in another language.
-    private static func isTotal(_ row: [String]) -> Bool {
+    static func isTotal(_ row: [String]) -> Bool {
         guard let first = row.first(where: { !$0.isEmpty }) else { return false }
         let words = first.lowercased().split { !$0.isLetter }.map(String.init)
         guard let start = words.first, let end = words.last else { return false }
@@ -233,7 +235,7 @@ nonisolated enum ColumnFigures {
 
     /// Numbers that name something: an ID, a year, a postcode, a running
     /// count. Adding them up says nothing.
-    private static func isLabel(_ name: String, _ found: [Decimal?]) -> Bool {
+    static func isLabel(_ name: String, _ found: [Decimal?]) -> Bool {
         let words = name.lowercased().split { !$0.isLetter && $0 != "#" }.map(String.init)
         if words.contains(where: labels.contains) || name.hasSuffix("ID") || name.hasSuffix("Id") { return true }
         let values = found.compactMap { $0 }
@@ -252,19 +254,19 @@ nonisolated enum ColumnFigures {
     }
 
     /// "2026-03-14", with or without a time, as spreadsheets' dates come out.
-    private static func isDay(_ text: String) -> Bool {
+    static func isDay(_ text: String) -> Bool {
         text.range(of: #"^\d{4}-(0[1-9]|1[0-2])-\d{2}($|[ T])"#, options: .regularExpression) != nil
     }
 
     // MARK: - Writing numbers
 
-    private static func rounded(_ value: Decimal, to places: Int) -> Decimal {
+    static func rounded(_ value: Decimal, to places: Int) -> Decimal {
         var value = value, result = Decimal()
         NSDecimalRound(&result, &value, places, .plain)
         return result
     }
 
-    private static func text(_ value: Decimal) -> String {
+    static func text(_ value: Decimal) -> String {
         NSDecimalNumber(decimal: rounded(value, to: 6)).description(withLocale: Locale(identifier: "en_US_POSIX"))
     }
 }

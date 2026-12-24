@@ -819,6 +819,19 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertLessThanOrEqual(try XCTUnwrap(apple?.parameters.contextLength), 4096)
     }
 
+    /// A follow-up asks about the file attached to the message before it.
+    func testRowsAQuestionNamesInAnAttachedTableAreAddedUp() async throws {
+        let table = try XCTUnwrap(SpreadsheetText.delimited("Shop,Amount\nLidl,10.5\nShell,60\nLidl,20\nCinema,12", named: "bank", fileExtension: "csv"))
+        let conversation = Conversation(messages: [
+            ChatMessage(role: .user, content: ComposerAttachment.message(text: "What is this?", attachments: [ComposerAttachment(name: "bank.csv", fullText: table)])),
+            ChatMessage(role: .assistant, content: "A bank statement."),
+            ChatMessage(role: .user, content: "How much went to Lidl?")
+        ])
+        let request = await generationService.prepare(conversation, agent: nil, backend: .ollama)
+        let asked = try XCTUnwrap(try XCTUnwrap(request).messages.last).content
+        XCTAssertTrue(asked.contains("In bank, 2 rows mention “Lidl”: Amount total 30.5, average 15.25"), asked)
+    }
+
     /// The result goes to the model and not into the chat.
     func testASumInTheQuestionGoesToTheModelWorkedOut() async throws {
         let conversation = Conversation(messages: [

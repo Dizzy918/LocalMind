@@ -16,9 +16,10 @@ nonisolated enum Arithmetic {
 
     /// Goes with a question that has sums in it, converts units or asks about
     /// days on the calendar or the time somewhere; nil when there is nothing to work out.
-    static func note(for message: String, today: Date = Date()) -> String? {
+    /// `tables` is what `TableQuestions` found for it.
+    static func note(for message: String, tables: [String] = [], today: Date = Date()) -> String? {
         let text = ComposerAttachment.split(message).text
-        let results = results(in: text) + UnitSums.results(in: text) + DateSums.results(in: text, today: today)
+        let results = tables + results(in: text) + UnitSums.results(in: text) + DateSums.results(in: text, today: today)
         let clock = WorldClock.results(in: text, now: today)
         let notes = [
             results.isEmpty ? "" : "Worked out exactly by a calculator, for you to answer from: \(results.joined(separator: "; ")).",

@@ -1,0 +1,65 @@
+//
+//  TableQuestionsTests.swift
+//  LocalMindTests
+//
+
+import XCTest
+@testable import LocalMind
+
+final class TableQuestionsTests: XCTestCase {
+    private let bank = SpreadsheetText.delimited("""
+    Date,Shop,Category,Amount
+    2026-02-03,Lidl Mladost,Food,20.50
+    2026-02-10,Whole Foods,Food,31
+    2026-03-01,Lidl,Food,10
+    2026-03-05,Cinema City,Fun,12
+    2026-03-09,LIDL Center,Food,15.25
+    2026-03-20,Shell,Car,60
+    2026-04-02,Whole Foods,Food,9
+    """, named: "bank", fileExtension: "csv") ?? ""
+
+    private func result(_ question: String) -> [String] { TableQuestions.results(for: question, in: [bank]) }
+
+    func testTheRowsAQuestionNamesAreAddedUp() {
+        XCTAssertEqual(result("How much did I spend at Lidl?"), ["In bank, 3 rows mention “Lidl”: Amount total 45.75, average 15.25"])
+        XCTAssertEqual(result("And at Whole Foods?").first, "In bank, 2 rows mention “Whole”: Amount total 40, average 20")
+        XCTAssertEqual(result("what did the cinema cost"), ["In bank, 1 row mentions “cinema”: Amount total 12"])
+    }
+
+    func testAMonthNarrowsThem() {
+        XCTAssertEqual(result("How much did I spend at Lidl in March?").first,
+                       "In bank, 2 rows in March mention “Lidl”: Amount total 25.25, average 12.63")
+        XCTAssertEqual(result("What did I spend in March 2026?"), ["In bank, 4 rows in March 2026: Amount total 97.25, average 24.31"])
+        XCTAssertEqual(result("What did I spend in March 2025?"), [])
+    }
+
+    func testQuestionsThatNameNoRowsGetNothing() {
+        XCTAssertEqual(result("What is this file about?"), [])
+        XCTAssertEqual(result("What's the total amount?"), [])
+        XCTAssertEqual(result("How much did I spend at Kaufland?"), [])
+        XCTAssertEqual(TableQuestions.results(for: "Lidl", in: ["Lidl is a shop.\n1 | 2"]), [])
+    }
+
+    func testTheColumnsAQuestionNamesComeFirst() {
+        let text = SpreadsheetText.delimited("Name,A,B,C,Fare\nAnn Lee,1,5,3,10\nBo Lee,4,1,9,20\nCy Orr,2,8,4,60", named: "trip", fileExtension: "csv") ?? ""
+        XCTAssertEqual(TableQuestions.results(for: "What was the average fare for the Lees?", in: [text]),
+                       ["In trip, 2 rows mention “Lees”: A total 5, average 2.5; B total 6, average 3; Fare total 30, average 15"])
+    }
+
+    /// Half of a table would add up to half of the money.
+    func testATableThatWasCutShortIsNotAddedUp() {
+        XCTAssertEqual(TableQuestions.results(for: "Lidl?", in: [bank]).count, 1)
+        let lines = bank.components(separatedBy: "\n")
+        XCTAssertEqual(TableQuestions.results(for: "Lidl?", in: [lines.dropLast(2).joined(separator: "\n")]), [])
+        XCTAssertEqual(TableQuestions.results(for: "Lidl?", in: [bank + "\n[… 900 more characters not included]"]), [])
+    }
+
+    /// A long table is written in blocks that repeat its name and header.
+    func testEveryBlockOfALongTableCounts() {
+        let rows = [["Who", "Paid"]] + (1...300).map { [$0.isMultiple(of: 3) ? "Maria" : "Person \($0)", "\($0 % 7 + 1).5"] }
+        let text = SpreadsheetText.delimited(rows.map { $0.joined(separator: ",") }.joined(separator: "\n"), named: "dues", fileExtension: "csv") ?? ""
+        XCTAssertEqual(TableQuestions.tables(in: text).map(\.rows.count), [300])
+        let expected = stride(from: 3, through: 300, by: 3).reduce(Decimal(0)) { $0 + Decimal($1 % 7) + 1.5 }
+        XCTAssertEqual(TableQuestions.results(for: "How much did Maria pay?", in: [text]).first?.hasPrefix("In dues, 100 rows mention “Maria”: Paid total \(expected)"), true)
+    }
+}
