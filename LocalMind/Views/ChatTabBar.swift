@@ -359,14 +359,10 @@ struct WindowDragArea: NSViewRepresentable {
 
 // MARK: - Window Chrome
 
-/// Pushes the window's content up into the title bar so the tab strip can live
-/// there, and puts it back when the user returns to the sidebar layout.
-///
-/// Applied once at the top of `ContentView` (rather than only inside the tabbed
-/// branch) so switching back to classic still runs the restore path — a
-/// configurator that disappears with its branch never gets the chance.
+/// What only AppKit can set on the window. The title bar is the scene's
+/// `.hiddenTitleBar`: set from here, it came back with every change of
+/// `navigationTitle`, over the chat's own header.
 struct WindowChrome: NSViewRepresentable {
-    let mergesTitleBar: Bool
     /// Told the window the view is in, once it's in one.
     var onWindow: ((NSWindow) -> Void)? = nil
 
@@ -374,11 +370,8 @@ struct WindowChrome: NSViewRepresentable {
     ///
     /// The previous version hopped to the next runloop tick and bailed if
     /// `view.window` was still nil — which is exactly what happens on launch.
-    /// It never retried, so `.fullSizeContentView` was silently never set: the
-    /// title bar stayed a separate strip above the tab bar instead of the tabs
-    /// living inside it. This hook fires precisely when the window attaches.
+    /// This hook fires precisely when the window attaches.
     final class ChromeView: NSView {
-        var mergesTitleBar = false
         var onWindow: ((NSWindow) -> Void)?
 
         override func viewDidMoveToWindow() {
@@ -396,15 +389,6 @@ struct WindowChrome: NSViewRepresentable {
             // can drive.
             window.animationBehavior = .documentWindow
 
-            if mergesTitleBar {
-                window.styleMask.insert(.fullSizeContentView)
-                window.titlebarAppearsTransparent = true
-                window.titleVisibility = .hidden
-            } else {
-                window.styleMask.remove(.fullSizeContentView)
-                window.titlebarAppearsTransparent = false
-                window.titleVisibility = .visible
-            }
             // Dragging is handled by WindowDragArea in the tab strip, not by
             // this flag — under SwiftUI it doesn't fire, and it would also make
             // empty chat background drag the window, which isn't wanted.
@@ -414,13 +398,11 @@ struct WindowChrome: NSViewRepresentable {
 
     func makeNSView(context: Context) -> ChromeView {
         let view = ChromeView()
-        view.mergesTitleBar = mergesTitleBar
         view.onWindow = onWindow
         return view
     }
 
     func updateNSView(_ nsView: ChromeView, context: Context) {
-        nsView.mergesTitleBar = mergesTitleBar
         nsView.onWindow = onWindow
         nsView.applyChrome()
     }

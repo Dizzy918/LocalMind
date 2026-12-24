@@ -250,12 +250,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(500, {"error": {"message": "The model has run out of memory."}})
 
         if not body.get("stream"):
-            asked = str((body.get("messages") or [{}])[-1].get("content"))
-            whole = "1. What changed in 2023?\n2. Which country grew fastest?" if "most likely ask next" in asked else REPLY
             return self._json(200, {
                 "object": "chat.completion",
                 "model": MODEL,
-                "choices": [{"index": 0, "message": {"role": "assistant", "content": whole}, "finish_reason": "stop"}],
+                "choices": [{"index": 0, "message": {"role": "assistant", "content": REPLY}, "finish_reason": "stop"}],
             })
 
         # Server-sent events, ended by closing the connection.
@@ -279,6 +277,8 @@ class Handler(BaseHTTPRequestHandler):
                                 "function": {"name": tool, "arguments": "{}"}}]}, "finish_reason": "tool_calls"}]}))
             return event("[DONE]")
         reply = REPLY
+        if "most likely ask next" in str(last.get("content")):
+            reply = "1. What changed in 2023?\n2. Which country grew fastest?"
         if last.get("content") == "Make me a page":
             reply = PAGE_REPLY
         if "flashcards" in str(last.get("content")) and "Q: the question" in str(last.get("content")):

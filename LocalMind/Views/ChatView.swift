@@ -496,6 +496,8 @@ struct ChatView: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
+        // A menu's label takes the tint, not its own colour.
+        .tint(conversation.autoRouteAgent || currentAgent != nil ? AppTheme.Colors.accentPrimary : AppTheme.Colors.textTertiary)
         .accessibilityLabel("Agent")
         .accessibilityValue(conversation.autoRouteAgent ? "Automatic" : currentAgent?.name ?? "None")
         .help(conversation.autoRouteAgent
@@ -555,6 +557,8 @@ struct ChatView: View {
                     isModelsLimit: aiManager.isAtModelsLimit(chatModel)
                 )
                 Text(tokenCountLabel)
+                    .lineLimit(1)
+                    .fixedSize()
                     .font(AppTheme.Typography.captionSecondary)
                     .foregroundStyle(contextNote == nil ? AppTheme.Colors.textTertiary : AppTheme.Colors.statusWarning)
                     .padding(.horizontal, AppTheme.Spacing.sm)
@@ -725,6 +729,7 @@ struct ChatView: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
+            .tint(AppTheme.Colors.textTertiary)
             .disabled(conversation.messages.isEmpty)
             .help("Export conversation")
             .accessibilityLabel("Export conversation")

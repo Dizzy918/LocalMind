@@ -12,6 +12,57 @@ final class OpenPages {
     var chats: Set<UUID> = []
 }
 
+/// A chat with its page beside it, or over it where there isn't room for two:
+/// in a small window the chat was a strip of single letters.
+struct BesidePage<Chat: View, Page: View>: View {
+    let isOpen: Bool
+    @ViewBuilder let chat: Chat
+    @ViewBuilder let page: Page
+    @State private var width: CGFloat = 0
+    /// The window as it was made wider for the page, to put back after.
+    @State private var widened: (from: NSRect, to: NSRect)?
+
+    private static var roomy: CGFloat { 900 }
+    private static var least: CGFloat { 760 }
+
+    var body: some View {
+        let pageWidth = width >= Self.least ? (width / 2).rounded() : width
+        chat
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.trailing, isOpen && pageWidth < width ? pageWidth : 0)
+            .overlay(alignment: .trailing) {
+                if isOpen {
+                    HStack(spacing: 0) {
+                        Divider().overlay(AppTheme.Colors.divider)
+                        page
+                    }
+                    .frame(width: pageWidth)
+                }
+            }
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
+            .onChange(of: isOpen) { _, isOpen in isOpen ? makeRoom() : giveBack() }
+    }
+
+    private func makeRoom() {
+        guard width < Self.roomy, let window = NSApp.keyWindow, !window.styleMask.contains(.fullScreen),
+              let screen = window.screen?.visibleFrame else { return }
+        let old = window.frame
+        var new = old
+        new.size.width = min(old.width + Self.roomy - width, max(screen.width, old.width))
+        new.origin.x = max(min(old.minX, screen.maxX - new.width), screen.minX)
+        guard new.width > old.width else { return }
+        window.setFrame(new, display: true, animate: true)
+        widened = (old, window.frame)
+    }
+
+    /// Unless it was moved or resized since.
+    private func giveBack() {
+        defer { widened = nil }
+        guard let widened, let window = NSApp.keyWindow, window.frame == widened.to else { return }
+        window.setFrame(widened.from, display: true, animate: true)
+    }
+}
+
 /// A page beside the chat: a letter or an article to work on, by hand and
 /// with the model. In the chat alone every change was a whole new answer, and
 /// the version being worked on scrolled away.
@@ -117,6 +168,7 @@ struct PagePane: View {
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
                     .fixedSize()
+                    .tint(AppTheme.Colors.textTertiary)
                     .disabled(page.text.isEmpty)
                 HoverIconButton(systemName: "xmark", size: 14, helpText: "Close the page") {
                     OpenPages.shared.chats.remove(conversation.id)
@@ -177,6 +229,7 @@ struct PagePane: View {
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
+                .tint(AppTheme.Colors.accentPrimary)
                 .disabled(page.text.isEmpty)
                 .help("Make it shorter, longer, clearer…")
                 .accessibilityLabel("Change the page")

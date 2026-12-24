@@ -617,12 +617,12 @@ final class LocalMindUITests: XCTestCase {
         }
         let field = app.textFields["Message LocalMind..."].firstMatch
         field.click()
-        field.typeText("Give me a long answer")
+        field.typeText("Show me the figures")
         let send = app.buttons["Send"].firstMatch
         expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: send)
         waitForExpectations(timeout: 20)
         send.click()
-        let done = app.staticTexts.matching(NSPredicate(format: "value CONTAINS 'A quoted remark' OR label CONTAINS 'A quoted remark'")).firstMatch
+        let done = app.staticTexts.matching(NSPredicate(format: "value CONTAINS 's all.' OR label CONTAINS 's all.'")).firstMatch
         XCTAssertTrue(done.waitForExistence(timeout: 40), "no answer came")
         Thread.sleep(forTimeInterval: 4)
         done.hover()
@@ -633,14 +633,14 @@ final class LocalMindUITests: XCTestCase {
 
         let page = app.textViews["Page"].firstMatch
         XCTAssertTrue(page.waitForExistence(timeout: 5), "the answer should be on a page")
-        XCTAssertTrue((page.value as? String ?? "").contains("Comparing options"))
+        XCTAssertTrue((page.value as? String ?? "").contains("Bulgaria"))
         let wish = app.textFields["Ask for a change…"].firstMatch
         wish.click()
         wish.typeText("Say hello instead\n")
         let changed = NSPredicate { _, _ in (page.value as? String) == "Hello from the test model." }
         wait(for: [expectation(for: changed, evaluatedWith: nil)], timeout: 20)
         app.buttons["Take back the last change"].firstMatch.click()
-        XCTAssertTrue((page.value as? String ?? "").contains("Comparing options"), "Undo should bring the text back")
+        XCTAssertTrue((page.value as? String ?? "").contains("Bulgaria"), "Undo should bring the text back")
         app.buttons["Close the page"].firstMatch.click()
         XCTAssertTrue(page.waitForNonExistence(timeout: 5))
     }

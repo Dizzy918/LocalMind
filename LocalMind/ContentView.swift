@@ -373,7 +373,7 @@ struct ContentView: View {
         // invalidation — it renders one interaction behind, so closing a tab
         // appears to do nothing until the next click. The pane crossfade is
         // scoped to detailView instead.
-        .background(WindowChrome(mergesTitleBar: true, onWindow: registerWindow))
+        .background(WindowChrome(onWindow: registerWindow))
         .onAppear {
             // Clamp any previously-persisted width to the current cap, so a
             // value saved before the cap existed can't reopen the sidebar wide.
@@ -757,7 +757,7 @@ struct ContentView: View {
             // a ZStack would mark them all as "appeared", and ChatView clears
             // its unseen-reply badge on appear — every background tab would
             // silently mark itself read.
-            HStack(spacing: 0) {
+            BesidePage(isOpen: OpenPages.shared.chats.contains(id)) {
                 ChatView(
                     aiManager: aiManager,
                     dataStore: dataStore,
@@ -765,12 +765,8 @@ struct ContentView: View {
                     conversation: bindingForConversation(id)
                 )
                 .id(id)
-                if OpenPages.shared.chats.contains(id) {
-                    Divider().overlay(AppTheme.Colors.divider)
-                    PagePane(conversation: bindingForConversation(id), aiManager: aiManager)
-                        .frame(minWidth: 320, maxWidth: .infinity)
-                        .id(id)
-                }
+            } page: {
+                PagePane(conversation: bindingForConversation(id), aiManager: aiManager).id(id)
             }
             // Switching tabs swaps the whole pane. A plain crossfade — not a
             // slide — because the panes have no spatial relationship to each

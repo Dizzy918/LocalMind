@@ -692,6 +692,8 @@ struct LocalMindApp: App {
                     }
                 }
         }
+        // The chat's header and the sidebar are the title bar.
+        .windowStyle(.hiddenTitleBar)
         .commands {
             // AppKit's own Toggle Sidebar works on a split view, which this
             // layout isn't, so the item did nothing.
