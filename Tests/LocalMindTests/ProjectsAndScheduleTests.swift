@@ -775,6 +775,13 @@ final class ScheduleServiceLifecycleTests: XCTestCase {
         XCTAssertTrue(ScheduleService.isDue(try XCTUnwrap(service.runs.first), now: monday(hour: 9, minute: 1), calendar: calendar))
     }
 
+    func testTheStartersCanRun() {
+        XCTAssertEqual(ScheduledRun.starters.first?.pagesToRead.count, 1)
+        for run in ScheduledRun.starters {
+            XCTAssertNotNil(ScheduleService.nextRun(run, after: monday(hour: 12), calendar: calendar), run.name)
+        }
+    }
+
     /// "Every morning, summarize https://…" sent the address alone.
     func testARunReadsThePagesItNames() async throws {
         let mock = MockAIService()

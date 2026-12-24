@@ -100,6 +100,33 @@ nonisolated struct ScheduledRun: Identifiable, Codable, Sendable, Hashable {
         self.profileID = profileID
     }
 
+    /// Some to begin with, to change before they're saved. They show what an
+    /// automation is good for, which "a prompt on a schedule" doesn't.
+    static let starters: [ScheduledRun] = {
+        var news = ScheduledRun(
+            name: "Morning news",
+            prompt: "Here is a news feed: https://feeds.bbci.co.uk/news/rss.xml\n\nGive me the five most important stories, a sentence or two each, with a link.",
+            hour: 8
+        )
+        news.readsPages = true
+        var starters = [
+            news,
+            ScheduledRun(
+                name: "Something to learn",
+                prompt: "Explain one idea from science, history or art that most people don't know, in about 150 words. Pick it with today's date, {{date}}, so it's a different one each day. End with a question to think about.",
+                hour: 9, frequency: .weekdays
+            ),
+            ScheduledRun(
+                name: "Dinners for the week",
+                prompt: "Suggest five simple dinners for the week of {{date}}, using what's in season, then one shopping list for all of them, sorted by where things are in the shop.",
+                hour: 10, frequency: .weekly, weekday: 7
+            )
+        ]
+        // As a new one made by hand is.
+        for index in starters.indices { starters[index].archivesRead = true }
+        return starters
+    }()
+
     /// The pages it reads when it runs.
     var pagesToRead: [URL] { readsPages == true ? PageAddresses.find(in: prompt) : [] }
 

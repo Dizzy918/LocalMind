@@ -36,6 +36,20 @@ final class PageAddressesTests: XCTestCase {
         XCTAssertEqual(PageAddresses.name(of: try XCTUnwrap(URL(string: "https://example.com/a/b?utm=1"))), "example.com/a/b")
     }
 
+    func testAddressesInATitleAreShort() {
+        for (text, title) in [
+            ("What is new in https://www.swift.org/atom.xml and https://github.com/a/b/releases.atom?",
+             "What is new in swift.org/atom.xml and github.com/a/b/releases.atom?"),
+            ("Read https://example.com/ now", "Read example.com now"),
+            ("Read https://example.com.", "Read example.com."),
+            ("(see https://example.com/a?utm=1&b=2)", "(see example.com/a)"),
+            ("No address, just words/slashes", "No address, just words/slashes")
+        ] {
+            XCTAssertEqual(PageAddresses.shortening(text), title)
+        }
+        XCTAssertEqual(Conversation.provisionalTitle(from: "Sum up https://www.example.com/news"), "Sum up example.com/news")
+    }
+
     func testTheModelIsToldAPageWasNotRead() {
         XCTAssertNotNil(PageAddresses.note(for: "Summarize https://example.com/news"))
         XCTAssertNil(PageAddresses.note(for: "Summarize this"))

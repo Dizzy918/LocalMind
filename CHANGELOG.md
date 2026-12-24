@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Settings → Automations has three to start from: the morning’s news, something to learn, and dinners for the week.
 - A web page that scripts put together in the browser can be attached, or added to your documents: LocalMind offers to open it as a browser would and read it then. It said to save the page as a PDF, or attached little more than a menu.
 - An automation reads the web pages its prompt names each time it runs, so “every morning, summarize https://…” works. A switch in the automation turns that off.
 - News feeds (RSS and Atom) can be attached, added to your documents, or named in an automation: LocalMind reads their newest headlines, dates and summaries.
@@ -199,6 +200,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- A chat or automation named after a message with a web address in it shows “example.com/news”, where “https://www.exam…” took the whole name.
 - A follow-up question about a long attached file is answered from the file. One that filled most of what the model reads at once was left out from the second question on.
 - A file longer than the model reads keeps its beginning, and the model is told the rest is missing. The model server dropped the beginning, which on a news page is the newest.
 - Ungrouping or deleting a collection says which projects and agents use it. They were left with nothing to answer from, and nothing said so.

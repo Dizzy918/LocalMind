@@ -15,6 +15,8 @@ struct AutomationsSettingsView: View {
 
     @State private var editingRun: ScheduledRun?
     @State private var isCreating = false
+    /// One to start from, open to be changed.
+    @State private var starter: ScheduledRun?
     @State private var runPendingDeletion: ScheduledRun?
 
     var body: some View {
@@ -48,6 +50,7 @@ struct AutomationsSettingsView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, AppTheme.Spacing.xl)
+                starters
             } else {
                 List {
                     ForEach(scheduleService.visibleRuns) { run in
@@ -74,18 +77,10 @@ struct AutomationsSettingsView: View {
             Text("It stops running. Chats it already made are kept.")
         }
         .sheet(isPresented: $isCreating) {
-            ScheduledRunEditorView(
-                run: nil,
-                dataStore: dataStore,
-                onSave: { run in
-                    scheduleService.save(run)
-                    // Its answers arrive while the person is elsewhere: ask
-                    // now, while they're here, not when it first fires.
-                    NotificationPermission.ask()
-                    isCreating = false
-                },
-                onCancel: { isCreating = false }
-            )
+            editorForNew(from: nil) { isCreating = false }
+        }
+        .sheet(item: $starter) { starter in
+            editorForNew(from: starter) { self.starter = nil }
         }
         .sheet(item: $editingRun) { run in
             ScheduledRunEditorView(
@@ -97,6 +92,48 @@ struct AutomationsSettingsView: View {
                 },
                 onCancel: { editingRun = nil }
             )
+        }
+    }
+
+    private func editorForNew(from starter: ScheduledRun?, close: @escaping () -> Void) -> some View {
+        ScheduledRunEditorView(
+            run: nil,
+            starter: starter,
+            dataStore: dataStore,
+            onSave: { run in
+                scheduleService.save(run)
+                // Its answers arrive while the person is elsewhere: ask
+                // now, while they're here, not when it first fires.
+                NotificationPermission.ask()
+                close()
+            },
+            onCancel: close
+        )
+    }
+
+    /// Shown while there are none.
+    private var starters: some View {
+        VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
+            Text("Or start from one of these, and change what you like:")
+                .font(AppTheme.Typography.caption)
+                .foregroundStyle(.secondary)
+            ForEach(ScheduledRun.starters) { run in
+                HStack(spacing: AppTheme.Spacing.md) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(run.name)
+                            .font(.system(size: 13, weight: .semibold))
+                        Text("\(Self.timeLabel(hour: run.hour, minute: run.minute)) · \(run.frequencyDescription)\(run.pagesToRead.isEmpty ? "" : " · reads \(run.pagesToRead.map(PageAddresses.name).joined(separator: ", "))")")
+                            .font(AppTheme.Typography.captionSecondary)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Set Up…") { starter = run }
+                        .controlSize(.small)
+                        .accessibilityLabel("Set up \(run.name)")
+                }
+                .padding(AppTheme.Spacing.md)
+                .background(AppTheme.Colors.hoverSubtle, in: RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusSmall))
+            }
         }
     }
 
@@ -229,11 +266,13 @@ struct ScheduledRunEditorView: View {
 
     init(
         run: ScheduledRun?,
+        starter: ScheduledRun? = nil,
         dataStore: DataStore,
         onSave: @escaping (ScheduledRun) -> Void,
         onCancel: @escaping () -> Void
     ) {
         self.existing = run
+        let run = run ?? starter
         self.dataStore = dataStore
         self.onSave = onSave
         self.onCancel = onCancel
@@ -398,7 +437,7 @@ struct ScheduledRunEditorView: View {
         let trimmedPrompt = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         // An unnamed automation borrows its prompt's first line as a name.
         if trimmedName.isEmpty {
-            let firstLine = trimmedPrompt.components(separatedBy: .newlines)[0]
+            let firstLine = PageAddresses.shortening(trimmedPrompt.components(separatedBy: .newlines)[0])
             run.name = String(firstLine.prefix(40)) + (firstLine.count > 40 ? "…" : "")
         } else {
             run.name = trimmedName

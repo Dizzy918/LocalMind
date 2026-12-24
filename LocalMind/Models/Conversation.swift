@@ -348,7 +348,7 @@ nonisolated struct Conversation: Identifiable, Codable, Sendable {
         let source = parts.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? parts.attachments.map(\.name).joined(separator: ", ")
             : parts.text
-        let flattened = source
+        let flattened = PageAddresses.shortening(source)
             .components(separatedBy: .whitespacesAndNewlines)
             .filter { !$0.isEmpty }
             .joined(separator: " ")

@@ -52,6 +52,15 @@ nonisolated enum PageAddresses {
         return url.path.isEmpty || url.path == "/" ? name : name + url.path
     }
 
+    /// `text` for a title, with its addresses as they'd be said: "News on
+    /// bbc.com/sport" rather than "News on https://www.bbc.com/sp...".
+    static func shortening(_ text: String) -> String {
+        text.replacingOccurrences(
+            of: #"https?://(?:www\.)?([^\s/]+(?:/[^\s?#]*[^\s?#/.,;:!)])?)/?(?:[?#][^\s]*[^\s.,;:!?)])?"#,
+            with: "$1", options: [.regularExpression, .caseInsensitive]
+        )
+    }
+
     /// Goes with a question that names pages nobody read, for a model with
     /// no tools to read them. Nil when there's nothing to say; a message
     /// with something attached may well have the page.
