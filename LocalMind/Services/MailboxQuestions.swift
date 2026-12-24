@@ -32,7 +32,7 @@ nonisolated enum MailboxQuestions {
 
     // MARK: - What's asked
 
-    private struct Asked {
+    struct Asked {
         var terms: [TableQuestions.Term]
         var periods: [CalendarQuestions.Period]
         /// "Which emails …", where "What did Ana say?" may be about a talk.
@@ -40,10 +40,13 @@ nonisolated enum MailboxQuestions {
         var isForLatest: Bool
     }
 
-    private static func asked(_ question: String, after earlier: ArraySlice<String>, today: Date, timeZone: TimeZone, firstWeekday: Int) -> Asked? {
+    /// `isOfTalk` for a chat, where "What did we talk about?" asks as well.
+    static func asked(
+        _ question: String, after earlier: ArraySlice<String>, today: Date, timeZone: TimeZone, firstWeekday: Int, isOfTalk: Bool = false
+    ) -> Asked? {
         // "Write an email to Ana" asks for a new one.
         guard question.count <= 300, !matches(asksForNew, question) else { return nil }
-        let namesEmails = matches(nouns, question)
+        let namesEmails = matches(nouns, question) || (isOfTalk && matches(talks, question))
         let isAbout = namesEmails || matches(verbs, question)
         let isQuestion = question.contains("?") || matches(askings, question)
         let asked = Asked(
@@ -54,7 +57,7 @@ nonisolated enum MailboxQuestions {
         if isAbout, isQuestion { return asked }
         // "And from Boris?"
         guard question.split(whereSeparator: \.isWhitespace).count <= 6, isQuestion, let previous = earlier.last,
-              var before = self.asked(previous, after: earlier.dropLast(), today: today, timeZone: timeZone, firstWeekday: firstWeekday),
+              var before = self.asked(previous, after: earlier.dropLast(), today: today, timeZone: timeZone, firstWeekday: firstWeekday, isOfTalk: isOfTalk),
               !asked.terms.isEmpty || !asked.periods.isEmpty else { return nil }
         if !asked.terms.isEmpty { before.terms = asked.terms }
         if !asked.periods.isEmpty { before.periods = asked.periods }
@@ -195,7 +198,7 @@ nonisolated enum MailboxQuestions {
         return Day(year, month + 1, day)
     }
 
-    private static func stems(_ text: String) -> Set<String> { Set(TableQuestions.terms(of: text).map(\.stem)) }
+    static func stems(_ text: String) -> Set<String> { Set(TableQuestions.terms(of: text).map(\.stem)) }
 
     // MARK: - Words
 
@@ -205,6 +208,9 @@ nonisolated enum MailboxQuestions {
 
     private static let nouns = #"\b(?:e-?mails?|mails?|mailbox|inbox|messages?|имейл\p{L}*|мейл\p{L}*|писм[оа]\p{L}*|поща\p{L}*|съобщени\p{L}*|nachricht\p{L}*|courriels?|mél|correos?|mensajes?|mensagen?s?|messagg[io]|posta|"#
         + #"bericht(?:en|je|jes)?|wiadomoś\p{L}*|maile?i?|письм\p{L}*|сообщени\p{L}*|почт\p{L}*|лист\p{L}{0,3}|повідомлен\p{L}*)\b"#
+
+    private static let talks = #"\b(?:chat(?:s|ted|ting)?|talk(?:s|ed|ing)?|discuss(?:ed|ion)?|conversations?|чат\p{L}*|говори\p{L}*|обсъ\p{L}+|разговор\p{L}*|gesprochen|geredet|besprochen|gespräch\p{L}*|parlé|discuté|conversation|"#
+        + #"habl\p{L}+|conversación|charla\p{L}*|parlato|discusso|conversazione|fal[ao]\p{L}*|conversa\p{L}*|gepraat|besproken|gesprek\p{L}*|rozmawia\p{L}*|rozmow\p{L}*|обсужда\p{L}*|переписк\p{L}*)\b"#
 
     private static let verbs = #"\b(?:wrote|written|write|say|said|sent|send|tell|told|repl(?:y|ied)|answer(?:ed)?|heard? from|пис\p{L}+|написа\p{L}*|каза\p{L}*|изпрат\p{L}*|отговори\p{L}*|schrieb\p{L}*|geschrieben|gesagt|geschickt|geantwortet|"#
         + #"écri\p{L}+|envoyé\p{L}*|répondu|escrib\p{L}+|escrito|dijo|envi[óa]\p{L}*|respond\p{L}+|scri\p{L}+|detto|mandato|risposto|escreve\p{L}*|disse|respondeu|schreef|geschreven|zei|stuurde|pisa\p{L}+|napisa\p{L}+|wysła\p{L}+|"#
@@ -220,7 +226,7 @@ nonisolated enum MailboxQuestions {
     /// Words that say it's an email or when, not whose or what about.
     private static let common: Set<String> = Set(TableQuestions.terms(of: """
         email mail mailbox inbox message write writes wrote written say says said send sent tell told reply replied answer answered hear heard receive received got latest newest recent recently \
-        subject wrote anyone someone something anything mention mentions mentioned regarding week weekend monday tuesday wednesday thursday friday saturday sunday also she him her his they
+        subject talk talked talking chat chatted discuss discussed conversation anyone someone something anything mention mentions mentioned regarding week weekend monday tuesday wednesday thursday friday saturday sunday also she him her his they
         имейл имейли имейла имейлите мейл мейли писмо писма поща съобщение съобщения писа писал писала пише написа написал каза изпрати отговори какво какви кои кой кога колко последно последния последният последните миналата миналия седмица месец получих има ми за от на
         mail mails nachricht nachrichten schrieb geschrieben gesagt geschickt was wann wie viele habe ich hat mir von der die das den letzte letzten letzter woche monat bekommen über
         courriel courriels message messages écrit envoyé répondu quand combien dernier dernière semaine mois reçu que qui les des sur est quel quels qu ai

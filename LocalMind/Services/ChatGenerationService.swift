@@ -891,7 +891,7 @@ final class ChatGenerationService {
         let passages = KnowledgeBaseStore.shared.passages(ofDocuments: Set(hits.compactMap(\.documentID)))
         return await Task.detached(priority: .userInitiated) {
             let typed = ComposerAttachment.split(question).text
-            let files = attached.filter { TableQuestions.hasTables($0) || CalendarQuestions.hasCalendar($0) || MailboxQuestions.hasMailbox($0) }
+            let files = attached.filter { TableQuestions.hasTables($0) || CalendarQuestions.hasCalendar($0) || MailboxQuestions.hasMailbox($0) || ChatLogQuestions.hasChat($0) }
                 .flatMap { ComposerAttachment.split($0).attachments.map(\.text) }
             let documents = passages.map { KnowledgeBaseStore.stitch($0) }
             return (
@@ -899,6 +899,7 @@ final class ChatGenerationService {
                 CalendarQuestions.results(for: typed, after: earlier, in: files, attached: true)
                     + CalendarQuestions.results(for: typed, after: earlier, in: documents),
                 MailboxQuestions.results(for: typed, after: earlier, in: files + documents)
+                    + ChatLogQuestions.results(for: typed, after: earlier, in: files + documents)
             )
         }.value
     }

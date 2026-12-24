@@ -590,6 +590,12 @@ nonisolated enum DocumentImporter {
             guard let raw = readText(at: url) else { return nil }
             return BankFileText.text(raw, named: url.deletingPathExtension().lastPathComponent) ?? raw
 
+        case "txt", "json":
+            // A chat from WhatsApp or Telegram.
+            guard let raw = readText(at: url) else { return nil }
+            let name = url.deletingPathExtension().lastPathComponent
+            return ChatLogText.text(raw, named: name.hasPrefix("_chat") ? "WhatsApp" : name) ?? raw
+
         case "ics":
             guard let raw = readText(at: url) else { return nil }
             return CalendarAndContactsText.calendar(raw) ?? raw
@@ -2205,7 +2211,8 @@ final class KnowledgeBaseStore {
         let (counted, planned) = await Task.detached(priority: .userInitiated) {
             (asksForFigures ? TableQuestions.documents(with: question, in: searchable) : [],
              CalendarQuestions.documents(with: question, context: context, in: searchable)
-                + MailboxQuestions.documents(with: question, context: context, in: searchable))
+                + MailboxQuestions.documents(with: question, context: context, in: searchable)
+                + ChatLogQuestions.documents(with: question, context: context, in: searchable))
         }.value
         var hits = await closest(
             to: query, context: context, topK: topK, threshold: threshold, among: searchable, onlyIfAbout: counted.isEmpty ? subject : nil

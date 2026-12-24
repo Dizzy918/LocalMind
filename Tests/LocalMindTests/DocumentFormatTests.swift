@@ -158,6 +158,17 @@ final class DocumentFormatTests: XCTestCase {
         XCTAssertNil(DocumentImporter.extractText(from: linked))
     }
 
+    func testAWhatsAppChatIsReadFromItsZip() throws {
+        let file = workDir.appendingPathComponent("WhatsApp Chat - Ana.zip")
+        let chat = (1...3).map { "[24.03.26, 18:0\($0):10] Ana: Hello \($0)" }.joined(separator: "\n")
+        try zip(["_chat.txt": Data(chat.utf8)], into: file)
+        XCTAssertEqual(
+            DocumentImporter.extractText(from: file),
+            "── _chat.txt ──\n## Chat: WhatsApp\n3 messages from Tuesday, 24 March 2026 to Tuesday, 24 March 2026. By sender: Ana 3\n\n"
+                + "── Tuesday, 24 March 2026 ──\n18:01 Ana: Hello 1\n18:02 Ana: Hello 2\n18:03 Ana: Hello 3"
+        )
+    }
+
     func testABanksFilesAreReadAsATable() throws {
         let file = workDir.appendingPathComponent("march.qif")
         try Data("!Type:Bank\nD3/20'26\nT-20.50\nPLidl\n^\n".utf8).write(to: file)

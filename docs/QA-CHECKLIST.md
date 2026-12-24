@@ -133,6 +133,9 @@ but running any says Shortcuts couldn't communicate with the app.
       document says too.
 - [ ] In Mail, Mailbox → Export Mailbox…, and add the .mbox: "What did …
       write about …?" is answered from the right person's email.
+- [ ] Export a WhatsApp chat on your phone (without media), AirDrop the zip
+      and add it: "What did we talk about last week?" gives the right days
+      and people.
 - [ ] Download a month from your bank as PDF, and as OFX, QIF or XML if it
       offers one. "How much did I spend at … in …?" matches the bank's own
       figures.
