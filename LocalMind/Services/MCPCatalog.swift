@@ -172,7 +172,9 @@ enum MCPCatalog {
                 name: "SQLite",
                 transport: .stdio(
                     command: "uvx",
-                    args: ["mcp-server-sqlite", "--db-path", FileManager.default.homeDirectoryForCurrentUser.path + "/Library/Application Support/LocalMind/notes.sqlite"],
+                    // Archived, and written for the first MCP library: with
+                    // the second, which uv picks by itself, it quits at once.
+                    args: ["--with", "mcp<2", "mcp-server-sqlite", "--db-path", FileManager.default.homeDirectoryForCurrentUser.path + "/Library/Application Support/LocalMind/notes.sqlite"],
                     env: nil
                 ),
                 enabled: true

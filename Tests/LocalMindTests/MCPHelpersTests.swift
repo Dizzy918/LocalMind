@@ -122,7 +122,9 @@ final class MCPMigrationTests: XCTestCase {
         XCTAssertEqual(cmd, "uvx")
         // The rewriter drops the npm-specific `-y` and package name and
         // keeps everything after the package.
-        XCTAssertEqual(args, ["mcp-server-sqlite", "--db-path", "/tmp/x.sqlite"])
+        let working = ["--with", "mcp<2", "mcp-server-sqlite", "--db-path", "/tmp/x.sqlite"]
+        XCTAssertEqual(args, working)
+        XCTAssertEqual(stdio(MCPService.migrate(migrated))?.1, working, "once is enough")
     }
 
     func testDeadGitPackageRewrittenToUvx() {

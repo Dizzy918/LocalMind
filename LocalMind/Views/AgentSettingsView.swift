@@ -424,7 +424,8 @@ struct AgentSettingsView: View {
         statusID = id
         importStatus = message
         Task {
-            try? await Task.sleep(for: .seconds(4))
+            // Long enough to read one that says what went wrong.
+            try? await Task.sleep(for: .seconds(max(4, message.count / 10)))
             if statusID == id { importStatus = "" }
         }
     }
@@ -614,6 +615,14 @@ struct AgentEditorView: View {
                     }
                     .help("Pin this agent to a backend — a team run can then mix backends in parallel")
 
+                    // One backend's model means nothing to another. It stayed
+                    // picked, as "(unavailable)", and the agent answered with
+                    // the default.
+                    .onChange(of: backend) { old, new in
+                        guard (old ?? aiManager.currentBackend) != (new ?? aiManager.currentBackend) else { return }
+                        modelID = new == existing?.backend ? existing?.modelID ?? "" : ""
+                    }
+
                     if !backendReachable {
                         Label("This backend isn't reachable right now — the agent will fall back to the current one until it comes online.", systemImage: "exclamationmark.triangle")
                             .font(AppTheme.Typography.caption)
@@ -628,7 +637,7 @@ struct AgentEditorView: View {
                         // Keep a pinned model visible even when its backend is
                         // currently offline, so editing doesn't silently drop it.
                         if !modelID.isEmpty && !backendModels.contains(modelID) {
-                            Text("\(modelID) (unavailable)").tag(modelID)
+                            Text(isLoadingModels ? modelID : "\(modelID) (unavailable)").tag(modelID)
                         }
                     }
 
@@ -667,6 +676,16 @@ struct AgentEditorView: View {
                                             }
                                         ))
                                         .font(AppTheme.Typography.caption)
+                                    }
+                                    // Allowed, but of a server that's off or
+                                    // gone: they couldn't be seen, or removed.
+                                    ForEach(selectedToolNames.subtracting(mcpToolNames).sorted(), id: \.self) { toolName in
+                                        Toggle("\(toolName) (not connected)", isOn: Binding(
+                                            get: { true },
+                                            set: { if !$0 { selectedToolNames.remove(toolName) } }
+                                        ))
+                                        .font(AppTheme.Typography.caption)
+                                        .foregroundStyle(.secondary)
                                     }
                                 }
                                 .padding(.leading, AppTheme.Spacing.xl)

@@ -312,6 +312,12 @@ final class MCPService {
             newArgs[idx] = renamedPackages[newArgs[idx]]!
         }
 
+        // 4. The SQLite server, installed before it was held to the MCP
+        //    library it works with (see the catalog).
+        if newCommand == "uvx", newArgs.first == "mcp-server-sqlite" {
+            newArgs = ["--with", "mcp<2"] + newArgs
+        }
+
         var fixed = config
         fixed.transport = .stdio(command: newCommand, args: newArgs, env: env)
         return fixed

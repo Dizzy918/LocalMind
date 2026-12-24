@@ -50,6 +50,17 @@ final class AIServiceManager {
         availableOpenAIModels.filter { !Self.isEmbeddingModel($0.id, types: openAIModelTypes) }
     }
 
+    /// Whether the connected server says it has nothing that can chat. LM
+    /// Studio started with nothing downloaded read as "Connected", and every
+    /// message then failed.
+    private(set) var serverHasNoChatModel = false
+
+    /// Where the connected server is. One found by looking around isn't at
+    /// the address in Settings.
+    var connectedServerAddress: String? {
+        (currentService as? OpenAICompatibleService)?.baseURL.absoluteString
+    }
+
     /// Each model's type as LM Studio's native listing gives it ("llm",
     /// "vlm", "embeddings"), by id. nil for servers that don't say.
     private(set) var openAIModelTypes: [String: String]?
@@ -448,6 +459,14 @@ final class AIServiceManager {
         currentBackend = service.backend
         statusMessage = "Connected to \(service.backendName)"
         isCheckingAvailability = false
+    }
+
+    /// What to say when something is asked and nothing is connected: what's in
+    /// the way, where that's known.
+    var notConnectedMessage: String {
+        statusMessage.contains(" is running, but ") || statusMessage.contains(" is still loading ")
+            ? statusMessage + (statusMessage.hasSuffix(".") ? "" : ".")
+            : "No AI backend is connected. Start Ollama or another local server, then try again."
     }
 
     // MARK: - In-flight Tracking
@@ -1033,6 +1052,7 @@ final class AIServiceManager {
         }
         serverNeedingToken = nil
         serverStillLoading = nil
+        serverHasNoChatModel = false
         // Made again from the address and token in Settings when next needed.
         // Agents pinned to this server kept using the old ones after a change
         // made while another backend was active.
@@ -1373,6 +1393,11 @@ final class AIServiceManager {
             // Moving back to the preferred backend once it appears is handled
             // above, before the probe.
             consecutiveHealthFailures = 0
+            // Up, but with nothing to answer with: one may have come since.
+            if currentBackend == .openAICompatible ? serverHasNoChatModel
+                : currentBackend == .ollama && chatOllamaModels.isEmpty {
+                await refreshModelList()
+            }
             return
         }
 
@@ -1507,7 +1532,15 @@ final class AIServiceManager {
             // that then labelled answers it didn't write. Skip embedding
             // models when falling back. An auto-detected server was also
             // never told the selection at all, and asked for "default".
-            let offered = chatOpenAIModels.isEmpty ? listed.map(\.id) : chatOpenAIModels.map(\.id)
+            // Where the server gives no types, a name that looks like an
+            // embedding model's is only a guess.
+            let offered = chatOpenAIModels.isEmpty && openAIModelTypes == nil ? listed.map(\.id) : chatOpenAIModels.map(\.id)
+            serverHasNoChatModel = offered.isEmpty
+            if currentBackend == .openAICompatible {
+                statusMessage = offered.isEmpty
+                    ? "\(openAIServerName) is running but has no model that can chat — get or load one there"
+                    : "Connected to \(openAIServerName)"
+            }
             if !offered.isEmpty, !offered.contains(selectedOpenAIModel) {
                 var choice = native.flatMap(OpenAICompatibleService.preferredChatModel(from:))
                 if let picked = choice, !offered.contains(picked) { choice = nil }
@@ -1519,6 +1552,7 @@ final class AIServiceManager {
             availableOpenAIModels = []
             openAIModelTypes = nil
             openAIModelWindows = [:]
+            serverHasNoChatModel = false
         }
     }
 }

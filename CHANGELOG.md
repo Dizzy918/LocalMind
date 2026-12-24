@@ -283,6 +283,13 @@ Notable changes to LocalMind. Dates are release dates.
 - Done, warning and delete are green, orange and red again instead of three greys.
 
 ### Fixed
+- LM Studio, or another server, with no model that can chat says so, in the status and in the first-run setup, instead of “Connected” and “You’re ready”; LocalMind notices when one is there
+- The SQLite server from the MCP list starts again: it was run with a newer library than it works with. Ones already installed are put right
+- The menu bar panel and the bubble say what keeps them from answering, such as an API token that’s missing, and the bubble looks for a server as it opens
+- An agent moved to another backend no longer keeps the old one’s model, and tools it’s limited to are listed when their server is off, so they can be taken out
+- Settings → Providers shows the address of the server that’s connected, also when it was found by looking around
+- Words typed in Personal Context and not saved yet are kept when memory is imported
+- Shortcuts: the Ask action offers your agents to pick from, a long answer isn’t cut off after two minutes while it’s still being written, and one file that can’t be read doesn’t keep the rest from being added
 - Stopping a debate round of an agent team, or one that fails, brings back the answers it was about instead of losing them
 - Agent teams and pipelines say when an answer was cut off at the length limit, and why a step came back empty
 - A one-time automation that ran while it was being edited isn’t switched on again

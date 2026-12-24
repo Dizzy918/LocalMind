@@ -348,6 +348,10 @@ struct BubbleView: View {
         // ready for it, not wait for a click.
         .onReceive(NotificationCenter.default.publisher(for: .bubbleDidShow)) { _ in
             inputIsFocused = true
+            // A server started since: not up to ten seconds from now.
+            if aiManager.currentService == nil, !aiManager.isCheckingAvailability {
+                Task { await aiManager.detectAndConnect() }
+            }
         }
         // An answer read here isn't new: no unread dot left in the sidebar.
         .onChange(of: isStreaming) { _, streaming in
@@ -495,7 +499,7 @@ struct BubbleView: View {
         }
         guard aiManager.currentService != nil else {
             // Return did nothing at all, with no sign of why.
-            sendNotice = "No AI backend is connected. Start Ollama or another local server, then try again."
+            sendNotice = aiManager.notConnectedMessage
             return
         }
         sendNotice = nil
