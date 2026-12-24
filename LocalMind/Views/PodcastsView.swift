@@ -280,11 +280,12 @@ private struct PodcastPage: View {
 
     private var voicesTip: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("These are the voices every Mac comes with. Far more natural ones are free: in System Settings → Accessibility, where the voice for reading aloud is chosen, get two marked Premium or Enhanced, then choose Record It Again in the menu above.")
+            Text("These are the voices every Mac comes with. Far more natural ones are free: in System Settings → Accessibility → Read & Speak (Spoken Content before macOS 26), get two marked Premium or Enhanced, then choose Record It Again in the menu above.")
             Button("Open Accessibility Settings") {
                 if let url = URL(string: "x-apple.systempreferences:com.apple.Accessibility-Settings.extension") { NSWorkspace.shared.open(url) }
             }
             .buttonStyle(.link)
+            .foregroundStyle(AppTheme.Colors.accentPrimary)
         }
         .font(AppTheme.Typography.caption)
         .foregroundStyle(AppTheme.Colors.textTertiary)
