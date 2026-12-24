@@ -12,6 +12,7 @@ import os
 /// arrive as normal conversations with the sidebar's unread dot.
 nonisolated struct ScheduledRun: Identifiable, Codable, Sendable, Hashable {
     enum Frequency: String, Codable, CaseIterable, Sendable {
+        case once
         case daily
         case weekdays
         case weekly
@@ -19,6 +20,7 @@ nonisolated struct ScheduledRun: Identifiable, Codable, Sendable, Hashable {
 
         var displayName: String {
             switch self {
+            case .once: return "Once"
             case .daily: return "Every day"
             case .weekdays: return "Weekdays"
             case .weekly: return "Weekly"
@@ -45,6 +47,9 @@ nonisolated struct ScheduledRun: Identifiable, Codable, Sendable, Hashable {
     /// Day of the month a `.monthly` run fires, 1 to 31. A month without it
     /// fires on its last day, so 31 means the last day of every month.
     var dayOfMonth: Int?
+    /// The day a `.once` run fires. After that it's switched off, and stays
+    /// in the list until it's deleted or given another day.
+    var onDate: Date?
     var enabled: Bool
     var lastRunDate: Date?
     /// When the run was created, switched on or rescheduled. A slot earlier
@@ -79,6 +84,7 @@ nonisolated struct ScheduledRun: Identifiable, Codable, Sendable, Hashable {
         weekday: Int? = nil,
         weekdays: [Int]? = nil,
         dayOfMonth: Int? = nil,
+        onDate: Date? = nil,
         enabled: Bool = true,
         lastRunDate: Date? = nil,
         armedAt: Date? = nil,
@@ -94,6 +100,7 @@ nonisolated struct ScheduledRun: Identifiable, Codable, Sendable, Hashable {
         self.weekday = weekday
         self.weekdays = weekdays
         self.dayOfMonth = dayOfMonth
+        self.onDate = onDate
         self.enabled = enabled
         self.lastRunDate = lastRunDate
         self.armedAt = armedAt
@@ -152,6 +159,20 @@ nonisolated struct ScheduledRun: Identifiable, Codable, Sendable, Hashable {
         hour != other.hour || minute != other.minute
             || frequency != other.frequency || weeklyDays != other.weeklyDays
             || monthlyDay != other.monthlyDay
+            || (frequency == .once && onDate != other.onDate)
+    }
+
+    /// When a `.once` run fires; nil for the others.
+    func onlySlot(calendar: Calendar) -> Date? {
+        guard frequency == .once, let onDate else { return nil }
+        return calendar.date(bySettingHour: hour, minute: minute, second: 0, of: onDate)
+    }
+
+    /// Whether it has fired and never will again, so there's nothing to
+    /// switch on.
+    var isOver: Bool {
+        guard frequency == .once, !enabled else { return false }
+        return onlySlot(calendar: .current).map { $0 <= Date() } ?? true
     }
 
     /// The days a `.weekly` run fires on, Monday when none was ever chosen.
@@ -174,6 +195,9 @@ nonisolated struct ScheduledRun: Identifiable, Codable, Sendable, Hashable {
         switch frequency {
         case .daily, .weekdays:
             return frequency.displayName
+        case .once:
+            guard let onDate else { return frequency.displayName }
+            return "\(frequency.displayName) (\(onDate.formatted(Date.FormatStyle(calendar: calendar).weekday(.abbreviated).day().month(.abbreviated))))"
         case .weekly:
             let days = weeklyDays
             let symbols = days.count == 1 ? calendar.standaloneWeekdaySymbols : calendar.shortStandaloneWeekdaySymbols
@@ -294,7 +318,7 @@ final class ScheduleService {
 
     /// The slot that has passed without the run firing, if there is one.
     /// Today's on a day the run fires. On another day, the last one of a
-    /// weekly or monthly run: with the Mac closed that Monday, the week's
+    /// weekly or monthly run, or the only one there was: with the Mac closed that Monday, the week's
     /// review was skipped altogether. Yesterday's daily run isn't made up
     /// for, as the next is hours away.
     nonisolated private static func owedSlot(_ run: ScheduledRun, now: Date, calendar: Calendar) -> Date? {
@@ -308,7 +332,7 @@ final class ScheduleService {
         if fires(run, on: now, calendar: calendar) { return owed(on: now) }
         // Without a date it was set up or last ran, there's no telling
         // whether an earlier day's slot was ever its to fill.
-        guard run.frequency == .weekly || run.frequency == .monthly,
+        guard [.once, .weekly, .monthly].contains(run.frequency),
               run.armedAt != nil || run.lastRunDate != nil else { return nil }
         let today = calendar.startOfDay(for: now)
         for offset in 1...31 {
@@ -335,6 +359,7 @@ final class ScheduleService {
     nonisolated static func fires(_ run: ScheduledRun, on date: Date, calendar: Calendar) -> Bool {
         let weekday = calendar.component(.weekday, from: date)
         switch run.frequency {
+        case .once: return run.onDate.map { calendar.isDate(date, inSameDayAs: $0) } ?? false
         case .daily: return true
         case .weekdays: return weekday != 1 && weekday != 7 // not Sunday / Saturday
         case .weekly: return run.weeklyDays.contains(weekday)
@@ -350,6 +375,8 @@ final class ScheduleService {
     nonisolated static func nextRun(_ run: ScheduledRun, after now: Date, calendar: Calendar) -> Date? {
         guard run.enabled else { return nil }
         if let owed = owedSlot(run, now: now, calendar: calendar) { return owed }
+        // Which may be further off than the others are looked for.
+        if run.frequency == .once { return run.onlySlot(calendar: calendar).flatMap { $0 > now ? $0 : nil } }
         let today = calendar.startOfDay(for: now)
         for offset in 0...62 {
             guard let day = calendar.date(byAdding: .day, value: offset, to: today),
@@ -417,6 +444,7 @@ final class ScheduleService {
     private func fire(_ run: ScheduledRun, at date: Date) {
         var updated = run
         updated.lastRunDate = date
+        if run.frequency == .once { updated.enabled = false }
         save(updated, now: date)
         deliver(run, at: date)
     }

@@ -234,6 +234,34 @@ final class PipelinePersistenceTests: XCTestCase {
         XCTAssertLessThanOrEqual(long.count, 2_000)
     }
 
+    func testARunForOneDayFiresOnce() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        func at(_ day: Int, _ hour: Int) -> Date {
+            calendar.date(from: DateComponents(year: 2027, month: 3, day: day, hour: hour))!
+        }
+        var run = ScheduledRun(name: "Call", prompt: "Hi", hour: 9, frequency: .once, onDate: at(20, 0), armedAt: at(1, 12))
+        XCTAssertFalse(ScheduleService.isDue(run, now: at(19, 23), calendar: calendar))
+        XCTAssertEqual(ScheduleService.nextRun(run, after: at(1, 13), calendar: calendar), at(20, 9))
+        XCTAssertFalse(ScheduleService.isDue(run, now: at(20, 8), calendar: calendar))
+        XCTAssertTrue(ScheduleService.isDue(run, now: at(20, 9), calendar: calendar))
+        XCTAssertTrue(ScheduleService.isDue(run, now: at(22, 7), calendar: calendar), "the Mac was off that day")
+
+        run.lastRunDate = at(20, 9)
+        XCTAssertFalse(ScheduleService.isDue(run, now: at(20, 10), calendar: calendar))
+        XCTAssertFalse(ScheduleService.isDue(run, now: at(21, 10), calendar: calendar))
+        XCTAssertNil(ScheduleService.nextRun(run, after: at(20, 10), calendar: calendar))
+
+        // A day far off, and one that had passed when it was made.
+        run = ScheduledRun(name: "Later", prompt: "Hi", hour: 9, frequency: .once, onDate: at(20, 0), armedAt: at(20, 12))
+        XCTAssertFalse(ScheduleService.isDue(run, now: at(20, 13), calendar: calendar))
+        run.onDate = calendar.date(byAdding: .day, value: 200, to: at(20, 0))
+        XCTAssertEqual(ScheduleService.nextRun(run, after: at(20, 13), calendar: calendar),
+                       calendar.date(byAdding: .day, value: 200, to: at(20, 9)))
+        XCTAssertEqual(try JSONDecoder().decode(ScheduledRun.self, from: JSONEncoder().encode(run)), run)
+        XCTAssertTrue(ScheduledRun(name: "", prompt: "", frequency: .once, onDate: at(20, 12), enabled: false).frequencyDescription(calendar: calendar).contains("20"))
+    }
+
     func testAChatsQuestionBecomesAnAutomation() throws {
         let project = UUID(), agent = UUID()
         var chat = Conversation(title: "News", messages: [], projectID: project)

@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- An automation can run just once, on the day you pick.
 - **Run on a Schedule…** in the menu of a message of yours makes an automation that asks it again, in the same project and with the same agent.
 - “Remember that I'm vegetarian” in a chat gets a **Remember in Every Chat** button, which adds it to your Personal Context; Forget takes it out again. Any message of yours can be remembered from its menu.
 - Downloading a model says so when the disk hasn't room for it, rather than failing gigabytes later. The first-run guide can cancel a download, and turn on the floating bubble's shortcut.

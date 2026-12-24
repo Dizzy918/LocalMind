@@ -33,7 +33,7 @@ struct AutomationsSettingsView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Automations")
                         .font(AppTheme.Typography.title2)
-                    Text("Prompts that run on a schedule while LocalMind is open (it lives in your menu bar, so that's most of the time). Results arrive as unread conversations.")
+                    Text("Prompts that run once or on a schedule while LocalMind is open (it lives in your menu bar, so that's most of the time). Results arrive as unread conversations.")
                         .font(AppTheme.Typography.captionSecondary)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -170,6 +170,8 @@ struct AutomationsSettingsView: View {
             .toggleStyle(.switch)
             .controlSize(.mini)
             .accessibilityLabel("Run \(run.name) on schedule")
+            .disabled(run.isOver)
+            .help(run.isOver ? "It ran once and is done. Edit it to run on another day." : "")
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(run.name)
@@ -257,6 +259,7 @@ struct ScheduledRunEditorView: View {
     @State private var frequency: ScheduledRun.Frequency
     @State private var weekdays: Set<Int>
     @State private var dayOfMonth: Int
+    @State private var onDate: Date
     @State private var archivesRead: Bool
     @State private var readsPages: Bool
 
@@ -290,6 +293,7 @@ struct ScheduledRunEditorView: View {
         _frequency = State(initialValue: run?.frequency ?? .daily)
         _weekdays = State(initialValue: run?.weeklyDays ?? [2]) // Monday
         _dayOfMonth = State(initialValue: run?.monthlyDay ?? 1)
+        _onDate = State(initialValue: run?.onDate ?? Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date())
         // One already naming pages wasn't made to read them.
         _readsPages = State(initialValue: run?.readsPages ?? PageAddresses.find(in: run?.prompt ?? "").isEmpty)
         _archivesRead = State(initialValue: run.map { $0.archivesRead == true } ?? true)
@@ -365,6 +369,15 @@ struct ScheduledRunEditorView: View {
                 }
                 .pickerStyle(.segmented)
 
+                if frequency == .once {
+                    DatePicker("On", selection: $onDate, displayedComponents: .date)
+                    if hasPassed {
+                        Text("That time has passed. Pick a later one.")
+                            .font(AppTheme.Typography.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
                 if frequency == .weekly {
                     LabeledContent("On") {
                         HStack(spacing: 4) {
@@ -389,20 +402,31 @@ struct ScheduledRunEditorView: View {
                     }
                 }
 
-                Toggle("Archive the last answer, once read, when a new one arrives", isOn: $archivesRead)
-                    .help("Only if you\u{2019}ve read it, and haven\u{2019}t replied, pinned it or put it in a project")
+                if frequency != .once {
+                    Toggle("Archive the last answer, once read, when a new one arrives", isOn: $archivesRead)
+                        .help("Only if you\u{2019}ve read it, and haven\u{2019}t replied, pinned it or put it in a project")
+                }
             }
 
             HStack {
                 Button("Cancel", action: onCancel)
                     .keyboardShortcut(.cancelAction)
                 Spacer()
-                SaveButton(isDisabled: prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) { save() }
+                SaveButton(isDisabled: prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || needsLaterTime) { save() }
             }
         }
         .padding(AppTheme.Spacing.xl)
         .frame(width: 480)
     }
+
+    private var hasPassed: Bool {
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: time)
+        let slot = Calendar.current.date(bySettingHour: parts.hour ?? 9, minute: parts.minute ?? 0, second: 0, of: onDate)
+        return frequency == .once && (slot ?? onDate) <= Date()
+    }
+
+    /// One that has run can still have its prompt or name changed.
+    private var needsLaterTime: Bool { hasPassed && existing?.isOver != true }
 
     private var projectAgent: Agent? {
         dataStore.agent(withID: dataStore.project(withID: projectID)?.agentID)
@@ -447,6 +471,9 @@ struct ScheduledRunEditorView: View {
         run.weekday = frequency == .weekly ? weekdays.min() : nil
         run.weekdays = frequency == .weekly && weekdays.count > 1 ? weekdays.sorted() : nil
         run.dayOfMonth = frequency == .monthly ? dayOfMonth : nil
+        run.onDate = frequency == .once ? Calendar.current.startOfDay(for: onDate) : nil
+        // Given another time, one that's done is on again.
+        if existing?.isOver == true, !hasPassed { run.enabled = true }
         run.archivesRead = archivesRead
         run.readsPages = PageAddresses.find(in: trimmedPrompt).isEmpty ? nil : readsPages
         onSave(run)

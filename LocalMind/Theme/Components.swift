@@ -316,7 +316,7 @@ struct MessageBubble: View {
                 if let onQuote {
                     MessageActionButton(icon: "text.quote", label: "Quote", action: onQuote)
                 }
-                MessageMoreMenu { questionItems }
+                MessageMoreMenu(help: "Remember it, or ask it on a schedule") { questionItems }
             } else {
                 MessageMoreMenu { moreItems }
             }
@@ -1183,6 +1183,7 @@ private struct MessageActionLabel: View {
 
 /// The last button under an answer, with the rest of what can be done.
 struct MessageMoreMenu<Items: View>: View {
+    var help = "Save, quote, regenerate differently, and more"
     @ViewBuilder let items: Items
     @State private var isHovered = false
 
@@ -1196,7 +1197,7 @@ struct MessageMoreMenu<Items: View>: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Save, quote, regenerate differently, and more")
+        .help(help)
         .accessibilityLabel("More")
         .onHover { h in withAnimation(AppTheme.Animations.quick) { isHovered = h } }
     }
