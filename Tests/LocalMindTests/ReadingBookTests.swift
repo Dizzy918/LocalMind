@@ -99,6 +99,16 @@ final class ReadingBookTests: XCTestCase {
         XCTAssertLessThan(found.count, 6_200)
     }
 
+    func testASavedPageHasItsChapters() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("Page-\(UUID().uuidString).html")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let page = "<html><head><title>Trip</title></head><body><h2>Day 1</h2><p>\(filler)</p><h2>Day 2</h2><p>\(filler)</p></body></html>"
+        try Data(page.utf8).write(to: file)
+        let read = try XCTUnwrap(DocumentImporter.bookText(from: file))
+        XCTAssertEqual(read.title, "Trip")
+        XCTAssertEqual(titles(read.text), ["Day 1", "Day 2"])
+    }
+
     func testProgress() {
         var book = ReadingBook(title: "Garden", length: 1000, words: 23_000)
         XCTAssertEqual(book.minutesLeft, 100)

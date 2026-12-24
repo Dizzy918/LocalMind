@@ -1044,7 +1044,17 @@ nonisolated enum DocumentImporter {
     /// headings marked for `BookText`. An EPUB's go with the rest of its tags
     /// otherwise, and it had no chapters.
     static func bookText(from url: URL) -> (title: String?, author: String?, text: String)? {
-        guard url.pathExtension.lowercased() == "epub",
+        let ext = url.pathExtension.lowercased()
+        // A page saved from a browser, and a Kindle book, know theirs too.
+        if ["html", "htm", "xhtml"].contains(ext), let data = try? Data(contentsOf: url) {
+            let page = WebPageImporter.pageText(html: WebPageImporter.decodedText(data, declaredEncoding: nil), marksHeadings: true)
+            return page.text.map { (page.title, nil, $0) }
+        }
+        if ["mobi", "azw", "azw3"].contains(ext), let page = (try? Data(contentsOf: url)).flatMap(KindleText.page) {
+            let body = page.replacingOccurrences(of: #"(?is)<(head|style)\b[^>]*>.*?</\1\s*>"#, with: " ", options: .regularExpression)
+            return WebPageImporter.readableText(ofBody: BookText.markingHeadings(body)).map { (nil, nil, $0) }
+        }
+        guard ext == "epub",
               let entries = unzippedEntries(of: url, matching: { path in
                   [".xhtml", ".html", ".htm", ".opf", ".xml"].contains { path.hasSuffix($0) }
               }) else {
