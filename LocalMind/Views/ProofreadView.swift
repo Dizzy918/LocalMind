@@ -77,7 +77,7 @@ struct ProofreadView: View {
                 desk.mode = .correct
                 desk.check(with: aiManager)
             }
-            .buttonStyle(.link)
+            .buttonStyle(.link).foregroundStyle(AppTheme.Colors.accentPrimary)
         }
         .font(.system(size: 16))
         .padding(.leading, 23)
@@ -89,7 +89,7 @@ struct ProofreadView: View {
             if let reading = desk.reading {
                 ProgressView().controlSize(.small)
                 Text("Reading \(reading)…").lineLimit(1)
-                Button("Stop") { desk.stopReading() }.buttonStyle(.link)
+                Button("Stop") { desk.stopReading() }.buttonStyle(.link).foregroundStyle(AppTheme.Colors.accentPrimary)
             } else {
                 Button("Open a File…", systemImage: "doc", action: openFile).buttonStyle(.roomy)
                 // Not over a whole book again with every key.
@@ -266,7 +266,7 @@ private struct ProofreadCard: View {
                 Button("Apply", action: apply).disabled(!canApply)
                 Button("Dismiss", action: dismiss)
                 Spacer()
-                if reason == nil { Button("Why?", action: explain).buttonStyle(.link) }
+                if reason == nil { Button("Why?", action: explain).buttonStyle(.link).foregroundStyle(AppTheme.Colors.accentPrimary) }
             }
             .controlSize(.small)
         }
