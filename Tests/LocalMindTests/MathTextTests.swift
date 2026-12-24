@@ -165,4 +165,19 @@ final class MathTextTests: XCTestCase {
             XCTAssertEqual(MathText.plain(in: price), price)
         }
     }
+
+    func testDollarsInBracketsAreNotAFormula() {
+        for text in ["| Year | Q1 ($) | Q2 ($) |", "Tax ($) = A ($) * B ($)", "$5 [x], $6 [y], $[0-9]$ $(pwd) $(ls, a)$b"] {
+            XCTAssertEqual(MathText.plain(in: text), text)
+        }
+        guard case .table(let table)? = MessageMarkdownView.parse("| Year | Q1 ($) | Q2 ($) |\n|---|---|---|\n| 2024 | 1 | 2 |").first else {
+            return XCTFail("not a table")
+        }
+        XCTAssertEqual(table.header, ["Year", "Q1 ($)", "Q2 ($)"])
+    }
+
+    func testIntervals() {
+        XCTAssertEqual(MathText.plain(in: "On $[0, 1)$, $(a,b]$, $[-1, 1]$, $(x, y)$ and $(a+b)(c)$."),
+                       "On [0, 1), (a,b], [-1, 1], (x, y) and (a+b)(c).")
+    }
 }
