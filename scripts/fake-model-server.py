@@ -281,6 +281,8 @@ class Handler(BaseHTTPRequestHandler):
         reply = REPLY
         if last.get("content") == "Make me a page":
             reply = PAGE_REPLY
+        if "flashcards" in str(last.get("content")) and "Q: the question" in str(last.get("content")):
+            reply = "1. **Q:** What do bees make?\n**A:** Honey\n\n2. **Q:** Who leads a hive?\n**A:** The queen\n\n3. **Q:** What is wax used for?\n**A:** Building the comb"
         if last.get("content") == "Show me the figures":
             reply = TABLE_REPLY
         if last.get("content") in ("Draw me a diagram", "Draw me a slow diagram"):

@@ -40,6 +40,7 @@ final class DataStore {
     private(set) var promptSnippets: [PromptSnippet] = []
     private(set) var projects: [Project] = []
     private(set) var pipelines: [AgentPipeline] = []
+    private(set) var studyDecks: [StudyDeck] = []
     /// New chats typed in and never sent, the latest last; see `noteUnsent`.
     private(set) var unsentChats: [Conversation] = []
     /// The chats each window has open: on screen, or in a tab.
@@ -160,6 +161,7 @@ final class DataStore {
             MainActor.assumeIsolated {
                 self?.deleteFocusSessions(ownedBy: id)
                 self?.deleteProjects(ownedBy: id)
+                self?.deleteDecks(ownedBy: id)
                 self?.deleteUnsentChats(ownedBy: id)
             }
         }
@@ -181,7 +183,7 @@ final class DataStore {
     // MARK: - Directory Management
 
     private func ensureDirectories() {
-        let dirs = ["conversations", "focus_sessions", "custom_tools", "agents", "prompt_snippets", "projects", "pipelines"]
+        let dirs = ["conversations", "focus_sessions", "custom_tools", "agents", "prompt_snippets", "projects", "pipelines", "study_decks"]
         for dir in dirs {
             let path = baseDirectory.appendingPathComponent(dir, isDirectory: true)
             try? fileManager.createDirectory(at: path, withIntermediateDirectories: true)
@@ -1086,6 +1088,8 @@ final class DataStore {
         projects.sort { $0.createdAt < $1.createdAt }
         pipelines = loadItems(from: "pipelines")
         pipelines.sort { $0.createdAt < $1.createdAt }
+        studyDecks = loadItems(from: "study_decks")
+        studyDecks.sort { $0.createdAt > $1.createdAt }
         unsentChats = savedUnsentChats()
         forgetOrphanedDrafts()
     }
@@ -1377,6 +1381,37 @@ final class DataStore {
             freed.projectID = nil
             saveConversation(freed)
         }
+    }
+
+    // MARK: - Study decks
+
+    var decksForActiveProfile: [StudyDeck] {
+        let profile = activeProfileID()
+        return studyDecks.filter { $0.profileID == profile }
+    }
+
+    func saveDeck(_ deck: StudyDeck) {
+        var deck = deck
+        if let index = studyDecks.firstIndex(where: { $0.id == deck.id }) {
+            studyDecks[index] = deck
+        } else {
+            deck.profileID = activeProfileID()
+            studyDecks.insert(deck, at: 0)
+        }
+        if let data = try? JSONEncoder().encode(deck) { writeOrLog(data, to: deckURL(for: deck.id)) }
+    }
+
+    func deleteDeck(_ deck: StudyDeck) {
+        studyDecks.removeAll { $0.id == deck.id }
+        try? fileManager.removeItem(at: deckURL(for: deck.id))
+    }
+
+    func deleteDecks(ownedBy profileID: UUID) {
+        for deck in studyDecks where deck.profileID == profileID { deleteDeck(deck) }
+    }
+
+    private func deckURL(for id: UUID) -> URL {
+        baseDirectory.appendingPathComponent("study_decks").appendingPathComponent("\(id.uuidString).json")
     }
 
     func deleteProjects(ownedBy profileID: UUID) {

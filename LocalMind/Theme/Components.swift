@@ -349,6 +349,14 @@ struct MessageBubble: View {
                 Label("Edit Beside the Chat", systemImage: "rectangle.righthalf.inset.filled")
             }
         }
+        if let makeFlashcards, !isStreaming, !message.isFailureNotice {
+            Button {
+                let text = ConversationExport.visibleText(of: message)
+                makeFlashcards(ConversationExport.title(ofAnswer: text), text)
+            } label: {
+                Label("Make Flashcards", systemImage: "rectangle.on.rectangle.angled")
+            }
+        }
 
         if let onRegenerate, !message.isFailureNotice {
             RegenerateAsMenu(models: otherModels.filter { $0 != message.modelUsed }, regenerate: onRegenerate)
@@ -398,6 +406,7 @@ struct MessageBubble: View {
     @State private var showDeleteConfirmation = false
     @Environment(\.toggleBookmark) private var toggleBookmark
     @Environment(\.openAsPage) private var openAsPage
+    @Environment(\.makeFlashcards) private var makeFlashcards
     @Environment(\.messageTextSize) private var textSize
     @Environment(\.accessibilityVoiceOverEnabled) private var usesVoiceOver
     @Environment(\.accessibilitySwitchControlEnabled) private var usesSwitchControl

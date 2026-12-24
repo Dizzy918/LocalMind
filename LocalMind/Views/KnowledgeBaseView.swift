@@ -702,6 +702,15 @@ struct KnowledgeBaseView: View {
     @ViewBuilder
     private func actions(for document: KnowledgeDocument) -> some View {
         Button("Show Text") { show(document) }
+        if let dataStore, let aiManager { Button("Make Flashcards") {
+            StudyMaker.shared.make(document.name, from: store.text(of: document), dataStore: dataStore, aiManager: aiManager)
+            onClose()
+            // Once this sheet is gone: a window shows one at a time.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                NotificationCenter.default.post(name: .showStudy, object: nil)
+            }
+        }
+        .disabled(StudyMaker.shared.making != nil) }
         collectionMenu(for: [document])
         #if os(macOS)
         if let address = document.webAddress, let url = URL(string: address) {

@@ -645,6 +645,39 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertTrue(page.waitForNonExistence(timeout: 5))
     }
 
+    /// Cards about a topic, gone through once, and a quiz of them.
+    @MainActor
+    func testFlashcardsAreMadeAndStudied() throws {
+        let app = launchApp(settings: ["-preferredBackend", "OpenAI Compatible", "-openAIServerURL", "http://localhost:1234"])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        Thread.sleep(forTimeInterval: 4)
+        app.typeKey("y", modifierFlags: [.command, .shift])
+        let topic = app.sheets.textFields.firstMatch
+        XCTAssertTrue(topic.waitForExistence(timeout: 5), "⇧⌘Y should open Study")
+        topic.click()
+        topic.typeText("Bees\n")
+
+        let study = app.sheets.buttons["Study 3 Cards"].firstMatch
+        XCTAssertTrue(study.waitForExistence(timeout: 20), "the deck should open once it's made")
+        study.click()
+        for _ in 1...3 {
+            let show = app.sheets.buttons["Show Answer"].firstMatch
+            XCTAssertTrue(show.waitForExistence(timeout: 5))
+            show.click()
+            app.sheets.buttons["Knew It"].firstMatch.click()
+        }
+        let back = app.sheets.buttons["Back to the Deck"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "three cards known should be the end of it")
+        back.click()
+        app.sheets.buttons["Take a Quiz"].firstMatch.click()
+        XCTAssertTrue(app.sheets.staticTexts["Question 1 of 3"].waitForExistence(timeout: 5))
+        app.sheets.buttons["Honey"].firstMatch.click()
+        XCTAssertTrue(app.sheets.buttons["Next"].firstMatch.isEnabled)
+        app.sheets.buttons["Done"].firstMatch.click()
+    }
+
     /// A web page added to the documents, and the text that was read in it.
     @MainActor
     func testADocumentsTextCanBeRead() throws {

@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Study (⇧⌘Y): flashcards and quizzes the model makes from a topic, an answer or a document. A card you know comes back after a day, three, a week and so on; one you don't comes right back.
 - Work on a text beside the chat: More → Edit Beside the Chat puts an answer on a page of its own, to edit by hand or have changed, all of it or the part you select, with Undo for each change. The page is saved with the chat, and ⌘K opens an empty one.
 - Bookmark an answer with the button under it, and find it again in File → Bookmarks (⇧⌘B), which opens its chat at that answer.
 - Up to three follow-up questions under a new answer; a click asks one. Settings → Chat turns them off.
