@@ -88,7 +88,7 @@ final class MeetingRecorder {
     @ObservationIgnored private var activity: (any NSObjectProtocol)?
 
     // Swapped out by tests.
-    @ObservationIgnored var folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    @ObservationIgnored var folder = AppFolder.support
         .appendingPathComponent("LocalMind/Recordings", isDirectory: true)
     @ObservationIgnored var makeRecorder: (URL) throws -> any SoundRecorder = { try MicrophoneRecorder(to: $0) }
     @ObservationIgnored var askForMicrophone: () async -> Bool = { await AVCaptureDevice.requestAccess(for: .audio) }

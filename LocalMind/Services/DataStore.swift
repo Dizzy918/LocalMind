@@ -122,7 +122,7 @@ final class DataStore {
 
     init() {
         defaults = .standard
-        let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        let appSupport = AppFolder.support
         let oldBaseDirectory = appSupport.appendingPathComponent("LocalAIHelper", isDirectory: true)
         baseDirectory = appSupport.appendingPathComponent("LocalMind", isDirectory: true)
 
@@ -1109,7 +1109,8 @@ final class DataStore {
         mindMaps.sort { $0.createdAt > $1.createdAt }
         notes = loadItems(from: "notes")
         unsentChats = savedUnsentChats()
-        forgetOrphanedDrafts()
+        // The settings a test host has are the real ones, its chats aren't.
+        if !AppFolder.isUnderTest || defaults !== UserDefaults.standard { forgetOrphanedDrafts() }
     }
 
     private func loadConversations() -> [Conversation] {

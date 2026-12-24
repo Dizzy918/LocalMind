@@ -1654,8 +1654,7 @@ final class KnowledgeBaseStore {
     private nonisolated static let fileName = "knowledge-base.json"
 
     private nonisolated static var defaultDirectory: URL {
-        FileManager.default
-            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        AppFolder.support
             .appendingPathComponent("LocalMind", isDirectory: true)
     }
 

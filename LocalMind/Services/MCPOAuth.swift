@@ -353,7 +353,7 @@ nonisolated enum MCPOAuthRequests {
 
 /// Minimal Keychain wrapper for OAuth tokens, keyed by server name.
 nonisolated enum MCPTokenStore {
-    private static let service = "com.localmind.app.mcp-oauth"
+    private static let service = AppFolder.keychain("com.localmind.app.mcp-oauth")
 
     static func save(_ token: MCPOAuthToken, for server: String) {
         guard let data = try? JSONEncoder().encode(token) else { return }

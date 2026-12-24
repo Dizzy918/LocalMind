@@ -85,8 +85,7 @@ final class ChatMemoryStore {
         if let fileURLOverride {
             fileURL = fileURLOverride
         } else {
-            let dir = FileManager.default
-                .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            let dir = AppFolder.support
                 .appendingPathComponent("LocalMind", isDirectory: true)
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             fileURL = dir.appendingPathComponent("chat_memory.json")

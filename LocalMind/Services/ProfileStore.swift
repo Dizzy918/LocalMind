@@ -36,7 +36,7 @@ final class ProfileStore {
     /// profiles.
     init(directoryOverride: URL? = nil, defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        let appSupport = AppFolder.support
         baseDirectory = directoryOverride ?? appSupport
             .appendingPathComponent("LocalMind", isDirectory: true)
             .appendingPathComponent("profiles", isDirectory: true)
@@ -214,8 +214,7 @@ final class ProfileStore {
         let key = "activeProfileID"
         guard let raw = UserDefaults.standard.string(forKey: key),
               let uuid = UUID(uuidString: raw) else { return "" }
-        let appSupport = FileManager.default
-            .urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        let appSupport = AppFolder.support
         let url = appSupport
             .appendingPathComponent("LocalMind/profiles/\(uuid.uuidString).json")
         guard let data = try? Data(contentsOf: url) else { return "" }
