@@ -8,9 +8,8 @@ final class FollowUps {
     fileprivate(set) var known: [UUID: [String]] = [:]
 }
 
-/// Thinks of the questions once an answer has come in. Apart from the row that
-/// shows them: that one is in the lazy list, and as it filled it moved out of
-/// sight and back, starting over each time, until the window froze.
+/// Thinks of the questions once an answer has come in. Not where they're
+/// shown: that's in the lazy list, which can drop it and start it over.
 struct FollowUpThinker: View {
     let conversation: Conversation
     let aiManager: AIServiceManager
@@ -45,6 +44,21 @@ struct FollowUpThinker: View {
         ), !Task.isCancelled else { return }
         let found = FollowUpQuestions.read(reply, after: asked)
         FollowUps.shared.known[answer.id] = found
+    }
+}
+
+/// Puts the questions in the answer's own row of the list. As a row of their
+/// own, a short one after a tall one, the list guessed the tall one's height
+/// again each time it scrolled out for them, back and forth, and froze.
+struct FollowUpsBelow: ViewModifier {
+    let questions: [String]
+    let ask: (String) -> Void
+
+    func body(content: Content) -> some View {
+        VStack(spacing: AppTheme.Spacing.md) {
+            content
+            if !questions.isEmpty { FollowUpRow(questions: questions, ask: ask) }
+        }
     }
 }
 

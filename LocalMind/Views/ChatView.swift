@@ -1156,6 +1156,7 @@ struct ChatView: View {
                                     .padding(-6)
                             }
                         }
+                        .modifier(FollowUpsBelow(questions: followUps(under: message), ask: askFollowUp))
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                     }
 
@@ -1170,9 +1171,6 @@ struct ChatView: View {
                         .id(StreamingAnswerView.scrollID)
                     } else if isUnanswered {
                         AnswerNowRow(action: answerLastQuestion)
-                    } else if suggestsFollowUps, let answer = conversation.messages.last,
-                              let questions = FollowUps.shared.known[answer.id], !questions.isEmpty {
-                        FollowUpRow(questions: questions, ask: askFollowUp)
                     }
                 }
                 .environment(\.toggleBookmark, toggleBookmark)
@@ -1831,6 +1829,11 @@ struct ChatView: View {
         page.replace(with: text)
         change { $0.page = page }
         OpenPages.shared.chats.insert(conversation.id)
+    }
+
+    private func followUps(under message: ChatMessage) -> [String] {
+        guard suggestsFollowUps, !isStreaming, message.id == conversation.messages.last?.id else { return [] }
+        return FollowUps.shared.known[message.id] ?? []
     }
 
     private func askFollowUp(_ question: String) {
