@@ -2489,11 +2489,6 @@ final class KnowledgeBaseStore {
             guard Self.isFile(file, inFolder: folder.path) else { return nil }
             return path + "/" + file.dropFirst(folder.path.count).drop { $0 == "/" }
         }
-        for index in documents.indices where documents[index].collection == collection {
-            guard documents[index].sourcePath == nil, let file = documents[index].addedFrom.flatMap(listed) else { continue }
-            documents[index].sourcePath = file
-            documents[index].addedFrom = nil
-        }
         for (file, modified) in unread {
             if let file = listed(file) { unreadableFiles[file] = modified }
         }
@@ -2594,6 +2589,30 @@ final class KnowledgeBaseStore {
         document.fileModifiedAt.map { isChanged(fileModified, since: $0) } ?? (fileModified > document.addedAt)
     }
 
+    /// Files of a watched folder that were added by hand before are the
+    /// folder's from now on: its sync added each a second time. Only those it
+    /// lists, since the rest it would take for deleted: a recording or a zip
+    /// is read when it's picked itself, not when it's in a folder.
+    private func adoptFiles(ofFolder folder: String, livePaths: Set<String>) {
+        let collection = collection(ofFolder: folder)
+        let names = Set(livePaths.map { ($0 as NSString).lastPathComponent })
+        var taken = Set(documents.compactMap(\.sourcePath))
+        var changed = false
+        for index in documents.indices {
+            let document = documents[index]
+            guard document.sourcePath == nil, let added = document.addedFrom,
+                  document.collection == nil || document.collection == collection,
+                  names.contains((added as NSString).lastPathComponent) else { continue }
+            let path = livePaths.contains(added) ? added : Self.canonicalPath(added)
+            guard livePaths.contains(path), isSynced(path), taken.insert(path).inserted else { continue }
+            documents[index].sourcePath = path
+            documents[index].addedFrom = nil
+            documents[index].collection = collection
+            changed = true
+        }
+        if changed { save() }
+    }
+
     private func syncPass() async {
         var importedSinceSave = 0
         for folder in watchedFolders {
@@ -2620,6 +2639,8 @@ final class KnowledgeBaseStore {
             }) {
                 save()
             }
+
+            adoptFiles(ofFolder: folder, livePaths: livePaths)
 
             // What was indexed when, looked up by path: searching the
             // documents for each file took a big folder seconds.

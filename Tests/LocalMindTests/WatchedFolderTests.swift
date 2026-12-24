@@ -115,6 +115,37 @@ final class WatchedFolderTests: XCTestCase {
         XCTAssertEqual(store.collections, ["Baking"])
     }
 
+    /// The folder's sync added it a second time.
+    func testAFileAddedByHandIsNotAddedAgainByItsFolder() async throws {
+        try write("bread.txt", "Knead the dough for ten minutes.")
+        try write("rye.txt", "Rye rises slowly.")
+        await store.imports.add([folder.appendingPathComponent("bread.txt")], to: store)
+        let added = try XCTUnwrap(store.documents.first)
+        await store.addWatchedFolder(folder)
+        try await settle()
+        XCTAssertEqual(names, ["bread.txt", "rye.txt"])
+        XCTAssertEqual(store.documents.first { $0.name == "bread.txt" }?.id, added.id)
+        XCTAssertEqual(store.documentCount(inCollection: "Recipes"), 2)
+    }
+
+    /// A folder's listing leaves these out, so its sync took them for deleted.
+    func testAZipAddedByHandStaysWhenItsFolderIsFollowed() async throws {
+        let chats = DataStore(baseDirectoryOverride: root.appendingPathComponent("chats"))
+        let project = Project(name: "Bread")
+        chats.saveProject(project)
+        try write("bread.txt", "Knead the dough for ten minutes.")
+        try write("old.zip", "not a real archive")
+        await store.addDocument(
+            name: "old.zip", text: "Grandmother's rolls need milk.", collection: "Bread",
+            addedFrom: folder.appendingPathComponent("old.zip").path
+        )
+        chats.keep("Bread", forOwner: project.id)
+        await store.imports.add([folder], to: store, for: project, in: chats)
+        try await settle()
+        XCTAssertEqual(store.watchedFolders.count, 1)
+        XCTAssertEqual(names, ["Recipes/bread.txt", "old.zip"])
+    }
+
     /// The next new file went to a new collection of the old name.
     func testNewFilesFollowARenamedCollection() async throws {
         try write("bread.txt", "Knead the dough for ten minutes.")
