@@ -202,6 +202,7 @@ final class WatchedFolderTests: XCTestCase {
         XCTAssertEqual(store.text(of: updated), "Let the sourdough prove overnight.")
         XCTAssertEqual(updated.collection, "Baking")
         XCTAssertEqual(updated.addedAt, added.addedAt)
+        XCTAssertEqual(updated.id, added.id, "an answer's sources still find it")
 
         // Emptied, then gone: what was read stays.
         try write("bread.txt", " ", modified: Date().addingTimeInterval(120))

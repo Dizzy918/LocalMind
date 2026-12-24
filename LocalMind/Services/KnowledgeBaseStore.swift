@@ -1628,6 +1628,9 @@ final class KnowledgeBaseStore {
     /// folder doesn't extract them all over again (OCR included).
     private var unreadableFiles: [String: Date] = [:]
     private var isUpdatingFiles = false
+    /// Documents that got a new version, for a rebuild that may have read the
+    /// one before.
+    @ObservationIgnored private var replacedDocuments: Set<UUID> = []
     @ObservationIgnored private var comingBackObservers: [any NSObjectProtocol] = []
 
     /// Set while a sync is importing: each document's `save()` only marks the
@@ -1747,11 +1750,10 @@ final class KnowledgeBaseStore {
             KeepAwake.shared.jobEnded()
         }
 
-        let documentID = UUID()
         // In the background: splitting up a long book held up the window.
         let (pieces, pages) = await Task.detached(priority: .userInitiated) { Self.passages(of: text) }.value
         var provider: EmbeddingProvider?
-        var produced: [KnowledgeChunk] = []
+        var embedded: [(text: String, vector: [Double])] = []
         // Embedding awaits, and meanwhile a rebuild can switch the store to
         // another model, or a concurrent first import can lock it to one.
         // Vectors from a different model aren't comparable, so a document
@@ -1759,10 +1761,10 @@ final class KnowledgeBaseStore {
         for _ in 0..<2 {
             guard let current = await resolveProvider() else { return 0 }
             provider = current
-            produced = Self.chunks(await current.embedPieces(pieces), pages: pages, of: documentID)
+            embedded = await current.embedPieces(pieces)
             if documents.isEmpty || current.id == embedderID { break }
         }
-        guard let provider, !produced.isEmpty,
+        guard let provider, !embedded.isEmpty,
               documents.isEmpty || provider.id == embedderID else { return 0 }
         // Its folder may have stopped being watched, or the document been
         // deleted, while it was embedded. Adding it now would bring it back.
@@ -1775,6 +1777,7 @@ final class KnowledgeBaseStore {
         // unless a new one was given.
         var effectiveCollection = collection
         var addedAt = Date()
+        var documentID = UUID()
         let existing = if let updating {
             documents.first { $0.id == updating }
         } else {
@@ -1789,10 +1792,16 @@ final class KnowledgeBaseStore {
             effectiveCollection = collection ?? existing.collection
             // Its place in the list is by when it was added.
             if updating != nil { addedAt = existing.addedAt }
+            // It's still the same document to whatever knows it by its id: an
+            // answer's sources, a chat that reads all of it, and "Remove?"
+            // asked while the new version was being read, which did nothing.
+            documentID = existing.id
+            replacedDocuments.insert(documentID)
             chunks.removeAll { $0.documentID == existing.id }
             documents.removeAll { $0.id == existing.id }
         }
 
+        let produced = Self.chunks(embedded, pages: pages, of: documentID)
         // Lock the store to this embedder on the first successful document.
         if documents.isEmpty { embedderID = provider.id }
         documents.append(KnowledgeDocument(
@@ -2116,6 +2125,7 @@ final class KnowledgeBaseStore {
         rebuilding: while !queue.isEmpty {
             for document in queue {
                 visited.insert(document.id)
+                replacedDocuments.remove(document.id)
                 rebuildProgress = (visited.count, max(documents.count, visited.count))
                 guard documents.contains(where: { $0.id == document.id }) else { continue } // deleted meanwhile
                 guard let text = await sourceText(for: document) else {
@@ -2148,7 +2158,7 @@ final class KnowledgeBaseStore {
             // While switching embedders, documents imported mid-rebuild were
             // embedded with the old model and need the new one too. Otherwise
             // they're already current and are kept as they are.
-            queue = switching ? documents.filter { !visited.contains($0.id) } : []
+            queue = switching ? documents.filter { !visited.contains($0.id) || replacedDocuments.contains($0.id) } : []
         }
 
         // Commit against the library as it is now: documents deleted during
@@ -2160,7 +2170,7 @@ final class KnowledgeBaseStore {
         var finalChunks: [KnowledgeChunk] = []
         let existing = Dictionary(grouping: chunks, by: \.documentID)
         for document in documents {
-            if let produced = rebuilt[document.id] {
+            if let produced = rebuilt[document.id], !replacedDocuments.contains(document.id) {
                 var updated = document
                 updated.chunkCount = produced.count
                 finalDocuments.append(updated)
