@@ -1,0 +1,76 @@
+import XCTest
+@testable import LocalMind
+
+final class PresentationTests: XCTestCase {
+    func testAReplyBecomesSlides() {
+        let (title, slides) = SlideWriting.read("""
+        <think>Three slides.</think>
+        Here is your presentation:
+
+        # **Bees**
+        Why they matter
+
+        ## They feed us
+        - A third of our **food** needs them
+        * Apples, almonds, coffee
+        Notes: Start with breakfast.
+        Ask who had coffee.
+
+        ---
+        ## What to do
+        1. Plant flowers
+        2) Skip the sprays
+        **Speaker notes:** End here.
+        """)
+        XCTAssertEqual(title, "Bees")
+        XCTAssertEqual(slides.map(\.title), ["Bees", "They feed us", "What to do"])
+        XCTAssertEqual(slides[0].points, ["Why they matter"])
+        XCTAssertEqual(slides[1].points, ["A third of our food needs them", "Apples, almonds, coffee"])
+        XCTAssertEqual(slides[1].notes, "Start with breakfast. Ask who had coffee.")
+        XCTAssertEqual(slides[2].points, ["Plant flowers", "Skip the sprays"])
+        XCTAssertEqual(slides[2].notes, "End here.")
+    }
+
+    func testNumberedSlidesLoseTheirNumbers() {
+        let slides = SlideWriting.read("**Slide 1: Bees**\n- Small\n\n### Slide 2 – Honey\n- Sweet\n\nSlide 3: The end").slides
+        XCTAssertEqual(slides.map(\.title), ["Bees", "Honey", "The end"])
+        XCTAssertEqual(slides[1].points, ["Sweet"])
+    }
+
+    func testPlainTextIsNotSlides() {
+        XCTAssertTrue(SlideWriting.read("I can't do that.").slides.isEmpty)
+        XCTAssertTrue(SlideWriting.read("").slides.isEmpty)
+    }
+
+    func testMoreTextIsSetSmaller() {
+        let short = Presentation.pointSize(for: ["One", "Two"])
+        let long = Presentation.pointSize(for: Array(repeating: String(repeating: "word ", count: 30), count: 7))
+        XCTAssertEqual(short, 28)
+        XCTAssertLessThan(long, 20)
+        XCTAssertGreaterThanOrEqual(long, 12)
+    }
+
+    func testLayouts() {
+        let deck = Presentation(title: "T", slides: [Slide(title: "T", points: ["Sub"]), Slide(title: "A", points: ["1"]), Slide(title: "Only this")])
+        XCTAssertEqual(deck.layout(at: 0), .opening)
+        XCTAssertEqual(deck.layout(at: 1), .points)
+        XCTAssertEqual(deck.layout(at: 2), .statement)
+        XCTAssertEqual(deck.layout(at: 9), .points)
+    }
+
+    func testThePowerPointHoldsTheWords() throws {
+        let deck = Presentation(title: "R&D <2026>", slides: [
+            Slide(title: "R&D <2026>", points: ["Пчели и мед"]),
+            Slide(title: "Costs", points: ["Rent & heat", "Wages\u{1}"], notes: "Say \"hello\"."),
+            Slide(title: "Only this")
+        ], look: .ocean)
+        let text = String(decoding: PowerPointDocument.data(for: deck), as: UTF8.self)
+        for part in ["ppt/slides/slide3.xml", "R&amp;D &lt;2026&gt;", "Пчели и мед", "Rent &amp; heat", "<a:t>Wages</a:t>", "Say &quot;hello&quot;.", "0B3954"] {
+            XCTAssertTrue(text.contains(part), part)
+        }
+        XCTAssertFalse(text.contains("slide4.xml"))
+        if let path = ProcessInfo.processInfo.environment["PPTX_OUT"] {
+            try PowerPointDocument.data(for: deck).write(to: URL(fileURLWithPath: path))
+        }
+    }
+}

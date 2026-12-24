@@ -722,6 +722,14 @@ struct KnowledgeBaseView: View {
             }
         }
         .disabled(StudyMaker.shared.making != nil) }
+        if let dataStore, let aiManager { Button("Make Slides") {
+            SlideMaker.shared.make(document.name, from: store.text(of: document), dataStore: dataStore, aiManager: aiManager)
+            onClose()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                NotificationCenter.default.post(name: .showSlides, object: nil)
+            }
+        }
+        .disabled(SlideMaker.shared.making != nil) }
         collectionMenu(for: [document])
         #if os(macOS)
         if let address = document.webAddress, let url = URL(string: address) {

@@ -357,6 +357,14 @@ struct MessageBubble: View {
                 Label("Make Flashcards", systemImage: "rectangle.on.rectangle.angled")
             }
         }
+        if let makeSlides, !isStreaming, !message.isFailureNotice {
+            Button {
+                let text = ConversationExport.visibleText(of: message)
+                makeSlides(ConversationExport.title(ofAnswer: text), text)
+            } label: {
+                Label("Make Slides", systemImage: "rectangle.on.rectangle")
+            }
+        }
 
         if let onRegenerate, !message.isFailureNotice {
             RegenerateAsMenu(models: otherModels.filter { $0 != message.modelUsed }, regenerate: onRegenerate)
@@ -407,6 +415,7 @@ struct MessageBubble: View {
     @Environment(\.toggleBookmark) private var toggleBookmark
     @Environment(\.openAsPage) private var openAsPage
     @Environment(\.makeFlashcards) private var makeFlashcards
+    @Environment(\.makeSlides) private var makeSlides
     @Environment(\.messageTextSize) private var textSize
     @Environment(\.accessibilityVoiceOverEnabled) private var usesVoiceOver
     @Environment(\.accessibilitySwitchControlEnabled) private var usesSwitchControl

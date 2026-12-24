@@ -186,6 +186,7 @@ struct CommandPalette: View {
             command("documents", "Your Documents", "books.vertical", "⇧⌘D", words: "knowledge base files library add"),
             command("bookmarks", "Bookmarks", "bookmark", "⇧⌘B", words: "saved answers starred favorites kept"),
             command("study", "Study", "rectangle.on.rectangle.angled", "⇧⌘Y", words: "flashcards quiz learn cards decks exam"),
+            command("slides", "Slides", "rectangle.on.rectangle", "⇧⌘L", words: "presentation powerpoint keynote pptx talk deck"),
             command("search", "Search All Chats", "text.magnifyingglass", "⌥⌘F", words: "find messages history"),
             command("focus", "Focus Timer", "timer", "⇧⌘F", words: "pomodoro concentrate"),
             command("appearance", colorScheme == .dark ? "Switch to Light" : "Switch to Dark",
@@ -286,6 +287,7 @@ struct CommandPalette: View {
         case "documents": post(.showDocuments)
         case "bookmarks": post(.showBookmarks)
         case "study": post(.showStudy)
+        case "slides": post(.showSlides)
         case "record": post(.recordMeeting)
         case "search": post(.searchChats)
         case "focus": openWindow(id: "focus-timer")

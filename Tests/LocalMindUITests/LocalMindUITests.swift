@@ -645,6 +645,31 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertTrue(page.waitForNonExistence(timeout: 5))
     }
 
+    /// A presentation written, changed and shown.
+    @MainActor
+    func testSlidesAreMadeAndShown() throws {
+        let app = launchApp(settings: ["-preferredBackend", "OpenAI Compatible", "-openAIServerURL", "http://localhost:1234"])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        app.typeKey("l", modifierFlags: [.command, .shift])
+        let topic = app.textFields["Slides about…"].firstMatch
+        XCTAssertTrue(topic.waitForExistence(timeout: 10))
+        topic.click()
+        topic.typeText("bees\r")
+        let show = app.buttons["Show"].firstMatch
+        XCTAssertTrue(show.waitForExistence(timeout: 20), "the presentation should open once it's written")
+        show.click()
+        let line = app.staticTexts.matching(NSPredicate(format: "value == 'A third of our food needs them' OR label == 'A third of our food needs them'")).firstMatch
+        let slides = app.windows["Slide Show"].firstMatch
+        XCTAssertTrue(slides.waitForExistence(timeout: 10), "it should fill the screen")
+        app.typeKey(.rightArrow, modifierFlags: [])
+        XCTAssertTrue(line.waitForExistence(timeout: 5), "the arrow should go to the next slide")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(slides.waitForNonExistence(timeout: 5), "Esc should end the show")
+        XCTAssertTrue(show.exists, "and leave the presentation open")
+    }
+
     /// A meeting recorded, written down and written up in a new chat.
     @MainActor
     func testAMeetingIsRecordedAndWrittenUp() throws {

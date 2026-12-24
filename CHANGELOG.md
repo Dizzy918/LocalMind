@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- **Slides** (⇧⌘L): a presentation written from a topic, an answer or a document, in six looks. Change the words on the slide itself, show it on the whole screen (with your notes and the next slide on the Mac when there is a second screen), or save it for PowerPoint, Keynote or as a PDF.
 - **Record a Meeting or Voice Note** (⌥⌘R, File menu or ⌘K) records it, writes down what was said on your Mac, and writes it up in a new chat: the main points, what was decided, and what has to be done. A recording that was cut short by quitting waits to be written up. Needs macOS 26.
 - **Read All of It** under a file too long for the model has it read part by part to the end, with notes on what your question needs, and the answer comes from those. **Summarize All of It** in a document's menu does the same for a whole book.
 - A window button beside the paperclip attaches a picture of any window or screen, picked in macOS's own picker, without Screen Recording access.

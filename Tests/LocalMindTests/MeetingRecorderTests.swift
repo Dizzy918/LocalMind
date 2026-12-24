@@ -23,7 +23,8 @@ final class MeetingRecorderTests: XCTestCase {
         try? FileManager.default.removeItem(at: folder)
     }
 
-    private func makeRecorder(_ sound: FakeRecorder = FakeRecorder(), says text: String?) -> MeetingRecorder {
+    private func makeRecorder(_ given: FakeRecorder? = nil, says text: String?) -> MeetingRecorder {
+        let sound = given ?? FakeRecorder()
         let recorder = MeetingRecorder()
         recorder.folder = folder
         recorder.askForMicrophone = { true }
