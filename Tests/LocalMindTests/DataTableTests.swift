@@ -114,4 +114,77 @@ final class DataTableTests: XCTestCase {
         XCTAssertTrue(prompt.contains("- Amount: numbers, -30.2 to 1500; what goes out is below zero"))
         XCTAssertTrue(prompt.contains("- Shop: words, such as LIDL 0423; Billa"))
     }
+
+    /// "Food or Fun" is asked in many ways, and each came to nothing or to
+    /// the total of every row.
+    func testSeveralValuesOfAColumnAreEither() {
+        func rows(_ lines: String) -> [Int]? {
+            DataQuestion.read("SHOW: total of Amount\nBY: none\n" + lines, for: bank).map(bank.matching)
+        }
+        XCTAssertEqual(rows("WHERE: Category is Food\nWHERE: Category is Eating out"), [0, 1, 2, 3, 5])
+        XCTAssertEqual(rows("WHERE: Category is Food or Eating out"), [0, 1, 2, 3, 5])
+        XCTAssertEqual(rows("WHERE: Shop has lidl, billa, or cafe"), [0, 1, 2, 3, 5])
+        XCTAssertEqual(rows("WHERE: Category is not Food or Eating out"), [4])
+        XCTAssertEqual(rows("WHERE: Date is 2026-02 or 2026-04"), [0, 5])
+        XCTAssertEqual(rows("WHERE: Date is 2026\nWHERE: Date is March"), [1, 2, 3, 4], "March of 2026, not either")
+        XCTAssertEqual(rows("WHERE: Category is Food\nWHERE: Date is March\nWHERE: Category is Salary"), [1, 3, 4])
+    }
+
+    func testRangesTakeInTheirEnds() {
+        func rows(_ line: String) -> [Int]? { DataQuestion.read("SHOW: rows\nWHERE: " + line, for: bank).map(bank.matching) }
+        XCTAssertEqual(rows("Date from 2026-03-02"), [1, 2, 3, 4, 5])
+        XCTAssertEqual(rows("Date >= 2026-03-02"), [1, 2, 3, 4, 5])
+        XCTAssertEqual(rows("Date up to 2026-03"), [0, 1, 2, 3, 4])
+        XCTAssertEqual(rows("Date is on or before 2026-03-02"), [0, 1])
+        XCTAssertEqual(rows("Date between 2026-03-02 and 2026-03-09"), [1, 2, 3])
+        XCTAssertEqual(rows("Date from March to April"), [1, 2, 3, 4, 5])
+        XCTAssertEqual(rows("Amount is at least €1,500"), [4])
+        XCTAssertEqual(rows("Amount below -20 euros"), [0, 1])
+        XCTAssertEqual(rows("**\"Shop\"** is \"Billa\" AND Date is March"), [3])
+        XCTAssertEqual(rows("Shop=Billa"), [3])
+    }
+
+    /// A condition that was left out gave a total of the wrong rows, under
+    /// the question.
+    func testWhatCantBeLookedUpIsSaid() {
+        for line in ["Merchant is Lidl", "Shop above 5", "Date is payday", "Amount above average", "Shop"] {
+            XCTAssertNil(DataQuestion.read("SHOW: total of Amount\nWHERE: \(line)", for: bank), line)
+        }
+        for line in ["none", "None.", "all rows", "-", "", "N/A"] {
+            XCTAssertEqual(DataQuestion.read("SHOW: total of Amount\nWHERE: \(line)", for: bank), DataQuery(measure: .total, of: 3), line)
+        }
+        XCTAssertEqual(DataQuestion.read("SHOW: total rows", for: bank), DataQuery())
+        XCTAssertEqual(DataQuestion.read("SHOW: total number of rows\nBY: Shop", for: bank), DataQuery(by: 1))
+    }
+
+    func testWhatHasTheMostIsNamed() {
+        var query = DataQuery(measure: .total, of: 3, by: 1, conditions: [.init(column: 3, test: .below, value: "0")])
+        XCTAssertEqual(bank.leader(of: query, in: bank.answer(query))?.name, "LIDL 0423")
+        query = DataQuery(measure: .total, of: 3, by: 0)
+        XCTAssertEqual(bank.leader(of: query, in: bank.answer(query))?.id, "2026-03", "though months are in their order")
+        query = DataQuery(by: 0, part: .day)
+        XCTAssertNil(bank.leader(of: query, in: bank.answer(query)), "none has more than another")
+    }
+
+    func testAFollowUpHasWhatWentBefore() {
+        let query = DataQuery(measure: .total, of: 3, by: 0, conditions: [.init(column: 1, test: .has, value: "Lidl")])
+        XCTAssertEqual(DataQuestion.read(DataQuestion.lines(for: query, about: bank), for: bank), query)
+        let followUp = DataQuestion.prompt("And at Billa?", about: bank, after: ("How much did I spend at Lidl?", query))
+        XCTAssertTrue(followUp.contains("WHERE: Shop has Lidl"))
+        XCTAssertFalse(DataQuestion.prompt("How much did I spend on food in all?", about: bank, after: ("q", query)).contains("Lidl?"))
+    }
+
+    func testAShortTableHasNumbersToo() {
+        let two = DataTable(name: "", header: ["City", "People"], rows: [["Sofia", "1,240,000"], ["Varna", "330,000"]], counted: ["City", "People"])
+        XCTAssertEqual(two.measures.map(\.name), ["People"])
+        XCTAssertEqual(two.answer(DataQuery(measure: .total, of: 1)).value, 1_570_000)
+        XCTAssertEqual(two.columns[1].numbers.count, 2)
+    }
+
+    /// "1.200" in a column of "1.200" and "3,50" is a thousand and more.
+    func testACellsNumberIsItsColumns() {
+        let german = DataTable(name: "", header: ["Was", "Betrag"], rows: [["Miete", "1.200"], ["Brot", "3,50"], ["Rad", "899,00"]])
+        XCTAssertEqual(german.matching(DataQuery(conditions: [.init(column: 1, test: .is, value: "1.200")])), [0])
+        XCTAssertEqual(DataTable.separated([["a\nb", "c\td"]], by: "\t"), "a b\tc d\n")
+    }
 }
