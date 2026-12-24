@@ -232,6 +232,7 @@ struct FocusTimerCommand: Commands {
 /// Config/Info.plist maps to `askLocalMind:userData:error:`.
 final class ServicesProvider: NSObject {
     var onAsk: ((String) -> Void)?
+    var onSaveNote: ((String) -> Void)?
     var onSummarize: ((String) -> Void)?
     var onSummarizeFiles: (([URL]) -> Void)?
     var onRewrite: ((String, TextRewrite) async throws -> String)?
@@ -240,6 +241,11 @@ final class ServicesProvider: NSObject {
     @objc func askLocalMind(_ pasteboard: NSPasteboard, userData: String, error: AutoreleasingUnsafeMutablePointer<NSString>) {
         guard let text = Self.selectedText(on: pasteboard) else { return }
         onAsk?(text)
+    }
+
+    @objc func saveToLocalMindNotes(_ pasteboard: NSPasteboard, userData: String, error: AutoreleasingUnsafeMutablePointer<NSString>) {
+        guard let text = Self.selectedText(on: pasteboard) else { return }
+        onSaveNote?(text)
     }
 
     /// "Summarize with LocalMind": the selection goes in as a file, folded,
@@ -598,6 +604,13 @@ struct LocalMindApp: App {
                         guard sharedProfileStore.isSignedIn else { return }
                         NSApp.activate(ignoringOtherApps: true)
                         startQuickAsk(sharedDataStore.newChat(asking: text), opensWindow: true)
+                    }
+                    servicesProvider.onSaveNote = { text in
+                        guard sharedProfileStore.isSignedIn else { return }
+                        let note = Note(page: WritingPage(text: text))
+                        sharedDataStore.saveNote(note)
+                        NSApp.activate(ignoringOtherApps: true)
+                        NotificationCenter.default.post(name: .openNote, object: note.id)
                     }
                     servicesProvider.onSummarize = { text in
                         guard sharedProfileStore.isSignedIn else { return }

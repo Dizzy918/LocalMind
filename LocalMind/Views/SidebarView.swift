@@ -113,6 +113,7 @@ struct SidebarView: View {
     /// back until another chat is deleted.
     @State private var undoBarDismissedID: UUID?
     @State private var isCreatingProject = false
+    @State private var isStudioShown = false
     /// Tools could only be made and changed in Settings, two steps from the
     /// list they show up in.
     @State private var isCreatingTool = false
@@ -522,7 +523,14 @@ struct SidebarView: View {
             // Dropping a conversation here takes it out of its project or tool.
             .modifier(TakesChats { moveDroppedConversations($0, to: .chat) })
             .padding(.horizontal, AppTheme.Spacing.sm)
-            
+
+            ToolButton(icon: "wand.and.stars", displayName: "Studio", isSelected: false, isCompact: isCompact) {
+                isStudioShown = true
+            }
+            .help("Notes, mind maps, podcasts, slides and more")
+            .modifier(StudioPopover(isShown: $isStudioShown, edge: .trailing))
+            .padding(.horizontal, AppTheme.Spacing.sm)
+
             ForEach(dataStore.customTools) { customTool in
                 ToolButton(
                     icon: customTool.icon,

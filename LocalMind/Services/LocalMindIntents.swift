@@ -231,6 +231,32 @@ struct AddWebPageIntent: AppIntent {
     }
 }
 
+// MARK: - Notes
+
+struct AddNoteIntent: AppIntent {
+    static var title: LocalizedStringResource = "Add Note to LocalMind"
+    static var description = IntentDescription("Save a text as a note in LocalMind.", categoryName: "Notes")
+
+    static var openAppWhenRun: Bool = true
+
+    @Parameter(title: "Text", inputOptions: String.IntentInputOptions(multiline: true), requestValueDialog: "What should the note say?")
+    var text: String
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Add \(\.$text) to LocalMind notes")
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ReturnsValue<String> {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw AutomationIntentError.emptyPrompt }
+        await AppServices.waitUntilReady(needsBackend: false)
+        guard AppServices.isReadyForAutomation, let dataStore = AppServices.dataStore else { throw AutomationIntentError.notReady }
+        let note = Note(page: WritingPage(text: text))
+        dataStore.saveNote(note)
+        return .result(value: note.title)
+    }
+}
+
 // MARK: - Files
 
 /// Reads the files a shortcut hands over, as the chat reads attached ones.
@@ -686,6 +712,15 @@ struct LocalMindShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Open Chat",
             systemImageName: "bubble.left.and.bubble.right"
+        )
+        AppShortcut(
+            intent: AddNoteIntent(),
+            phrases: [
+                "Add a note to \(.applicationName)",
+                "New note in \(.applicationName)"
+            ],
+            shortTitle: "Add Note",
+            systemImageName: "note.text"
         )
         AppShortcut(
             intent: StartFocusIntent(),

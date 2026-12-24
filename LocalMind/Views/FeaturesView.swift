@@ -32,18 +32,7 @@ struct FeaturesReceiver: ViewModifier {
     private func tryChosen() {
         guard let feature = chosen else { return }
         chosen = nil
-        switch feature.start {
-        case .none: break
-        case .post(let name):
-            // The window has to be the front one again.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                NotificationCenter.default.post(name: name, object: nil)
-            }
-        case .window(let id): openWindow(id: id)
-        case .settings(let tab):
-            UserDefaults.standard.set(tab.rawValue, forKey: SettingsView.deepLinkTabKey)
-            openSettings()
-        }
+        feature.begin(openWindow: openWindow, openSettings: openSettings)
     }
 }
 
@@ -56,6 +45,22 @@ struct Feature: Identifiable {
     var shortcut: String?
     var start = Start.none
     var id: String { title }
+
+    /// Called as the sheet or popover it was chosen in goes away.
+    func begin(openWindow: OpenWindowAction, openSettings: OpenSettingsAction) {
+        switch start {
+        case .none: break
+        case .post(let name):
+            // The window has to be the front one again.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                NotificationCenter.default.post(name: name, object: nil)
+            }
+        case .window(let id): openWindow(id: id)
+        case .settings(let tab):
+            UserDefaults.standard.set(tab.rawValue, forKey: SettingsView.deepLinkTabKey)
+            openSettings()
+        }
+    }
 
     static var all: [Feature] {
         var all = [

@@ -153,6 +153,8 @@ struct ChatTabBar: View {
             }
             .frame(height: 30)
 
+            StudioButton()
+
             historyMenu
 
             HoverIconButton(
