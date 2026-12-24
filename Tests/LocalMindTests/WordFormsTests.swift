@@ -141,4 +141,26 @@ final class WordFormsTests: XCTestCase {
             for (id, score) in a { XCTAssertEqual(score, b[id] ?? 0, accuracy: 1e-9) }
         }
     }
+
+    /// Enough at once to be shared out between cores.
+    func testAnIndexMadeInPartsIsTheOneMadeInTurn() {
+        let words = ["boiler", "boilers", "Kyoto", "invoice", "invoices", "договора", "договорът", "京都駅", "rent", "parseCalendarFeed"]
+        let documents = (0..<1300).map { i in
+            (id: UUID(), text: (0...(i % 7)).map { words[(i * 3 + $0 * $0) % words.count] }.joined(separator: " ") + " n\(i)")
+        }
+        let whole = LexicalIndex(documents: documents)
+        var inTurn = LexicalIndex(documents: [])
+        for start in stride(from: 0, to: documents.count, by: 100) {
+            inTurn.add(Array(documents[start..<min(start + 100, documents.count)]))
+        }
+        XCTAssertEqual(whole.count, inTurn.count)
+        XCTAssertTrue(whole.isStart(of: documents.map(\.id)))
+        XCTAssertFalse(whole.isStart(of: documents.dropLast().map(\.id)))
+        XCTAssertFalse(whole.isStart(of: documents.reversed().map(\.id)))
+        for question in ["boiler invoice", "договор", "京都", "calendar rent", "n1299", "nothing"] {
+            let (a, b) = (whole.scores(for: question), inTurn.scores(for: question))
+            XCTAssertEqual(Set(a.keys), Set(b.keys), question)
+            for (id, score) in a { XCTAssertEqual(score, b[id] ?? 0, accuracy: 1e-9, question) }
+        }
+    }
 }

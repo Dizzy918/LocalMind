@@ -49,10 +49,52 @@ nonisolated struct LexicalIndex: Sendable {
         add(documents)
     }
 
+    /// Whether the chunks here are the first of those with `ids`, in the same
+    /// order, so that adding the rest makes the index of them all.
+    func isStart(of ids: some Collection<UUID>) -> Bool {
+        self.ids.count <= ids.count && zip(self.ids, ids).allSatisfy(==)
+    }
+
     /// Puts more chunks after the ones here. The words of every earlier
     /// answer were gone through again for each new one, which years of chats
     /// make a wait of seconds before the next answer.
+    ///
+    /// Many at once are shared out between the processor's cores, each part
+    /// coming out just as it would have in turn.
     mutating func add(_ documents: [(id: UUID, text: String)]) {
+        let parts = min(ProcessInfo.processInfo.activeProcessorCount, documents.count / 250)
+        guard parts > 1 else { return addInTurn(documents[...]) }
+        var indexed = [LexicalIndex?](repeating: nil, count: parts)
+        indexed.withUnsafeMutableBufferPointer { indexed in
+            nonisolated(unsafe) let indexed = indexed
+            DispatchQueue.concurrentPerform(iterations: parts) { part in
+                var index = LexicalIndex(documents: [])
+                index.addInTurn(documents[documents.count * part / parts..<documents.count * (part + 1) / parts])
+                indexed[part] = index
+            }
+        }
+        for index in indexed { if let index { append(index) } }
+    }
+
+    /// Puts the chunks of `other` after the ones here.
+    private mutating func append(_ other: LexicalIndex) {
+        let start = ids.count
+        if start == 0 {
+            self = other
+            return
+        }
+        for (term, found) in other.postings {
+            if postings[term] == nil, Self.canHaveForms(term) {
+                wordsByStart[String(term.prefix(4)), default: []].append(term)
+            }
+            postings[term, default: []] += found.lazy.map { Posting(document: start + $0.document, frequency: $0.frequency) }
+        }
+        ids += other.ids
+        lengths += other.lengths
+        totalLength += other.totalLength
+    }
+
+    private mutating func addInTurn(_ documents: ArraySlice<(id: UUID, text: String)>) {
         for document in documents {
             let place = ids.count
             let tokens = Self.tokenize(document.text)

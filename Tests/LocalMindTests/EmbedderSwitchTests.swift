@@ -109,4 +109,22 @@ final class EmbedderSwitchTests: XCTestCase {
         let half = await provider.embedPieces(["a", "b", "c", "d"], batchSize: 2)
         XCTAssertTrue(half.isEmpty)
     }
+
+    /// The words of the documents already there aren't gone through again.
+    func testWhatIsAddedAfterAQuestionIsFoundByItsWords() async {
+        func first(_ question: String) async -> String? { await store.retrieve(question, topK: 1).first?.documentName }
+        var found = await first("When was the boiler serviced?")
+        XCTAssertEqual(found, "one")
+        _ = await store.addDocument(name: "four", text: "The gearbox oil is SAE 75W90.")
+        found = await first("Which gearbox oil?")
+        XCTAssertEqual(found, "four")
+        found = await first("When was the boiler serviced?")
+        XCTAssertEqual(found, "one")
+        store.removeDocument(store.documents[0])
+        _ = await store.addDocument(name: "five", text: "The boiler is a Vaillant.")
+        found = await first("Which boiler is it?")
+        XCTAssertEqual(found, "five")
+        found = await first("Which gearbox oil?")
+        XCTAssertEqual(found, "four")
+    }
 }

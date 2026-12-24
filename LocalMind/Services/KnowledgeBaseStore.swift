@@ -1666,6 +1666,7 @@ final class KnowledgeBaseStore {
     /// removes chunks can't silently leave a stale keyword index behind.
     private var chunks: [KnowledgeChunk] = [] {
         didSet {
+            if chunks.isEmpty { outdatedLexicalIndex = nil } else if let lexicalIndexCache { outdatedLexicalIndex = lexicalIndexCache }
             lexicalIndexCache = nil
             chunksVersion &+= 1
         }
@@ -1682,7 +1683,10 @@ final class KnowledgeBaseStore {
 
     /// BM25 index over `chunks`, built lazily and dropped whenever the corpus
     /// changes. Retrieval blends it with vector similarity.
-    private var lexicalIndexCache: LexicalIndex?
+    private var lexicalIndexCache: (index: LexicalIndex, names: [UUID: String])?
+    /// The last one from before the corpus changed. When all that happened is
+    /// that documents were added, theirs are the only words left to index.
+    @ObservationIgnored private var outdatedLexicalIndex: (index: LexicalIndex, names: [UUID: String])?
 
     /// A folder changed while a sync was already running. That sync may have
     /// listed the folder before the change, so another pass follows it; the
@@ -2506,14 +2510,24 @@ final class KnowledgeBaseStore {
     /// scores narrowed to them. Those used to build an index of their own
     /// for every question.
     private func lexicalIndex() async -> LexicalIndex {
-        if let cached = lexicalIndexCache { return cached }
+        if let cached = lexicalIndexCache { return cached.index }
         let version = chunksVersion
-        let everything = chunks
+        let everything = chunks, outdated = outdatedLexicalIndex
         let names = Dictionary(documents.map { ($0.id, Self.searchableName(of: $0)) }, uniquingKeysWith: { first, _ in first })
         let index = await Task.detached(priority: .userInitiated) {
-            LexicalIndex(documents: everything.map { ($0.id, "\(names[$0.documentID] ?? "")\n\($0.text)") })
+            var index = LexicalIndex(documents: [])
+            // A name is part of what's indexed, so all of them are the same.
+            if let outdated, outdated.index.isStart(of: everything.lazy.map(\.id)),
+               outdated.names.allSatisfy({ names[$0.key] == $0.value }) {
+                index = outdated.index
+            }
+            index.add(everything[index.count...].map { ($0.id, "\(names[$0.documentID] ?? "")\n\($0.text)") })
+            return index
         }.value
-        if version == chunksVersion { lexicalIndexCache = index }
+        if version == chunksVersion {
+            lexicalIndexCache = (index, names)
+            outdatedLexicalIndex = nil
+        }
         return index
     }
 
