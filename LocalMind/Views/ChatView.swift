@@ -599,6 +599,11 @@ struct ChatView: View {
                 }
             }
 
+            ChatOutlineButton(messages: conversation.messages) { id in
+                PendingChatFind.messages[conversation.id] = id
+                startPendingFind()
+            }
+
             PageButton(conversation: conversation)
 
             // Agent persona for this conversation.

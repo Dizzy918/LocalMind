@@ -58,6 +58,7 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **To-dos to Reminders** — **More** → **Add to Reminders…** under an answer picks out what has to be done, with dates, and puts what you tick in the Reminders app
 - **Reports** (⌥⌘E) — several pages on a subject: a plan first, then a section at a time, each looked up in your documents (or one group of them) and with its sources, to save as Word or PDF
 - **Translate** (⌥⌘L) — a window for any text or file, from a line to a book: the original on the left, the translation on the right, in 40-odd languages, formal or informal
+- **Questions in this chat** — a list in the header of a long chat, to go back to any of its questions
 - **Compare Documents** — two versions of a contract, a paper or any other file, whatever the format: every sentence added, removed or reworded, worked out exactly, and **Explain the Changes** has the model say what they mean
 - **Slides** (⌥⌘P) — a presentation from a topic, an answer or a document, to show from LocalMind or save for PowerPoint, Keynote or as a PDF
 - **Record a meeting** (⌥⌘R) — it's written down on your Mac and written up in a new chat: the main points, what was decided, and who does what (macOS 26; it hears what the microphone hears)

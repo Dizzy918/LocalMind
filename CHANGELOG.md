@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- A chat with three questions or more has a list of them in its header, to go back to any.
 - Compare Documents (File menu): two versions of a document, with each sentence that was added, removed or reworded marked in the text, even when lines and pages fall differently. Explain the Changes asks the model what they come to.
 - Translate: File → Translate… (⌥⌘L) opens a window with a text on one side and its translation on the other. Short texts are translated as you pause, files and long texts part by part to the end, and the language is recognized by itself. Also in an answer’s More menu and a document’s.
 - Reports: File → Write a Report… (⌥⌘E) plans a report on a subject and writes it section by section, each with passages looked up for it in Your Documents and its sources, or from what the model knows.
