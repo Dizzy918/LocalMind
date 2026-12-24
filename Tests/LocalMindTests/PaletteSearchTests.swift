@@ -46,6 +46,20 @@ final class PaletteSearchTests: XCTestCase {
         XCTAssertEqual(titles("b", [item("Rabbit"), item("Big plans")]), ["Big plans"])
     }
 
+    func testASingleCharacterThatIsAWordIsFoundAnywhere() {
+        XCTAssertEqual(titles("京", [item("東京旅行")]), ["東京旅行"])
+        XCTAssertEqual(titles("행", [item("서울 여행")]), ["서울 여행"])
+    }
+
+    /// A word of two letters is in nearly every chat; one of two characters
+    /// is a whole word in Chinese or Japanese.
+    func testWhichQueriesLookInsideChats() {
+        XCTAssertFalse(PaletteSearch.looksInsideChats(for: "as"))
+        XCTAssertTrue(PaletteSearch.looksInsideChats(for: "tea"))
+        XCTAssertTrue(PaletteSearch.looksInsideChats(for: "東京"))
+        XCTAssertTrue(PaletteSearch.looksInsideChats(for: "여행"))
+    }
+
     func testAnApostropheIsFoundHoweverItIsWritten() {
         XCTAssertEqual(titles("shakespeare's", [item("Shakespeare’s Sonnets")]), ["Shakespeare’s Sonnets"])
         XCTAssertEqual(titles("l’été", [item("Plans pour l'été")]), ["Plans pour l'été"])

@@ -155,7 +155,7 @@ struct CommandPalette: View {
         }
         var found = PaletteSearch.results(for: asked, in: items)
         // Then the chats that have it in a message.
-        if asked.count > 2 {
+        if PaletteSearch.looksInsideChats(for: asked) {
             let titled = Set(found.map(\.id))
             found += dataStore.searchConversations(query: asked).lazy
                 .map(Self.item).filter { !titled.contains($0.id) }.prefix(5)
