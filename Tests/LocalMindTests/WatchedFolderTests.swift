@@ -371,6 +371,27 @@ final class WatchedFolderTests: XCTestCase {
         XCTAssertFalse(followUp.isEmpty)
     }
 
+    /// A bank statement has its dates in numbers and the same few shops in
+    /// every passage, so a question about one seemed to be about nothing in it.
+    func testAQuestionAboutRowsOfASpreadsheetGetsIt() async throws {
+        let shops = ["Lidl", "Billa", "Shell", "Netflix"]
+        let rows = (0..<240).map { String(format: "2026-%02d-%02d,%@,%d", $0 / 40 + 1, $0 % 28 + 1, shops[$0 % 4], $0 * 37 % 90 + 5) }
+        let text = try XCTUnwrap(SpreadsheetText.delimited("Date,Shop,Amount\n" + rows.joined(separator: "\n"), named: "Bank", fileExtension: "csv"))
+        await store.addDocument(name: "Bank.csv", text: text)
+        await store.addDocument(name: "Rent", text: "The tenant pays the rent on the first day of each month.")
+
+        let spent = "How much did I spend at Lidl in March?"
+        let hits = await store.retrieve(spent, onlyIfAbout: spent)
+        XCTAssertTrue(hits.contains { $0.documentName == "Bank.csv" }, "\(hits.map(\.documentName))")
+        // No word of this is in it.
+        let month = "How much did I spend altogether in March?"
+        let inMonth = await store.retrieve(month, onlyIfAbout: month)
+        XCTAssertTrue(inMonth.contains { $0.documentName == "Bank.csv" }, "\(inMonth.map(\.documentName))")
+        let poem = "Write a short poem about autumn rain falling on Netflix"
+        let unasked = await store.retrieve(poem, onlyIfAbout: poem)
+        XCTAssertTrue(unasked.isEmpty, "\(unasked.map(\.documentName))")
+    }
+
     /// The on-device model reads English. A document it can't make sense of
     /// is still added and found by its words.
     func testADocumentInAnotherLanguageIsFoundByItsWords() async throws {

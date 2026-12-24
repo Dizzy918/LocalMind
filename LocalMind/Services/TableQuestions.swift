@@ -42,6 +42,30 @@ nonisolated enum TableQuestions {
         return found
     }
 
+    /// The documents with a table that has rows a question names. None for a
+    /// long one: that's a word problem, with groceries of its own.
+    static func documents(with question: String, in chunks: [KnowledgeChunk]) -> [UUID] {
+        guard question.count <= 160 else { return [] }
+        let withTables = Set(chunks.filter { hasTables($0.text) }.map(\.documentID))
+        guard !withTables.isEmpty else { return [] }
+        var order: [UUID] = []
+        var passages: [UUID: [String]] = [:]
+        for chunk in chunks where withTables.contains(chunk.documentID) {
+            if passages[chunk.documentID] == nil { order.append(chunk.documentID) }
+            passages[chunk.documentID, default: []].append(chunk.text)
+        }
+        return order.filter { !results(for: question, in: [KnowledgeBaseStore.stitch(passages[$0] ?? [])]).isEmpty }
+    }
+
+    /// Whether a question is after a number. A poem about a café isn't, even
+    /// where a bank statement has one.
+    static func asksForFigures(_ question: String) -> Bool {
+        question.range(of: figureWords, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    private static let figureWords = #"\b(?:how (?:much|many|often)|totals?|sum|average|mean|spen[dt]|spending|cost|paid|earn(?:ed)?|sold|"#
+        + #"wie ?viele?|insgesamt|combien|total[ei]?|cu[aá]nt[oa]s?|quant[oaie]s?|hoeveel|ile|колко|общо|сколько|всего)\b"#
+
     // MARK: - Tables
 
     static func hasTables(_ text: String) -> Bool { text.contains("## Table: ") || text.contains("## Sheet: ") }

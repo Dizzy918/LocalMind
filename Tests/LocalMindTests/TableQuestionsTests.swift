@@ -26,6 +26,15 @@ final class TableQuestionsTests: XCTestCase {
         XCTAssertEqual(result("what did the cinema cost"), ["In bank, 1 row mentions “cinema”: Amount total 12"])
     }
 
+    func testAQuestionThatIsAfterANumber() {
+        for question in ["How much did I spend at Lidl?", "average fare in March", "Колко дадох в Lidl?", "Wie viel war es bei Shell?"] {
+            XCTAssertTrue(TableQuestions.asksForFigures(question), question)
+        }
+        for question in ["Write a poem about a cinema", "Summarize the meeting", "Which file is the lease in?"] {
+            XCTAssertFalse(TableQuestions.asksForFigures(question), question)
+        }
+    }
+
     func testAMonthNarrowsThem() {
         XCTAssertEqual(result("How much did I spend at Lidl in March?").first,
                        "In bank, 2 rows in March mention “Lidl”: Amount total 25.25, average 12.63")

@@ -1927,16 +1927,43 @@ final class KnowledgeBaseStore {
         _ query: String, context: String? = nil, topK: Int = 4, threshold: Double = 0.15, collections: [String]? = nil,
         onlyIfAbout subject: String? = nil
     ) async -> [KnowledgeHit] {
-        guard !chunks.isEmpty else { return [] }
-
-        var searchable = chunks
-        if let collections, !collections.isEmpty {
-            let allowedDocIDs = Set(documents.filter { doc in
-                doc.collection.map { collections.contains($0) } ?? false
-            }.map(\.id))
-            searchable = chunks.filter { allowedDocIDs.contains($0.documentID) }
-        }
+        let searchable = chunks(in: collections)
         guard !searchable.isEmpty else { return [] }
+
+        // "How much did I spend at Lidl in March?" was held to be about
+        // something else: a bank statement says 2026-03, and Lidl on every
+        // page. A spreadsheet with the rows it names is what it's about.
+        let question = subject ?? query
+        guard TableQuestions.asksForFigures(question) || context.map(TableQuestions.asksForFigures) ?? false else {
+            return await closest(to: query, context: context, topK: topK, threshold: threshold, among: searchable, onlyIfAbout: subject)
+        }
+        let counted = await Task.detached(priority: .userInitiated) {
+            TableQuestions.documents(with: question, in: searchable)
+        }.value
+        var hits = await closest(
+            to: query, context: context, topK: topK, threshold: threshold, among: searchable, onlyIfAbout: counted.isEmpty ? subject : nil
+        )
+        for id in counted.prefix(2) where !hits.contains(where: { $0.documentID == id }) {
+            guard let start = searchable.first(where: { $0.documentID == id }), let document = documents.first(where: { $0.id == id }) else { continue }
+            hits.append(KnowledgeHit(
+                documentName: document.name, text: start.text, score: 0, webAddress: document.webAddress, documentID: id, page: start.page
+            ))
+        }
+        return hits
+    }
+
+    /// The passages of the documents in some collections, or of them all.
+    private func chunks(in collections: [String]?) -> [KnowledgeChunk] {
+        guard let collections, !collections.isEmpty else { return chunks }
+        let allowed = Set(documents.filter { document in
+            document.collection.map { collections.contains($0) } ?? false
+        }.map(\.id))
+        return chunks.filter { allowed.contains($0.documentID) }
+    }
+
+    private func closest(
+        to query: String, context: String?, topK: Int, threshold: Double, among searchable: [KnowledgeChunk], onlyIfAbout subject: String?
+    ) async -> [KnowledgeHit] {
 
         // A handful of passages all go along anyway. An embedding model made
         // for searching finds what's said in other words, which this doesn't.
