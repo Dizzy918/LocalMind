@@ -191,6 +191,7 @@ struct CommandPalette: View {
             command("translate", "Translate", "translate", "⌥⌘L", words: "translation language translator text file"),
             command("podcast", "Podcasts", "headphones", "⌥⌘A", words: "listen audio voices talk conversation sound overview"),
             command("notes", "Notes", "note.text", "⌥⌘J", words: "write jot memo journal text notebook"),
+            command("tables", "Tables", "tablecells", "⌥⌘B", words: "spreadsheet excel csv data sum total average pivot chart bank statement"),
             command("mindmap", "Mind Maps", "point.3.connected.trianglepath.dotted", "⌥⌘I", words: "brainstorm ideas branches outline concept diagram"),
             command("compare", "Compare Documents", "doc.on.doc", words: "diff changes versions redline contract difference"),
             command("search", "Search All Chats", "text.magnifyingglass", "⌥⌘F", words: "find messages history"),
@@ -310,6 +311,7 @@ struct CommandPalette: View {
         case "translate": openWindow(id: TranslateView.windowID)
         case "podcast": openWindow(id: PodcastsView.windowID)
         case "notes": openWindow(id: NotesView.windowID)
+        case "tables": openWindow(id: TablesView.windowID)
         case "mindmap": openWindow(id: MindMapsView.windowID)
         case "compare": openWindow(id: CompareDocumentsView.windowID)
         case "focus": openWindow(id: "focus-timer")

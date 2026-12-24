@@ -1,0 +1,134 @@
+import Foundation
+
+/// The file in the Tables window, what's asked of it, and what comes out.
+@Observable
+final class TableDesk {
+    static let shared = TableDesk()
+
+    private(set) var file: String?
+    private(set) var tables: [DataTable] = []
+    var tableIndex = 0 {
+        didSet { if tableIndex != oldValue { begin() } }
+    }
+    var query = DataQuery() {
+        didSet { if query != oldValue { work() } }
+    }
+    private(set) var answer = DataAnswer()
+    /// The question the query comes from, while it's still that one.
+    private(set) var asked: (question: String, query: DataQuery)?
+    private(set) var isReading = false
+    private(set) var isThinking = false
+    var failure: String?
+    /// The last question wasn't one to look anything up for.
+    private(set) var isUnclear = false
+    @ObservationIgnored private var working: Task<Void, Never>?
+    @ObservationIgnored private var thinking: Task<Void, Never>?
+
+    var table: DataTable? { tables.indices.contains(tableIndex) ? tables[tableIndex] : nil }
+
+    /// Files a table can be read from, which is most that hold one.
+    static let extensions = ["csv", "tsv", "xlsx", "xlsm", "xls", "ods", "numbers", "pdf", "docx", "ofx", "qfx", "qif", "sta", "mt940", "940", "xml", "html"]
+
+    func open(_ url: URL) {
+        failure = nil
+        isReading = true
+        Task {
+            defer { isReading = false }
+            let text = await DocumentImporter.extractTextInBackground(from: url)
+            let tables = await Self.tables(in: text ?? "", file: url.deletingPathExtension().lastPathComponent)
+            guard !tables.isEmpty else {
+                failure = text?.contains("more rows not imported") == true
+                    ? "\u{201C}\(url.lastPathComponent)\u{201D} has more than \(SpreadsheetText.maxRowsPerSheet.formatted()) rows, too many to work with here."
+                    : "There’s no table to read in \u{201C}\(url.lastPathComponent)\u{201D}."
+                return
+            }
+            file = url.lastPathComponent
+            self.tables = tables
+            tableIndex = 0
+            begin()
+        }
+    }
+
+    func openExample() {
+        file = "Example household"
+        tables = [DataTable.example()]
+        tableIndex = 0
+        begin()
+    }
+
+    @concurrent private nonisolated static func tables(in text: String, file: String) async -> [DataTable] {
+        TableQuestions.tables(in: text).compactMap { DataTable($0, file: file) }
+    }
+
+    /// Something to see at once: the first amount by month or by name.
+    private func begin() {
+        asked = nil
+        isUnclear = false
+        failure = nil
+        var first = DataQuery()
+        if let table {
+            if let amount = table.measures.first {
+                first.measure = .total
+                first.of = amount.id
+            }
+            first.by = table.bestGroup?.id
+            if let days = table.columns.first(where: { $0.id == first.by && $0.kind == .date })?.days.filter({ !$0.isEmpty }) {
+                let months = Set(days.map { $0.prefix(7) }).count
+                first.part = months < 2 ? .day : months > 36 ? .year : .month
+            }
+        }
+        // The same query on another table has another answer.
+        if first == query { work() } else { query = first }
+    }
+
+    private func work() {
+        working?.cancel()
+        if asked?.query != query { asked = nil }
+        guard let table else {
+            answer = DataAnswer()
+            return
+        }
+        let query = query
+        working = Task {
+            let found = await Self.answer(query, from: table)
+            if !Task.isCancelled { answer = found }
+        }
+    }
+
+    @concurrent private nonisolated static func answer(_ query: DataQuery, from table: DataTable) async -> DataAnswer { table.answer(query) }
+
+    func ask(_ question: String, aiManager: AIServiceManager) {
+        guard let table, !isThinking else { return }
+        guard let service = aiManager.currentService else {
+            failure = ChatGenerationService.AutomationError.noBackend.localizedDescription
+            return
+        }
+        failure = nil
+        isUnclear = false
+        isThinking = true
+        thinking = Task {
+            aiManager.beginRequest()
+            defer {
+                aiManager.endRequest()
+                isThinking = false
+            }
+            do {
+                let reply = try await service.generateOnce(
+                    prompt: DataQuestion.prompt(question, about: table), systemPrompt: DataQuestion.instructions,
+                    modelOverride: nil, parameters: aiManager.parameters(temperature: 0), tools: nil
+                )
+                guard !Task.isCancelled else { return }
+                guard let read = DataQuestion.read(reply, for: table) else {
+                    isUnclear = true
+                    return
+                }
+                query = read
+                asked = (question, read)
+            } catch {
+                if !Task.isCancelled { failure = error.localizedDescription }
+            }
+        }
+    }
+
+    func stop() { thinking?.cancel() }
+}

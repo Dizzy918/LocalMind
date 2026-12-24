@@ -53,7 +53,7 @@ struct Feature: Identifiable {
         case .post(let name):
             // The window has to be the front one again.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                NotificationCenter.default.post(name: name, object: nil)
+                FrontWindow.send(name)
             }
         case .window(let id): openWindow(id: id)
         case .settings(let tab):
@@ -70,6 +70,8 @@ struct Feature: Identifiable {
                     text: "Several pages on a subject, looked up in your documents part by part, with the sources.", shortcut: "⌥⌘E", start: .post(.writeReport)),
             Feature(symbol: "note.text", title: "Notes",
                     text: "Write your own, have your model go on or change them, and let chats answer from the ones you choose.", shortcut: "⌥⌘J", start: .window(NotesView.windowID)),
+            Feature(symbol: "tablecells", title: "Tables",
+                    text: "Ask a spreadsheet or bank statement in your own words. Totals are worked out exactly and drawn.", shortcut: "⌥⌘B", start: .window(TablesView.windowID)),
             Feature(symbol: "point.3.connected.trianglepath.dotted", title: "Mind Maps",
                     text: "A subject, an answer or a document drawn as branches. Click one to go deeper or ask about it.", shortcut: "⌥⌘I", start: .window(MindMapsView.windowID)),
             Feature(symbol: "headphones", title: "Podcasts",
@@ -186,7 +188,7 @@ private struct FeatureCard: View {
 /// more to show.
 struct FeaturesLink: View {
     static let key = "seenFeaturesEdition"
-    static let edition = 3
+    static let edition = 4
     @AppStorage(FeaturesLink.key) private var seen = 0
 
     init() {}

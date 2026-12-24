@@ -175,6 +175,23 @@ enum FrontWindow {
         windows[token] = WeakWindow(window)
     }
 
+    /// For the menu's commands that show something over a chat window. Only a
+    /// window in front listens, so from Notes or Settings ⌘K and the rest did
+    /// nothing at all.
+    static func send(_ name: Notification.Name) {
+        let isWaiting: Bool
+        if keyToken != nil || token.flatMap({ windows[$0]?.window?.attachedSheet }) != nil {
+            isWaiting = false
+        } else {
+            isWaiting = true
+            if let token { bringForward(token) } else { showAny() }
+        }
+        // Once it's in front.
+        DispatchQueue.main.asyncAfter(deadline: .now() + (isWaiting ? 0.35 : 0)) {
+            NotificationCenter.default.post(name: name, object: nil)
+        }
+    }
+
     /// Puts the token's window in front: a chat started or opened from the
     /// menu with Settings in front used to appear behind it.
     static func bringForward(_ token: UUID) {

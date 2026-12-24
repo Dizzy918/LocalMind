@@ -1,0 +1,409 @@
+import Foundation
+
+/// A table from a file, to look through and add up. The app does the sums:
+/// a model asked for a total of two hundred rows makes one up.
+nonisolated struct DataTable: Sendable {
+    enum Kind: Sendable { case text, number, date }
+
+    struct Column: Sendable, Identifiable {
+        let id: Int
+        let name: String
+        let kind: Kind
+        /// For numbers, by row.
+        let numbers: [Decimal?]
+        /// "2026-03-14" for dates, by row; empty where the cell is.
+        let days: [String]
+        /// Years, IDs and running balances aren't there to be added up.
+        let isLabel: Bool
+    }
+
+    let name: String
+    let columns: [Column]
+    let rows: [[String]]
+
+    /// `counted` are the columns a file was read to have numbers in: whether
+    /// 1,200 is a thousand was only known then. Nil when nobody looked.
+    init(name: String, header: [String], rows all: [[String]], counted: Set<String>? = nil) {
+        self.name = name
+        let width = max(header.count, 1)
+        // A row of totals would count everything twice.
+        let rows = all.filter { row in row.contains { !$0.isEmpty } && !ColumnFigures.isTotal(row) }.map { row in
+            Array(row.prefix(width)) + Array(repeating: "", count: max(0, width - row.count))
+        }
+        self.rows = rows
+        columns = (0..<width).map { index in
+            let title = header.indices.contains(index) ? header[index].trimmingCharacters(in: .whitespaces) : ""
+            let name = title.isEmpty ? "Column \(index + 1)" : title
+            let cells = rows.map { $0[index] }
+            if let days = ColumnFigures.days(in: cells) {
+                return Column(id: index, name: name, kind: .date, numbers: [], days: days, isLabel: true)
+            }
+            if let numbers = ColumnFigures.values(in: cells, commaGroups: counted?.contains(name) ?? false) {
+                // Percentages don't add up to anything.
+                let isLabel = ColumnFigures.isLabel(name, numbers) || cells.contains { $0.contains("%") }
+                return Column(id: index, name: name, kind: .number, numbers: numbers, days: [], isLabel: isLabel)
+            }
+            return Column(id: index, name: name, kind: .text, numbers: [], days: [], isLabel: true)
+        }
+    }
+
+    /// A table out of a file's text; nil when there's only part of it.
+    init?(_ table: TableQuestions.Table, file: String) {
+        var header = table.header
+        var rows = table.rows
+        // A title above the columns' names was taken for them.
+        while header.filter({ !$0.isEmpty }).count < 2, let next = rows.first, next.filter({ !$0.isEmpty }).count > 1 {
+            header = next
+            rows.removeFirst()
+        }
+        self.init(name: table.name.isEmpty ? file : table.name, header: header, rows: rows, counted: table.counted)
+        guard !header.isEmpty, !self.rows.isEmpty, table.expected == nil || table.expected == self.rows.count else { return nil }
+    }
+
+    /// Something to try the window on: half a year of a made-up household.
+    static func example() -> DataTable {
+        let shops: [(name: String, category: String, cost: Int, every: Int)] = [
+            ("Rent", "Home", 78_000, 30), ("Green Grocer", "Food", 3_240, 4), ("Corner Bakery", "Food", 680, 6),
+            ("City Trains", "Travel", 2_150, 9), ("Trattoria Nove", "Eating out", 4_475, 11), ("Book Nook", "Fun", 1_899, 23),
+            ("Power & Light", "Home", 6_420, 31), ("Film House", "Fun", 1_250, 17), ("Pharmacy", "Health", 1_135, 26),
+        ]
+        var rows: [[String]] = []
+        for day in 0..<181 {
+            var left = day
+            let month = [31, 28, 31, 30, 31, 30].enumerated().first { left -= $0.element; return left < 0 }
+            guard let month else { break }
+            let date = "2026-0\(month.offset + 1)-" + (left + month.element + 1 < 10 ? "0" : "") + "\(left + month.element + 1)"
+            for (index, shop) in shops.enumerated() where day % shop.every == index % shop.every {
+                // A little different each time, but for the rent.
+                let cents = index == 0 ? shop.cost : shop.cost + (day * 37 + index * 113) % 900 - 300
+                rows.append([date, shop.name, shop.category, "\(cents / 100)." + (cents % 100 < 10 ? "0" : "") + "\(cents % 100)"])
+            }
+        }
+        return DataTable(name: "Example", header: ["Date", "Shop", "Category", "Amount"], rows: rows)
+    }
+
+    /// The columns there are totals of.
+    var measures: [Column] { columns.filter { $0.kind == .number && !$0.isLabel } }
+
+    /// What the table is best shown by at first: a date, or the names that
+    /// come back most.
+    var bestGroup: Column? {
+        func different(_ column: Column) -> Int { Set(rows.lazy.map { $0[column.id].lowercased() }).count }
+        if let date = columns.first(where: { $0.kind == .date }) { return date }
+        let most = max(2, rows.count / 2)
+        var best: (column: Column, count: Int)?
+        for column in columns where column.kind == .text {
+            let count = different(column)
+            if count > 1, count <= most, count < best?.count ?? .max { best = (column, count) }
+        }
+        return best?.column
+    }
+
+    /// For pasting or a file; `mark` is a tab or a comma.
+    static func separated(_ rows: [[String]], by mark: String) -> String {
+        rows.map { row in
+            row.map { cell in
+                mark == "," && cell.contains { ",;\"".contains($0) || $0.isNewline }
+                    ? "\"" + cell.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : cell
+            }.joined(separator: mark)
+        }.joined(separator: "\n") + "\n"
+    }
+
+    static func folded(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+/// What's asked of a table.
+nonisolated struct DataQuery: Equatable, Sendable {
+    enum Measure: String, CaseIterable, Sendable { case rows, total, average, smallest, largest }
+    enum Part: String, CaseIterable, Sendable { case day, month, year }
+    enum Test: String, CaseIterable, Sendable { case has, hasNot = "has not", `is`, isNot = "is not", above, below }
+
+    struct Condition: Equatable, Hashable, Sendable {
+        var column: Int
+        var test: Test
+        var value: String
+    }
+
+    var measure = Measure.rows
+    /// The number column it's of; none for rows.
+    var of: Int?
+    var by: Int?
+    /// How finely dates are told apart.
+    var part = Part.month
+    var conditions: [Condition] = []
+    /// Words that have to be somewhere in the row.
+    var search = ""
+}
+
+nonisolated struct DataAnswer: Equatable, Sendable {
+    struct Group: Equatable, Sendable, Identifiable {
+        /// "2026-03" for March; the name itself for others.
+        var id: String
+        var name: String
+        var value: Decimal
+        var rows: Int
+    }
+
+    /// The rows it's from, in the file's order.
+    var rows: [Int] = []
+    /// Nil when there's nothing to work it out from.
+    var value: Decimal?
+    /// The row that has the smallest or largest.
+    var found: Int?
+    var groups: [Group] = []
+
+    /// Rounded for reading, with the thousands apart.
+    static func text(_ value: Decimal, locale: Locale = .current) -> String {
+        value.formatted(.number.precision(.fractionLength(0...2)).locale(locale))
+    }
+}
+
+nonisolated extension DataTable {
+    /// The rows a query is about.
+    func matching(_ query: DataQuery) -> [Int] {
+        let words = Self.folded(query.search).split(whereSeparator: \.isWhitespace).map(String.init)
+        var found = Array(rows.indices)
+        for condition in query.conditions where columns.indices.contains(condition.column) { found = narrowed(found, by: condition) }
+        guard !words.isEmpty else { return found }
+        return found.filter { row in
+            let cells = rows[row].map(Self.folded)
+            return words.allSatisfy { word in cells.contains { $0.contains(word) } }
+        }
+    }
+
+    private func narrowed(_ found: [Int], by condition: DataQuery.Condition) -> [Int] {
+        let column = columns[condition.column]
+        let isNot = condition.test == .isNot || condition.test == .hasNot
+        switch column.kind {
+        case .date:
+            guard let asked = Self.period(condition.value) else { return textual(found, by: condition) }
+            return found.filter { row in
+                let day = column.days[row]
+                guard !day.isEmpty else { return isNot }
+                switch condition.test {
+                case .above: return asked.count == 2 ? day.dropFirst(5).prefix(2) > asked : day.prefix(asked.count) > asked
+                case .below: return asked.count == 2 ? day.dropFirst(5).prefix(2) < asked : day.prefix(asked.count) < asked
+                default: return (asked.count == 2 ? day.dropFirst(5).prefix(2) == asked : day.hasPrefix(asked)) != isNot
+                }
+            }
+        case .number:
+            guard let asked = ColumnFigures.decimalMark(of: [condition.value], commaGroups: true)
+                .flatMap({ ColumnFigures.number(condition.value.trimmingCharacters(in: .whitespaces), decimal: $0) }) else { return textual(found, by: condition) }
+            return found.filter { row in
+                guard let number = column.numbers[row] else { return isNot }
+                switch condition.test {
+                case .above: return number > asked
+                case .below: return number < asked
+                default: return (number == asked) != isNot
+                }
+            }
+        case .text: return textual(found, by: condition)
+        }
+    }
+
+    private func textual(_ found: [Int], by condition: DataQuery.Condition) -> [Int] {
+        let asked = Self.folded(condition.value)
+        let isNot = condition.test == .isNot || condition.test == .hasNot
+        func isIt(_ row: Int, whole: Bool) -> Bool {
+            let cell = Self.folded(rows[row][condition.column])
+            return whole ? cell == asked : cell.contains(asked)
+        }
+        // "is Lidl" where the bank writes "LIDL 0423": it's in there.
+        let whole = (condition.test == .is || condition.test == .isNot) && rows.indices.contains { isIt($0, whole: true) }
+        return found.filter { isIt($0, whole: whole) != isNot }
+    }
+
+    /// "2026", "2026-03", "2026-03-14" or "03" of "March 2026", "14.03.2026",
+    /// "march" and the like.
+    static func period(_ text: String) -> String? {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.range(of: #"^\d{4}(-(0[1-9]|1[0-2])(-\d{2})?)?$"#, options: .regularExpression) != nil { return text }
+        if let day = ColumnFigures.days(in: [text])?.first, !day.isEmpty { return day }
+        let words = text.split { !$0.isLetter && !$0.isNumber }
+        guard words.count <= 2, let month = words.lazy.compactMap({ ColumnFigures.month($0) }).first else { return nil }
+        let number = (month < 10 ? "0" : "") + "\(month)"
+        guard words.count == 2 else { return number }
+        return words.first { $0.count == 4 && Int($0) != nil }.map { "\($0)-\(number)" }
+    }
+
+    func answer(_ query: DataQuery) -> DataAnswer {
+        let matching = matching(query)
+        var answer = DataAnswer(rows: matching)
+        let numbers = query.measure == .rows ? nil : query.of.flatMap { columns.indices.contains($0) && columns[$0].kind == .number ? columns[$0].numbers : nil }
+        if query.measure != .rows, numbers == nil { return answer }
+
+        func worked(_ rows: [Int]) -> (value: Decimal, row: Int?)? {
+            guard let numbers else { return (Decimal(rows.count), nil) }
+            let found = rows.compactMap { row in numbers[row].map { (value: $0, row: row) } }
+            guard let first = found.first else { return nil }
+            switch query.measure {
+            case .rows: return (Decimal(rows.count), nil)
+            case .total: return (found.reduce(0) { $0 + $1.value }, nil)
+            case .average: return (found.reduce(0) { $0 + $1.value } / Decimal(found.count), nil)
+            case .smallest: return found.reduce(first) { $1.value < $0.value ? $1 : $0 }
+            case .largest: return found.reduce(first) { $1.value > $0.value ? $1 : $0 }
+            }
+        }
+        let whole = worked(matching)
+        answer.value = whole?.value
+        answer.found = whole?.row
+
+        guard let by = query.by, columns.indices.contains(by) else { return answer }
+        let column = columns[by]
+        var members: [String: [Int]] = [:]
+        var names: [String: String] = [:]
+        for row in matching {
+            let key: String, name: String
+            if column.kind == .date {
+                key = String(column.days[row].prefix(query.part == .year ? 4 : query.part == .month ? 7 : 10))
+                name = key
+            } else {
+                name = rows[row][by].trimmingCharacters(in: .whitespacesAndNewlines)
+                key = Self.folded(name)
+            }
+            members[key, default: []].append(row)
+            if names[key] == nil { names[key] = name.isEmpty ? "(empty)" : name }
+        }
+        let isBelow = query.measure == .smallest || (query.measure != .largest && (whole?.value ?? 0) < 0)
+        answer.groups = members.compactMap { key, rows in
+            worked(rows).map { DataAnswer.Group(id: key, name: names[key] ?? key, value: $0.value, rows: rows.count) }
+        }.sorted {
+            if column.kind == .date { return $0.id < $1.id }
+            guard $0.value != $1.value else { return $0.id < $1.id }
+            // The biggest expense leads where money going out is below zero.
+            return isBelow ? $0.value < $1.value : $0.value > $1.value
+        }
+        return answer
+    }
+
+    /// "Total Amount by Category"
+    func title(of query: DataQuery) -> String {
+        let what = query.measure == .rows ? "Rows" : query.measure.rawValue.capitalized + (query.of.map { " " + columns[$0].name } ?? "")
+        guard let by = query.by, columns.indices.contains(by) else { return what }
+        return "\(what) by \(columns[by].kind == .date ? query.part.rawValue : columns[by].name)"
+    }
+}
+
+/// Has a model say what's to be worked out, and never the result.
+nonisolated enum DataQuestion {
+    static let instructions = "You turn a question about a table into a few lines that say what to look up. The app works out the answer from them. Reply with only the lines, in the format asked for."
+
+    static func prompt(_ question: String, about table: DataTable, today: Date = Date()) -> String {
+        let columns = table.columns.map { column -> String in
+            let cells = table.rows.lazy.map { $0[column.id] }.filter { !$0.isEmpty }
+            switch column.kind {
+            case .date:
+                let days = column.days.filter { !$0.isEmpty }
+                return "- \(column.name): dates, \(days.min() ?? "") to \(days.max() ?? "")"
+            case .number:
+                let values = column.numbers.compactMap { $0 }
+                let note = (values.min() ?? 0) < 0 && (values.max() ?? 0) > 0 ? "; what goes out is below zero, what comes in above" : ""
+                return "- \(column.name): numbers, \(ColumnFigures.text(values.min() ?? 0)) to \(ColumnFigures.text(values.max() ?? 0))\(note)"
+            case .text:
+                var counts: [String: Int] = [:]
+                for cell in cells { counts[String(cell.prefix(40)), default: 0] += 1 }
+                let common = counts.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.prefix(15).map(\.key)
+                return "- \(column.name): words, such as \(common.joined(separator: "; "))"
+            }
+        }.joined(separator: "\n")
+        let day = today.formatted(.iso8601.year().month().day())
+        return """
+        A table has these columns:
+        \(columns)
+
+        Today is \(day). The question: \(question)
+
+        Say what to look up in these lines:
+        SHOW: rows, or total, average, smallest or largest of a number column
+        BY: the column to break it down by; for dates add (day), (month) or (year); or none
+        WHERE: a column, then has, has not, is, is not, above or below, then a value. One line for each condition; none if it's about all rows
+
+        Example:
+        SHOW: total of Price
+        BY: Sold on (month)
+        WHERE: City is Paris
+        WHERE: Sold on above 2025-06
+        """
+    }
+
+    /// Nil when the reply says nothing that can be looked up.
+    static func read(_ reply: String, for table: DataTable) -> DataQuery? {
+        var query = DataQuery()
+        var isUnderstood = false
+        for line in reply.strippingThinkBlocks.components(separatedBy: .newlines) {
+            let line = line.trimmingCharacters(in: CharacterSet(charactersIn: " \t*-`>•"))
+            guard let colon = line.firstIndex(of: ":") else { continue }
+            let key = line[..<colon].uppercased().filter(\.isLetter)
+            let text = String(line[line.index(after: colon)...]).trimmingCharacters(in: CharacterSet(charactersIn: " \t*`\"“”"))
+            let lowered = text.lowercased()
+            switch key {
+            case "SHOW":
+                guard let measure = measures.first(where: { lowered.hasPrefix($0.word) })?.measure else { continue }
+                isUnderstood = true
+                query.measure = measure
+                guard measure != .rows else { continue }
+                let rest = text.split(separator: " ").dropFirst().drop { ["of", "the"].contains($0.lowercased()) }.joined(separator: " ")
+                query.of = column(rest, in: table.columns.filter { $0.kind == .number }) ?? (table.measures.count == 1 ? table.measures[0].id : nil)
+                if query.of == nil { return nil }
+            case "BY":
+                var name = text
+                if let bracket = text.lastIndex(of: "(") {
+                    let part = text[text.index(after: bracket)...].lowercased().filter(\.isLetter)
+                    if let part = DataQuery.Part(rawValue: part) {
+                        query.part = part
+                        name = String(text[..<bracket])
+                    }
+                }
+                guard !["none", "nothing", "", "-"].contains(lowered) else { continue }
+                query.by = column(name, in: table.columns)
+                if query.by == nil, let part = DataQuery.Part(rawValue: lowered), let date = table.columns.first(where: { $0.kind == .date }) {
+                    query.by = date.id
+                    query.part = part
+                }
+                isUnderstood = isUnderstood || query.by != nil
+            case "WHERE", "AND":
+                if let condition = condition(text, in: table), !query.conditions.contains(condition) {
+                    query.conditions.append(condition)
+                    isUnderstood = true
+                }
+            default: continue
+            }
+        }
+        return isUnderstood ? query : nil
+    }
+
+    private static let measures: [(word: String, measure: DataQuery.Measure)] = [
+        ("total", .total), ("sum", .total), ("average", .average), ("mean", .average),
+        ("smallest", .smallest), ("min", .smallest), ("lowest", .smallest),
+        ("largest", .largest), ("max", .largest), ("biggest", .largest), ("highest", .largest),
+        ("row", .rows), ("count", .rows), ("number of", .rows),
+    ]
+
+    private static let tests: [(words: String, test: DataQuery.Test)] = [
+        ("does not contain", .hasNot), ("is not", .isNot), ("has not", .hasNot), ("not has", .hasNot), ("contains", .has),
+        ("greater than", .above), ("less than", .below), ("above", .above), ("below", .below), ("after", .above), ("before", .below),
+        ("has", .has), ("is", .is), ("!=", .isNot), ("==", .is), (">", .above), ("<", .below), ("=", .is),
+    ]
+
+    private static func condition(_ text: String, in table: DataTable) -> DataQuery.Condition? {
+        // The longest name the line begins with: "Date paid" before "Date".
+        let folded = DataTable.folded(text)
+        guard let column = table.columns.sorted(by: { $0.name.count > $1.name.count }).first(where: { folded.hasPrefix(DataTable.folded($0.name) + " ") }) else { return nil }
+        let rest = text.dropFirst(column.name.count).trimmingCharacters(in: .whitespaces)
+        for (words, test) in tests where rest.lowercased().hasPrefix(words) {
+            let value = rest.dropFirst(words.count).trimmingCharacters(in: CharacterSet(charactersIn: " \t\"'“”:="))
+            guard !value.isEmpty, value.lowercased() != "none" else { return nil }
+            return DataQuery.Condition(column: column.id, test: test, value: value)
+        }
+        return nil
+    }
+
+    private static func column(_ name: String, in columns: [DataTable.Column]) -> Int? {
+        let asked = DataTable.folded(name).trimmingCharacters(in: CharacterSet(charactersIn: "\"'“”"))
+        guard !asked.isEmpty else { return nil }
+        return (columns.first { DataTable.folded($0.name) == asked }
+            ?? columns.first { DataTable.folded($0.name).contains(asked) || asked.contains(DataTable.folded($0.name)) })?.id
+    }
+}

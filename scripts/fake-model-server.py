@@ -298,6 +298,8 @@ class Handler(BaseHTTPRequestHandler):
             reply = "- Candles that burn clean\n- Polish for wood and leather\n- Made by young workers"
         if "Write what comes next in the text" in str(last.get("content")):
             reply = "Then the bees came back, and the garden was loud again."
+        if "Say what to look up in these lines" in str(last.get("content")):
+            reply = "SHOW: total of Amount\nBY: Category\nWHERE: Shop is not Rent" if "spend" in str(last.get("content")) else "I am not sure."
         if "What do they come to?" in str(last.get("content")):
             reply = "The rent goes up, and pets have to go." if "REMOVED: Pets" in str(last.get("content")) else "I wasn't given the changes."
         if "Translate into " in str(last.get("content")) and "<text>" in str(last.get("content")):

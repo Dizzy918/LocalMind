@@ -830,6 +830,30 @@ final class LocalMindUITests: XCTestCase {
         window.buttons["See it formatted"].firstMatch.click()
         window.buttons["To do: Buy seeds"].firstMatch.click()
         XCTAssertTrue(window.buttons["Done: Buy seeds"].firstMatch.waitForExistence(timeout: 5), "a click should tick it")
+        app.typeKey("k", modifierFlags: .command)
+        XCTAssertTrue(app.textFields["Go to a chat, do something, or ask…"].waitForExistence(timeout: 5), "⌘K should work from here too")
+    }
+
+    /// A question about a table becomes a sum the app works out itself.
+    @MainActor
+    func testATableIsAskedAbout() throws {
+        let app = launchApp(settings: ["-preferredBackend", "OpenAI Compatible", "-openAIServerURL", "http://localhost:1234"])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        app.typeKey("b", modifierFlags: [.command, .option])
+        let window = app.windows["Tables"].firstMatch
+        let example = window.descendants(matching: .any)["Try an Example"].firstMatch
+        XCTAssertTrue(example.waitForExistence(timeout: 10))
+        example.click()
+        let field = window.textFields["Ask about it"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.click()
+        field.typeText("What do I spend on besides the rent?\r")
+        let condition = window.buttons["Only where Shop is not Rent. Take away"].firstMatch
+        XCTAssertTrue(condition.waitForExistence(timeout: 20), "how it was understood should be shown")
+        condition.click()
+        XCTAssertTrue(condition.waitForNonExistence(timeout: 5))
     }
 
     /// A text typed in the Translate window is translated by itself.

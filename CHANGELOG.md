@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Tables (⌥⌘B): open a spreadsheet, a bank statement or any file with a table and ask about it in your own words. Your model only says what to look up; LocalMind works it out exactly, shows how it understood the question, and draws it. Sort and search the rows, break totals down by name, day, month or year, and save what’s left as CSV
 - Studio, in the sidebar and beside the tabs: notes, mind maps, podcasts, slides, reports, study cards, translation and the rest, one click from any chat
 - Notes (⌥⌘J, or Save to Notes in an answer’s More menu): your own notes in a window of their own. Your model can go on writing, change a part or all of one, or write it from a wish; every change can be taken back. Let chats answer from the notes you choose: they’re read again as you change them, and answers say which note they used. Text selected in any app is saved as one from its Services menu, and Shortcuts can add them too
 - Continue Writing, on the page beside a chat; and tasks on a page or in a note are ticked with a click when it’s shown formatted
@@ -272,6 +273,7 @@ Notable changes to LocalMind. Dates are release dates.
 - Done, warning and delete are green, orange and red again instead of three greys.
 
 ### Fixed
+- ⌘K, Your Documents, Slides, Study and the other commands that belong to a chat window work from Notes, Settings and every other window too; they did nothing there
 - A chat with a short question after a very long answer could freeze the app while scrolling, or on the way to a bookmark or a found word
 - With Dictation turned off on the Mac, Voice Mode and dictation say where to turn it on.
 - Bank exports whose lines about the account are as wide as the table

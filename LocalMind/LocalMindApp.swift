@@ -745,42 +745,42 @@ struct LocalMindApp: App {
 
                 Section {
                     Button("Go to Anything…") {
-                        NotificationCenter.default.post(name: .showPalette, object: nil)
+                        FrontWindow.send(.showPalette)
                     }
                     .keyboardShortcut("k", modifiers: .command)
 
                     Button("Open Conversation…") {
-                        NotificationCenter.default.post(name: .showTabPicker, object: nil)
+                        FrontWindow.send(.showTabPicker)
                     }
                     .keyboardShortcut("t", modifiers: .command)
 
                     Button("Search Chats…") {
-                        NotificationCenter.default.post(name: .searchChats, object: nil)
+                        FrontWindow.send(.searchChats)
                     }
                     .keyboardShortcut("f", modifiers: [.command, .option])
 
                     Button("Your Documents…") {
-                        NotificationCenter.default.post(name: .showDocuments, object: nil)
+                        FrontWindow.send(.showDocuments)
                     }
                     .keyboardShortcut("d", modifiers: [.command, .shift])
 
                     Button("Bookmarks…") {
-                        NotificationCenter.default.post(name: .showBookmarks, object: nil)
+                        FrontWindow.send(.showBookmarks)
                     }
                     .keyboardShortcut("b", modifiers: [.command, .shift])
 
                     Button("Study…") {
-                        NotificationCenter.default.post(name: .showStudy, object: nil)
+                        FrontWindow.send(.showStudy)
                     }
                     .keyboardShortcut("y", modifiers: [.command, .shift])
 
                     Button("Slides…") {
-                        NotificationCenter.default.post(name: .showSlides, object: nil)
+                        FrontWindow.send(.showSlides)
                     }
                     .keyboardShortcut("p", modifiers: [.command, .option])
 
                     Button("Write a Report…") {
-                        NotificationCenter.default.post(name: .writeReport, object: nil)
+                        FrontWindow.send(.writeReport)
                     }
                     .keyboardShortcut("e", modifiers: [.command, .option])
 
@@ -790,6 +790,8 @@ struct LocalMindApp: App {
 
                     MindMapsButton()
 
+                    TablesButton()
+
                     NotesButton()
 
                     CompareDocumentsButton()
@@ -797,7 +799,7 @@ struct LocalMindApp: App {
 
                 if MeetingRecorder.isOffered {
                     Button("Record a Meeting or Voice Note") {
-                        NotificationCenter.default.post(name: .recordMeeting, object: nil)
+                        FrontWindow.send(.recordMeeting)
                     }
                     .keyboardShortcut("r", modifiers: [.command, .option])
                 }
@@ -909,7 +911,7 @@ struct LocalMindApp: App {
 
             CommandGroup(before: .help) {
                 Button("What LocalMind Can Do") {
-                    NotificationCenter.default.post(name: .showFeatures, object: nil)
+                    FrontWindow.send(.showFeatures)
                 }
             }
 
@@ -955,6 +957,15 @@ struct LocalMindApp: App {
                 .tint(AppTheme.Colors.controlTint)
         }
         .defaultSize(width: 880, height: 620)
+        .commandsRemoved()
+
+        Window("Tables", id: TablesView.windowID) {
+            TablesView(aiManager: sharedAIManager)
+                .frame(minWidth: 640, minHeight: 480)
+                .preferredColorScheme(appearance.colorScheme)
+                .tint(AppTheme.Colors.controlTint)
+        }
+        .defaultSize(width: 920, height: 720)
         .commandsRemoved()
 
         Window("Mind Maps", id: MindMapsView.windowID) {

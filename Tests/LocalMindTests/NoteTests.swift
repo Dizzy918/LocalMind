@@ -8,6 +8,7 @@ final class NoteTests: XCTestCase {
         XCTAssertEqual(note.snippet, "Buy seeds")
         XCTAssertEqual(Note(page: WritingPage(text: "")).title, "New Note")
         XCTAssertEqual(Note(page: WritingPage(text: "One line")).snippet, "")
+        XCTAssertEqual(Note(page: WritingPage(text: "Figures\n\n| Year | Costs |\n|---|--:|\n| 2020 | 4 |")).snippet, "Year, Costs")
     }
 
     func testItsAddressLeadsBackToIt() {
