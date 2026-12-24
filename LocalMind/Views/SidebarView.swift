@@ -109,9 +109,10 @@ struct SidebarView: View {
     @State private var projectPendingDeletion: Project?
     /// A tag waiting on "Delete everywhere?".
     @State private var tagPendingDeletion: String?
-    /// The deleted chat whose Undo bar has had its time. ⌘Z still brings it
-    /// back until another chat is deleted.
-    @State private var undoBarDismissedID: UUID?
+    /// When the chat was deleted whose Undo bar has had its time. ⌘Z still
+    /// brings it back until another chat is deleted. Not which chat: one
+    /// brought back and deleted again was offered no Undo.
+    @State private var undoBarDismissedFor: Date?
     @State private var isCreatingProject = false
     @State private var isStudioShown = false
     /// Tools could only be made and changed in Settings, two steps from the
@@ -199,7 +200,7 @@ struct SidebarView: View {
 
             chosenBar
 
-            if let deleted = dataStore.recentlyDeletedToOffer, deleted.id != undoBarDismissedID {
+            if let deleted = dataStore.recentlyDeletedToOffer, deleted.deletedAt != undoBarDismissedFor {
                 undoDeleteBar(deleted)
             }
 
@@ -1261,10 +1262,10 @@ struct SidebarView: View {
         }
         .transition(.opacity)
         // Offered for a while; after that, Edit → Undo is the way back.
-        .task(id: deleted.id) {
+        .task(id: deleted.deletedAt) {
             try? await Task.sleep(for: .seconds(DataStore.undoOfferPeriod))
             guard !Task.isCancelled else { return }
-            withAnimation(AppTheme.Animations.quick) { undoBarDismissedID = deleted.id }
+            withAnimation(AppTheme.Animations.quick) { undoBarDismissedFor = deleted.deletedAt }
         }
     }
 
