@@ -31,8 +31,13 @@ struct TranslateView: View {
         .foregroundStyle(AppTheme.Colors.textPrimary)
         .background(AppTheme.Colors.backgroundPrimary)
         .onAppear {
-            isSourceFocused = true
             translateSoon()
+        }
+        .task {
+            // Before the window is there, this did nothing, and what was
+            // typed next went nowhere.
+            try? await Task.sleep(for: .milliseconds(250))
+            isSourceFocused = true
         }
         .onChange(of: desk.source) { translateSoon() }
         .onChange(of: desk.target) { again() }
