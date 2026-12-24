@@ -464,6 +464,45 @@ nonisolated enum SpreadsheetText {
         return "## Totals of \(name)\n" + figures.joined(separator: "\n") + "\n\n" + text
     }
 
+    /// A document's text, its tables of figures with their totals before them
+    /// as a spreadsheet's have. Its rows are the lines with "|" between cells.
+    static func addingFigures(toTablesIn text: String) -> String {
+        guard text.contains("| ") else { return text }
+        let lines = text.components(separatedBy: "\n")
+        var tables: [Range<Int>] = []
+        for (index, line) in lines.enumerated() where line.contains("| ") {
+            if tables.last?.upperBound == index {
+                tables[tables.count - 1] = tables[tables.count - 1].lowerBound..<(index + 1)
+            } else {
+                tables.append(index..<(index + 1))
+            }
+        }
+        var result: [String] = []
+        var place = 0
+        var number = 0
+        for (index, table) in tables.enumerated() {
+            result += lines[place..<table.lowerBound]
+            place = table.upperBound
+            // One line between two of them may be a row with a single cell,
+            // and neither then is the whole table.
+            let isWhole = (index == 0 || table.lowerBound - tables[index - 1].upperBound > 1)
+                && (index == tables.count - 1 || tables[index + 1].lowerBound - table.upperBound > 1)
+            let rows = lines[table].map { line in
+                line.split(separator: "|", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+            }
+            if isWhole, !ColumnFigures.lines(rows: rows, commaGroups: false).isEmpty,
+               let described = described(named: "Table \(number + 1)", rows: rows, label: "Table", commaGroups: false) {
+                number += 1
+                if result.last?.isEmpty == false { result.append("") }
+                result += [described, ""]
+            } else {
+                result += lines[table]
+            }
+        }
+        result += lines[place...]
+        return result.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     /// A sheet's rows as lines under its name; nil when it has no values.
     /// A long sheet is cut into blocks, each starting again with the sheet's
     /// name and its first row: a passage from row 300 is no use without the

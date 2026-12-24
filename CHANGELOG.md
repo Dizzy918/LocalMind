@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- A table of figures in a Word or OpenDocument text has its totals worked out exactly, as spreadsheets do, and a long one repeats its column names in every passage.
 - Web pages saved from Chrome or Edge (.mhtml), TextEdit documents with pictures (.rtfd) and FictionBook e-books (.fb2) can be read, and a link saved to the desktop (.webloc) dropped on LocalMind attaches its page.
 - Attach a .zip as it is, or add it to your documents: the documents in it are read, each under its name.
 - Files attached to a saved email (.eml or .msg) are read along with it, so “what does the bill come to?” can be answered from the PDF in the message. Those that can’t be read are still named.

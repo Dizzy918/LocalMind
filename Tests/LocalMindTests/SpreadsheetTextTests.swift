@@ -11,6 +11,23 @@ import XCTest
 
 final class SpreadsheetTextTests: XCTestCase {
 
+    /// A quote written in Word, say. Adding up is what models get wrong.
+    func testTablesInADocumentHaveTheirTotals() {
+        let quote = "Dear Ana,\nItem | Pieces | Price\nOak table | 1 | 1250.50\nChair | | 80\nLamp | 2 | 40.25\nYours, Boris"
+        let text = SpreadsheetText.addingFigures(toTablesIn: quote)
+        XCTAssertTrue(text.hasPrefix("Dear Ana,\n\n## Totals of Table 1\n"), text)
+        XCTAssertTrue(text.contains("Price: total 1370.75"), text)
+        XCTAssertTrue(text.hasSuffix("Oak table | 1 | 1250.50\nChair |  | 80\nLamp | 2 | 40.25\n\nYours, Boris"), text)
+        XCTAssertEqual(
+            TableQuestions.results(for: "How much is the chair?", in: [text]), ["In Table 1, 1 row mentions “chair”: Price total 80"]
+        )
+        // Nothing to add up, or perhaps only half of a table.
+        for same in ["Home | About | Contact", "Name | City\nAda | London\nBo | Oslo\nCy | Rome\nDi | Bonn",
+                     "A | 1\nB | 2\nC | 3\nD | 4\nSecond half\nE | 5\nF | 6\nG | 7\nH | 8"] {
+            XCTAssertEqual(SpreadsheetText.addingFigures(toTablesIn: same), same)
+        }
+    }
+
     func testExcelDateNumbersBecomeDates() {
         XCTAssertEqual(SpreadsheetText.excelDate(serial: 45292, uses1904: false), "2024-01-01")
         XCTAssertEqual(SpreadsheetText.excelDate(serial: 45292.5, uses1904: false), "2024-01-01 12:00")

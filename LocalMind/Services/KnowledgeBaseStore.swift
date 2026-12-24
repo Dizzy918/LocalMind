@@ -492,7 +492,7 @@ nonisolated enum DocumentImporter {
                                 entries: Dictionary(entries.map { ($0.path, $0.text) }, uniquingKeysWith: { first, _ in first })),
                 footnotes: entries.first { $0.path == "word/footnotes.xml" }?.text,
                 endnotes: entries.first { $0.path == "word/endnotes.xml" }?.text
-            )
+            ).map(SpreadsheetText.addingFigures(toTablesIn:))
 
         case "ppt", "pps":
             guard let data = try? Data(contentsOf: url) else { return nil }
@@ -524,7 +524,8 @@ nonisolated enum DocumentImporter {
             // text is in content.xml. Only the root one: embedded charts and
             // objects carry their own.
             guard let xml = unzippedContents(of: url, matching: { $0 == "/content.xml" })?.first else { return nil }
-            return ext == "odp" && keepingPages ? openDocumentSlides(xml) : openDocumentText(xml)
+            if ext == "odp" { return keepingPages ? openDocumentSlides(xml) : openDocumentText(xml) }
+            return openDocumentText(xml).map(SpreadsheetText.addingFigures(toTablesIn:))
 
         case "xls":
             guard let data = try? Data(contentsOf: url) else { return nil }
