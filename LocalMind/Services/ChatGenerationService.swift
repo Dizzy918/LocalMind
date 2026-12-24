@@ -94,6 +94,14 @@ final class ChatGenerationService {
         var asked: Asked?
         /// Which part of a long text is being read, of how many.
         var reading: ReadingPlace?
+        /// Which section of a report is being written; 0 while it's planned.
+        var writing: WritingPlace?
+    }
+
+    struct WritingPlace: Equatable {
+        var section: Int
+        var count: Int
+        var title = ""
     }
 
     struct ReadingPlace: Equatable {
@@ -1001,6 +1009,77 @@ final class ChatGenerationService {
         // messages were dropped by Ollama without being summarized. Unless
         // it says, another server's window is unknown, and often far larger.
         let serverWindow = await aiManager.loadedWindow(of: effectiveModel, on: service)
+
+        /// An error that ended the answer, with what there was of it.
+        func fail(with error: Error) {
+            var description = Self.notice(for: error)
+            if let fresh = dataStore.conversations.first(where: { $0.id == conversationID }) {
+                conversation = fresh
+            }
+            // What it had written before the connection dropped is kept as
+            // the version before the failure; it used to vanish with it.
+            pacers[conversationID]?.flush()
+            let details = live[conversationID]?.details ?? AnswerDetails()
+            let split = (liveText[conversationID] ?? "").separatingThinkBlocks
+            let written = Self.withoutToolMarkers(split.answer)
+            if !written.isEmpty {
+                var kept = details
+                kept.reasoning = split.reasoning
+                kept.agentName = agent?.name
+                kept.agentEmoji = agent?.emoji
+                pendingVariants[conversationID, default: []].append(
+                    AnswerVersion(content: written + ChatMessage.stoppedMarker, details: kept)
+                )
+                description += "\n\nWhat it had written is kept: press ‹ below to see it."
+            }
+            appendFailure(description, toolRuns: details.toolRuns ?? [])
+        }
+
+        /// Puts a finished answer in the chat. False when that's gone.
+        func add(_ answer: ChatMessage) -> Bool {
+            var answer = answer
+            answer.addEarlierVersions(pendingVariants[conversationID] ?? [])
+            // Re-read the conversation: the user may have renamed it
+            // (or the title/emoji tasks may have written) mid-stream.
+            // Gone means deleted mid-answer — saving the copy taken at
+            // the start would bring it back.
+            guard let fresh = dataStore.conversations.first(where: { $0.id == conversationID }) else { return false }
+            conversation = fresh
+            conversation.messages.append(answer)
+            conversation.updatedAt = Date()
+            dataStore.saveConversation(conversation)
+            if !quietConversations.contains(conversationID) {
+                unseenFinished.insert(conversationID)
+                onAnswerFinished?(conversation, answer.content)
+            }
+            let finished = conversation
+            Task { await ChatMemoryStore.shared.indexConversation(finished) }
+            return true
+        }
+
+        if let question = conversation.messages.last(where: { $0.role == .user }), let report = question.report {
+            live[conversationID]?.details.modelUsed = effectiveModel ?? aiManager.defaultModelLabel(for: service.backend)
+            let start = Date()
+            do {
+                let text = try await write(
+                    report, on: ReportWriting.topic(of: ComposerAttachment.split(question.content).text), wish: wish,
+                    in: conversationID, service: service, model: effectiveModel, serverWindow: serverWindow
+                )
+                guard !Task.isCancelled else { return }
+                var answer = ChatMessage(role: .assistant, content: text)
+                answer.details = live[conversationID]?.details ?? AnswerDetails()
+                answer.agentName = agent?.name
+                answer.agentEmoji = agent?.emoji
+                answer.generationSeconds = Date().timeIntervalSince(start)
+                _ = add(answer)
+                pendingVariants[conversationID] = nil
+                endLive(conversationID)
+            } catch {
+                if !Task.isCancelled { fail(with: error) }
+            }
+            return
+        }
+
         var toolTokens = 0
         if let tools, service.backend != .openAICompatible || serverWindow != nil, await service.offersTools(to: effectiveModel) {
             toolTokens = ToolResultFitting.cost(of: tools)
@@ -1105,27 +1184,9 @@ final class ChatGenerationService {
                         usage: outcome.usage, wallSeconds: seconds - outcome.toolSeconds, displayText: outcome.displayText
                     )
 
-                    assistantMessage.addEarlierVersions(pendingVariants[conversationID] ?? [])
-
-                    // Re-read the conversation: the user may have renamed it
-                    // (or the title/emoji tasks may have written) mid-stream.
-                    // Gone means deleted mid-answer — saving the copy taken at
-                    // the start would bring it back.
-                    if let fresh = dataStore.conversations.first(where: { $0.id == conversationID }) {
-                        conversation = fresh
-                        conversation.messages.append(assistantMessage)
-                        conversation.updatedAt = Date()
-                        dataStore.saveConversation(conversation)
-                        if !quietConversations.contains(conversationID) {
-                            unseenFinished.insert(conversationID)
-                            onAnswerFinished?(conversation, finalText)
-                        }
-
-                        // Post-generation housekeeping, both off the critical path:
-                        // remember this exchange, and refresh the rolling summary
-                        // if older messages have fallen out of the window.
-                        let finished = conversation
-                        Task { await ChatMemoryStore.shared.indexConversation(finished) }
+                    if add(assistantMessage) {
+                        // Off the critical path, as remembering it is: older
+                        // messages may have fallen out of the window.
                         scheduleRollingSummary(conversationID: conversationID, excludedCount: request.excludedCount)
                     }
                 } else {
@@ -1144,29 +1205,7 @@ final class ChatGenerationService {
                 endLive(conversationID)
             }
         } catch {
-            if !Task.isCancelled {
-                var description = Self.notice(for: error)
-                if let fresh = dataStore.conversations.first(where: { $0.id == conversationID }) {
-                    conversation = fresh
-                }
-                // What it had written before the connection dropped is kept as
-                // the version before the failure; it used to vanish with it.
-                pacers[conversationID]?.flush()
-                let details = live[conversationID]?.details ?? AnswerDetails()
-                let split = (liveText[conversationID] ?? "").separatingThinkBlocks
-                let written = Self.withoutToolMarkers(split.answer)
-                if !written.isEmpty {
-                    var kept = details
-                    kept.reasoning = split.reasoning
-                    kept.agentName = agent?.name
-                    kept.agentEmoji = agent?.emoji
-                    pendingVariants[conversationID, default: []].append(
-                        AnswerVersion(content: written + ChatMessage.stoppedMarker, details: kept)
-                    )
-                    description += "\n\nWhat it had written is kept: press ‹ below to see it."
-                }
-                appendFailure(description, toolRuns: details.toolRuns ?? [])
-            }
+            if !Task.isCancelled { fail(with: error) }
         }
     }
 
@@ -1179,6 +1218,105 @@ final class ChatGenerationService {
             return "⚠️ \(timeout.localizedDescription)\n\n💡 \(timeout.recoverySuggestion ?? "")"
         }
         return "⚠️ Error: \(error.localizedDescription)"
+    }
+
+    // MARK: - Reports
+
+    private enum ReportError: LocalizedError {
+        case nothingFound, noPlan, emptySection
+
+        var errorDescription: String? {
+            switch self {
+            case .nothingFound: "None of your documents say anything about this. Add some that do, or write the report from what the model knows."
+            case .noPlan: "The model didn't come up with a plan for the report. Try again, or choose a larger model."
+            case .emptySection: "The model stopped writing. Try again, or choose a larger model."
+            }
+        }
+    }
+
+    /// Plans a report, then looks up and writes one section after another.
+    /// The text goes to the chat as it comes, and the sources with it, so a
+    /// report that's stopped has what it was written from too.
+    private func write(
+        _ report: ReportRequest, on topic: String, wish: AnswerWish?, in id: UUID,
+        service: any AIServiceProtocol, model: String?, serverWindow: Int?
+    ) async throws -> String {
+        let window = serverWindow ?? (service.backend == .openAICompatible
+            ? aiManager.windowOfAnUnknownServer : aiManager.knownWindow(of: service.backend, model: model) ?? 4096)
+        var parameters = aiManager.parameters(temperature: 0.4)
+        parameters.contextLength = window
+        // Before every section, it would be a long wait each time.
+        parameters.thinksFirst = false
+        let passageCount = ReportWriting.passageCount(window: window)
+
+        func passages(on query: String, context: String? = nil, count: Int) async -> [KnowledgeHit] {
+            guard report.usesDocuments else { return [] }
+            return await KnowledgeBaseStore.shared.retrieve(
+                query, context: context, topK: count, collections: report.collection.map { [$0] }
+            )
+        }
+        func ask(_ prompt: String, onDelta: (String) -> Void = { _ in }) async throws -> String {
+            let question = ChatMessage(role: .user, content: prompt)
+            let reply = try await aiManager.streamChatWithTools(
+                service: service, messages: wish?.added(to: [question]) ?? [question],
+                systemPrompt: ReportWriting.instructions, modelOverride: model, parameters: parameters, tools: nil,
+                serverWindow: serverWindow, shouldContinue: { !Task.isCancelled }, onDelta: onDelta
+            ).text
+            try Task.checkCancellation()
+            return reply
+        }
+        var text = ""
+        func show(_ piece: String) {
+            guard !Task.isCancelled else { return }
+            text += piece
+            pacers[id]?.add(piece)
+        }
+
+        live[id]?.writing = WritingPlace(section: 0, count: report.sections)
+        let known = await passages(on: topic, count: passageCount)
+        if report.usesDocuments, known.isEmpty { throw ReportError.nothingFound }
+        let plan = ReportWriting.outline(in: try await ask(ReportWriting.outlinePrompt(
+            topic: topic, passages: known.isEmpty ? nil : KnowledgeHit.numbered(known), sections: report.sections
+        )), limit: report.sections)
+        guard plan.sections.count > 1 else { throw ReportError.noPlan }
+        let title = plan.title ?? topic
+        show("# \(title)\n\n")
+
+        var cited: [KnowledgeHit] = []
+        /// A passage has one number throughout, given when it's first cited.
+        func number(of hit: KnowledgeHit) -> Int {
+            if let index = cited.firstIndex(where: { $0.documentID == hit.documentID && $0.text == hit.text }) { return index + 1 }
+            cited.append(hit)
+            live[id]?.details.sources = cited.map(\.source)
+            return cited.count
+        }
+        for (index, section) in plan.sections.enumerated() {
+            let isLast = index == plan.sections.count - 1
+            live[id]?.writing = WritingPlace(section: index + 1, count: plan.sections.count, title: section.title)
+            // The last sums up what's there, numbers and all.
+            let hits = isLast ? [] : await passages(
+                on: section.title + " " + section.about, context: topic + " " + section.title, count: passageCount
+            )
+            let room = window * (isLast ? 55 : 12) / 100
+            var written = ReportWriting.ending(of: text, characters: room * 3)
+            if TokenEstimator.estimate(written) > room { written = ReportWriting.ending(of: written, characters: written.count * room / TokenEstimator.estimate(written)) }
+            let prompt = ReportWriting.sectionPrompt(
+                topic: topic, title: title, sections: plan.sections, index: index,
+                passages: hits.isEmpty ? nil : KnowledgeHit.numbered(hits), written: index == 0 ? "" : written
+            )
+            var incoming = ReportSectionText(title: section.title, number: !report.usesDocuments ? nil : { given in
+                if isLast { return (1...max(cited.count, 1)).contains(given) && !cited.isEmpty ? given : nil }
+                return hits.indices.contains(given - 1) ? number(of: hits[given - 1]) : nil
+            })
+            show("## \(section.title)\n\n")
+            let before = text.count
+            _ = try await ask(prompt) { show(incoming.add($0)) }
+            show(incoming.finish())
+            guard text.count > before + 1 else { throw ReportError.emptySection }
+            show("\n")
+        }
+        live[id]?.writing = nil
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     // MARK: - Reading a long text to its end

@@ -3143,11 +3143,16 @@ private struct StreamingAnswerView: View {
                     Spacer()
                 }
             } else {
-                MessageBubble(
-                    message: preview(of: text),
-                    isStreaming: true,
-                    onPlay: { voiceManager.readAlong(text) }
-                )
+                VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
+                    MessageBubble(
+                        message: preview(of: text),
+                        isStreaming: true,
+                        onPlay: { voiceManager.readAlong(text) }
+                    )
+                    if let place = generationService.live[conversationID]?.writing {
+                        FirstWordWait.Writing(place: place).padding(.leading, 40)
+                    }
+                }
             }
         }
         .onChange(of: text) { _, text in

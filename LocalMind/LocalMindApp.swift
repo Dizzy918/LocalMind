@@ -525,6 +525,7 @@ struct LocalMindApp: App {
                     .modifier(DocumentsCommandReceiver(dataStore: sharedDataStore, aiManager: sharedAIManager))
                     .modifier(StudyCommandReceiver(dataStore: sharedDataStore, aiManager: sharedAIManager))
                     .modifier(SlidesCommandReceiver(dataStore: sharedDataStore, aiManager: sharedAIManager))
+                    .modifier(ReportCommandReceiver(dataStore: sharedDataStore))
                     .modifier(BookmarksCommandReceiver(dataStore: sharedDataStore))
                     .modifier(ToDosReceiver())
                     .modifier(FeaturesReceiver())
@@ -760,6 +761,11 @@ struct LocalMindApp: App {
                         NotificationCenter.default.post(name: .showSlides, object: nil)
                     }
                     .keyboardShortcut("p", modifiers: [.command, .option])
+
+                    Button("Write a Report…") {
+                        NotificationCenter.default.post(name: .writeReport, object: nil)
+                    }
+                    .keyboardShortcut("e", modifiers: [.command, .option])
                 }
 
                 if MeetingRecorder.isOffered {

@@ -718,6 +718,28 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertTrue(show.exists, "and leave the presentation open")
     }
 
+    /// A report planned, written section by section, and one answer in the end.
+    @MainActor
+    func testAReportIsWritten() throws {
+        let app = launchApp(settings: ["-preferredBackend", "OpenAI Compatible", "-openAIServerURL", "http://localhost:1234"])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        app.typeKey("e", modifierFlags: [.command, .option])
+        let write = app.sheets.buttons["Write Report"].firstMatch
+        XCTAssertTrue(write.waitForExistence(timeout: 10))
+        XCTAssertFalse(write.isEnabled, "there's nothing to write about yet")
+        app.typeText("bees in the city")
+        write.click()
+        func text(_ part: String) -> XCUIElement {
+            app.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", part, part)).firstMatch
+        }
+        XCTAssertTrue(text("Writing part").waitForExistence(timeout: 20), "how far it is should show")
+        XCTAssertTrue(text("That's the whole report.").waitForExistence(timeout: 30))
+        XCTAssertTrue(text("Writing part").waitForNonExistence(timeout: 10))
+        XCTAssertTrue(text("Why they come").exists)
+    }
+
     /// A meeting recorded, written down and written up in a new chat.
     @MainActor
     func testAMeetingIsRecordedAndWrittenUp() throws {

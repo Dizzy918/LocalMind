@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Reports: File → Write a Report… (⌥⌘E) plans a report on a subject and writes it section by section, each with passages looked up for it in Your Documents and its sources, or from what the model knows.
 - **What LocalMind Can Do**, in the Help menu and on a new chat, shows what’s here on one page, with a button to try it.
 - **Add to Reminders…** in an answer’s More menu puts the to-dos in it, with the dates they name, in the Reminders app. You pick which, and can change the wording first.
 - **Slides** (⌥⌘P): a presentation written from a topic, an answer or a document, in six looks. Change the words on the slide itself, show it on the whole screen (with your notes and the next slide on the Mac when there is a second screen), or save it for PowerPoint, Keynote or as a PDF.

@@ -59,6 +59,8 @@ struct Feature: Identifiable {
         var all = [
             Feature(symbol: "rectangle.on.rectangle", title: "Slides",
                     text: "A presentation from a topic, an answer or a document. Show it, or save it for PowerPoint.", shortcut: "⌥⌘P", start: .post(.showSlides)),
+            Feature(symbol: "doc.richtext", title: "Reports",
+                    text: "Several pages on a subject, looked up in your documents part by part, with the sources.", shortcut: "⌥⌘E", start: .post(.writeReport)),
             Feature(symbol: "rectangle.on.rectangle.angled", title: "Study",
                     text: "Flashcards and quizzes from anything you want to learn, asked again before you forget.", shortcut: "⇧⌘Y", start: .post(.showStudy)),
             Feature(symbol: "books.vertical", title: "Your Documents",

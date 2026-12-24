@@ -58,6 +58,10 @@ struct FirstWordWait: View {
                 }
                 .font(AppTheme.Typography.caption)
                 .foregroundStyle(.secondary)
+            } else if generationService.live[conversationID]?.writing != nil {
+                Text("Planning the report…")
+                    .font(AppTheme.Typography.caption)
+                    .foregroundStyle(.secondary)
             } else if let stage {
                 TimelineView(.periodic(from: started, by: 1)) { context in
                     Text(stage.text(
@@ -73,6 +77,20 @@ struct FirstWordWait: View {
         }
         .animation(AppTheme.Animations.quick, value: stage)
         .task(id: generationService.live[conversationID]?.asked == nil) { await follow() }
+    }
+
+    /// Under a report as it's written.
+    struct Writing: View {
+        let place: ChatGenerationService.WritingPlace
+
+        var body: some View {
+            HStack(spacing: AppTheme.Spacing.sm) {
+                ProgressView(value: Double(max(place.section - 1, 0)), total: Double(max(place.count, 1))).frame(width: 90)
+                Text("Writing part \(place.section) of \(place.count): \(place.title)").lineLimit(1).monospacedDigit()
+            }
+            .font(AppTheme.Typography.caption)
+            .foregroundStyle(.secondary)
+        }
     }
 
     private func follow() async {

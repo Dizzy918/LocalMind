@@ -140,7 +140,7 @@ nonisolated struct KnowledgeHit: Sendable {
         return (parts + ["My message:\n\(question)"]).joined(separator: "\n\n")
     }
 
-    private static func numbered(_ hits: [KnowledgeHit]) -> String {
+    static func numbered(_ hits: [KnowledgeHit]) -> String {
         hits.enumerated()
             .map { "[\($0.offset + 1)] (\($0.element.place)) \($0.element.text)" }
             .joined(separator: "\n\n")

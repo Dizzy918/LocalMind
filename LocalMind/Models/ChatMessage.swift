@@ -165,6 +165,8 @@ nonisolated struct ChatMessage: Identifiable, Codable, Sendable {
     var isBookmarked: Bool?
     /// Set on a question whose files or documents are read to the end.
     var wholeReading: WholeReading?
+    /// Set on a question that's answered with a report, section by section.
+    var report: ReportRequest?
 
     // Performance stats for assistant messages.
     var generationSeconds: Double?
