@@ -20,9 +20,10 @@ nonisolated struct ChatColumn: Layout {
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout [CGFloat: [CGFloat]]) -> CGSize {
-        let width = proposal.replacingUnspecifiedDimensions(by: CGSize(width: 720, height: 0)).width
         // Asked how narrow or wide it could be, it doesn't lay everything out.
-        guard width > 0, width.isFinite else { return CGSize(width: width > 0 ? 720 : 0, height: 0) }
+        guard let width = proposal.width, width > 0, width.isFinite else {
+            return CGSize(width: proposal.width == 0 ? 0 : 720, height: 0)
+        }
         let heights = heights(width, subviews, &cache)
         return CGSize(width: width, height: heights.reduce(0, +) + spacing * CGFloat(max(0, heights.count - 1)))
     }

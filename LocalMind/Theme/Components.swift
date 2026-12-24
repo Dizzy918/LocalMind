@@ -233,6 +233,7 @@ struct MessageBubble: View {
     var onNewChatFromHere: (() -> Void)? = nil
     /// Opens a new automation that asks this again.
     var onAutomate: (() -> Void)? = nil
+    nonisolated let shown: Shown
 
     init(
         message: ChatMessage,
@@ -264,6 +265,10 @@ struct MessageBubble: View {
         self.onQuote = onQuote
         self.onNewChatFromHere = onNewChatFromHere
         self.onAutomate = onAutomate
+        shown = Shown(message: message, isStreaming: isStreaming, models: otherModels, offered: [
+            onPlay != nil, onDelete != nil, onEdit != nil, onRegenerate != nil, onCompare != nil, onSelectVariant != nil,
+            onContinue != nil, onRetry != nil, onQuote != nil, onNewChatFromHere != nil, onAutomate != nil
+        ])
     }
 
     private var isUser: Bool { message.role == .user }
@@ -417,6 +422,7 @@ struct MessageBubble: View {
         editingAttachments = parts.attachments
     }
     @State private var isHovered = false
+    @State private var wasHovered = false
     @State private var showCopied = false
     @State private var isEditing = false
     @State private var editingText = ""
@@ -673,14 +679,25 @@ struct MessageBubble: View {
                 // loop (the up/down jitter when the pointer is over the message
                 // but not on a button). Visibility is opacity + hit-testing only.
                 if !isEditing {
-                    // Symbols alone where the words don't fit: in a narrow
-                    // window "Compare models" broke into three lines.
-                    ViewThatFits(in: .horizontal) {
-                        actionBar
-                        actionBar.environment(\.showsActionLabels, false)
+                    ZStack {
+                        // As high as the buttons, which are only made once the
+                        // pointer has been here: a dozen of them under each
+                        // message took longer to lay out than the messages.
+                        // Then they stay, for a menu of theirs that's open.
+                        MessageActionLabel(icon: "doc.on.doc", label: "Copy", isHovered: false)
+                            .hidden()
+                            .accessibilityHidden(true)
+                        if showsActions || wasHovered {
+                            // Symbols alone where the words don't fit: in a narrow
+                            // window "Compare models" broke into three lines.
+                            ViewThatFits(in: .horizontal) {
+                                actionBar
+                                actionBar.environment(\.showsActionLabels, false)
+                            }
+                            .opacity(showsActions ? 1 : 0)
+                            .allowsHitTesting(showsActions)
+                        }
                     }
-                    .opacity(showsActions ? 1 : 0)
-                    .allowsHitTesting(showsActions)
                 }
             }
 
@@ -692,6 +709,7 @@ struct MessageBubble: View {
         // out from under the cursor before it could be clicked.
         .contentShape(Rectangle())
         .onHover { hovering in
+            if hovering { wasHovered = true }
             withAnimation(AppTheme.Animations.quick) { isHovered = hovering }
         }
         .contextMenu {
@@ -1237,6 +1255,24 @@ private struct MessageActionLabel: View {
                 }
         }
         .contentShape(Rectangle())
+    }
+}
+
+/// A message is only drawn again when something it shows has changed. Each
+/// letter typed and each word of an answer arriving drew all of them.
+extension MessageBubble: Equatable {
+    nonisolated static func == (old: MessageBubble, new: MessageBubble) -> Bool {
+        old.shown.isStreaming == new.shown.isStreaming && old.shown.offered == new.shown.offered
+            && old.shown.models == new.shown.models && old.shown.message.looksLike(new.shown.message)
+    }
+
+    /// What tells one drawing of a message from the next.
+    nonisolated struct Shown: Sendable {
+        let message: ChatMessage
+        let isStreaming: Bool
+        let models: [String]
+        /// Which actions there are. What each does goes by the message.
+        let offered: [Bool]
     }
 }
 

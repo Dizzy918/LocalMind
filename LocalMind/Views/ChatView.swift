@@ -1179,6 +1179,7 @@ struct ChatView: View {
                             onNewChatFromHere: newChatAction(for: message),
                             onAutomate: automateAction(for: message)
                         )
+                        .equatable()
                         .id(message.id)
                         .environment(\.revealedText, revealedText(in: message.id, spotlightID: spotlightID))
                         .environment(\.revealedPlace, spotlightID == message.id ? spotlight?.place : nil)

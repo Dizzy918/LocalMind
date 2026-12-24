@@ -191,6 +191,19 @@ nonisolated struct ChatMessage: Identifiable, Codable, Sendable {
         role == .assistant && modelUsed == nil && content.hasPrefix("⚠️")
     }
 
+    /// Whether both would be drawn the same.
+    func looksLike(_ other: ChatMessage) -> Bool {
+        id == other.id && content == other.content && timestamp == other.timestamp && reasoning == other.reasoning
+            && modelUsed == other.modelUsed && agentName == other.agentName && agentEmoji == other.agentEmoji
+            && isBookmarked == other.isBookmarked && figures == other.figures
+            && activeVariantIndex == other.activeVariantIndex && variants?.count == other.variants?.count
+            && sources?.map(\.id) == other.sources?.map(\.id) && toolRuns?.map(\.id) == other.toolRuns?.map(\.id)
+            && tokensPerSecond == other.tokensPerSecond && completionTokens == other.completionTokens
+            && stoppedAtLengthLimit == other.stoppedAtLengthLimit
+            && imageData?.count == other.imageData?.count && moreImages?.count == other.moreImages?.count
+            && attachedFileName == other.attachedFileName
+    }
+
     /// Ends an answer the user stopped, so the chat shows it was cut short.
     static let stoppedMarker = "\n\n*[Generation stopped]*"
 
