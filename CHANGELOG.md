@@ -217,6 +217,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- With only a document or two in Your Documents, one question in four about them was answered without them, because the word it turned on was in every part. Now it is one in fifty.
 - OpenDocument presentations (.odp) have slide numbers, as PowerPoint files do.
 - A PDF or PowerPoint file read from a web address keeps its page and slide numbers, as one from the Mac does, and a source in it opens at that page in the browser.
 - Signing out in Settings closes Settings, which covered the screen to sign in with.

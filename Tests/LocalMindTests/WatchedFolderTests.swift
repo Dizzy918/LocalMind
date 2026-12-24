@@ -371,11 +371,31 @@ final class WatchedFolderTests: XCTestCase {
         XCTAssertFalse(followUp.isEmpty)
     }
 
+    /// What a lone document is about is in every passage of it, and counted
+    /// for nothing.
+    func testAQuestionAboutTheOnlyDocumentGetsIt() async throws {
+        let rules = ["Insurance is kept for as long as the plates are.", "Proof of insurance comes from the company, on paper.",
+                     "Insurance from another state isn't accepted.", "A lapse of insurance is fined by the day.",
+                     "The insurance is in the name of the owner.", "Motorcycles have insurance for the season only."]
+        for (number, rule) in rules.enumerated() { await store.addDocument(name: "Insurance rules \(number + 1)", text: rule) }
+        let question = "Do I need insurance to register my car?"
+        let hits = await store.retrieve(question, onlyIfAbout: question)
+        XCTAssertFalse(hits.isEmpty)
+        let poem = "Write a short poem about autumn rain falling on city roofs"
+        let unasked = await store.retrieve(poem, onlyIfAbout: poem)
+        XCTAssertTrue(unasked.isEmpty, "\(unasked.map(\.documentName))")
+    }
+
     /// A bank statement has its dates in numbers and the same few shops in
     /// every passage, so a question about one seemed to be about nothing in it.
     func testAQuestionAboutRowsOfASpreadsheetGetsIt() async throws {
         let shops = ["Lidl", "Billa", "Shell", "Netflix"]
-        let rows = (0..<240).map { String(format: "2026-%02d-%02d,%@,%d", $0 / 40 + 1, $0 % 28 + 1, shops[$0 % 4], $0 * 37 % 90 + 5) }
+        let rows = (0..<240).map { (row: Int) -> String in
+            let month = row / 40 + 1
+            let day = row % 28 + 1
+            let amount = row * 37 % 90 + 5
+            return String(format: "2026-%02d-%02d,", month, day) + shops[row % 4] + ",\(amount)"
+        }
         let text = try XCTUnwrap(SpreadsheetText.delimited("Date,Shop,Amount\n" + rows.joined(separator: "\n"), named: "Bank", fileExtension: "csv"))
         await store.addDocument(name: "Bank.csv", text: text)
         await store.addDocument(name: "Rent", text: "The tenant pays the rent on the first day of each month.")

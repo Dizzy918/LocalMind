@@ -291,9 +291,12 @@ nonisolated struct LexicalIndex: Sendable {
     /// What finding a word says about a chunk, from how many have it.
     /// Smoothed so that one in every chunk counts for next to nothing instead
     /// of going negative.
-    private func rarity(foundIn containing: Int) -> Double {
-        log((Double(ids.count - containing) + 0.5) / (Double(containing) + 0.5) + 1)
+    private func rarity(foundIn containing: Int, of count: Int? = nil) -> Double {
+        log((Double((count ?? ids.count) - containing) + 0.5) / (Double(containing) + 0.5) + 1)
     }
+
+    /// Fewer passages than this don't say which words are rare.
+    private static let fewestTelling = 300
 
     /// BM25's measure of a word found `frequency` times in `document`.
     private func weight(_ frequency: Double, in document: Int) -> Double {
@@ -321,6 +324,11 @@ nonisolated struct LexicalIndex: Sendable {
     /// questions the documents answer, one in a hundred falls short of that;
     /// of those about something else, half to nine in ten do (Doc2Dial,
     /// XQuAD and AlpacaEval). nil for a question too short to tell.
+    ///
+    /// What one document is about is in all of its passages. Alone in the
+    /// library, that made "insurance" count for nothing, and "Do I need
+    /// insurance to register my car?" went without the insurance rules: so
+    /// did one in four questions about a lone help page, now one in fifty.
     func isAbout(_ query: String) -> Bool? {
         let terms = Set(Self.tokenize(query)).subtracting(Self.commonWords)
         guard averageLength > 0, terms.count >= 3 else { return nil }
@@ -328,7 +336,7 @@ nonisolated struct LexicalIndex: Sendable {
         var scores: [Int: Double] = [:], shares: [Int: Double] = [:]
         for term in terms.sorted() {
             let found = frequencies(of: term)
-            let rarity = rarity(foundIn: max(1, found.count))
+            let rarity = rarity(foundIn: max(1, found.count), of: max(ids.count, Self.fewestTelling))
             total += rarity
             for (document, frequency) in found {
                 scores[document, default: 0] += rarity * weight(frequency, in: document)
