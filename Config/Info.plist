@@ -40,6 +40,10 @@
 				<string>public.vcard</string>
 				<string>com.apple.webarchive</string>
 				<string>com.microsoft.word.doc</string>
+				<string>com.microsoft.excel.xls</string>
+				<string>com.microsoft.powerpoint.ppt</string>
+				<string>com.microsoft.powerpoint.pps</string>
+				<string>org.openxmlformats.presentationml.slideshow</string>
 				<string>com.apple.iwork.pages.sffpages</string>
 				<string>com.apple.iwork.pages.pages</string>
 				<string>com.apple.iwork.numbers.sffnumbers</string>
@@ -127,6 +131,10 @@
 				<string>com.adobe.pdf</string>
 				<string>org.openxmlformats.wordprocessingml.document</string>
 				<string>com.microsoft.word.doc</string>
+				<string>com.microsoft.excel.xls</string>
+				<string>com.microsoft.powerpoint.ppt</string>
+				<string>com.microsoft.powerpoint.pps</string>
+				<string>org.openxmlformats.presentationml.slideshow</string>
 				<string>com.apple.iwork.pages.sffpages</string>
 				<string>com.apple.iwork.pages.pages</string>
 				<string>com.apple.iwork.numbers.sffnumbers</string>

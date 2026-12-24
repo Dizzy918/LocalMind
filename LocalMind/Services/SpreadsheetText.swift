@@ -102,34 +102,41 @@ nonisolated enum SpreadsheetText {
         for match in Pattern.numberFormat.matches(in: stylesXML) {
             let values = attributeValues(in: match[0] ?? "")
             guard let id = values["numFmtId"].flatMap(Int.init), let code = values["formatCode"] else { continue }
-            if isDurationFormat(code) {
-                customFormats[id] = .duration
-            } else if isDateFormat(code) {
-                customFormats[id] = .date
-            } else if isPercentFormat(code) {
-                customFormats[id] = .percent
-            }
+            customFormats[id] = numberKind(ofFormat: code)
         }
         guard let cellFormats = Pattern.cellFormats.firstMatch(in: stylesXML)?[1] else { return [:] }
         var result: [Int: NumberKind] = [:]
         for (index, match) in Pattern.cellFormat.matches(in: cellFormats).enumerated() {
             guard let id = attributeValues(in: match[0] ?? "")["numFmtId"].flatMap(Int.init) else { continue }
-            // Excel's built-in date, time and percent formats, and custom ones.
-            if let kind = customFormats[id] {
-                result[index] = kind
-            } else if id == 46 {
-                result[index] = .duration
-            } else if (27...36).contains(id) || (50...58).contains(id) {
-                // Excel's own date formats for Chinese, Japanese and Korean,
-                // which the file only refers to by number.
-                result[index] = .date
-            } else if (14...22).contains(id) || id == 45 || id == 47 {
-                result[index] = .date
-            } else if id == 9 || id == 10 {
-                result[index] = .percent
-            }
+            result[index] = customFormats[id] ?? numberKind(ofBuiltInFormat: id)
         }
         return result
+    }
+
+    static func numberKind(ofFormat code: String) -> NumberKind? {
+        isDurationFormat(code) ? .duration : isDateFormat(code) ? .date : isPercentFormat(code) ? .percent : nil
+    }
+
+    /// Excel's own formats, which a file only refers to by number.
+    static func numberKind(ofBuiltInFormat id: Int) -> NumberKind? {
+        switch id {
+        case 9, 10: .percent
+        case 46: .duration
+        // The last two ranges are for Chinese, Japanese and Korean.
+        case 14...22, 45, 47, 27...36, 50...58: .date
+        default: nil
+        }
+    }
+
+    /// A cell's number as it's shown.
+    static func shown(_ number: Double, as kind: NumberKind?, uses1904: Bool) -> String {
+        switch kind {
+        case .date: if let date = excelDate(serial: number, uses1904: uses1904) { return date }
+        case .duration: if let elapsed = duration(serial: number) { return elapsed }
+        case .percent: return String(format: "%.15g", number * 100) + "%"
+        case nil: break
+        }
+        return String(format: "%.15g", number)
     }
 
     /// Indexes of the cell formats that show a date or time.
@@ -217,15 +224,7 @@ nonisolated enum SpreadsheetText {
         case "str", "e", "d":
             return unescapedOOXML(raw)
         default:
-            if kind == .date, let serial = Double(raw), let date = excelDate(serial: serial, uses1904: uses1904) {
-                return date
-            }
-            if kind == .duration, let serial = Double(raw), let elapsed = duration(serial: serial) {
-                return elapsed
-            }
-            if kind == .percent, let fraction = Double(raw) {
-                return String(format: "%.15g", fraction * 100) + "%"
-            }
+            if let kind, let number = Double(raw) { return shown(number, as: kind, uses1904: uses1904) }
             return tidyNumber(raw)
         }
     }

@@ -93,6 +93,28 @@ final class DocumentFormatTests: XCTestCase {
         XCTAssertTrue(DocumentImporter.isPasswordProtected(locked))
     }
 
+    func testOldOfficeFilesAndOutlookEmailsAreRead() throws {
+        func file(_ name: String, _ data: Data) throws -> URL {
+            let url = workDir.appendingPathComponent(name)
+            try data.write(to: url)
+            return url
+        }
+        let costs = try XCTUnwrap(DocumentImporter.extractText(from: file("Costs.xls", OldExcelTextTests.workbook)))
+        XCTAssertTrue(costs.contains("2024-03-14 | 1234.5 | 12.5%"), costs)
+        let deck = try file("Plans.ppt", OldPowerPointTextTests.deck)
+        let slides = try XCTUnwrap(DocumentImporter.extractText(from: deck, keepingPages: true))
+        XCTAssertTrue(DocumentPages.labelled(slides, name: "Plans.ppt").contains("[Slide 2]\nPlans"), slides)
+        let email = try XCTUnwrap(DocumentImporter.extractText(from: file("Offer.msg", OutlookTextTests.message)))
+        XCTAssertTrue(email.contains("From: Ана <ana@example.com>"), email)
+        let page = CompoundFileTests.container([("__substg1.0_1013001F", CompoundFileTests.wide("<html><body><p>Only a <b>page</b></p></body></html>"))])
+        XCTAssertEqual(try DocumentImporter.extractText(from: file("Page.msg", page)), "Only a page")
+        // Letters from before Unicode, Thai and Japanese among them.
+        for (codePage, text) in [(1251, "Цена"), (932, "価格"), (936, "价格"), (949, "가격"), (950, "價格"), (874, "ราคา"), (866, "Цена")] {
+            let encoding = try XCTUnwrap(CompoundFile.encodingName(codePage).flatMap(DocumentImporter.encoding(named:)), "\(codePage)")
+            XCTAssertEqual(CompoundFile.text(try XCTUnwrap(text.data(using: encoding)), codePage: codePage), text)
+        }
+    }
+
     func testAFoldersDecksAreFoundAndItsPrivateKeysLeftAlone() throws {
         let folder = workDir.appendingPathComponent("Work")
         let deck = folder.appendingPathComponent("Year.key")

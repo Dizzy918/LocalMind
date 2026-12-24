@@ -199,13 +199,17 @@ nonisolated enum EmailText {
               let bytes = decodedBody(of: part) else { return nil }
         let decoded = decodedText(bytes, charset: parameters["charset"])
         let text = type == "text/html"
-            ? WebPageImporter.readableText(
-                ofBody: decoded.replacingOccurrences(of: #"(?is)<(head|style|script)\b[^>]*>.*?</\1\s*>"#, with: " ", options: .regularExpression),
-                separatesCells: false
-            )
+            ? pageText(decoded)
             : decoded.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let text, !text.isEmpty else { return nil }
         return text
+    }
+
+    static func pageText(_ html: String) -> String? {
+        WebPageImporter.readableText(
+            ofBody: html.replacingOccurrences(of: #"(?is)<(head|style|script)\b[^>]*>.*?</\1\s*>"#, with: " ", options: .regularExpression),
+            separatesCells: false
+        )
     }
 
     /// The bodies between `--boundary` lines, up to the closing `--boundary--`.

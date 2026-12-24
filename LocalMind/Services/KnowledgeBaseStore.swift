@@ -171,7 +171,8 @@ private nonisolated struct KnowledgeArchive: Codable, Sendable {
 
 /// File collection + text extraction shared by manual imports and
 /// watched-folder syncing. Handles plain text, PDFs (with on-device OCR
-/// fallback for scans), Word, PowerPoint, Excel, Pages, Numbers, Keynote, OpenDocument and EPUB archives,
+/// fallback for scans), Word, PowerPoint, Excel, Pages, Numbers, Keynote,
+/// OpenDocument and EPUB archives, old Office files, emails,
 /// HTML, RTF, images (OCR), and common source-code files.
 ///
 /// `nonisolated` opts out of the module's MainActor default so extraction can
@@ -186,15 +187,15 @@ nonisolated enum DocumentImporter {
         "srt", "vtt",
         // Documents
         "pdf", "rtf", "doc", "docx", "docm", "pptx", "pptm", "odt", "odp", "epub",
-        "pages", "key", "html", "htm", "xhtml", "webarchive", "xml",
+        "ppt", "pps", "ppsx", "ppsm", "pages", "key", "html", "htm", "xhtml", "webarchive", "xml",
         // Jupyter notebooks
         "ipynb",
         // Emails saved from Mail (drag a message to the Finder)
-        "eml",
+        "eml", "msg",
         // Calendars and contacts, exported or attached to an invitation
         "ics", "vcf",
         // Spreadsheets
-        "xlsx", "xlsm", "ods", "numbers",
+        "xls", "xlsx", "xlsm", "ods", "numbers",
         // Images (indexed via on-device OCR)
         "png", "jpg", "jpeg", "heic", "heif", "tiff", "tif", "webp", "bmp", "gif",
         // Source code
@@ -332,6 +333,7 @@ nonisolated enum DocumentImporter {
     static let formatsWithOwnReader: Set<String> = [
         "pdf", "png", "jpg", "jpeg", "heic", "heif", "tiff", "tif", "webp", "bmp", "gif",
         "doc", "docx", "docm", "pptx", "pptm", "odt", "odp", "xlsx", "xlsm", "ods", "epub", "pages", "numbers", "key",
+        "xls", "ppt", "pps", "ppsx", "ppsm", "msg",
         "ipynb", "eml", "html", "htm", "xhtml", "webarchive", "rtf"
     ]
 
@@ -352,7 +354,12 @@ nonisolated enum DocumentImporter {
         case "pdf":
             return PDFDocument(url: url)?.isLocked ?? false
         #endif
-        case "docx", "docm", "pptx", "pptm", "xlsx", "xlsm":
+        case "xls", "ppt", "pps", "doc":
+            guard let data = try? Data(contentsOf: url) else { return false }
+            return OldExcelText.isPasswordProtected(data) || OldPowerPointText.isPasswordProtected(data)
+                // Word says so in a bit at the start.
+                || (CompoundFile(data)?.stream("WordDocument") ?? []).uint16(10) & 0x100 != 0
+        case "docx", "docm", "pptx", "pptm", "ppsx", "ppsm", "xlsx", "xlsm":
             // Encrypted, these stop being zips: Office wraps them in its old
             // container format, which starts with these bytes.
             guard let file = try? FileHandle(forReadingFrom: url) else { return false }
@@ -430,7 +437,7 @@ nonisolated enum DocumentImporter {
     ) -> String? {
         let ext = url.pathExtension.lowercased()
         // Some source code has form feeds of its own, between its parts.
-        if keepingPages, !["pdf", "pptx", "pptm", "odp", "key"].contains(ext) {
+        if keepingPages, !["pdf", "pptx", "pptm", "ppsx", "ppsm", "ppt", "pps", "odp", "key"].contains(ext) {
             return extractText(from: url, progress: progress)?.replacingOccurrences(of: DocumentPages.mark, with: "\n")
         }
         #if os(macOS)
@@ -477,7 +484,17 @@ nonisolated enum DocumentImporter {
                 endnotes: entries.first { $0.path == "word/endnotes.xml" }?.text
             )
 
-        case "pptx", "pptm":
+        case "ppt", "pps":
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            return OldPowerPointText.text(data, between: keepingPages ? "\n\n" + DocumentPages.mark : "\n\n")
+
+        case "msg":
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            return OutlookText.text(
+                data, page: { EmailText.pageText($0) }, richText: { OlderDocuments.richText($0, type: .rtf) }
+            )
+
+        case "pptx", "pptm", "ppsx", "ppsm":
             // Slides in the deck's order, each with its speaker notes.
             let entries = unzippedEntries(of: url, matching: { path in
                 path == "/ppt/presentation.xml" || path == "/ppt/_rels/presentation.xml.rels"
@@ -498,13 +515,14 @@ nonisolated enum DocumentImporter {
             guard let xml = unzippedContents(of: url, matching: { $0 == "/content.xml" })?.first else { return nil }
             return ext == "odp" && keepingPages ? openDocumentSlides(xml) : openDocumentText(xml)
 
+        case "xls":
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            // A newer one, under the older name.
+            if data.starts(with: Array("PK".utf8)) { return xlsxText(of: url) }
+            return OldExcelText.text(data, named: url.deletingPathExtension().lastPathComponent)
+
         case "xlsx", "xlsm":
-            // The workbook (sheet names and order), shared strings, styles
-            // (which cells are dates) and one XML file per sheet.
-            guard let entries = unzippedEntries(of: url, matching: { path in
-                path.hasPrefix("/xl/") && (path.hasSuffix(".xml") || path == "/xl/_rels/workbook.xml.rels")
-            }) else { return nil }
-            return SpreadsheetText.xlsx(entries: Dictionary(entries.map { ($0.path, $0.text) }, uniquingKeysWith: { first, _ in first }))
+            return xlsxText(of: url)
 
         case "ods":
             guard let xml = unzippedContents(of: url, matching: { $0 == "/content.xml" })?.first else { return nil }
@@ -688,6 +706,15 @@ nonisolated enum DocumentImporter {
     /// The files in an archive whose own name passes `named`, in order.
     static func zippedFiles(in url: URL, named: (String) -> Bool) -> [Data] {
         (unzippedEntries(of: url) { named(($0 as NSString).lastPathComponent) } ?? []).map { Data($0.text.utf8) }
+    }
+
+    private static func xlsxText(of url: URL) -> String? {
+        // The workbook (sheet names and order), shared strings, styles
+        // (which cells are dates) and one XML file per sheet.
+        guard let entries = unzippedEntries(of: url, matching: { path in
+            path.hasPrefix("/xl/") && (path.hasSuffix(".xml") || path == "/xl/_rels/workbook.xml.rels")
+        }) else { return nil }
+        return SpreadsheetText.xlsx(entries: Dictionary(entries.map { ($0.path, $0.text) }, uniquingKeysWith: { first, _ in first }))
     }
 
     /// A Pages, Numbers or Keynote document, which is an archive or a folder
