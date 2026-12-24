@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- ⌘K goes to anything by name: chats, projects, agents, tools, documents, settings and commands. What it doesn't find it can ask in a new chat.
 - Colour: pick one of eight accent colours in Settings → General. Buttons, links, selections and your own messages take it.
 - A new home screen: a greeting by name, quick starts under the message box, and your last three chats to go on with.
 - Dark mode is a soft dark grey now, easier on the eyes than black. "Black background in dark mode" in Settings brings black back.

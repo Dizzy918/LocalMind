@@ -1,0 +1,84 @@
+import Foundation
+
+/// Something ⌘K can go to or do.
+nonisolated struct PaletteItem: Identifiable, Equatable {
+    /// In the order they're listed when a search finds them equally well.
+    enum Kind: Int, CaseIterable {
+        case command, chat, project, agent, tool, document, setting
+
+        var label: String {
+            switch self {
+            case .command: ""
+            case .chat: "Chat"
+            case .project: "Project"
+            case .agent: "Agent"
+            case .tool: "Tool"
+            case .document: "Document"
+            case .setting: "Settings"
+            }
+        }
+    }
+
+    let id: String
+    let kind: Kind
+    let title: String
+    /// Other words it's found by: "theme" for "Switch to Dark".
+    var words = ""
+    /// An SF Symbol, or an emoji for what has one.
+    var symbol: String?
+    var emoji: String?
+    var shortcut: String?
+}
+
+/// Finds what's typed in ⌘K among everything it can go to.
+nonisolated enum PaletteSearch {
+    /// The best first. Every word has to be found, in any order; accents and
+    /// capitals don't matter. A title that begins with what was typed leads,
+    /// then words that begin with it, then the rest.
+    static func results(for query: String, in items: [PaletteItem], limit: Int = 40) -> [PaletteItem] {
+        let query = folded(query)
+        let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !words.isEmpty else { return [] }
+        let phrase = words.joined(separator: " ")
+        return items.enumerated()
+            .compactMap { place, item in
+                score(item, words: words, phrase: phrase).map { (score: $0, place: place, item: item) }
+            }
+            .sorted {
+                if $0.score != $1.score { return $0.score > $1.score }
+                if $0.item.kind != $1.item.kind { return $0.item.kind.rawValue < $1.item.kind.rawValue }
+                // As given: the latest chats first.
+                return $0.place < $1.place
+            }
+            .prefix(limit).map(\.item)
+    }
+
+    static func score(_ item: PaletteItem, words: [String], phrase: String) -> Int? {
+        let title = folded(item.title)
+        if title == phrase { return 100 }
+        if title.hasPrefix(phrase) { return 80 }
+        let titleWords = parts(of: title)
+        let others = parts(of: folded(item.words))
+        var total = 0
+        for word in words {
+            if titleWords.contains(where: { $0.hasPrefix(word) }) {
+                total += 60
+            } else if others.contains(where: { $0.hasPrefix(word) }) {
+                total += 40
+            } else if word.count > 1, title.contains(word) {
+                total += 20
+            } else {
+                return nil
+            }
+        }
+        return total / words.count
+    }
+
+    private static func parts(of text: String) -> [Substring] {
+        text.split { !$0.isLetter && !$0.isNumber }
+    }
+
+    private static func folded(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+    }
+}

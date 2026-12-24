@@ -323,6 +323,13 @@ struct ContentView: View {
         }
         // For the Chat menu, which acts on the front window's chat.
         .focusedSceneValue(\.selectedConversationID, selectedConversationID)
+        .onReceive(NotificationCenter.default.publisher(for: .beginChat)) { note in
+            guard isCommandTarget, let chat = note.object as? Conversation else { return }
+            DispatchQueue.main.async {
+                selectedSelection = SidebarSelection(for: chat)
+                begin(chat)
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .deleteConversation)) { note in
             guard isCommandTarget, let id = note.object as? UUID,
                   let conversation = dataStore.conversations.first(where: { $0.id == id }) else { return }
@@ -1005,7 +1012,11 @@ struct ContentView: View {
     /// In the tabbed layout this is also "new tab" — the selection change opens
     /// one via `select`.
     private func startNewConversation() {
-        var newConversation = selectedSelection.newConversation()
+        begin(selectedSelection.newConversation())
+    }
+
+    private func begin(_ chat: Conversation) {
+        var newConversation = chat
         newConversation.profileID = profileStore.currentProfileID
         newConversation.isTemporary = FrontWindow.nextChatIsTemporary
         FrontWindow.nextChatIsTemporary = false

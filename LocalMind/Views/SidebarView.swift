@@ -1575,6 +1575,7 @@ struct SidebarView: View {
                     shortcutRow("⌥⌘N", "New temporary chat")
                     // Only advertise the tab bindings where they exist — in the
                     // sidebar layout ⌘W still closes the window.
+                    shortcutRow("⌘K", "Go to anything: chats, commands, documents")
                     shortcutRow("⌘T", "Open conversation…")
                     if layout == .tabbed {
                         shortcutRow("⌘W", "Close tab")

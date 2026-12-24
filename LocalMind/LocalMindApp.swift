@@ -523,6 +523,7 @@ struct LocalMindApp: App {
                         generationService: sharedGenerationService
                     )
                     .modifier(DocumentsCommandReceiver(dataStore: sharedDataStore, aiManager: sharedAIManager))
+                    .modifier(CommandPaletteHost(dataStore: sharedDataStore, generationService: sharedGenerationService))
                     .environment(sharedProfileStore)
                 } else {
                     SignInView(profileStore: sharedProfileStore, dataStore: sharedDataStore)
@@ -717,6 +718,11 @@ struct LocalMindApp: App {
                 NewWindowButton()
 
                 Section {
+                    Button("Go to Anything…") {
+                        NotificationCenter.default.post(name: .showPalette, object: nil)
+                    }
+                    .keyboardShortcut("k", modifiers: .command)
+
                     Button("Open Conversation…") {
                         NotificationCenter.default.post(name: .showTabPicker, object: nil)
                     }

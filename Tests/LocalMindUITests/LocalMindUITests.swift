@@ -751,6 +751,31 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertTrue(title.waitForNonExistence(timeout: 5), "Done should close it")
     }
 
+    /// ⌘K finds a command by what's typed and Return runs it.
+    @MainActor
+    func testCommandKGoesToWhatIsTyped() throws {
+        let app = launchApp()
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        app.typeKey("k", modifierFlags: .command)
+        let field = app.textFields["Go to a chat, do something, or ask…"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "⌘K should open the list")
+        Thread.sleep(forTimeInterval: 1)
+        app.typeText("library")
+        XCTAssertTrue(app.buttons["Your Documents"].waitForExistence(timeout: 5), "other words for it should find it")
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(app.sheets.staticTexts["Your Documents"].waitForExistence(timeout: 5), "Return should open it")
+        XCTAssertFalse(field.exists, "and close the list")
+        app.sheets.buttons["Done"].firstMatch.click()
+
+        Thread.sleep(forTimeInterval: 1)
+        app.typeKey("k", modifierFlags: .command)
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5), "Esc should close it")
+    }
+
     /// The app carries on in the menu bar with every window closed. File →
     /// New Conversation has to bring one back: it stands where New Window was.
     @MainActor
