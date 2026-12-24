@@ -53,6 +53,8 @@ nonisolated struct ChatOutline: Equatable, Sendable {
     /// The beginning of a text in one line, without Markdown's marks.
     static func line(of text: String) -> String {
         let words = text.strippingThinkBlocks.prefix(600).components(separatedBy: .newlines)
+            // A table's cells in a row say little.
+            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("|") }
             .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "#>*-_`| \t")) }
             .filter { !$0.isEmpty }
             .joined(separator: " ")

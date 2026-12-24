@@ -718,6 +718,44 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertTrue(show.exists, "and leave the presentation open")
     }
 
+    /// Back and forth between a chat's questions. The third one, near the end,
+    /// froze the app.
+    @MainActor
+    func testAQuestionIsGoneBackTo() throws {
+        let app = launchApp(settings: ["-preferredBackend", "OpenAI Compatible", "-openAIServerURL", "http://localhost:1234"])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        for question in ["What is there to do?", "Give me a long answer", "Show me the figures", "Hello"] {
+            let field = app.textFields["Message LocalMind..."].firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 10))
+            field.click()
+            field.typeText(question)
+            let send = app.buttons["Send"].firstMatch
+            wait(for: [expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: send)], timeout: 20)
+            send.click()
+            Thread.sleep(forTimeInterval: 3)
+        }
+        func go(to question: String) {
+            app.buttons["Questions in this chat"].firstMatch.click()
+            let row = app.buttons[question].firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 5))
+            row.click()
+            Thread.sleep(forTimeInterval: 2.5)
+        }
+        func isShown(_ words: String) -> Bool {
+            app.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", words, words))
+                .allElementsBoundByIndex.contains { $0.isHittable }
+        }
+        go(to: "Question 1: What is there to do?")
+        XCTAssertTrue(isShown("The office moves in March"))
+        go(to: "Question 3: Show me the figures")
+        XCTAssertTrue(isShown("Here are the figures"))
+        XCTAssertFalse(isShown("The office moves in March"))
+        go(to: "Question 1: What is there to do?")
+        XCTAssertTrue(isShown("The office moves in March"))
+    }
+
     /// A podcast written, spoken by the Mac's voices and played.
     @MainActor
     func testAPodcastIsMadeAndPlayed() throws {

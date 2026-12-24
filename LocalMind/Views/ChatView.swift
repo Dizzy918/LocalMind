@@ -27,6 +27,7 @@ struct ChatView: View {
     /// time; scrolling back down, sending, or the jump button resumes it.
     @State private var isFollowingLatest = true
     @State private var lastSpot = LastScrollSpot()
+    @State private var rowPlaces = ChatRowPlaces()
 
     /// Streaming state lives in the generation service (keyed by conversation
     /// ID) so an in-flight answer survives switching conversations.
@@ -1058,12 +1059,10 @@ struct ChatView: View {
         if let id = PendingChatFind.messages.removeValue(forKey: conversation.id) {
             lastSpot.staysPut = true
             isFollowingLatest = false
-            // Again once the messages above it have found their height.
             Task {
-                for pause in [350, 250, 400] {
-                    try? await Task.sleep(for: .milliseconds(pause))
-                    scrollProxy?.scrollTo(id, anchor: .top)
-                }
+                // A chat just opened goes to its end first.
+                try? await Task.sleep(for: .milliseconds(350))
+                await rowPlaces.show(id, in: conversation.messages.map(\.id))
                 lastSpot.staysPut = false
             }
         }
@@ -1096,11 +1095,9 @@ struct ChatView: View {
 
     private func jumpToCurrentMatch() {
         guard let match = currentMatch else { return }
-        // Without an animation, as in `scrollToBottom`.
-        scrollProxy?.scrollTo(match.messageID, anchor: .center)
-        // Then to the words themselves, once the message is laid out.
+        // To the message, then to the words themselves once it's laid out.
         Task {
-            try? await Task.sleep(for: .milliseconds(80))
+            await rowPlaces.show(match.messageID, in: conversation.messages.map(\.id), centered: true)
             guard isChatSearching, currentMatch == match else { return }
             scrollProxy?.scrollTo(MessageMarkdownView.matchID, anchor: .center)
         }
@@ -1156,6 +1153,7 @@ struct ChatView: View {
                         .environment(\.revealedText, revealedText(in: message.id, spotlightID: spotlightID))
                         .environment(\.revealedPlace, spotlightID == message.id ? spotlight?.place : nil)
                         .background {
+                            ChatRowPlaces.Marker(id: message.id, places: rowPlaces)
                             // Spotlight the active search match.
                             if spotlightID == message.id {
                                 RoundedRectangle(cornerRadius: 10)
