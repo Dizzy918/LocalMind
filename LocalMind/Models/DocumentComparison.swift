@@ -93,6 +93,7 @@ nonisolated struct DocumentComparison: Equatable, Sendable {
         func fits(_ pattern: NSRegularExpression, _ line: String) -> Bool {
             pattern.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil
         }
+        let pageNumbers = barePageNumbers(in: lines)
         // How wide its lines are, if it was broken into lines at all.
         let lengths = lines.map(\.count).filter { $0 > 0 }.sorted()
         let width = lengths.isEmpty ? 0 : lengths[lengths.count * 9 / 10]
@@ -100,7 +101,7 @@ nonisolated struct DocumentComparison: Equatable, Sendable {
         var result: [String] = []
         var last = "" // The line before, as it stood.
         for line in lines {
-            if fits(pageNumber, line) { continue }
+            if fits(pageNumber, line), Int(line) == nil || pageNumbers.contains(line) { continue }
             defer { last = line }
             guard !line.isEmpty else { continue }
             guard isWrapped, !last.isEmpty, !result.isEmpty, !fits(ownLine, line), !last.contains("|"),
@@ -116,6 +117,23 @@ nonisolated struct DocumentComparison: Equatable, Sendable {
             }
         }
         return result
+    }
+
+    /// The numbers alone on a line that are its pages': each is there once and
+    /// follows the one before, or is the first. Every such line was left out,
+    /// so a price in a table that went from 500 to 650 was no change at all.
+    private static func barePageNumbers(in lines: [String]) -> Set<String> {
+        var places: [Int: [Int]] = [:]
+        for (place, line) in lines.enumerated() where line.count <= 4 {
+            guard line.allSatisfy(\.isNumber), let number = Int(line) else { continue }
+            places[number, default: []].append(place)
+        }
+        let once = places.filter { $0.value.count == 1 }.compactMapValues(\.first)
+        return Set(once.compactMap { number, place in
+            let follows = once[number - 1].map { $0 < place } ?? false
+            let goesOn = once[number + 1].map { $0 > place } ?? false
+            return number == 1 || follows || goesOn ? lines[place] : nil
+        })
     }
 
     static func sentences(of paragraph: String) -> [String] {

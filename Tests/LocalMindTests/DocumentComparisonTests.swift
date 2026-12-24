@@ -33,6 +33,15 @@ final class DocumentComparisonTests: XCTestCase {
         XCTAssertEqual(changes.paragraphs.count, 1)
     }
 
+    /// A table's figures can each have a line of their own, as page numbers do.
+    func testAFigureOnALineOfItsOwnIsCompared() {
+        func changes(_ earlier: String, _ later: String) -> [String] {
+            DocumentComparison(earlier: earlier, later: later).changes.map { $0.earlier + ">" + $0.later }
+        }
+        XCTAssertEqual(changes("Rent\n500\nDeposit\n900", "Rent\n650\nDeposit\n900"), ["500>", ">650"])
+        XCTAssertEqual(changes("First.\n1\nSecond.\n2\nThird.\n3", "First.\nSecond.\n1\nThird."), [])
+    }
+
     func testListsAndTablesKeepTheirLines() {
         XCTAssertEqual(DocumentComparison.paragraphs(of: "- one\n- two\n\n| a | b |\n| c | d |").count, 4)
         XCTAssertEqual(DocumentComparison.sentences(of: "See Art. 5 of the law. It holds, e.g. here. Done"), ["See Art. 5 of the law.", "It holds, e.g. here.", "Done"])
