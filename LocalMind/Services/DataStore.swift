@@ -43,6 +43,7 @@ final class DataStore {
     private(set) var studyDecks: [StudyDeck] = []
     private(set) var presentations: [Presentation] = []
     private(set) var podcasts: [Podcast] = []
+    private(set) var mindMaps: [MindMap] = []
     /// New chats typed in and never sent, the latest last; see `noteUnsent`.
     private(set) var unsentChats: [Conversation] = []
     /// The chats each window has open: on screen, or in a tab.
@@ -166,6 +167,7 @@ final class DataStore {
                 self?.deleteDecks(ownedBy: id)
                 self?.deletePresentations(ownedBy: id)
                 self?.deletePodcasts(ownedBy: id)
+                self?.deleteMindMaps(ownedBy: id)
                 self?.deleteUnsentChats(ownedBy: id)
             }
         }
@@ -187,7 +189,7 @@ final class DataStore {
     // MARK: - Directory Management
 
     private func ensureDirectories() {
-        let dirs = ["conversations", "focus_sessions", "custom_tools", "agents", "prompt_snippets", "projects", "pipelines", "study_decks", "presentations", "podcasts"]
+        let dirs = ["conversations", "focus_sessions", "custom_tools", "agents", "prompt_snippets", "projects", "pipelines", "study_decks", "presentations", "podcasts", "mind_maps"]
         for dir in dirs {
             let path = baseDirectory.appendingPathComponent(dir, isDirectory: true)
             try? fileManager.createDirectory(at: path, withIntermediateDirectories: true)
@@ -1098,6 +1100,8 @@ final class DataStore {
         presentations.sort { $0.createdAt > $1.createdAt }
         podcasts = loadItems(from: "podcasts")
         podcasts.sort { $0.createdAt > $1.createdAt }
+        mindMaps = loadItems(from: "mind_maps")
+        mindMaps.sort { $0.createdAt > $1.createdAt }
         unsentChats = savedUnsentChats()
         forgetOrphanedDrafts()
     }
@@ -1449,6 +1453,37 @@ final class DataStore {
 
     private func podcastURL(for id: UUID) -> URL {
         baseDirectory.appendingPathComponent("podcasts").appendingPathComponent("\(id.uuidString).json")
+    }
+
+    // MARK: - Mind maps
+
+    var mindMapsForActiveProfile: [MindMap] {
+        let profile = activeProfileID()
+        return mindMaps.filter { $0.profileID == profile }
+    }
+
+    func saveMindMap(_ map: MindMap) {
+        var map = map
+        if let index = mindMaps.firstIndex(where: { $0.id == map.id }) {
+            mindMaps[index] = map
+        } else {
+            map.profileID = activeProfileID()
+            mindMaps.insert(map, at: 0)
+        }
+        if let data = try? JSONEncoder().encode(map) { writeOrLog(data, to: mindMapURL(for: map.id)) }
+    }
+
+    func deleteMindMap(_ map: MindMap) {
+        mindMaps.removeAll { $0.id == map.id }
+        try? fileManager.removeItem(at: mindMapURL(for: map.id))
+    }
+
+    func deleteMindMaps(ownedBy profileID: UUID) {
+        for map in mindMaps where map.profileID == profileID { deleteMindMap(map) }
+    }
+
+    private func mindMapURL(for id: UUID) -> URL {
+        baseDirectory.appendingPathComponent("mind_maps").appendingPathComponent("\(id.uuidString).json")
     }
 
     // MARK: - Study decks

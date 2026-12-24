@@ -292,6 +292,10 @@ class Handler(BaseHTTPRequestHandler):
             reply = "# Why bees matter\nA short talk\n\n## They feed us\n- A third of our food needs them\n- Apples, almonds and coffee among it\nNotes: Start with breakfast.\n\n## What to do\n- Plant flowers that bloom at different times\n- Leave the sprays in the shed\nNotes: End with something to do today."
         if "Write a conversation between two podcast hosts" in str(last.get("content")):
             reply = "**A:** Why should anyone care about bees?\n\n**B:** Because a third of our food needs them. Apples, almonds and coffee among it.\n\n**A:** Coffee too? *(laughs)* Then I'm listening.\n\n**B:** So plant something that flowers in spring, and something for autumn."
+        if "Draw a mind map" in str(last.get("content")):
+            reply = "# Bees\n- What they make\n  - Honey, from two million flowers a jar\n  - Wax for the comb\n- **The hive**\n  - One queen\n    - Lays 2,000 eggs a day\n    - Lives up to five years\n  - Thousands of workers\n- How they talk\n  - The waggle dance\n    - Shows direction and distance\n- What they need\n  - Flowers from spring to autumn\n  - Shallow water\n  - No sprays\n- What harms them\n  - The varroa mite"
+        if "Go deeper into one entry" in str(last.get("content")):
+            reply = "- Candles that burn clean\n- Polish for wood and leather\n- Made by young workers"
         if "What do they come to?" in str(last.get("content")):
             reply = "The rent goes up, and pets have to go." if "REMOVED: Pets" in str(last.get("content")) else "I wasn't given the changes."
         if "Translate into " in str(last.get("content")) and "<text>" in str(last.get("content")):

@@ -773,6 +773,31 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertTrue(window.buttons["Coffee too? Then I'm listening."].firstMatch.exists, "with what's said beside it")
     }
 
+    /// A mind map drawn, gone deeper into, and changed back.
+    @MainActor
+    func testAMindMapIsDrawnAndGrown() throws {
+        let app = launchApp(settings: ["-preferredBackend", "OpenAI Compatible", "-openAIServerURL", "http://localhost:1234"])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        app.typeKey("i", modifierFlags: [.command, .option])
+        let window = app.windows["Mind Maps"].firstMatch
+        let topic = window.textFields.firstMatch
+        XCTAssertTrue(topic.waitForExistence(timeout: 10))
+        topic.click()
+        topic.typeText("bees\n")
+        let wax = window.buttons["Wax for the comb"].firstMatch
+        XCTAssertTrue(window.buttons["All mind maps"].firstMatch.waitForExistence(timeout: 30), "it should open once it's drawn")
+        XCTAssertTrue(wax.exists)
+        wax.click()
+        window.buttons["Go Deeper"].firstMatch.click()
+        let candles = window.buttons["Candles that burn clean"].firstMatch
+        XCTAssertTrue(candles.waitForExistence(timeout: 20), "more should hang from it")
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertTrue(candles.waitForNonExistence(timeout: 5), "and be gone when undone")
+        XCTAssertTrue(wax.exists)
+    }
+
     /// A text typed in the Translate window is translated by itself.
     @MainActor
     func testATextIsTranslated() throws {

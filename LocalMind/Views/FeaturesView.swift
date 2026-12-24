@@ -63,6 +63,8 @@ struct Feature: Identifiable {
                     text: "A presentation from a topic, an answer or a document. Show it, or save it for PowerPoint.", shortcut: "⌥⌘P", start: .post(.showSlides)),
             Feature(symbol: "doc.richtext", title: "Reports",
                     text: "Several pages on a subject, looked up in your documents part by part, with the sources.", shortcut: "⌥⌘E", start: .post(.writeReport)),
+            Feature(symbol: "point.3.connected.trianglepath.dotted", title: "Mind Maps",
+                    text: "A subject, an answer or a document drawn as branches. Click one to go deeper or ask about it.", shortcut: "⌥⌘I", start: .window(MindMapsView.windowID)),
             Feature(symbol: "headphones", title: "Podcasts",
                     text: "Two voices talk through a subject, an answer or a document. Listen here, or take the sound along.", shortcut: "⌥⌘A", start: .window(PodcastsView.windowID)),
             Feature(symbol: "translate", title: "Translate",
@@ -177,7 +179,7 @@ private struct FeatureCard: View {
 /// more to show.
 struct FeaturesLink: View {
     static let key = "seenFeaturesEdition"
-    static let edition = 2
+    static let edition = 3
     @AppStorage(FeaturesLink.key) private var seen = 0
 
     init() {}

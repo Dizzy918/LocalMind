@@ -190,6 +190,7 @@ struct CommandPalette: View {
             command("report", "Write a Report", "doc.richtext", "⌥⌘E", words: "essay paper long document research write article"),
             command("translate", "Translate", "translate", "⌥⌘L", words: "translation language translator text file"),
             command("podcast", "Podcasts", "headphones", "⌥⌘A", words: "listen audio voices talk conversation sound overview"),
+            command("mindmap", "Mind Maps", "point.3.connected.trianglepath.dotted", "⌥⌘I", words: "brainstorm ideas branches outline concept diagram"),
             command("compare", "Compare Documents", "doc.on.doc", words: "diff changes versions redline contract difference"),
             command("search", "Search All Chats", "text.magnifyingglass", "⌥⌘F", words: "find messages history"),
             command("focus", "Focus Timer", "timer", "⇧⌘F", words: "pomodoro concentrate"),
@@ -299,6 +300,7 @@ struct CommandPalette: View {
         case "search": post(.searchChats)
         case "translate": openWindow(id: TranslateView.windowID)
         case "podcast": openWindow(id: PodcastsView.windowID)
+        case "mindmap": openWindow(id: MindMapsView.windowID)
         case "compare": openWindow(id: CompareDocumentsView.windowID)
         case "focus": openWindow(id: "focus-timer")
         case "sidebar": post(.toggleAppSidebar)

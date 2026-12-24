@@ -382,6 +382,10 @@ struct MessageBubble: View {
                 let text = ConversationExport.visibleText(of: message)
                 return (ConversationExport.title(ofAnswer: text), text)
             }
+            MakeMindMapButton {
+                let text = ConversationExport.visibleText(of: message)
+                return (ConversationExport.title(ofAnswer: text), text)
+            }
         }
 
         if let onRegenerate, !message.isFailureNotice {

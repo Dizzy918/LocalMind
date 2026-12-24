@@ -53,12 +53,6 @@ struct TableChartView: View {
     @State private var didCopy = false
     @Environment(\.colorScheme) private var colorScheme
 
-    /// Told apart by colour-blind readers in this order; a column keeps its
-    /// colour whichever columns are shown.
-    private static let palette: [(light: UInt32, dark: UInt32)] = [
-        (0x257DE0, 0x338CED), (0xF47230, 0xE76624), (0x00B894, 0x00A888),
-        (0xF2A600, 0xD28E05), (0xEE7FAC, 0xE24D8B), (0x008A17, 0x0AAC23)
-    ]
 
     private var group: [TableChart.Series] { chart.groups[min(groupIndex, chart.groups.count - 1)] }
     /// Lines from four points on; two or three are compared better as bars.
@@ -104,8 +98,7 @@ struct TableChartView: View {
         guard group.count > 1 else { return AppTheme.Colors.accentPrimary }
         // By its place among all the columns, not among the ones shown.
         let place = chart.groups.flatMap { $0 }.map(\.id).sorted().firstIndex(of: series.id) ?? 0
-        let hex = Self.palette[place % Self.palette.count]
-        return Color(nsColor: NSColor(hex: colorScheme == .dark ? hex.dark : hex.light))
+        return SeriesColor.at(place, colorScheme)
     }
 
     @ViewBuilder
@@ -252,5 +245,20 @@ struct TableChartView: View {
             try? await Task.sleep(for: .seconds(2))
             didCopy = false
         }
+    }
+}
+
+/// The colours of a chart's columns and a mind map's branches.
+enum SeriesColor {
+    /// Told apart by colour-blind readers in this order; a column keeps its
+    /// colour whichever columns are shown.
+    private static let palette: [(light: UInt32, dark: UInt32)] = [
+        (0x257DE0, 0x338CED), (0xF47230, 0xE76624), (0x00B894, 0x00A888),
+        (0xF2A600, 0xD28E05), (0xEE7FAC, 0xE24D8B), (0x008A17, 0x0AAC23)
+    ]
+
+    static func at(_ place: Int, _ scheme: ColorScheme) -> Color {
+        let hex = palette[place % palette.count]
+        return Color(nsColor: NSColor(hex: scheme == .dark ? hex.dark : hex.light))
     }
 }

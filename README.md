@@ -61,6 +61,7 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **Questions in this chat** — a list in the header of a long chat, to go back to any of its questions
 - **Compare Documents** — two versions of a contract, a paper or any other file, whatever the format: every sentence added, removed or reworded, worked out exactly, and **Explain the Changes** has the model say what they mean
 - **Slides** (⌥⌘P) — a presentation from a topic, an answer or a document, to show from LocalMind or save for PowerPoint, Keynote or as a PDF
+- **Mind maps** (⌥⌘I) — a subject, an answer or a document drawn as branches; go deeper into any of them, ask about it, add your own, and save the map as a picture
 - **Podcasts** (⌥⌘A) — two voices talk through a subject, an answer or a document, made and spoken on this Mac; follow the words as they’re said, or save the sound
 - **Record a meeting** (⌥⌘R) — it's written down on your Mac and written up in a new chat: the main points, what was decided, and who does what (macOS 26; it hears what the microphone hears)
 - **Recordings** — attach a voice memo, a meeting or a video and ask about it; it's written down on your Mac, with times (macOS 26, in the languages macOS recognizes)

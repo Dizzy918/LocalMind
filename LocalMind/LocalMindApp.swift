@@ -771,6 +771,8 @@ struct LocalMindApp: App {
 
                     PodcastsButton()
 
+                    MindMapsButton()
+
                     CompareDocumentsButton()
                 }
 
@@ -925,6 +927,15 @@ struct LocalMindApp: App {
                 .tint(AppTheme.Colors.controlTint)
         }
         .defaultSize(width: 520, height: 640)
+        .commandsRemoved()
+
+        Window("Mind Maps", id: MindMapsView.windowID) {
+            MindMapsView(dataStore: sharedDataStore, aiManager: sharedAIManager, generationService: sharedGenerationService)
+                .frame(minWidth: 620, minHeight: 420)
+                .preferredColorScheme(appearance.colorScheme)
+                .tint(AppTheme.Colors.controlTint)
+        }
+        .defaultSize(width: 960, height: 640)
         .commandsRemoved()
 
         // Its own window, so a session can run beside the chats. The session

@@ -135,9 +135,6 @@ private nonisolated final class LineSpeaker: @unchecked Sendable {
 
     func speak(_ text: String, voice: AVSpeechSynthesisVoice, pitch: Float) async throws -> [AVAudioPCMBuffer] {
         guard text.contains(where: { $0.isLetter || $0.isNumber }) else { return [] }
-        let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = voice
-        utterance.pitchMultiplier = pitch
         let current = lock.withLock {
             line += 1
             pieces = []
@@ -152,6 +149,9 @@ private nonisolated final class LineSpeaker: @unchecked Sendable {
         return try await withCheckedThrowingContinuation { continuation in
             lock.withLock { waiting = continuation }
             DispatchQueue.main.async {
+                let utterance = AVSpeechUtterance(string: text)
+                utterance.voice = voice
+                utterance.pitchMultiplier = pitch
                 self.synthesizer.write(utterance) { [weak self] buffer in
                     self?.take(buffer, of: current)
                 }
