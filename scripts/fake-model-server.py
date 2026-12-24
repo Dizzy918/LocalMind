@@ -263,9 +263,9 @@ class Handler(BaseHTTPRequestHandler):
             reply = DIAGRAM_REPLY
         if last.get("content") == "Did you think?":
             reply = "Not this time." if body.get("reasoning_effort") == "none" else "I thought it over."
-        if "(Worked out exactly by a calculator" in str(last.get("content")):
+        if any(note in str(last.get("content")) for note in ("(Worked out exactly by a calculator", "(From this Mac's clock")):
             # Whatever the app worked out itself.
-            reply = "That's " + str(last.get("content")).rsplit(": ", 1)[1].rstrip(".)") + "."
+            reply = "That's " + str(last.get("content")).rsplit("\n\n(", 1)[1].split(": ", 1)[1].rstrip(".)") + "."
         if "BLUE PARROT" in str(last.get("content")).upper():
             reply = "The scan came along."
         if str(last.get("content")).startswith("<text>"):
