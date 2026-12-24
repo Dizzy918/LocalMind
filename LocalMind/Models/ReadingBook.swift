@@ -78,7 +78,24 @@ nonisolated enum BookText {
     static func headingMark(_ level: Int) -> String { "@@h\(level)@@ " }
 
     static func markingHeadings(_ html: String) -> String {
-        html.replacingOccurrences(of: #"(?i)<h([1-4])\b[^>]*>"#, with: "$0@@h$1@@ ", options: .regularExpression)
+        onOneLine(html).replacingOccurrences(of: #"(?i)<h([1-4])\b[^>]*>"#, with: "$0@@h$1@@ ", options: .regularExpression)
+    }
+
+    /// Each heading with its line breaks taken out: "CHAPTER I" and its name
+    /// often have one between them, and the name became the first sentence.
+    /// With one before the words, the chapter wasn't found at all.
+    private static func onOneLine(_ html: String) -> String {
+        guard let regex = try? NSRegularExpression(pattern: #"(?is)<h([1-4])\b[^>]*>(?:(?!<h[1-6]\b).){0,2000}?</h\1\s*>"#) else { return html }
+        let source = html as NSString
+        var result = ""
+        var end = 0
+        for match in regex.matches(in: html, range: NSRange(location: 0, length: source.length)) {
+            result += source.substring(with: NSRange(location: end, length: match.range.location - end))
+            result += source.substring(with: match.range)
+                .replacingOccurrences(of: #"(?i)</?(br|hr|p|div)\b[^>]*>"#, with: " ", options: .regularExpression)
+            end = NSMaxRange(match.range)
+        }
+        return result + source.substring(from: end)
     }
 
     struct Tidied: Equatable, Sendable {

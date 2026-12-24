@@ -71,6 +71,11 @@ final class ReadingBookTests: XCTestCase {
         XCTAssertTrue((book.text as NSString).substring(from: chapters[1].range.location).hasPrefix("It was"))
     }
 
+    func testAHeadingOnTwoLinesIsOne() {
+        let html = BookText.markingHeadings("<h2><a id=\"c\"></a><br/>CHAPTER I.<br/>Down the Hole</h2><p>One<br/>two</p>")
+        XCTAssertEqual(html, "<h2>@@h2@@ <a id=\"c\"></a> CHAPTER I. Down the Hole</h2><p>One<br/>two</p>")
+    }
+
     func testProgress() {
         var book = ReadingBook(title: "Garden", length: 1000, words: 23_000)
         XCTAssertEqual(book.minutesLeft, 100)
