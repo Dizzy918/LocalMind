@@ -402,6 +402,9 @@ final class StoreRobustnessTests: XCTestCase {
                 store.conversationsForSelection(list).contains { $0.id == chat.id }
             }
         }
+        for list in [SidebarSelection.chat, .customTool(tool.id), .project(project.id)] {
+            XCTAssertEqual(SidebarSelection(for: list.newConversation()), list)
+        }
         store.moveConversation(chat, to: .customTool(tool.id))
         XCTAssertEqual(lists(), [.customTool(tool.id)])
         store.moveConversation(chat, to: .project(project.id))

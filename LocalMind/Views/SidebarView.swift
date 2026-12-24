@@ -24,6 +24,18 @@ nonisolated enum SidebarSelection: Hashable, Sendable {
             self = .chat
         }
     }
+
+    /// A chat that belongs in this list. Born into a project, it takes the
+    /// project's agent, collections and context when it's answered; with a
+    /// custom tool, the tool's instructions.
+    @MainActor
+    func newConversation() -> Conversation {
+        switch self {
+        case .chat: Conversation(toolType: .chat)
+        case .customTool(let id): Conversation(toolType: .chat, customToolID: id)
+        case .project(let id): Conversation(toolType: .chat, projectID: id)
+        }
+    }
 }
 
 /// Lets chats be dropped on a tool's row, outlined while one is held over it

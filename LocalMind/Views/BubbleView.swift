@@ -28,8 +28,8 @@ struct BubbleView: View {
     /// Why the message wasn't sent, shown above the field until it can be.
     @State private var sendNotice: String?
     @State private var pickedConversationID: UUID?
-    /// The project the next new chat goes in.
-    @State private var pickedProjectID: UUID?
+    /// The list the next new chat goes in: a project's, or a custom tool's.
+    @State private var pickedList = SidebarSelection.chat
     /// The answer just copied, whose button says so for a moment.
     @State private var copiedAnswerID: UUID?
 
@@ -39,14 +39,26 @@ struct BubbleView: View {
     private var selectedConversationID: UUID? {
         pickedConversationID.flatMap { dataStore.belongsToActiveProfile($0) ? $0 : nil }
     }
-    private var newChatProject: Project? {
-        dataStore.projectsForActiveProfile.first { $0.id == pickedProjectID }
+    /// Chats when what was picked has been deleted since, or is another
+    /// profile's.
+    private var newChatList: SidebarSelection {
+        switch pickedList {
+        case .chat: .chat
+        case .project(let id): dataStore.projectsForActiveProfile.contains { $0.id == id } ? pickedList : .chat
+        case .customTool(let id): dataStore.customTools.contains { $0.id == id } ? pickedList : .chat
+        }
+    }
+
+    /// What the picker offers.
+    private enum Choice: Hashable {
+        case new(SidebarSelection)
+        case chat(UUID)
     }
 
     /// The chat the message goes to; new, when none is picked. Asking
-    /// something about a project took opening the main window.
+    /// something about a project, or a translator, took the main window.
     private var conversationToAsk: Conversation {
-        activeConversation ?? Conversation(toolType: .chat, projectID: newChatProject?.id)
+        activeConversation ?? newChatList.newConversation()
     }
 
     @FocusState private var inputIsFocused: Bool
@@ -142,20 +154,24 @@ struct BubbleView: View {
             // Header
             HStack {
                 Picker("Conversation", selection: Binding(
-                    get: { selectedConversationID ?? newChatProject?.id },
-                    set: { id in
-                        let isProject = dataStore.projectsForActiveProfile.contains { $0.id == id }
-                        pickedProjectID = isProject ? id : nil
-                        pickedConversationID = isProject ? nil : id
+                    get: { selectedConversationID.map(Choice.chat) ?? .new(newChatList) },
+                    set: { choice in
+                        switch choice {
+                        case .new(let list): (pickedList, pickedConversationID) = (list, nil)
+                        case .chat(let id): (pickedList, pickedConversationID) = (.chat, id)
+                        }
                     }
                 )) {
-                    Text("New Conversation").tag(UUID?.none)
+                    Text("New Conversation").tag(Choice.new(.chat))
+                    ForEach(dataStore.customTools) { tool in
+                        Text("New with \(tool.name)").tag(Choice.new(.customTool(tool.id)))
+                    }
                     ForEach(dataStore.projectsForActiveProfile) { project in
-                        Text("New in \(project.emoji) \(project.name)").tag(UUID?.some(project.id))
+                        Text("New in \(project.emoji) \(project.name)").tag(Choice.new(.project(project.id)))
                     }
                     Divider()
                     ForEach(pickerConversations) { conversation in
-                        Text(conversation.title).tag(UUID?.some(conversation.id))
+                        Text(conversation.title).tag(Choice.chat(conversation.id))
                     }
                 }
                 .labelsHidden()
@@ -325,7 +341,7 @@ struct BubbleView: View {
             screenshotNotice = nil
             sendNotice = nil
             pickedConversationID = nil
-            pickedProjectID = nil
+            pickedList = .chat
         }
         .cornerRadius(AppTheme.Dimensions.cornerRadiusLarge)
         .overlay(

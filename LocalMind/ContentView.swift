@@ -1000,17 +1000,7 @@ struct ContentView: View {
     /// In the tabbed layout this is also "new tab" — the selection change opens
     /// one via `select`.
     private func startNewConversation() {
-        var newConversation: Conversation
-        switch selectedSelection {
-        case .chat:
-            newConversation = Conversation(toolType: .chat)
-        case .customTool(let id):
-            newConversation = Conversation(toolType: .chat, customToolID: id)
-        case .project(let id):
-            // Born into the project — it inherits the project's agent,
-            // collections, and context at generation time.
-            newConversation = Conversation(toolType: .chat, projectID: id)
-        }
+        var newConversation = selectedSelection.newConversation()
         newConversation.profileID = profileStore.currentProfileID
         newConversation.isTemporary = FrontWindow.nextChatIsTemporary
         FrontWindow.nextChatIsTemporary = false
