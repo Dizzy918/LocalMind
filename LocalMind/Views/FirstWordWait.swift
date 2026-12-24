@@ -13,8 +13,11 @@ struct FirstWordWait: View {
     let generationService: ChatGenerationService
     let conversationID: UUID
 
-    @State private var started = Date()
     @State private var stage: Stage?
+
+    /// Kept with the answer: this view's own count began again at 0 when
+    /// another chat had been looked at.
+    private var started: Date { generationService.live[conversationID]?.started ?? Date() }
 
     nonisolated enum Stage: Equatable {
         case preparing

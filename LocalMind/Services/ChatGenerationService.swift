@@ -82,6 +82,8 @@ final class ChatGenerationService {
     /// Streaming state for one conversation's in-flight generation.
     struct LiveGeneration {
         var isStreaming = true
+        /// When it was asked, for how long the first word has taken.
+        let started = Date()
         /// Attribution for the streaming bubble (set when an agent answers).
         var agentName: String?
         var agentEmoji: String?
