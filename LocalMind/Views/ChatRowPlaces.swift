@@ -1,5 +1,41 @@
 import SwiftUI
 
+/// Messages under each other, each as wide as the chat.
+///
+/// A `VStack` first asks every one how small and how large it could be, and
+/// each stack, table and code block inside asks its own parts the same: a
+/// few long answers took seconds.
+nonisolated struct ChatColumn: Layout {
+    var spacing: CGFloat
+
+    func makeCache(subviews: Subviews) -> [CGFloat: [CGFloat]] { [:] }
+
+    func updateCache(_ cache: inout [CGFloat: [CGFloat]], subviews: Subviews) { cache = [:] }
+
+    private func heights(_ width: CGFloat, _ subviews: Subviews, _ cache: inout [CGFloat: [CGFloat]]) -> [CGFloat] {
+        if let known = cache[width] { return known }
+        let heights = subviews.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)).height }
+        cache[width] = heights
+        return heights
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout [CGFloat: [CGFloat]]) -> CGSize {
+        let width = proposal.replacingUnspecifiedDimensions(by: CGSize(width: 720, height: 0)).width
+        // Asked how narrow or wide it could be, it doesn't lay everything out.
+        guard width > 0, width.isFinite else { return CGSize(width: width > 0 ? 720 : 0, height: 0) }
+        let heights = heights(width, subviews, &cache)
+        return CGSize(width: width, height: heights.reduce(0, +) + spacing * CGFloat(max(0, heights.count - 1)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout [CGFloat: [CGFloat]]) {
+        var y = bounds.minY
+        for (subview, height) in zip(subviews, heights(bounds.width, subviews, &cache)) {
+            subview.place(at: CGPoint(x: bounds.midX, y: y), anchor: .top, proposal: ProposedViewSize(width: bounds.width, height: nil))
+            y += height + spacing
+        }
+    }
+}
+
 /// Where a chat's messages are, to go to one of them and to stay with those
 /// being read as earlier ones come in above.
 final class ChatRowPlaces {

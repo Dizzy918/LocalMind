@@ -1149,7 +1149,7 @@ struct ChatView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 // Not lazy: see ChatPart.
-                VStack(spacing: AppTheme.Spacing.xl) {
+                ChatColumn(spacing: AppTheme.Spacing.xl) {
                     // Worked out once, not per message: each lookup filters
                     // the whole conversation.
                     let spotlight = isChatSearching ? currentMatch : nil
