@@ -1,0 +1,59 @@
+//
+//  DateSumsTests.swift
+//  LocalMindTests
+//
+
+import XCTest
+@testable import LocalMind
+
+final class DateSumsTests: XCTestCase {
+    /// Thursday, 24 December 2026, late in the evening in Sofia.
+    private func result(_ text: String) -> [String] {
+        let zone = TimeZone(identifier: "Europe/Sofia")!
+        return DateSums.results(in: text, today: Date(timeIntervalSince1970: 1_798_146_000), timeZone: zone)
+    }
+
+    func testDaysUntilADate() {
+        XCTAssertEqual(result("How many days until 5 June?"),
+                       ["From today to Saturday, 5 June 2027 is 163 days, which is 23 weeks and 2 days, or 5 months, 12 days"])
+        XCTAssertEqual(result("how many days until New Year's Eve"), ["From today to Thursday, 31 December 2026 is 7 days"])
+        XCTAssertEqual(result("How long until Christmas?"), ["From today to Friday, 25 December 2026 is 1 day"])
+        XCTAssertEqual(result("how many days till Feb 29"), [
+            "From today to Tuesday, 29 February 2028 is 432 days, which is 61 weeks and 5 days, or 1 year, 2 months, 5 days"
+        ])
+    }
+
+    func testDaysSinceAndBetween() {
+        XCTAssertEqual(result("How many days since December 1st?"),
+                       ["From Tuesday, 1 December 2026 to today is 23 days, which is 3 weeks and 2 days"])
+        XCTAssertEqual(result("How many days are there between 2026-03-01 and March 15, 2026?"),
+                       ["From Sunday, 1 March 2026 to Sunday, 15 March 2026 is 14 days, which is 2 weeks"])
+    }
+
+    func testTheDayOfTheWeek() {
+        XCTAssertEqual(result("What day of the week is 14 March 2027?"), ["That day is a Sunday, 14 March 2027"])
+        XCTAssertEqual(result("what day was July 20, 1969"), ["That day is a Sunday, 20 July 1969"])
+    }
+
+    func testMoreWaysToAsk() {
+        XCTAssertEqual(result("Is 1 May 2027 a Saturday?"), ["That day is a Saturday, 1 May 2027"])
+        XCTAssertEqual(result("how many weeks to 21st of January 2027"), ["From today to Thursday, 21 January 2027 is 28 days, which is 4 weeks"])
+        XCTAssertEqual(result("days between March 15, 2026 and 2026-03-01"), ["From Sunday, 1 March 2026 to Sunday, 15 March 2026 is 14 days, which is 2 weeks"])
+    }
+
+    func testTheDateAfterSomeTime() {
+        XCTAssertEqual(result("What's the date in 90 days?"), ["90 days from today is Wednesday, 24 March 2027"])
+        XCTAssertEqual(result("what day was 100 days ago?"), ["100 days before today is Tuesday, 15 September 2026"])
+        XCTAssertEqual(result("What will the date be in 6 weeks"), ["6 weeks from today is Thursday, 4 February 2027"])
+    }
+
+    func testOtherTalkOfDatesIsLeftAlone() {
+        for text in [
+            "Plan 3 days in Kyoto from 5 June", "I was born on 5 June 1990", "How many days are in 31 June 2027?",
+            "It may 5 days take", "Write a post for 24/12/2026", "How many days does it take to learn Swift?",
+            "What day is it?", "How long is the Nile", "What can I cook in 30 minutes?", "",
+        ] {
+            XCTAssertEqual(result(text), [], text)
+        }
+    }
+}

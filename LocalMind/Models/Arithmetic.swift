@@ -14,9 +14,11 @@ nonisolated enum Arithmetic {
     /// The most worked out for one message.
     static let limit = 5
 
-    /// Goes with a question that has sums in it; nil when there are none.
-    static func note(for message: String) -> String? {
-        let results = results(in: ComposerAttachment.split(message).text)
+    /// Goes with a question that has sums in it, or asks about days on the
+    /// calendar; nil when there is nothing to work out.
+    static func note(for message: String, today: Date = Date()) -> String? {
+        let text = ComposerAttachment.split(message).text
+        let results = results(in: text) + DateSums.results(in: text, today: today)
         guard !results.isEmpty else { return nil }
         return "\n\n(Worked out exactly by a calculator, for you to answer from: \(results.joined(separator: "; ")).)"
     }
@@ -65,7 +67,7 @@ nonisolated enum Arithmetic {
     )
 
     /// What comes before a sum someone wants done.
-    private static let cue = #"(?i)(?:\bis|what[’']?s|whats|calculate|compute|work out|solve|evaluate|equals?|сметни|пресметни|е|ist|berechne|font|fait|calcula)[:\s]*$"#
+    private static let cue = #"(?i)(?:\b(?:what|much)\s+is|\b(?:sum|product|quotient|difference|result|value)\s+of|what[’']?s|whats|calculate|compute|work out|solve|evaluate|equals?|сметни|пресметни|колко е|ist|berechne|font|fait|calcula)[:\s]*$"#
 
     private static func sums(in text: String) -> [String] {
         (sum?.matches(in: text, range: NSRange(text.startIndex..., in: text)) ?? []).compactMap { match in
@@ -80,7 +82,7 @@ nonisolated enum Arithmetic {
                 || after.hasPrefix("=")
                 || (before.allSatisfy(\.isWhitespace) && after.allSatisfy { "?=.!".contains($0) })
             let isPlainlyASum = candidate.range(of: #"[\d)] [+*×xX÷^·] [\d(]"#, options: .regularExpression) != nil
-            guard isAsked || isPlainlyASum, !isDate(candidate) else { return nil }
+            guard isAsked || isPlainlyASum, !isDate(candidate), !isPartOfMore(before: before, after: after) else { return nil }
             var reader = Reader(tokens: tokens)
             guard let value = reader.result() else { return nil }
             let sum = tokens.map(\.text).joined(separator: " ")
@@ -89,8 +91,20 @@ nonisolated enum Arithmetic {
         }
     }
 
+    /// "a - 3 + 4" and "3 + 4 * y" are algebra: the part with numbers alone
+    /// isn't what is being asked, and "3 + 4 = 7" would be wrong in it.
+    private static func isPartOfMore(before: Substring, after: String) -> Bool {
+        let line = before.reversed().prefix { !$0.isNewline }
+        if let last = line.first(where: { !$0.isWhitespace }), "+-*/^×÷·\u{2212}".contains(last) {
+            // A dash that begins the line is a list's.
+            return line.filter { !$0.isWhitespace }.count > 1
+        }
+        return after.first.map { "+-*/^×÷·\u{2212}".contains($0) } ?? false
+    }
+
     private static func isDate(_ text: String) -> Bool {
-        text.range(of: #"^\d{1,4}([-/.])\d{1,2}\1\d{1,4}$"#, options: .regularExpression) != nil
+        // A phone number too: 555-123-4567.
+        text.range(of: #"^\d{1,4}([-/.])\d{1,2}\1\d{1,4}$|^\d+(-\d+){2,}$"#, options: .regularExpression) != nil
     }
 
     private enum Token {
@@ -124,9 +138,15 @@ nonisolated enum Arithmetic {
                 rest = rest[digits.endIndex...]
                 continue
             }
+            let isSpaced = rest.startIndex > text.startIndex && text[text.index(before: rest.startIndex)].isWhitespace
             rest.removeFirst()
             switch next {
-            case "×", "x", "X", "·": tokens.append(.mark("*"))
+            case "x", "X":
+                // "7x - 4" has an unknown in it, "7 x 4" and "7x4" don't.
+                guard rest.first?.isWhitespace == isSpaced,
+                      let follows = rest.first(where: { !$0.isWhitespace }), follows.isNumber || follows == "(" else { return nil }
+                tokens.append(.mark("*"))
+            case "×", "·": tokens.append(.mark("*"))
             case "*" where rest.first == "*":
                 rest.removeFirst()
                 tokens.append(.mark("^"))

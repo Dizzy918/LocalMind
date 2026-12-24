@@ -21,6 +21,8 @@ final class ArithmeticTests: XCTestCase {
         XCTAssertEqual(result("what is 2**64"), ["2 ^ 64 = 18446744073709551616"])
         XCTAssertEqual(result("what is -5 + 3 * -2"), [], "a sign in front may be a dash")
         XCTAssertEqual(result("what is 7 - 10"), ["7 - 10 = -3"])
+        XCTAssertEqual(result("My list:\n- 3 x 19.99\n- 2x4"), ["3 * 19.99 = 59.97"])
+        XCTAssertEqual(result("Find the product of 34X65"), ["34 * 65 = 2210"])
     }
 
     func testPercentages() {
@@ -37,6 +39,8 @@ final class ArithmeticTests: XCTestCase {
             "A 1920x1080 screen", "3/4 cup of flour", "Version 1.2.3 is out", "pages 10 - 12", "Is 2026-12-24 a Thursday",
             "what is 2026-12-24", "the 2020-2024 period", "a 5-3 win", "```\nx = 3 * 4\n```", "3 * 4kg",
             "what is 5 / 0", "what is 3 + + 4 )", "ISBN 978-0-13-468599-1", "192.168.1.1/24", "",
+            "Solve 3x² + 7x - 4 = 0", "Solve x^2 + 2x - 15 = 0", "5x2 +2x -3 =0", "Simplify a - 3 + 4", "Simplify 3 + 4 * y",
+            "My number is 555-123-4567", "The locker is 1/4 as big", "Seniors are 2/5 of the staff",
         ] {
             XCTAssertEqual(result(text), [], text)
         }
