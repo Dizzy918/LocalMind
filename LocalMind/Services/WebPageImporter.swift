@@ -16,10 +16,15 @@ nonisolated enum WebPageImporter {
     /// and its text.
     nonisolated struct Page: Equatable, Sendable {
         let name: String
+        /// With `DocumentPages.mark` between a PDF's pages or a deck's
+        /// slides, for the documents' passages to know theirs.
         let text: String
         /// There's hardly anything in it but scripts, which may put the rest
         /// there: a menu and "Loading…" were attached as the page.
         var isMostlyScripts = false
+
+        /// The text for a message, saying where each page starts.
+        var labelledText: String { DocumentPages.labelled(text, name: name) }
     }
 
     /// Shorter than this, a page with scripts may have more to show.
@@ -203,7 +208,7 @@ nonisolated enum WebPageImporter {
         let file = folder.appendingPathComponent(stem.isEmpty || stem == "/" ? "download" : stem)
             .appendingPathExtension(ext)
         try data.write(to: file)
-        guard let text = DocumentImporter.extractText(from: file),
+        guard let text = DocumentImporter.extractText(from: file, keepingPages: true),
               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw ImportError.empty
         }

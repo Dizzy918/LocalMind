@@ -216,6 +216,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- A PDF or PowerPoint file read from a web address keeps its page and slide numbers, as one from the Mac does, and a source in it opens at that page in the browser.
 - Signing out in Settings closes Settings, which covered the screen to sign in with.
 - Personal Context is given to models as the words of the person they're talking with; “I'm a nurse” could read as what the model is.
 - Creating a profile starts in the name field, with your name from the Mac filled in.

@@ -226,7 +226,7 @@ extension AttachmentReadings {
         read(name) { _ in
             do {
                 guard let page = try await BuiltPage.fetchAsking(url), !Task.isCancelled else { return false }
-                self.add(ComposerAttachment(name: page.name, fullText: page.text, source: url))
+                self.add(ComposerAttachment(name: page.name, fullText: page.labelledText, source: url))
                 return true
             } catch {
                 if !Task.isCancelled {

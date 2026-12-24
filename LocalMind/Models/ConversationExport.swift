@@ -160,11 +160,14 @@ nonisolated enum ConversationExport {
         return CitedDocument.documents(in: sources, for: visibleText(of: message))
     }
 
-    /// A web page source's address, when it's one a reader can open.
+    /// A web page source's address, when it's one a reader can open. A PDF's
+    /// opens at the first page used, which browsers understand as "#page=12".
     static func webLink(of source: CitedDocument) -> String? {
         guard let address = source.webAddress, let url = URL(string: address),
               let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return nil }
-        return address
+        guard let page = source.pages.first, page > 1, url.fragment == nil,
+              DocumentPages.word(for: source.documentName) == "page" else { return address }
+        return address + "#page=\(page)"
     }
 
     /// How many pictures the message has; nil for none.

@@ -88,6 +88,19 @@ final class DocumentPagesTests: XCTestCase {
         XCTAssertEqual(DocumentPages.labelled("One\n\(mark)\n\(mark)Three\n", name: "a.pdf"), "[Page 1]\nOne\n\n[Page 3]\nThree")
         XCTAssertEqual(DocumentPages.labelled("One\n\n\(mark)Two", name: "Deck.PPTX"), "[Slide 1]\nOne\n\n[Slide 2]\nTwo")
         XCTAssertEqual(DocumentPages.labelled("Only one", name: "a.pdf"), "Only one")
+        XCTAssertEqual(DocumentPages.word(for: "Talk.pptx — example.com"), "slide")
+        XCTAssertEqual(DocumentPages.word(for: "Paper.pdf — example.com"), "page")
+    }
+
+    func testAPDFOnTheWebOpensAtThePageUsed() {
+        func link(_ address: String, name: String, page: Int?) -> String? {
+            let source = MessageSource(documentName: name, snippet: "x", webAddress: address, page: page)
+            return CitedDocument.documents(in: [source]).first.flatMap { ConversationExport.webLink(of: $0) }
+        }
+        XCTAssertEqual(link("https://example.com/a.pdf", name: "a.pdf — example.com", page: 12), "https://example.com/a.pdf#page=12")
+        XCTAssertEqual(link("https://example.com/a.pdf", name: "a.pdf — example.com", page: 1), "https://example.com/a.pdf")
+        XCTAssertEqual(link("https://example.com/a.pptx", name: "a.pptx — example.com", page: 3), "https://example.com/a.pptx")
+        XCTAssertEqual(link("https://example.com/tea", name: "Tea — example.com", page: nil), "https://example.com/tea")
         let slides = CitedDocument.documents(in: [MessageSource(documentName: "Deck.pptx", snippet: "a", page: 7)])
         XCTAssertEqual(slides.first?.label, "Deck.pptx, slide 7")
     }

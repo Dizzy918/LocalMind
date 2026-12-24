@@ -3,6 +3,7 @@
 //  LocalMindTests
 //
 
+import AppKit
 import XCTest
 @testable import LocalMind
 
@@ -118,6 +119,26 @@ final class WebPageImporterTests: XCTestCase {
         let page = try WebPageImporter.page(from: Data("Item,Cost\nRent,1200\n".utf8), response: response, requestedURL: url)
         XCTAssertEqual(page.name, "expenses — example.com")
         XCTAssertEqual(page.text, "## Table: expenses\nItem | Cost\nRent | 1200")
+    }
+
+    /// A paper read from its link had no page numbers, and one from a file did.
+    func testAPDFFromTheWebKeepsItsPages() throws {
+        let data = NSMutableData()
+        var box = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let pdf = try XCTUnwrap(CGDataConsumer(data: data).flatMap { CGContext(consumer: $0, mediaBox: &box, nil) })
+        for text in ["The first page is about tea and how it was brought to Europe.", "The second page is about coffee and where it is grown."] {
+            pdf.beginPDFPage(nil)
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 14)]))
+            pdf.textPosition = CGPoint(x: 40, y: 700)
+            CTLineDraw(line, pdf)
+            pdf.endPDFPage()
+        }
+        pdf.closePDF()
+        let url = URL(string: "https://example.com/pdf/2401.01234")!
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/pdf"])!
+        let page = try WebPageImporter.page(from: data as Data, response: response, requestedURL: url)
+        XCTAssertEqual(page.text.components(separatedBy: DocumentPages.mark).count, 2)
+        XCTAssertTrue(page.labelledText.contains("[Page 2]\nThe second page is about coffee"), page.labelledText)
     }
 
     /// The readings above Japanese words, and spans inside a word.

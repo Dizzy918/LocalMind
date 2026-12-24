@@ -484,7 +484,7 @@ final class ScheduleService {
         while true {
             do {
                 let page = try await WebPageImporter.fetch(url)
-                return ComposerAttachment(name: page.name, fullText: page.text, source: url)
+                return ComposerAttachment(name: page.name, fullText: page.labelledText, source: url)
             } catch let error as URLError where attempts < 3 && [
                 .notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed
             ].contains(error.code) {
