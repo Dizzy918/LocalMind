@@ -543,6 +543,8 @@ struct MessageBubble: View {
                     }
                 }
 
+                if isUser, !isEditing { RememberRow(message: message) }
+
                 // A truncated answer otherwise reads as a finished one.
                 if !isUser, message.stoppedAtLengthLimit == true {
                     VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
@@ -627,10 +629,13 @@ struct MessageBubble: View {
 
             if !isUser {
                 moreItems
-            } else if let onQuote {
-                Button(action: onQuote) {
-                    Label("Quote in Reply", systemImage: "text.quote")
+            } else {
+                if let onQuote {
+                    Button(action: onQuote) {
+                        Label("Quote in Reply", systemImage: "text.quote")
+                    }
                 }
+                RememberMenuItem(message: message)
             }
 
             if onEdit != nil {

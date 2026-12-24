@@ -16,7 +16,7 @@ Plenty of apps run AI models on a Mac. LocalMind is what goes **on top** of them
 - 📚 **Chat with your documents** — drop in PDFs or watch a whole folder; answers come back with **citations**, OCR included, embedded entirely on-device
 - 🤖 **Agents, teams & debate** — reusable specialist personas that can answer in parallel, critique each other over rounds, and chain into pipelines (draft → review → revise)
 - ⏰ **Automations** — *"every morning at 9, summarize what's new in my documents"* — results arrive as unread conversations
-- 🧠 **Cross-chat memory** — opt-in recall of your past conversations, embedded and searched locally
+- 🧠 **Cross-chat memory** — opt-in recall of your past conversations, searched locally
 - 🎙️ **Hands-free voice mode** — speak, pause, hear the answer, repeat — recognition and speech are all on-device
 - ⌨️ **Ask from anywhere** — a global hotkey summons a floating bubble over any app; the Services menu sends selected text to a chat, or corrects it in place
 
@@ -59,7 +59,7 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **Background Generation** — switching conversations no longer cancels an answer; chats generate in parallel, with a spinner in the sidebar while streaming and an unread dot when a reply finished elsewhere (kept across relaunches, cleared all at once with Chat → Mark All as Read); answers that land while you're in another app are counted on the Dock icon, with an optional notification that opens the chat
 - **Visible Reasoning** — thinking models' chain-of-thought streams into a collapsed 💭 disclosure instead of being discarded, with a live "Thinking…" state
 - **Smart Context** — messages are selected by token budget (not just count), and a rolling summary keeps the gist of older messages in context on long conversations
-- **Cross-Chat Memory** — opt-in recall of relevant exchanges from your other conversations, embedded and searched entirely on-device
+- **Cross-Chat Memory** — opt-in recall of relevant exchanges from your other conversations, searched entirely on-device; say “Remember that I'm vegetarian” and one click has every chat know it
 - **In-App Model Manager** — pull Ollama models with a progress bar, update or delete them, see which are in memory and free it, and browse any backend's catalogue without touching a terminal (Settings → Providers)
 - **Hands-Free Voice Mode** — a full spoken conversation loop: talk, pause, and the answer is read back to you, then it listens again — all on-device
 - **Automation** — Shortcuts actions that return the answer to your workflow (plain text if you like), ask about files (a Quick Action in the Finder that summarizes a PDF, say), open a chat by name, search your documents or add files and web pages to them, plus `localmind://ask?prompt=…&agent=Coder` for scripts and other apps (`tool=` and `project=` work too; add `&id=` and a chat's id, from Copy Link, to ask in that chat)

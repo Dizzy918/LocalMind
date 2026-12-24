@@ -54,6 +54,42 @@ final class ProfileStoreTests: XCTestCase {
         XCTAssertEqual(relaunched.currentProfile?.initials, "A")
     }
 
+    func testWhatAMessageAsksToHaveRemembered() {
+        XCTAssertEqual(RememberedFact.asked(in: "Remember that I'm vegetarian. What should I cook tonight?"), "I'm vegetarian.")
+        XCTAssertEqual(RememberedFact.asked(in: "please remember my sister is called Ana"), "My sister is called Ana")
+        XCTAssertEqual(RememberedFact.asked(in: "Can you please remember: I live in Sofia. I have two cats."),
+                       "I live in Sofia. I have two cats.")
+        XCTAssertEqual(RememberedFact.asked(in: "Don’t forget that I work nights"), "I work nights")
+        XCTAssertEqual(RememberedFact.asked(in: "Запомни, че пия кафе без захар."), "Пия кафе без захар.")
+        for other in ["Do you remember that film?", "Remember that film with the boat?", "Remember to buy milk",
+                      "Remember when we met?", "I remember my first day", "What does remember mean", "Remember", ""] {
+            XCTAssertNil(RememberedFact.asked(in: other), other)
+        }
+        XCTAssertNil(RememberedFact.asked(in: "Remember that " + String(repeating: "long ", count: 100)))
+        XCTAssertEqual(RememberedFact.whole("i use\nmetric units"), "I use metric units")
+    }
+
+    func testAFactIsRememberedOnceAndForgotten() {
+        let store = makeStore()
+        store.remember("nobody is signed in")
+        store.createProfile(displayName: "Ana", email: "", method: .guest)
+        store.updateCurrentPersonalContext("I bake bread.\n\nI live in Sofia.\n")
+        store.remember("I'm vegetarian.")
+        store.remember("I'm vegetarian.")
+        XCTAssertEqual(store.currentProfile?.personalContext, "I bake bread.\n\nI live in Sofia.\nI'm vegetarian.")
+        XCTAssertTrue(store.remembers("i'm vegetarian."))
+        store.forget("I live in Sofia.")
+        XCTAssertEqual(store.currentProfile?.personalContext, "I bake bread.\n\nI'm vegetarian.")
+        XCTAssertFalse(store.remembers("I live in Sofia."))
+    }
+
+    func testPersonalContextIsGivenAsTheUsersWords() {
+        let date = Date(timeIntervalSince1970: 0)
+        XCTAssertEqual(ProfileStore.background(personalContext: " \n", on: date), ProfileStore.todayLine(for: date))
+        XCTAssertEqual(ProfileStore.background(personalContext: "I'm a nurse.\n", on: date),
+                       "About the person you're talking with, in their own words:\nI'm a nurse.\n\n" + ProfileStore.todayLine(for: date))
+    }
+
     func testOnlyTheFirstProfileClaimsEarlierChats() {
         let store = makeStore()
         var claimed: [UUID] = []

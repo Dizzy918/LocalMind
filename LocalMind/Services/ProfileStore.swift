@@ -147,6 +147,21 @@ final class ProfileStore {
         save(profiles[idx])
     }
 
+    /// Whether every chat knows `fact`, through the Personal Context.
+    func remembers(_ fact: String) -> Bool {
+        RememberedFact.isIn(currentProfile?.personalContext ?? "", fact)
+    }
+
+    func remember(_ fact: String) {
+        guard let profile = currentProfile else { return }
+        updateCurrentPersonalContext(RememberedFact.adding(fact, to: profile.personalContext))
+    }
+
+    func forget(_ fact: String) {
+        guard let profile = currentProfile else { return }
+        updateCurrentPersonalContext(RememberedFact.removing(fact, from: profile.personalContext))
+    }
+
     func updateCurrentDisplayName(_ name: String) {
         guard let id = currentProfileID,
               let idx = profiles.firstIndex(where: { $0.id == id }) else { return }
@@ -215,7 +230,15 @@ final class ProfileStore {
     /// Models guess a date from their training otherwise, a year or two ago:
     /// "what's today's date" and "is it overdue" came out wrong.
     static func currentBackground(on date: Date = Date()) -> String {
-        [currentPersonalContext(), todayLine(for: date)].filter { !$0.isEmpty }.joined(separator: "\n\n")
+        background(personalContext: currentPersonalContext(), on: date)
+    }
+
+    /// With whose words they are: "I'm a nurse" in the instructions read as
+    /// what the model is.
+    nonisolated static func background(personalContext: String, on date: Date) -> String {
+        let context = personalContext.trimmingCharacters(in: .whitespacesAndNewlines)
+        let about = context.isEmpty ? "" : "About the person you're talking with, in their own words:\n" + context
+        return [about, todayLine(for: date)].filter { !$0.isEmpty }.joined(separator: "\n\n")
     }
 
     /// The day and no time: what a server has read of a chat can be used

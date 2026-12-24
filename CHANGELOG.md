@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- “Remember that I'm vegetarian” in a chat gets a **Remember in Every Chat** button, which adds it to your Personal Context; Forget takes it out again. Any message of yours can be remembered from its right-click menu.
 - Downloading a model says so when the disk hasn't room for it, rather than failing gigabytes later. The first-run guide can cancel a download, and turn on the floating bubble's shortcut.
 - `localmind://ask` links take `tool=` and `project=`, so a script or a launcher can ask your translator or ask in a project.
 - Shortcuts: Ask LocalMind can answer as a custom tool, and a new action starts a focus session.
@@ -208,6 +209,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Personal Context is given to models as the words of the person they're talking with; “I'm a nurse” could read as what the model is.
+- Creating a profile starts in the name field, with your name from the Mac filled in.
 - A custom tool’s chat moved to a project was listed in both, and dragging it to Chat did nothing.
 - Esc closes the menu bar panel, and it no longer stays open over the chat or window it opens.
 - A chat or automation named after a message with a web address in it shows “example.com/news”, where “https://www.exam…” took the whole name.

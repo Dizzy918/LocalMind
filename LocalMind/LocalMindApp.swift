@@ -523,6 +523,7 @@ struct LocalMindApp: App {
                         generationService: sharedGenerationService
                     )
                     .modifier(DocumentsCommandReceiver(dataStore: sharedDataStore, aiManager: sharedAIManager))
+                    .environment(sharedProfileStore)
                 } else {
                     SignInView(profileStore: sharedProfileStore, dataStore: sharedDataStore)
                 }

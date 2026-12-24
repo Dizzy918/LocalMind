@@ -59,6 +59,10 @@ struct ProfileSettingsView: View {
             profileStore.updateCurrentPersonalContext(personalContextDraft)
         }
         .onChange(of: profileStore.currentProfileID) { _, _ in hydrate() }
+        // Something remembered from a chat while this is open.
+        .onChange(of: profile?.personalContext ?? "") { old, new in
+            if personalContextDraft == old { personalContextDraft = new }
+        }
         .sheet(isPresented: $importerOpen) {
             MemoryImporterSheet(profileStore: profileStore) { newContext in
                 personalContextDraft = newContext
@@ -192,7 +196,7 @@ struct ProfileSettingsView: View {
     private var personalContextSection: some View {
         Section(
             header: Text("Personal Context"),
-            footer: Text("Injected as a system message at the start of every chat in this profile, on every AI backend. Use it for facts about you the AI should always know: your name, role, preferences, communication style, ongoing projects.")
+            footer: Text("Injected as a system message at the start of every chat in this profile, on every AI backend. Use it for facts about you the AI should always know: your name, role, preferences, communication style, ongoing projects. Say “Remember that…” in a chat to add one from there.")
         ) {
             TextEditor(text: $personalContextDraft)
                 .accessibilityLabel("Personal Context")

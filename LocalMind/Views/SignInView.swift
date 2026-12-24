@@ -19,7 +19,9 @@ struct SignInView: View {
 
     @State private var mode: Mode = .options
     @State private var email: String = ""
-    @State private var name: String = ""
+    /// The Mac knows it already.
+    @State private var name: String = NSFullUserName()
+    @FocusState private var isNameFocused: Bool
     @State private var errorMessage: String = ""
     @Environment(\.colorScheme) private var colorScheme
 
@@ -219,6 +221,8 @@ struct SignInView: View {
                 Text("Name").font(.caption).foregroundStyle(.secondary)
                 TextField("How should we address you?", text: $name)
                     .textFieldStyle(.roundedBorder)
+                    .focused($isNameFocused)
+                    .onAppear { isNameFocused = true }
             }
 
             VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
