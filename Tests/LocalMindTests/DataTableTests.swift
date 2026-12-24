@@ -19,6 +19,9 @@ final class DataTableTests: XCTestCase {
         XCTAssertEqual(bank.bestGroup?.name, "Date")
         let years = DataTable(name: "", header: ["Year", ""], rows: [["2020", "a"], ["2021", "b"], ["2022"]])
         XCTAssertTrue(years.measures.isEmpty)
+        let sales = DataTable(name: "", header: ["Year", "Sales"], rows: [["2020", "9"], ["2021", "30"], ["2022", "4"]])
+        XCTAssertEqual(sales.bestGroup?.name, "Year")
+        XCTAssertEqual(sales.answer(DataQuery(measure: .total, of: 1, by: 0)).groups.map(\.name), ["2020", "2021", "2022"])
         XCTAssertEqual(years.columns[1].name, "Column 2")
         XCTAssertEqual(years.rows[2], ["2022", ""])
     }

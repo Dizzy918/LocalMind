@@ -99,13 +99,16 @@ nonisolated struct DataTable: Sendable {
     var bestGroup: Column? {
         func different(_ column: Column) -> Int { Set(rows.lazy.map { $0[column.id].lowercased() }).count }
         if let date = columns.first(where: { $0.kind == .date }) { return date }
-        let most = max(2, rows.count / 2)
+        // Of a short one, each row by its name; of a long one, that's a list.
+        let most = rows.count <= 30 ? rows.count : rows.count / 2
         var best: (column: Column, count: Int)?
         for column in columns where column.kind == .text {
             let count = different(column)
             if count > 1, count <= most, count < best?.count ?? .max { best = (column, count) }
         }
-        return best?.column
+        if let best { return best.column }
+        // "Year"
+        return rows.count <= 30 ? columns.first { $0.kind == .number && $0.isLabel && Set($0.numbers).count == rows.count } : nil
     }
 
     /// For pasting or a file; `mark` is a tab or a comma.
@@ -295,6 +298,8 @@ nonisolated extension DataTable {
             worked(rows).map { DataAnswer.Group(id: key, name: names[key] ?? key, value: $0.value, rows: rows.count) }
         }.sorted {
             if column.kind == .date { return $0.id < $1.id }
+            // Years go one after another.
+            if column.kind == .number, let one = Double($0.id), let other = Double($1.id) { return one < other }
             guard $0.value != $1.value else { return $0.id < $1.id }
             // The biggest expense leads where money going out is below zero.
             return isBelow ? $0.value < $1.value : $0.value > $1.value

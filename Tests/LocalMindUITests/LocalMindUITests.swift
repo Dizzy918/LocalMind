@@ -845,8 +845,12 @@ final class LocalMindUITests: XCTestCase {
         app.typeKey("o", modifierFlags: [.command, .option])
         let window = app.windows["Reader"].firstMatch
         let story = window.descendants(matching: .any)["Try a Short Story"].firstMatch
-        XCTAssertTrue(story.waitForExistence(timeout: 10))
-        story.click()
+        if story.waitForExistence(timeout: 10) {
+            story.click()
+        } else {
+            // On the shelf from before.
+            window.buttons.matching(NSPredicate(format: "label BEGINSWITH 'The Lamplighter'")).firstMatch.click()
+        }
         let page = window.textViews["Text of the book"].firstMatch
         XCTAssertTrue(page.waitForExistence(timeout: 10))
         XCTAssertTrue((page.value as? String)?.contains("forty lamps of Harrow Quay") == true)

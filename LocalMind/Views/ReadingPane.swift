@@ -74,10 +74,12 @@ struct ReadingPane: NSViewRepresentable {
         /// The letter to keep at the top when lines break anew.
         private var anchor = 0
         private var isRestoring = false
+        private var takesKeyboard = false
 
         func show(_ pane: ReadingPane) {
             let isNew = shown?.chapter != pane.chapter || shown?.size != pane.size
             if isNew {
+                takesKeyboard = true
                 shown = (pane.chapter, pane.size)
                 shownMarks = nil
                 isRestoring = true
@@ -153,6 +155,11 @@ struct ReadingPane: NSViewRepresentable {
                 scroll.contentView.scroll(to: NSPoint(x: 0, y: min(max(0, top), most)))
                 scroll.reflectScrolledClipView(scroll.contentView)
                 isRestoring = false
+                // For Space and the arrow keys.
+                if takesKeyboard {
+                    takesKeyboard = false
+                    view.window?.makeFirstResponder(view)
+                }
                 scrolled(keepingAnchor: true)
             }
         }

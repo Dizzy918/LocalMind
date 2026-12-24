@@ -210,7 +210,7 @@ struct TablesView: View {
     private var chart: TableChart? {
         guard drawn.count > 1, let table = desk.table else { return nil }
         let value = desk.query.measure == .rows ? "Rows" : desk.query.measure.rawValue.capitalized + (desk.query.of.map { " " + table.columns[$0].name } ?? "")
-        return TableChart(name: value, labels: drawn.map(name), values: drawn.map(\.value), texts: drawn.map { text($0.value) }, isTimeline: isByDate)
+        return TableChart(name: value, labels: drawn.map(name), values: drawn.map(\.value), texts: drawn.map { text($0.value) }, isTimeline: isByDate || drawn.allSatisfy { TableChart.isTime($0.name) })
     }
 
     private func name(_ group: DataAnswer.Group) -> String {

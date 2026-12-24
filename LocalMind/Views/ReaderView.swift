@@ -203,7 +203,11 @@ private struct BookCover: View {
         .buttonStyle(.plain)
         .onHover { isHovering = $0 }
         .help(book.title)
+        // The progress bar in it made it a group nobody could press.
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(book.title), \(status)")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(.default, open)
     }
 
     private var status: String {
