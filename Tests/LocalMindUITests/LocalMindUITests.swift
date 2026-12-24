@@ -861,6 +861,11 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertTrue(window.staticTexts["Someone in town is lighting a lamp of their own."].waitForExistence(timeout: 20))
         window.buttons["The Story So Far"].firstMatch.click()
         XCTAssertTrue(window.staticTexts.matching(NSPredicate(format: "value BEGINSWITH 'Tomas'")).firstMatch.waitForExistence(timeout: 30))
+        window.buttons["Read aloud"].firstMatch.click()
+        let stop = window.buttons["Stop reading aloud"].firstMatch
+        XCTAssertTrue(stop.waitForExistence(timeout: 5))
+        stop.click()
+        XCTAssertTrue(window.buttons["Read aloud"].firstMatch.waitForExistence(timeout: 5))
         window.buttons["All books"].firstMatch.click()
         XCTAssertTrue(window.buttons.matching(NSPredicate(format: "label BEGINSWITH 'The Lamplighter'")).firstMatch.waitForExistence(timeout: 5))
     }

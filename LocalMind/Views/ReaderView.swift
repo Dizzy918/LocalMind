@@ -234,7 +234,7 @@ private struct BookPage: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-                .onChange(of: desk.speaker.word) { desk.follow(desk.speaker.word) }
+                .onChange(of: desk.speaker.word) { desk.follow($1, after: $0) }
             Divider().overlay(AppTheme.Colors.divider)
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
@@ -269,7 +269,7 @@ private struct BookPage: View {
             if desk.chapters.count > 1 {
                 Menu {
                     ForEach(Array(desk.chapters.enumerated()), id: \.offset) { index, chapter in
-                        Button { desk.go(to: chapter.range.location) } label: {
+                        Button { desk.begin(chapter) } label: {
                             if index == desk.chapterIndex { Label(chapter.title, systemImage: "checkmark") } else { Text(chapter.title) }
                         }
                     }

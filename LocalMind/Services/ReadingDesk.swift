@@ -143,12 +143,25 @@ final class ReadingDesk {
 
     func turn(_ step: Int) {
         guard chapters.indices.contains(chapterIndex + step) else { return }
-        go(to: chapters[chapterIndex + step].range.location)
+        begin(chapters[chapterIndex + step])
     }
 
-    /// Turns to the chapter the word being read aloud is in.
-    func follow(_ word: NSRange?) {
+    /// Turns to a chapter. Reading aloud goes on from there: it used to pull
+    /// the page back to the chapter just left.
+    func begin(_ chapter: BookText.Chapter) {
+        go(to: chapter.range.location)
+        if speaker.isPaused {
+            speaker.stop()
+        } else if speaker.isSpeaking {
+            speaker.start(text, from: chapter.range.location)
+        }
+    }
+
+    /// Turns to the chapter the word being read aloud is in, unless someone is
+    /// looking something up in another one.
+    func follow(_ word: NSRange?, after last: NSRange?) {
         guard let word, let chapter, !NSLocationInRange(word.location, chapter.range) else { return }
+        if let last, !NSLocationInRange(last.location, chapter.range) { return }
         go(to: word.location)
     }
 
