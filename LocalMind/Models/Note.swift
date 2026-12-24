@@ -11,7 +11,7 @@ nonisolated struct Note: Codable, Identifiable, Equatable, Sendable {
 
     var title: String {
         let title = page.title
-        return title == "New Page" ? "New Note" : title.replacingOccurrences(of: "**", with: "")
+        return title == "New Page" ? "New Note" : ReplyText.plain(title).replacingOccurrences(of: "**", with: "")
     }
 
     /// The start of what's under the title, for the list.
@@ -21,8 +21,8 @@ nonisolated struct Note: Codable, Identifiable, Equatable, Sendable {
                 // A table's cells, without its bars.
                 let cells = line.split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }
                 return cells.filter { !$0.isEmpty }.joined(separator: ", ")
-                    .trimmingCharacters(in: CharacterSet(charactersIn: "#*_>-+[]` \t"))
             }
+            .map { ReplyText.plain(WritingPage.words(of: $0)) }
             .filter { !$0.isEmpty }
             .dropFirst().first.map { String($0.prefix(120)) } ?? ""
     }

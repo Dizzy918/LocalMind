@@ -22,22 +22,23 @@ final class StudyDeckTests: XCTestCase {
     }
 
     func testAKnownCardWaitsLongerEachTime() {
-        let now = Date(timeIntervalSince1970: 1_000_000)
+        var now = Date(timeIntervalSince1970: 1_000_000)
         var card = StudyCard(front: "Q", back: "A")
         var waits: [Double] = []
         for _ in 1...4 {
             card.answer(.good, now: now)
             waits.append(card.due.timeIntervalSince(now) / 86_400)
+            now = card.due
         }
         XCTAssertEqual(waits, [1, 3, 7, 16])
-        XCTAssertEqual(card.wait(after: .good), "in 5 weeks")
-        XCTAssertEqual(card.wait(after: .again), "soon")
+        XCTAssertEqual(card.wait(after: .good, now: now), "in 5 weeks")
+        XCTAssertEqual(card.wait(after: .again, now: now), "soon")
         card.answer(.again, now: now)
         XCTAssertEqual(card.step, 0)
         XCTAssertLessThan(card.due.timeIntervalSince(now), 120)
         card.answer(.easy, now: now)
         XCTAssertEqual(card.step, 2)
-        for _ in 1...20 { card.answer(.easy, now: now) }
+        for _ in 1...20 { card.answer(.easy, now: card.due) }
         XCTAssertEqual(card.step, StudyCard.days.count - 1)
     }
 
@@ -72,5 +73,48 @@ final class StudyDeckTests: XCTestCase {
         XCTAssertTrue(sample.contains("number 1000") || sample.contains("number 12"))
         XCTAssertTrue(sample.hasSuffix("number 2000."))
         XCTAssertEqual(StudyCards.sample(of: "Short", limit: 3000), "Short")
+    }
+
+    func testCardsInOtherShapes() {
+        let expected = ["What is a hive? → A bee's home", "Who leads it? → The queen"]
+        for reply in [
+            "1. Q: What is a hive? A: A bee's home\n2. Q: Who leads it? A: The queen",
+            "| # | Question | Answer |\n|---|---|---|\n| 1 | What is a hive? | A bee's home |\n| 2 | Who leads it? | The queen |",
+            "**Card 1**\nQ: What is a hive?\nA: A bee's home\nCard 2:\nQ: Who leads it?\nA: The queen",
+            "```json\n{\"cards\": [{\"question\": \"What is a hive?\", \"answer\": \"A bee's home\"}, {\"front\": \"Who leads it?\", \"back\": \"The queen\"}]}\n```",
+            "1. What is a hive?\n   - A bee's home\n2. Who leads it?\n   - The queen",
+            "1. **What is a hive?** – A bee's home\n2. **Who leads it?** – The queen",
+            "*Q: What is a hive?*\n*A: A bee's home*\n\n*Q: Who leads it?*\n*A: The queen*"
+        ] { XCTAssertEqual(pairs(reply), expected, reply) }
+        XCTAssertEqual(pairs("问：什么？\n答：蜂蜜"), ["什么？ → 蜂蜜"])
+        // Initials aren't labels, and a list of steps isn't cards.
+        XCTAssertEqual(pairs("Q: Who wrote it?\nA: Two people:\nA. A. Milne\nF. Scott"), ["Who wrote it? → Two people:\nA. A. Milne\nF. Scott"])
+        XCTAssertEqual(pairs("1. Open the file\n   - Check it\n2. Close it\n   - Done"), [])
+    }
+
+    func testACardLookedAtEarlyIsntPutOff() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        var card = StudyCard(front: "Q", back: "A")
+        card.answer(.good, now: now)
+        let due = card.due
+        for _ in 1...5 { card.answer(.easy, now: now.addingTimeInterval(600)) }
+        XCTAssertEqual(card.step, 1)
+        XCTAssertEqual(card.due, due)
+        XCTAssertEqual(card.wait(after: .easy, now: now), "tomorrow")
+        // Not known is not known, whenever it's asked.
+        card.answer(.again, now: now.addingTimeInterval(600))
+        XCTAssertEqual(card.step, 0)
+        // And known a moment later, it goes on.
+        card.answer(.good, now: now.addingTimeInterval(610))
+        XCTAssertEqual(card.step, 1)
+    }
+
+    func testBlankCardsAreNeverDue() {
+        XCTAssertEqual(StudyDeck(title: "Bees", cards: [StudyCard(front: "Wax?", back: " "), StudyCard(front: "", back: "")]).due().count, 0)
+    }
+
+    func testMoreCardsAreOtherOnes() {
+        XCTAssertTrue(StudyCards.prompt(topic: "Bees", text: nil, count: 5, known: ["What is wax?"]).contains("  - What is wax?"))
+        XCTAssertFalse(StudyCards.prompt(topic: "Bees", text: nil, count: 5).contains("Other facts"))
     }
 }

@@ -21,7 +21,7 @@ final class ToDoListTests: XCTestCase {
 
         ## Open questions
         - Who has the keys?
-        """), ["Ana books the movers by Friday", "Boris: call the landlord", "his number is on the fridge"])
+        """), ["Ana books the movers by Friday", "Boris: call the landlord"])
     }
 
     func testOpenBoxesComeFirst() {
@@ -35,6 +35,26 @@ final class ToDoListTests: XCTestCase {
     func testOtherLanguagesAndNamesInTheList() {
         XCTAssertEqual(titles("**Следващи стъпки**\n- Обади се на Иван\n\n**Решения**\n- Няма"), ["Обади се на Иван"])
         XCTAssertEqual(titles("- **Decided:**\n  - Red paint\n- **To do:**\n  - Buy paint"), ["Buy paint"])
+    }
+
+    func testDetailsAndPeople() {
+        XCTAssertEqual(titles("## Next steps\n1. **Book the venue**\n   - Call three places\n2. Send *invites*"), ["Book the venue", "Send invites"])
+        XCTAssertEqual(titles("## To do\n- **Ana:**\n  - book movers\n  - order boxes\n- **Ben:**\n  - call Eva"), ["Ana: book movers", "Ana: order boxes", "Ben: call Eva"])
+        XCTAssertEqual(titles("**Action items:**\n\nHere is what's left:\n- a\n- b\n\n## Done\n- z"), ["a", "b"])
+        XCTAssertEqual(titles("- [] Buy milk\n- [ ] Buy bread"), ["Buy milk", "Buy bread"])
+        XCTAssertEqual(titles("To do:\n- ~~Old one~~\n- New one"), ["New one"])
+    }
+
+    func testATableOfThem() {
+        XCTAssertEqual(titles("""
+        | # | Task | Owner | Due | Status |
+        |---|---|---|---|---|
+        | 1 | Book movers | Ana | Friday | Open |
+        | 2 | **Order** desks | Ben | 5 May | Done |
+        | 3 | Tell the bank | - | | Not done |
+        """), ["Book movers (Ana, Friday)", "Tell the bank"])
+        XCTAssertEqual(titles("## Next steps\n| | Owner |\n|---|---|\n| Paint | Ana |"), ["Paint (Ana)"])
+        XCTAssertEqual(titles("| Year | Costs |\n|---|---|\n| 2020 | 4 |"), [])
     }
 
     func testCodeAndProseHaveNone() {

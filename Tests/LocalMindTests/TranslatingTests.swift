@@ -43,4 +43,15 @@ final class TranslatingTests: XCTestCase {
         XCTAssertTrue(prompt.contains("Здравей"))
         XCTAssertEqual(Translating.context(from: "one two three", characters: 8), "three")
     }
+
+    func testRemarksAroundTheTranslationGo() {
+        XCTAssertEqual(Translating.read("Here is the translation into German:\n\nHallo", of: "Hello"), "Hallo")
+        XCTAssertEqual(Translating.read("**Превод:**\nЗдравей", of: "Hello"), "Здравей")
+        XCTAssertEqual(Translating.read("```\nHallo\n```", of: "Hello"), "Hallo")
+        XCTAssertEqual(Translating.read("<translation>Hallo</translation>", of: "Hello"), "Hallo")
+        // Not what the text itself has.
+        XCTAssertEqual(Translating.read("Die Übersetzung:\nHallo", of: "The translation:\nHello"), "Die Übersetzung:\nHallo")
+        XCTAssertEqual(Translating.read("```\nx = 1\n```", of: "```\nx = 1\n```"), "```\nx = 1\n```")
+        XCTAssertEqual(Translating.read("Er sagte:\nHallo", of: "He said\nHello"), "Er sagte:\nHallo")
+    }
 }

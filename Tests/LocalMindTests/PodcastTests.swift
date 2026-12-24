@@ -32,4 +32,17 @@ final class PodcastTests: XCTestCase {
         XCTAssertNil(Podcast.line(at: 1, starts: []))
         XCTAssertEqual(Podcast.clock(65.7), "1:05")
     }
+
+    func testHostsInOtherShapes() {
+        func shown(_ reply: String) -> [String] { PodcastWriting.read(reply).map { "\($0.speaker) \($0.text)" } }
+        let expected = ["0 Hi.", "1 Hello.", "0 So?", "1 Yes."]
+        for reply in [
+            "**Host A (excited):** Hi.\n**Host B (calm):** Hello.\n**Host A:** So?\n**Host B:** Yes.",
+            "A: Hi. B: Hello. A: So? B: Yes.",
+            "[A]: Hi.\n[B]: Hello.\n[A]: So?\n[B]: Yes.",
+            "Anne-Marie: Hi.\nJoão: Hello.\nAnne-Marie: So?\nJoão: Yes.",
+            "A：Hi.\nB：Hello.\nA：So?\nB：Yes.\n\n---\nEnd of the episode"
+        ] { XCTAssertEqual(shown(reply), expected, reply) }
+        XCTAssertEqual(shown("A: Hi.\nB: Hello.\nRemember This: bees matter."), ["0 Hi.", "1 Hello. Remember This: bees matter."])
+    }
 }

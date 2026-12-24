@@ -73,4 +73,21 @@ final class PresentationTests: XCTestCase {
             try PowerPointDocument.data(for: deck).write(to: URL(fileURLWithPath: path))
         }
     }
+
+    func testSlidesInOtherShapes() {
+        func shown(_ reply: String) -> [String] {
+            SlideWriting.read(reply).slides.map { "\($0.title): \($0.points.joined(separator: ", "))" + ($0.notes.isEmpty ? "" : " / \($0.notes)") }
+        }
+        let expected = ["Bees: Why", "Work: a, b / Say it", "Home: c"]
+        for reply in [
+            "Slide 1\nTitle: Bees\nSubtitle: Why\n\nSlide 2\nTitle: Work\n- a\n- b\nNotes: Say it\n\nSlide 3\nTitle: Home\n- c",
+            "# Bees\nWhy\n\n## Slide 1\n**Work**\n- a\n- b\n(Notes: Say it)\n## Slide 2\n**Home**\n- c",
+            "# Title: Bees\nWhy\n## Work\n### Key points\n- a\n- b\n### Speaker notes\nSay it\n## Home\n- c",
+            "# Bees\nWhy\n\n**Work**\n- a\n- b\n*Notes: Say it*\n\n**Home**\n- c",
+            "# Bees\nWhy\n\n---\n\n## Work\n- *a*\n- b\n> Notes: Say it\n\n---\n\n## Home\n- c\n\n---\nLet me know if you'd like changes!"
+        ] {
+            XCTAssertEqual(shown(reply), expected, reply)
+            XCTAssertEqual(SlideWriting.read(reply).title, "Bees", reply)
+        }
+    }
 }

@@ -127,26 +127,81 @@ nonisolated enum MindMapWriting {
         return parts.joined(separator: "\n\n")
     }
 
-    private static let entry = try! NSRegularExpression(pattern: #"^([ \t]*)(?:(#{1,6})\s+|(?:[-*+•–◦▪]|\d{1,2}[.)])\s+)(.+)$"#)
+    /// Asked for more, a model also writes what's there: that isn't hung
+    /// twice.
+    static func new(_ found: [MindMap.Node], for map: MindMap) -> [MindMap.Node] {
+        func key(_ text: String) -> String { text.lowercased().filter { $0.isLetter || $0.isNumber } }
+        var known = Set<String>()
+        func learn(_ node: MindMap.Node) {
+            known.insert(key(node.text))
+            node.children.forEach(learn)
+        }
+        learn(map.root)
+        func fresh(_ nodes: [MindMap.Node]) -> [MindMap.Node] {
+            nodes.flatMap { node -> [MindMap.Node] in
+                let children = fresh(node.children)
+                guard known.insert(key(node.text)).inserted else { return children }
+                var node = node
+                node.children = children
+                return [node]
+            }
+        }
+        return fresh(found)
+    }
+
+    private static let entry = try! NSRegularExpression(pattern: #"^([ \t]*)(?:(#{1,6})\s+|([-*+•–◦▪]|\d{1,2}[.)])\s+)(.+)$"#)
     private static let bold = try! NSRegularExpression(pattern: #"^\s*\*\*([^*]+)\*\*:?\s*$"#)
-    private static let link = try! NSRegularExpression(pattern: #"\[([^\]]+)\]\([^)]*\)"#)
+    /// "│   ├── Point", as folders are drawn.
+    private static let drawn = try! NSRegularExpression(pattern: #"^([\s│┃|]*)[├└┣┗]\s*[─━-]*\s*(.+)$"#)
+    /// "root((Bees))", "a[Work]": Mermaid's shapes.
+    private static let shape = try! NSRegularExpression(pattern: #"^[\w-]*(?:\(\(|\{\{|\)\)|\(|\[|\))\s*"?(.+?)"?\s*(?:\)\)|\}\}|\(\(|\)|\]|\()$"#)
+    /// The format's own words, copied along with it.
+    private static let role = try! NSRegularExpression(pattern: #"^(?:main branch|branch|sub-?branch|point|sub-?point|detail)\s*\d{0,2}\s*[:\uFF1A]\s*(?=\S)"#, options: .caseInsensitive)
     static let mostEntries = 150
 
     /// The entries of a reply, hung from one another by how far in they are.
     static func entries(in reply: String) -> [MindMap.Node] {
         /// How far in, how deep in the tree, and what it says.
         var found: [(indent: Int, text: String)] = []
+        // What the list at each indent began with. "1. Work" and then
+        // "- Honey" as far in: the dashes belong to the number.
+        var began: [Int: (rank: Int, holds: Bool?)] = [:]
+        var isMermaid = false
         for line in reply.strippingThinkBlocks.components(separatedBy: .newlines) {
             let whole = NSRange(line.startIndex..., in: line)
             func group(_ match: NSTextCheckingResult, _ number: Int) -> String? {
                 Range(match.range(at: number), in: line).map { String(line[$0]) }
             }
-            if let match = bold.firstMatch(in: line, range: whole), let text = group(match, 1) {
+            func width(_ space: String) -> Int { space.reduce(0) { $0 + ($1 == "\t" ? 4 : 1) } }
+            let words = line.trimmingCharacters(in: .whitespaces)
+            if words == "mindmap" {
+                isMermaid = true
+            } else if isMermaid {
+                if words.hasPrefix("```") { isMermaid = false }
+                guard isMermaid, !words.isEmpty, !words.hasPrefix("%%"), !words.hasPrefix("::") else { continue }
+                found.append((width(String(line.prefix { $0.isWhitespace })) * 2, clean(ReplyText.replacing(shape, in: words, with: "$1"))))
+            } else if let match = drawn.firstMatch(in: line, range: whole), let text = group(match, 2) {
+                found.append((width(group(match, 1) ?? "") * 2 + 1, clean(text)))
+            } else if let match = bold.firstMatch(in: line, range: whole), let text = group(match, 1) {
                 // A bold line stands over a list as a heading does.
                 found.append((-10, clean(text)))
-            } else if let match = entry.firstMatch(in: line, range: whole), let text = group(match, 3) {
-                let indent = (group(match, 1) ?? "").reduce(0) { $0 + ($1 == "\t" ? 4 : 1) }
-                found.append((group(match, 2).map { $0.count - 20 } ?? indent, clean(text)))
+                began = [:]
+            } else if let match = entry.firstMatch(in: line, range: whole), let text = group(match, 4) {
+                if let marks = group(match, 2) {
+                    found.append((marks.count - 20, clean(text)))
+                    began = [:]
+                } else {
+                    let indent = width(group(match, 1) ?? "") * 2
+                    let isBold = bold.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
+                    let rank = group(match, 3)?.first?.isNumber == true ? 2 : isBold ? 1 : 0
+                    began = began.filter { $0.key <= indent }
+                    let first = began[indent]?.rank ?? rank
+                    // Unless its own are further in already.
+                    let last = found.last?.indent ?? indent
+                    let holds = rank < first && (began[indent]?.holds ?? (last == indent))
+                    began[indent] = (first, rank < first ? holds : nil)
+                    found.append((holds ? indent + 1 : indent, clean(text)))
+                }
             }
             if found.count == mostEntries { break }
         }
@@ -191,8 +246,9 @@ nonisolated enum MindMapWriting {
     }
 
     private static func clean(_ text: String) -> String {
-        var text = link.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "$1")
+        var text = text
         for mark in ["**", "__", "`"] { text = text.replacingOccurrences(of: mark, with: "") }
+        text = ReplyText.replacing(role, in: ReplyText.plain(text), with: "")
         text = text.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "*#")))
         if text.hasSuffix(":") { text = String(text.dropLast()) }
         guard text.count > 120 else { return text }

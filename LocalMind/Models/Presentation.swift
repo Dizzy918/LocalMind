@@ -124,56 +124,100 @@ nonisolated enum SlideWriting {
         """
     }
 
-    private static let numbered = try? NSRegularExpression(
-        pattern: #"^(?:slide|слайд|folie|diapositive|diapositiva)\s*\d{1,3}\s*(?:[:.–—-]\s*|$)"#, options: .caseInsensitive)
-    private static let bullet = try? NSRegularExpression(pattern: #"^(?:[-*•–+]|\d{1,2}[.)])\s+"#)
-    private static let notes = try? NSRegularExpression(
-        pattern: #"^[*_]{0,3}(?:speaker(?:['’]s)?\s+)?(?:notes?|бележки|заметки|notizen|notas|note)\s*[*_]{0,3}\s*[::]\s*[*_]{0,3}\s*"#, options: .caseInsensitive)
+    private static let numbered = try! NSRegularExpression(
+        pattern: #"^(?:slide|слайд|folie|diapositive|diapositiva|dia|幻灯片|スライド|슬라이드)\s*\d{1,3}\s*(?:[:\uFF1A.–—-]\s*|$)"#, options: .caseInsensitive)
+    private static let bullet = try! NSRegularExpression(pattern: #"^(?:[-*•–+]|\d{1,2}[.)])\s+"#)
+    /// Also in brackets, slanted or quoted.
+    private static let notes = try! NSRegularExpression(
+        pattern: #"^(?:[-*•>]\s+)?[(\[*_]{0,4}(?:(?:speaker|presenter)(?:['’]s)?\s+)?(?:notes?|бележки|заметки|notizen|notas|备注|メモ|ノート)\s*[*_]{0,3}\s*[:\uFF1A]\s*[*_]{0,3}\s*"#, options: .caseInsensitive)
+    private static let notesHeading = try! NSRegularExpression(
+        pattern: #"^(?:(?:speaker|presenter)(?:['’]s)?\s+)?(?:notes?|бележки|заметки|notizen|notas)[:\uFF1A]?$"#, options: .caseInsensitive)
+    /// "Title: Bees", as the slide's or the talk's own.
+    private static let titleLabel = try! NSRegularExpression(
+        pattern: #"^(?:title|заглавие|заголовок|titel|titre|título|titolo|标题|標題)\s*[:\uFF1A]\s*"#, options: .caseInsensitive)
+    private static let subtitleLabel = try! NSRegularExpression(
+        pattern: #"^(?:sub-?title|подзаглавие|подзаголовок|untertitel|sous-titre|subtítulo|sottotitolo)\s*[:\uFF1A]\s*"#, options: .caseInsensitive)
+    /// What stands over a slide's points and says nothing.
+    private static let filler = try! NSRegularExpression(
+        pattern: #"^(?:(?:key |main |bullet )?points|bullets|content|точки|съдържание|stichpunkte|inhalt)[:\uFF1A]?$"#, options: .caseInsensitive)
 
     /// The slides in a reply, and the title it gave them.
     static func read(_ reply: String) -> (title: String?, slides: [Slide]) {
+        let lines = reply.strippingThinkBlocks.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
+        func level(_ line: String) -> Int { line.prefix { $0 == "#" }.count }
+        func isBold(_ line: String) -> Bool {
+            line.count > 4 && line.hasPrefix("**") && line.hasSuffix("**") && !line.dropFirst(2).dropLast(2).contains("**")
+        }
+        func isNumbered(_ line: String) -> Bool { after(numbered, in: plain(line.trimmingCharacters(in: ["#", " "]))) != nil }
+        // Headings below those of the slides are part of one.
+        let slideLevel = lines.map(level).filter { $0 > 1 }.min() ?? 1
+        // Without other headings, lines all in bold are the titles.
+        let hasBoldTitles = !lines.contains { level($0) > 1 || isNumbered($0) }
+            && lines.count { isBold($0) && after(notes, in: $0) == nil } > 1
+
         var slides: [Slide] = []
         var title: String?
-        var inNotes = false
-        for line in reply.strippingThinkBlocks.components(separatedBy: .newlines) {
-            let text = line.trimmingCharacters(in: .whitespaces)
-            if text.isEmpty || text.hasPrefix("```") || text.count > 2 && text.allSatisfy({ "-*_=".contains($0) }) { continue }
-            if let heading = heading(in: text) {
-                inNotes = false
-                if slides.isEmpty { title = heading }
+        var inNotes = false, needsTitle = false, isAfterRule = false
+        for text in lines {
+            if text.isEmpty || text.hasPrefix("```") { continue }
+            if text.count > 2, text.allSatisfy({ "-*_=".contains($0) }) {
+                isAfterRule = true
+                continue
+            }
+            let level = level(text)
+            let bare = plain(String(text.dropFirst(level)))
+            if !slides.isEmpty, let rest = after(notes, in: text) {
+                inNotes = true
+                needsTitle = false
+                slides[slides.count - 1].notes = joined(slides[slides.count - 1].notes, plain(rest.trimmingCharacters(in: CharacterSet(charactersIn: "*_)] "))))
+                continue
+            }
+            if !slides.isEmpty, level > 0 || isBold(text), after(notesHeading, in: bare) != nil {
+                inNotes = true
+                continue
+            }
+            let name = after(numbered, in: bare)
+            let isTitle = level > 0 ? level <= slideLevel || name != nil
+                : name != nil && (isBold(text) || bare.count < 90) || hasBoldTitles && isBold(text)
+            if isTitle, !(needsTitle && name == nil && level != slideLevel) {
+                let heading = after(titleLabel, in: name ?? bare) ?? name ?? bare
+                (inNotes, isAfterRule) = (false, false)
+                // Not the number alone: that has its title on the next line.
+                needsTitle = heading.isEmpty
+                if slides.isEmpty, !needsTitle { title = heading }
                 slides.append(Slide(title: heading))
                 continue
             }
             // "Here are your slides:"
             guard !slides.isEmpty else { continue }
             let last = slides.count - 1
-            if let rest = after(notes, in: text) {
-                inNotes = true
-                slides[last].notes = joined(slides[last].notes, plain(rest))
-            } else if inNotes {
-                slides[last].notes = joined(slides[last].notes, plain(after(bullet, in: text) ?? text))
-            } else {
-                let point = plain(after(bullet, in: text) ?? text)
-                if !point.isEmpty { slides[last].points.append(point) }
+            if needsTitle {
+                needsTitle = false
+                if after(bullet, in: text) == nil, after(filler, in: bare) == nil {
+                    slides[last].title = after(titleLabel, in: bare) ?? bare
+                    if title == nil, last == 0 { title = slides[last].title }
+                    continue
+                }
+            }
+            if after(filler, in: plain(after(bullet, in: text) ?? bare)) != nil {
+                inNotes = false
+                continue
+            }
+            let isPoint = after(bullet, in: text) != nil
+            // "Let me know if you'd like changes!", under a line of its own.
+            if isAfterRule, !isPoint, level == 0, !slides[last].points.isEmpty { continue }
+            let words = plain(after(bullet, in: text) ?? String(text.dropFirst(level)))
+            if inNotes {
+                slides[last].notes = joined(slides[last].notes, words)
+            } else if !words.isEmpty {
+                slides[last].points.append(after(subtitleLabel, in: words) ?? words)
             }
         }
         return (title, slides.filter { !$0.title.isEmpty || !$0.points.isEmpty })
     }
 
-    /// "## A title", or "**Slide 3: A title**".
-    private static func heading(in line: String) -> String? {
-        let marks = line.prefix { $0 == "#" }.count
-        var text = String(line.dropFirst(marks)).trimmingCharacters(in: .whitespaces)
-        let isBold = text.hasPrefix("**") && text.hasSuffix("**") && text.count > 4
-        text = plain(text)
-        let named = after(numbered, in: text)
-        guard marks > 0 || named != nil && (isBold || text.count < 90) else { return nil }
-        guard let named else { return text }
-        return named.isEmpty ? nil : named
-    }
-
-    private static func after(_ pattern: NSRegularExpression?, in text: String) -> String? {
-        guard let match = pattern?.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+    private static func after(_ pattern: NSRegularExpression, in text: String) -> String? {
+        guard let match = pattern.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
               let range = Range(match.range, in: text) else { return nil }
         return String(text[range.upperBound...]).trimmingCharacters(in: .whitespaces)
     }
@@ -183,11 +227,5 @@ nonisolated enum SlideWriting {
     }
 
     /// Without Markdown's marks, which a slide would show.
-    static func plain(_ text: String) -> String {
-        var text = text
-        for mark in ["**", "__", "`"] where text.components(separatedBy: mark).count.isMultiple(of: 2) == false {
-            text = text.replacingOccurrences(of: mark, with: "")
-        }
-        return text.trimmingCharacters(in: .whitespaces)
-    }
+    static func plain(_ text: String) -> String { ReplyText.plain(text) }
 }

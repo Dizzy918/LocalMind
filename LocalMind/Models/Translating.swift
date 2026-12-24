@@ -92,13 +92,31 @@ nonisolated enum Translating {
         return end.firstIndex(where: \.isWhitespace).map { String(end[end.index(after: $0)...]) } ?? String(end)
     }
 
+    /// "Here is the translation:", in any of the languages it's said in.
+    private static let remark = try! NSRegularExpression(
+        pattern: #"^[^\n]{0,80}(?:translat|превод|перевод|переклад|übersetz|vertal|traduc|traduz|traduç|tłumacz|翻译|翻譯|翻訳|번역)[^\n]{0,60}[:\uFF1A][*_]{0,2}[ \t]*\n+"#, options: .caseInsensitive)
+
     /// The translation in a reply, also in one that's still coming in.
-    static func read(_ reply: String) -> String {
+    /// `source` is what was to be translated.
+    static func read(_ reply: String, of source: String = "") -> String {
         var text = reply.strippingThinkBlocks.trimmingCharacters(in: .whitespacesAndNewlines)
-        for tag in ["<text>", "</text>"] { text = text.replacingOccurrences(of: tag, with: "") }
+        for tag in ["<text>", "</text>", "<translation>", "</translation>"] where !source.contains(tag) {
+            text = text.replacingOccurrences(of: tag, with: "")
+        }
         // Half a tag, for a moment.
-        if let open = text.lastIndex(of: "<"), "</text>".hasPrefix(text[open...]) || "<text>".hasPrefix(text[open...]) {
+        if let open = text.lastIndex(of: "<"), ["</text>", "<text>", "</translation>", "<translation>"].contains(where: { $0.hasPrefix(text[open...]) }) {
             text = String(text[..<open])
+        }
+        text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let source = source.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Unless the text itself begins with such a line.
+        if source.prefix(while: { !$0.isNewline }).last.map({ !":\u{FF1A}".contains($0) }) ?? true {
+            text = ReplyText.replacing(remark, in: text, with: "")
+        }
+        // A fence around it all, which the text doesn't have.
+        if !source.isEmpty, !source.hasPrefix("```"), text.hasPrefix("```"), let line = text.firstIndex(where: \.isNewline) {
+            text = String(text[line...])
+            if text.hasSuffix("```") { text = String(text.dropLast(3)) }
         }
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }

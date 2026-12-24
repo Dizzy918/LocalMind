@@ -35,27 +35,39 @@ nonisolated struct WritingPage: Codable, Equatable, Sendable {
         text = next
     }
 
-    private static let task = try! NSRegularExpression(pattern: #"^(\s*[-*+]\s+\[)([ xX])(\]\s+)(.+)$"#)
+    private static let task = try! NSRegularExpression(pattern: #"^(\s*(?:[-*+]|\d{1,3}[.)])\s+\[)([ xX])(\]\s+)(.+)$"#)
 
     /// Ticks the task that says `item`, or unticks it.
     mutating func tick(_ item: String) {
         var lines = text.components(separatedBy: "\n")
+        var found: (line: Int, mark: Range<String.Index>, length: Int)?
         for (index, line) in lines.enumerated() {
             guard let match = Self.task.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
-                  let mark = Range(match.range(at: 2), in: line), let words = Range(match.range(at: 4), in: line),
-                  // An item can go on over the next lines.
-                  item.hasPrefix(line[words].trimmingCharacters(in: .whitespaces)) else { continue }
-            lines[index].replaceSubrange(mark, with: line[mark] == " " ? "x" : " ")
-            text = lines.joined(separator: "\n")
-            return
+                  let mark = Range(match.range(at: 2), in: line), let words = Range(match.range(at: 4), in: line) else { continue }
+            let said = line[words].trimmingCharacters(in: .whitespaces)
+            // An item can go on over the next lines. The longest that fits:
+            // "Buy" isn't meant by "Buy milk" when there's that too.
+            if item.hasPrefix(said), said.count > found?.length ?? 0 { found = (index, mark, said.count) }
         }
+        guard let found else { return }
+        lines[found.line].replaceSubrange(found.mark, with: lines[found.line][found.mark] == " " ? "x" : " ")
+        text = lines.joined(separator: "\n")
+    }
+
+    private static let opening = try! NSRegularExpression(pattern: #"^[#>\s]*(?:[-*+]\s+)?(?:\[[ xX]?\]\s+)?"#)
+
+    /// A line without the marks it begins with, of a heading, a list or a
+    /// task. Empty for a rule or a fence.
+    static func words(of line: some StringProtocol) -> String {
+        guard line.contains(where: { $0.isLetter || $0.isNumber }) || !line.allSatisfy({ "#*_>-+=~`[]| \t".contains($0) }),
+              !line.hasPrefix("```") else { return "" }
+        return ReplyText.replacing(opening, in: String(line), with: "")
+            .trimmingCharacters(in: CharacterSet(charactersIn: "#*_> \t"))
     }
 
     /// The first heading or line, for the page's name.
     var title: String {
-        let line = text.split(whereSeparator: \.isNewline).lazy
-            .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "#*_> \t")) }
-            .first { !$0.isEmpty }
+        let line = text.split(whereSeparator: \.isNewline).lazy.map { Self.words(of: $0) }.first { !$0.isEmpty }
         return line.map { $0.count > 60 ? $0.prefix(60) + "…" : $0 } ?? "New Page"
     }
 
@@ -121,7 +133,26 @@ nonisolated enum PageChange: Equatable, Sendable {
     /// `text` with what the model wrote in its place, or after it.
     func applied(_ text: String, with new: String) -> String {
         guard self == .goOn else { return new }
-        return text.trimmingCharacters(in: .whitespacesAndNewlines) + "\n\n" + new
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var new = new.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Some write it all out again first.
+        if new.hasPrefix(text) { new = new.dropFirst(text.count).trimmingCharacters(in: .whitespacesAndNewlines) }
+        guard !text.isEmpty, !new.isEmpty else { return text + new }
+        return text + Self.space(between: text, and: new) + new
+    }
+
+    private static let item = try! NSRegularExpression(pattern: #"^\s*(?:[-*+]|\d{1,3}[.)])\s"#)
+
+    /// A list goes on on the next line and a sentence on the same one.
+    private static func space(between text: String, and new: String) -> String {
+        func isItem(_ line: Substring) -> Bool {
+            let line = String(line)
+            return item.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil
+        }
+        let last = text[(text.lastIndex(of: "\n").map(text.index(after:)) ?? text.startIndex)...]
+        if isItem(last), isItem(new.prefix { !$0.isNewline }) { return "\n" }
+        let isOpen = text.last.map { $0.isLetter || $0.isNumber || ",;–—".contains($0) } ?? false
+        return isOpen && !last.hasPrefix("#") && !last.contains("|") && new.first?.isLowercase == true ? " " : "\n\n"
     }
 
     func prompt(for text: String) -> String {

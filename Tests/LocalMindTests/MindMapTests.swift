@@ -98,4 +98,21 @@ final class MindMapTests: XCTestCase {
         XCTAssertNotNil(folded.next(from: 0, .left))
         XCTAssertTrue(MindMapWriting.folded(root).children[1].children.allSatisfy(\.isFolded))
     }
+
+    func testBranchesInOtherShapes() throws {
+        func shown(_ node: MindMap.Node) -> String { node.text + (node.children.isEmpty ? "" : "(\(node.children.map(shown).joined(separator: " ")))") }
+        for reply in [
+            "1. **Work**\n- a\n- b\n2. **Home**\n- c",
+            "- **Work**\n- a\n- b\n- **Home**\n- c",
+            "Bees\n├── Work\n│   ├── a\n│   └── b\n└── Home\n    └── c",
+            "```mermaid\nmindmap\n  root((Bees))\n    Work\n      a\n      b\n    Home\n      c\n```",
+            "# Bees\n- Main branch: Work\n  - Point: a\n  - Point: b\n- Main branch: Home\n  - Point: c"
+        ] { XCTAssertEqual(shown(try XCTUnwrap(MindMapWriting.read(reply, title: "Bees"))), "Bees(Work(a b) Home(c))", reply) }
+    }
+
+    func testWhatsThereAlreadyIsntHungAgain() throws {
+        let map = MindMap(root: try XCTUnwrap(MindMapWriting.read(reply, title: "")))
+        let found = MindMapWriting.entries(in: "- honey\n  - In June\n- Candles\n- **Wax**\n- Candles")
+        XCTAssertEqual(MindMapWriting.new(found, for: map).map(\.text), ["In June", "Candles"])
+    }
 }

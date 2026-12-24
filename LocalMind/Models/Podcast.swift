@@ -54,7 +54,10 @@ nonisolated enum PodcastWriting {
         """
     }
 
-    private static let label = try! NSRegularExpression(pattern: #"^[\s*_#>-]*(\p{L}[\p{L}\d .]{0,24}?|[12])\s*[*_]*\s*[::]\s*[*_]*\s*(.*)$"#)
+    /// "A:", "**Host A (laughing):**" or "[Anne-Marie]:".
+    private static let label = try! NSRegularExpression(pattern: #"^[\s*_#>\[-]*(\p{L}[\p{L}\d .'’-]{0,24}?|[12])\s*\]?\s*[*_]*\s*(?:[(\[][^)\]]{1,40}[)\]])?\s*[*_]*\s*[:\uFF1A]\s*[*_]*\s*(.*)$"#)
+    /// Where the other one begins on the same line.
+    private static let change = try! NSRegularExpression(pattern: #"(?<=[.!?…"”)*])\s+(?=[*_]{0,3}(?:(?:Host|Speaker) ?[12]|(?:(?:Host|Speaker) )?[AB])[*_]{0,3}:)"#)
     private static let direction = try! NSRegularExpression(
         pattern: #"\s*(?:\[[^\]\n]{1,60}\]|\*\([^)\n]{1,60}\)\*|\((?:[^)\n]{0,30}\b)?(?:laugh|chuckl|paus|music|sigh|smil|intro|outro)[^)\n]{0,30}\))"#, options: .caseInsensitive)
 
@@ -62,20 +65,26 @@ nonisolated enum PodcastWriting {
     /// two who speak more than once are taken for them.
     static func read(_ reply: String) -> [Podcast.Line] {
         var spoken: [(name: String, text: String)] = []
-        for line in reply.strippingThinkBlocks.components(separatedBy: .newlines) {
+        var isAfterRule = false
+        let reply = ReplyText.replacing(change, in: reply.strippingThinkBlocks, with: "\n")
+        for line in reply.components(separatedBy: .newlines) {
             let whole = NSRange(line.startIndex..., in: line)
             if let match = label.firstMatch(in: line, range: whole),
                let name = Range(match.range(at: 1), in: line), let text = Range(match.range(at: 2), in: line) {
-                spoken.append((line[name].lowercased().trimmingCharacters(in: .whitespaces), String(line[text])))
-            } else if !line.allSatisfy({ $0.isWhitespace || "-*_=#`".contains($0) }), !spoken.isEmpty {
+                spoken.append((line[name].trimmingCharacters(in: .whitespaces), String(line[text])))
+                isAfterRule = false
+            } else if line.allSatisfy({ $0.isWhitespace || "-*_=#`".contains($0) }) {
+                if !line.allSatisfy(\.isWhitespace) { isAfterRule = true }
+            } else if !spoken.isEmpty, !isAfterRule {
+                // Not "End of episode", under a line of its own.
                 spoken[spoken.count - 1].text += " " + line
             }
         }
-        let counts = Dictionary(spoken.map { ($0.name, 1) }, uniquingKeysWith: +)
+        let counts = Dictionary(spoken.map { ($0.name.lowercased(), 1) }, uniquingKeysWith: +)
         var hosts: [String] = []
-        for (name, _) in spoken where !hosts.contains(name) && (counts[name] ?? 0) > 1 { hosts.append(name) }
+        for name in spoken.map({ $0.name.lowercased() }) where !hosts.contains(name) && (counts[name] ?? 0) > 1 { hosts.append(name) }
         // Two lines are a very short one.
-        if hosts.count < 2 { hosts = spoken.map(\.name).reduce(into: []) { if !$0.contains($1) { $0.append($1) } } }
+        if hosts.count < 2 { hosts = spoken.map { $0.name.lowercased() }.reduce(into: []) { if !$0.contains($1) { $0.append($1) } } }
         hosts = Array(hosts.prefix(2))
         // "B:" first is still B, who knows.
         if hosts.count == 2, ["b", "2", "host b", "host 2", "speaker b", "speaker 2"].contains(hosts[0]) { hosts.reverse() }
@@ -85,7 +94,7 @@ nonisolated enum PodcastWriting {
         for (name, text) in spoken {
             let words = clean(text)
             guard !words.isEmpty else { continue }
-            if let speaker = hosts.firstIndex(of: name) {
+            if let speaker = hosts.firstIndex(of: name.lowercased()) {
                 lines.append(Podcast.Line(speaker: speaker, text: words))
             } else if !lines.isEmpty {
                 // "Remember this: …" on a line of its own is still theirs.

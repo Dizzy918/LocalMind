@@ -59,4 +59,25 @@ final class WritingPageTests: XCTestCase {
         XCTAssertFalse(wish.instructions(isEmpty: true).contains("<text>"))
         XCTAssertTrue(wish.prompt(for: "Hi").hasSuffix("<text>\nHi\n</text>"))
     }
+
+    func testTheTaskThatsMeantIsTicked() {
+        var page = WritingPage(text: "- [ ] Buy\n- [ ] Buy milk\n1. [ ] Call Ana")
+        page.tick("Buy milk")
+        page.tick("Call Ana")
+        XCTAssertEqual(page.text, "- [ ] Buy\n- [x] Buy milk\n1. [x] Call Ana")
+    }
+
+    func testAListOrRuleFirst() {
+        XCTAssertEqual(WritingPage(text: "- [ ] Buy milk\n- [ ] Bread").title, "Buy milk")
+        XCTAssertEqual(WritingPage(text: "---\n- One").title, "One")
+        XCTAssertEqual(WritingPage(text: "```\ncode\n```").title, "code")
+    }
+
+    func testGoingOnFollowsFromWhereItStopped() {
+        func gone(_ text: String, _ new: String) -> String { PageChange.goOn.applied(text, with: new) }
+        XCTAssertEqual(gone("- a\n- b\n", "- c"), "- a\n- b\n- c")
+        XCTAssertEqual(gone("The cat sat on", "the mat."), "The cat sat on the mat.")
+        XCTAssertEqual(gone("# Cats", "they sleep."), "# Cats\n\nthey sleep.")
+        XCTAssertEqual(gone("It was May.", "It was May.\n\nThen June."), "It was May.\n\nThen June.")
+    }
 }
