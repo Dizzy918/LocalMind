@@ -17,6 +17,7 @@ Plenty of apps run AI models on a Mac. LocalMind is what goes **on top** of them
 - 🤖 **Agents, teams & debate** — reusable specialist personas that can answer in parallel, critique each other over rounds, and chain into pipelines (draft → review → revise)
 - ⏰ **Automations** — *"every morning at 9, summarize what's new in my documents"* — results arrive as unread conversations
 - 🧠 **Cross-chat memory** — opt-in recall of your past conversations, searched locally
+- 🃏 **Study** — flashcards and quizzes from a topic, an answer or a document, back just before you'd forget them
 - 🎙️ **Hands-free voice mode** — speak, pause, hear the answer, repeat — recognition and speech are all on-device
 - ⌨️ **Ask from anywhere** — a global hotkey summons a floating bubble over any app; the Services menu sends selected text to a chat, or corrects it in place
 
@@ -31,6 +32,12 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **Multiple AI Backends** — Apple Intelligence, Ollama, LM Studio, and any OpenAI-compatible server
 - **Auto-detection** — automatically discovers running AI servers and connects
 - **Modern Chat UI** — centered content column, suggestion chips, hover actions, markdown rendering
+- **Go to Anything** — ⌘K finds a chat, a project, a tool or a command as you type, or starts a chat with what you typed
+- **Your Colors** — eight accent colors, a light and a dark look, and a black background for dark mode (Settings → General)
+- **A Page Beside the Chat** — **More** → **Edit Beside the Chat** opens an answer as a page to write on: change it by hand, or ask for a change to all of it or to what's selected, and take any change back
+- **Charts** — **Show as Chart** under a table in an answer draws its numbers, to copy as a picture
+- **Bookmarks and Follow-ups** — keep the answers worth finding again (⇧⌘B lists them), and pick from questions to go on with under each answer
+- **Study** — the model makes flashcards from a topic, an answer or a document (⇧⌘Y); cards come back after longer and longer waits as you learn them, and a quiz checks what stuck
 - **Message Editing** — edit past user messages to fork the conversation from that point, or rewrite an answer to steer what comes next
 - **Two Layouts** — Classic (sidebar and chat) or Tabbed (tabs you drag into order, with the sidebar as a drawer), in Settings → General; any chat can open in a window of its own
 - **Readable at Any Size** — View → Bigger Text (⌘+) and Smaller Text (⌘−) size conversations from 11 to 24 points
