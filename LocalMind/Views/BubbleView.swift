@@ -189,6 +189,23 @@ struct BubbleView: View {
                     )
                 }
 
+                if let conversation = activeConversation {
+                    // The next word to translate isn't a follow-up; for a
+                    // chat of its own, the tool had to be picked again.
+                    HoverIconButton(
+                        systemName: "square.and.pencil",
+                        baseColor: AppTheme.Colors.textSecondary,
+                        hoverColor: AppTheme.Colors.accentPrimary,
+                        helpText: "New chat (⌘N)",
+                        action: {
+                            pickedList = SidebarSelection(for: conversation)
+                            pickedConversationID = nil
+                            inputIsFocused = true
+                        }
+                    )
+                    .keyboardShortcut("n")
+                }
+
                 if selectedConversationID != nil {
                     HoverIconButton(
                         systemName: "arrow.up.right.square",
