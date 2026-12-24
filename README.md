@@ -433,7 +433,7 @@ All settings are available in the app's Settings panel (`Cmd + ,`):
   - **New LocalMind Chat** — opens a fresh conversation
   - **Start Focus Session in LocalMind** — starts the Focus Timer without bringing the app to the front
 - **URL scheme** — `localmind://ask?prompt=Summarize%20this&agent=Coder` (or `localmind://new`) from scripts or other apps, with `tool=` for a custom tool and `project=` for a project, by name; `localmind://open?id=…`, from a chat's **Copy Link**, opens that chat. Fire-and-forget: it starts the ask but returns nothing, so prefer the Shortcuts actions when you need the answer.
-- **Services menu** — select text in any app → right-click → Services → "Ask LocalMind", or "Summarize with LocalMind" for a summary of it, or of files selected in the Finder; "Correct Spelling and Grammar with LocalMind" and "Rewrite More Clearly with LocalMind" change the selected text in place
+- **Services menu** — select text in any app → right-click → Services → "Ask LocalMind", or "Summarize with LocalMind" for a summary of it, or of files selected in the Finder; "Correct Spelling and Grammar with LocalMind" and "Rewrite More Clearly with LocalMind" change the selected text in place; "Reply with LocalMind" and "Proofread in LocalMind" open it in Write or Proofread
 - See [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md) for building signed releases and publishing a Homebrew cask
 
 ## Running Tests
