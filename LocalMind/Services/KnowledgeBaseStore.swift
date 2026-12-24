@@ -667,11 +667,6 @@ nonisolated enum DocumentImporter {
         pageText.filter { !$0.isWhitespace }.count < 32
     }
 
-    /// A PDF's text, page by page, with on-device OCR for the pages that are
-    /// scans. It was decided for the whole file at once, so one typed cover
-    /// page, or a scanning app's stamp on every page, and none of the scanned
-    /// pages were read. OCR is capped so a 1000-page scan can't stall an
-    /// import for an hour.
     /// A bank statement that was drawn a column at a time comes out of PDFKit
     /// as all its dates, then all its amounts. This puts its rows together by
     /// where they are on the page, only where the balances or signs then
@@ -700,6 +695,11 @@ nonisolated enum DocumentImporter {
         return StatementLines.table(in: together) == nil ? nil : together
     }
 
+    /// A PDF's text, page by page, with on-device OCR for the pages that are
+    /// scans. It was decided for the whole file at once, so one typed cover
+    /// page, or a scanning app's stamp on every page, and none of the scanned
+    /// pages were read. OCR is capped so a 1000-page scan can't stall an
+    /// import for an hour.
     static func pdfText(
         _ document: PDFDocument, maxOCRPages: Int = 200, keepingPages: Bool = false,
         progress: (@Sendable (Double) -> Void)? = nil
