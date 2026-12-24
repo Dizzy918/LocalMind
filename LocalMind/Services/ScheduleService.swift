@@ -281,6 +281,12 @@ final class ScheduleService {
             if run.enabled, !stored.enabled || run.hasDifferentSchedule(from: stored) {
                 run.armedAt = now
             }
+            // Fired while its editor was open: that would switch it on again,
+            // though it has no run left to make.
+            if run.frequency == .once, stored.isOver, run.enabled,
+               Self.nextRun(run, after: now, calendar: .current) == nil {
+                run.enabled = false
+            }
             run.lastChatID = stored.lastChatID
             runs[index] = run
         } else {

@@ -505,6 +505,11 @@ struct PipelineRunnerView: View {
                         RoundedRectangle(cornerRadius: 6)
                             .fill(AppTheme.Colors.backgroundSecondary.opacity(0.5))
                     )
+                // The next step works from what's here, so it matters more
+                // than in a chat that it isn't all of it.
+                if currentStep != index, index < stepStats.count, stepStats[index]?.usage?.reachedLengthLimit == true {
+                    LengthLimitNote()
+                }
             } else if currentStep == index {
                 Text(raw.contains("<think>") ? "Thinking…" : "Working…")
                     .font(AppTheme.Typography.caption)
@@ -654,7 +659,7 @@ struct PipelineRunnerView: View {
 
                 stepOutputs[index] = stepOutputs[index].strippingThinkBlocks
                 if stepOutputs[index].isEmpty {
-                    runError = "Step \(index + 1) produced no output."
+                    runError = Self.emptyStep(index + 1, thought: stepReasoning[index] != nil)
                     break
                 }
                 previousOutput = stepOutputs[index]
@@ -670,6 +675,13 @@ struct PipelineRunnerView: View {
             currentStep = -1
             isRunning = false
         }
+    }
+
+    /// Why a step left nothing for the next one, as far as can be told.
+    static func emptyStep(_ number: Int, thought: Bool) -> String {
+        thought
+            ? "Step \(number) finished thinking but didn't write an answer. Try it again, or raise the response length limit in Settings."
+            : "The model wrote nothing for step \(number). Try it again, or give its agent another model."
     }
 
     private func copyFinalOutput() {
@@ -725,5 +737,16 @@ struct PipelineRunnerView: View {
         dataStore.saveConversation(conversation)
         NotificationCenter.default.post(name: .openConversation, object: conversation.id)
         onClose()
+    }
+}
+
+/// Under an answer in a team or a pipeline that ran into the limit set for
+/// answers. It just ended there, mid-sentence.
+struct LengthLimitNote: View {
+    var body: some View {
+        Label("Cut off at the response length limit. You can raise it in Settings.", systemImage: "scissors")
+            .font(AppTheme.Typography.captionSecondary)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

@@ -283,6 +283,9 @@ Notable changes to LocalMind. Dates are release dates.
 - Done, warning and delete are green, orange and red again instead of three greys.
 
 ### Fixed
+- Stopping a debate round of an agent team, or one that fails, brings back the answers it was about instead of losing them
+- Agent teams and pipelines say when an answer was cut off at the length limit, and why a step came back empty
+- A one-time automation that ran while it was being edited isn’t switched on again
 - Signing in to remote MCP servers works with many more of them, following the protocol’s latest version: servers that name their own sign-in page or permissions, ask for more access later, or want the app’s secret in a header. A Sign In button is shown on the server when that’s what it waits for, and details that belong to another server are refused
 - A remote MCP server’s long-running tool that closes its connection meanwhile is asked for the rest of its answer, and its questions and changed tools arrive between requests
 - One MCP server that doesn’t answer no longer keeps the other servers’ tools away for a minute and a half after launch
