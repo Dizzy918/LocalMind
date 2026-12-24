@@ -35,6 +35,22 @@ nonisolated struct WritingPage: Codable, Equatable, Sendable {
         text = next
     }
 
+    private static let task = try! NSRegularExpression(pattern: #"^(\s*[-*+]\s+\[)([ xX])(\]\s+)(.+)$"#)
+
+    /// Ticks the task that says `item`, or unticks it.
+    mutating func tick(_ item: String) {
+        var lines = text.components(separatedBy: "\n")
+        for (index, line) in lines.enumerated() {
+            guard let match = Self.task.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
+                  let mark = Range(match.range(at: 2), in: line), let words = Range(match.range(at: 4), in: line),
+                  // An item can go on over the next lines.
+                  item.hasPrefix(line[words].trimmingCharacters(in: .whitespaces)) else { continue }
+            lines[index].replaceSubrange(mark, with: line[mark] == " " ? "x" : " ")
+            text = lines.joined(separator: "\n")
+            return
+        }
+    }
+
     /// The first heading or line, for the page's name.
     var title: String {
         let line = text.split(whereSeparator: \.isNewline).lazy

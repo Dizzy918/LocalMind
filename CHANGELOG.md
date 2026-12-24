@@ -9,7 +9,7 @@ Notable changes to LocalMind. Dates are release dates.
 
 ### Added
 - Notes (⌥⌘J, or Save to Notes in an answer’s More menu): your own notes in a window of their own. Your model can go on writing, change a part or all of one, or write it from a wish; every change can be taken back. Let chats answer from the notes you choose: they’re read again as you change them, and answers say which note they used
-- Continue Writing, on the page beside a chat
+- Continue Writing, on the page beside a chat; and tasks on a page or in a note are ticked with a click when it’s shown formatted
 - Mind maps (⌥⌘I, or Draw a Mind Map in an answer’s More menu or a document’s): a subject, an answer or a document drawn as branches while your model writes it. Click a thought to have more written under it, ask about it in a chat, rename it, or hang your own from it; fold branches, undo anything, and save the map as a picture or a list
 - Podcasts (⌥⌘A, or Make a Podcast in an answer’s More menu or a document’s): two voices talk through a subject, an answer or a document. The words light up as they’re said, a click on a line goes there, the media keys work, and the sound can be saved. It’s written by your model and spoken by the Mac’s voices
 - A chat with three questions or more has a list of them in its header, to go back to any.

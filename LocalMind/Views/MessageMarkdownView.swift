@@ -656,10 +656,17 @@ extension MessageMarkdownView {
     }
 }
 
+extension EnvironmentValues {
+    /// Ticks the task that says this, or unticks it, in a text that's one's
+    /// own. Without it a checkbox is only shown.
+    @Entry var tickTask: ((String) -> Void)?
+}
+
 struct MarkdownListView: View {
     let items: [MarkdownListItem]
     @Environment(\.revealedText) private var revealedText
     @Environment(\.messageTextSize) private var textSize
+    @Environment(\.tickTask) private var tickTask
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -667,9 +674,18 @@ struct MarkdownListView: View {
                 // The marker sits in its own column, so a wrapped line lines
                 // up with the text rather than running under the bullet.
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(item.marker)
-                        .font(MessageMarkdownView.bodyFont(textSize).monospacedDigit())
-                        .foregroundStyle(AppTheme.Colors.textSecondary)
+                    if let tickTask, item.marker == "☐" || item.marker == "☑" {
+                        Button { tickTask(item.text) } label: {
+                            Image(systemName: item.marker == "☑" ? "checkmark.square.fill" : "square")
+                                .foregroundStyle(item.marker == "☑" ? AppTheme.Colors.accentPrimary : AppTheme.Colors.textSecondary)
+                        }
+                        .buttonStyle(.roomy)
+                        .accessibilityLabel((item.marker == "☑" ? "Done: " : "To do: ") + item.text)
+                    } else {
+                        Text(item.marker)
+                            .font(MessageMarkdownView.bodyFont(textSize).monospacedDigit())
+                            .foregroundStyle(AppTheme.Colors.textSecondary)
+                    }
                     MessageMarkdownView.inline(item.text, marking: revealedText)
                         .font(MessageMarkdownView.bodyFont(textSize))
                         .foregroundStyle(AppTheme.Colors.textPrimary)

@@ -105,8 +105,8 @@ struct MindMapsView: View {
         maker.make(title, from: text, dataStore: dataStore, aiManager: aiManager) { openID = $0.id }
     }
 
-    private func ask(_ question: String) {
-        let chat = dataStore.newChat(asking: question)
+    private func ask(_ question: String, _ title: String) {
+        let chat = dataStore.newChat(asking: question, title: title)
         dataStore.saveConversation(chat)
         FrontWindow.show(chat.id)
         generationService.start(conversationID: chat.id)
@@ -217,7 +217,7 @@ private struct MindMapPage: View {
     let map: MindMap
     let dataStore: DataStore
     let aiManager: AIServiceManager
-    let ask: (String) -> Void
+    let ask: (_ question: String, _ title: String) -> Void
     let back: () -> Void
     let delete: () -> Void
 
@@ -230,6 +230,9 @@ private struct MindMapPage: View {
     @FocusState private var isNaming: Bool
     @Environment(\.undoManager) private var undoManager
     @Environment(\.colorScheme) private var colorScheme
+
+    /// Of one just added, until it's given its words.
+    private static let unnamed = "New thought"
 
     private var node: MindMap.Node? { selected.flatMap { map.root.find($0) } }
 
@@ -258,7 +261,9 @@ private struct MindMapPage: View {
         .onChange(of: node) { old, new in
             // What was typed belongs to the one before.
             if let old, old.id != new?.id { rename(old.id) }
-            if old?.id != new?.id || old?.text != new?.text { words = new?.text ?? "" }
+            if old?.id != new?.id || old?.text != new?.text {
+                words = new?.text == Self.unnamed ? "" : new?.text ?? ""
+            }
         }
         .onDisappear { rename(selected) }
         .alert("Couldn’t Save It", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
@@ -311,7 +316,7 @@ private struct MindMapPage: View {
     private var bar: some View {
         if let node {
             HStack(spacing: AppTheme.Spacing.sm) {
-                TextField("Thought", text: $words)
+                TextField("Thought", text: $words, prompt: Text(Self.unnamed))
                     .textFieldStyle(.roundedBorder)
                     .focused($isNaming)
                     .onSubmit { rename(node.id) }
@@ -322,7 +327,7 @@ private struct MindMapPage: View {
                         .disabled(maker.isBusy)
                         .help("Have your model write more under it")
                 }
-                Button { ask(map.question(about: node.id) ?? node.text) } label: { Label("Ask", systemImage: "bubble.left") }
+                Button { ask(map.question(about: node.id) ?? node.text, node.text) } label: { Label("Ask", systemImage: "bubble.left") }
                     .help("Ask about it in a new chat")
                 Button { add(under: node.id) } label: { Label("Add", systemImage: "plus") }
                     .help("Hang a thought of your own from it")
@@ -384,7 +389,7 @@ private struct MindMapPage: View {
         rename(id)
         guard var changed = dataStore.mindMaps.first(where: { $0.id == map.id }) else { return }
         let before = changed
-        guard let new = changed.add([MindMap.Node(id: 0, text: "New thought")], under: id) else { return }
+        guard let new = changed.add([MindMap.Node(id: 0, text: Self.unnamed)], under: id) else { return }
         Self.save(changed, over: before, in: dataStore, undo: undoManager)
         undoManager?.setActionName("Add")
         selected = new

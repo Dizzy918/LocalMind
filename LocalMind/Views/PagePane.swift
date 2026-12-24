@@ -221,6 +221,7 @@ struct PageEditor<More: View>: View {
         } else if showsPreview {
             ScrollView {
                 MessageMarkdownView(text: page.text)
+                    .environment(\.tickTask) { page.tick($0) }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(AppTheme.Spacing.xl)
             }

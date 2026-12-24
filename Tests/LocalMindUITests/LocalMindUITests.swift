@@ -796,6 +796,10 @@ final class LocalMindUITests: XCTestCase {
         app.typeKey("z", modifierFlags: .command)
         XCTAssertTrue(candles.waitForNonExistence(timeout: 5), "and be gone when undone")
         XCTAssertTrue(wax.exists)
+        window.buttons["Add"].firstMatch.click()
+        Thread.sleep(forTimeInterval: 1)
+        app.typeText("Sealing wax\n")
+        XCTAssertTrue(window.buttons["Sealing wax"].firstMatch.waitForExistence(timeout: 5), "one's own is named as it's typed")
     }
 
     /// A note written, gone on with, found again and let into the documents.
@@ -813,16 +817,19 @@ final class LocalMindUITests: XCTestCase {
         let text = window.textViews["Page"].firstMatch
         XCTAssertTrue(text.waitForExistence(timeout: 5))
         text.click()
-        text.typeText("Garden diary\nIt was a quiet May.")
+        text.typeText("Garden diary\nIt was a quiet May.\n- [ ] Buy seeds")
         XCTAssertTrue(window.buttons["Garden diary"].firstMatch.waitForExistence(timeout: 5), "it should be listed by its first line")
         window.menuButtons["Change the page"].firstMatch.click()
         app.menuItems["Continue Writing"].firstMatch.click()
         let isGoneOn = NSPredicate { _, _ in
-            (text.value as? String)?.hasPrefix("Garden diary\nIt was a quiet May.\n\nThen the bees came back") == true
+            (text.value as? String)?.hasPrefix("Garden diary\nIt was a quiet May.\n- [ ] Buy seeds\n\nThen the bees came back") == true
         }
         wait(for: [expectation(for: isGoneOn, evaluatedWith: nil)], timeout: 20)
         window.buttons["Let chats answer from this note"].firstMatch.click()
         XCTAssertTrue(window.buttons["Keep this note out of chats"].firstMatch.waitForExistence(timeout: 30))
+        window.buttons["See it formatted"].firstMatch.click()
+        window.buttons["To do: Buy seeds"].firstMatch.click()
+        XCTAssertTrue(window.buttons["Done: Buy seeds"].firstMatch.waitForExistence(timeout: 5), "a click should tick it")
     }
 
     /// A text typed in the Translate window is translated by itself.

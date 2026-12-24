@@ -24,6 +24,16 @@ final class WritingPageTests: XCTestCase {
         XCTAssertFalse(page.canRedo)
     }
 
+    func testATaskIsTickedAndUnticked() {
+        var page = WritingPage(text: "# List\n- [ ] Buy seeds\n  - [x] Tomato  \n- Buy seeds")
+        page.tick("Buy seeds")
+        page.tick("Tomato")
+        XCTAssertEqual(page.text, "# List\n- [x] Buy seeds\n  - [ ] Tomato  \n- Buy seeds")
+        page.tick("Buy seeds")
+        page.tick("Nothing like it")
+        XCTAssertEqual(page.text, "# List\n- [ ] Buy seeds\n  - [ ] Tomato  \n- Buy seeds")
+    }
+
     func testOnlySoManyVersionsAreKept() {
         var page = WritingPage(text: "0")
         for number in 1...50 { page.replace(with: "\(number)") }
