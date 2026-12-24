@@ -57,7 +57,35 @@
 				<string>org.oasis-open.opendocument.presentation</string>
 				<string>org.oasis-open.opendocument.spreadsheet</string>
 				<string>org.idpf.epub-container</string>
+				<string>com.apple.rtfd</string>
+				<string>public.zip-archive</string>
 				<string>public.folder</string>
+			</array>
+		</dict>
+		<!-- Those macOS has no name of its own for. -->
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Document</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>msg</string>
+				<string>mbox</string>
+				<string>mhtml</string>
+				<string>mht</string>
+				<string>mobi</string>
+				<string>azw</string>
+				<string>azw3</string>
+				<string>fb2</string>
+				<string>ofx</string>
+				<string>qfx</string>
+				<string>qif</string>
+				<string>srt</string>
+				<string>vtt</string>
+				<string>ipynb</string>
 			</array>
 		</dict>
 	</array>
