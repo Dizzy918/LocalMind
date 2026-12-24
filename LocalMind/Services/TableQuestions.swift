@@ -230,6 +230,7 @@ nonisolated enum TableQuestions {
         }
 
         let periods = asked.periods
+        let directions = ColumnFigures.directions(in: columns)
         func said(_ place: Set<Int>, _ what: String) -> String? {
             let figures = numbers.keys.sorted().compactMap { column -> String? in
                 let values = place.compactMap { numbers[column]?[$0] }
@@ -247,7 +248,7 @@ nonisolated enum TableQuestions {
                     ends = ", highest \(end(most)), lowest \(end(least))"
                 }
                 return "\(header[column]) total \(ColumnFigures.text(total))"
-                    + (ColumnFigures.sides(of: values).map { " (\($0))" } ?? "")
+                    + (ColumnFigures.sides(of: values, kinds: directions.map { ways in place.filter { numbers[column]?[$0] != nil }.map { ways[$0] } }).map { " (\($0))" } ?? "")
                     + (values.count == 1 ? "" : ", average \(ColumnFigures.text(ColumnFigures.rounded(total / Decimal(values.count), to: 2)))")
                     + ends
             }

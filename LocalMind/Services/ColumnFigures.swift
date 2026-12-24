@@ -48,6 +48,7 @@ nonisolated enum ColumnFigures {
             return !filled.isEmpty && Set(filled).count * 5 >= filled.count * 4
         }
 
+        let directions = directions(in: columns)
         var figures: [String] = []
         var added: [Int] = []
         for column in header.indices where !header[column].isEmpty && figures.count < mostColumns {
@@ -64,7 +65,7 @@ nonisolated enum ColumnFigures {
                 guard let name, at.count == 1, !columns[name][at[0]].isEmpty else { return said(value) }
                 return "\(said(value)) (\(columns[name][at[0]].prefix(40)))"
             }
-            var parts = isShare ? [] : ["total \(said(total))\(sides(of: values).map { " (\($0))" } ?? "")"]
+            var parts = isShare ? [] : ["total \(said(total))\(sides(of: values, kinds: kinds(directions, found)).map { " (\($0))" } ?? "")"]
             parts.append("average \(said(rounded(total / Decimal(values.count), to: places)))")
             parts.append("lowest \(place(least))")
             parts.append("highest \(place(most))")
@@ -75,17 +76,49 @@ nonisolated enum ColumnFigures {
         guard !figures.isEmpty else { return [] }
         return ["\(opening)\(body.count) rows, so there is no need to add them up:"]
             + figures
-            + groups(header: header, columns: columns, numbers: numbers, adding: Array(added.prefix(2)))
+            + groups(header: header, columns: columns, numbers: numbers, directions: directions, adding: Array(added.prefix(2)))
     }
 
     /// What came in and what went out, where a column has both: a month's
     /// total was the salary less the groceries, and was given as what was
     /// spent. nil where all are on one side of zero.
-    static func sides(of values: [Decimal]) -> String? {
+    /// `kinds` says for each where the table has it in words.
+    static func sides(of values: [Decimal], kinds: [String]? = nil) -> String? {
+        if let kinds {
+            var sums: [String: Decimal] = [:]
+            for (kind, value) in zip(kinds, values) { sums[kind, default: 0] += value }
+            guard sums.count > 1 else { return nil }
+            return sums.sorted { $0.key < $1.key }.map { "\($0.key.isEmpty ? "neither" : $0.key) \(text($0.value))" }.joined(separator: ", ")
+        }
         let over = values.filter { $0 > 0 }
         let under = values.filter { $0 < 0 }
         guard !over.isEmpty, !under.isEmpty else { return nil }
         return "\(text(over.reduce(0, +))) above zero, \(text(under.reduce(0, +))) below"
+    }
+
+    /// The column that says which way the money went, where the amounts
+    /// don't: "Debit" and "Credit", or a Dutch bank's "Af" and "Bij".
+    static func directions(in columns: [[String]]) -> [String]? {
+        columns.first { cells in
+            let kinds = Set(cells.lazy.filter { !$0.isEmpty }.prefix(200).map { $0.lowercased() })
+            guard kinds.count == 2, ways.contains(where: { !kinds.isDisjoint(with: $0.out) && !kinds.isDisjoint(with: $0.in) }) else { return false }
+            return Set(cells.map { $0.lowercased() }).subtracting([""]).count == 2
+        }
+    }
+
+    private static let ways: [(out: Set<String>, in: Set<String>)] = [
+        (["debit", "dr", "d", "dbit", "db", "débit", "débito", "debito", "debet", "дебит", "дт"],
+         ["credit", "cr", "c", "crdt", "crédit", "crédito", "credito", "кредит", "кт"]),
+        (["af"], ["bij"]), (["soll", "s", "lastschrift", "belastung"], ["haben", "h", "gutschrift"]),
+        (["expense", "expenses", "out", "money out", "withdrawal", "payment", "sent"], ["income", "in", "money in", "deposit", "received", "refund"]),
+        (["разход", "изходящ", "расход", "списание", "видаток"], ["приход", "входящ", "доход", "зачисление", "пополнение", "надходження"]),
+        (["dépense", "gasto", "cargo", "uscita", "spesa", "despesa", "saída", "uitgave", "obciążenie", "wydatek"],
+         ["revenu", "ingreso", "abono", "entrata", "receita", "entrada", "inkomst", "uznanie", "przychód"]),
+    ]
+
+    /// The kinds of the rows that have a number.
+    private static func kinds(_ directions: [String]?, _ found: [Decimal?]) -> [String]? {
+        directions.map { zip($0, found).filter { $0.1 != nil }.map(\.0) }
     }
 
     /// Without line breaks and runs of spaces.
@@ -97,7 +130,7 @@ nonisolated enum ColumnFigures {
     /// Totals by month, and by a column that sorts the rows into a few kinds:
     /// what was spent on food is asked about as often as what was spent.
     /// What was spent on average goes with it.
-    private static func groups(header: [String], columns: [[String]], numbers: [[Decimal?]?], adding: [Int]) -> [String] {
+    private static func groups(header: [String], columns: [[String]], numbers: [[Decimal?]?], directions: [String]?, adding: [Int]) -> [String] {
         var lines: [String] = []
         var hasMonths = false
         for column in header.indices where !header[column].isEmpty && numbers[column] == nil && lines.count < 4 {
@@ -113,12 +146,13 @@ nonisolated enum ColumnFigures {
             hasMonths = hasMonths || isDates
             for value in adding {
                 guard let found = numbers[value] else { continue }
-                var totals: [String: [Decimal]] = [:]
-                for (kind, amount) in zip(kinds, found) {
+                var totals: [String: (values: [Decimal], ways: [String])] = [:]
+                for (row, amount) in found.enumerated() {
                     guard let amount else { continue }
-                    totals[kind.isEmpty ? "none" : kind, default: []].append(amount)
+                    totals[kinds[row].isEmpty ? "none" : kinds[row], default: ([], [])].values.append(amount)
+                    totals[kinds[row].isEmpty ? "none" : kinds[row]]?.ways.append(directions?[row] ?? "")
                 }
-                let sums = totals.mapValues { (sum: $0.reduce(Decimal(0), +), rows: $0.count, sides: sides(of: $0)) }
+                let sums = totals.mapValues { (sum: $0.values.reduce(Decimal(0), +), rows: $0.values.count, sides: sides(of: $0.values, kinds: directions == nil ? nil : $0.ways)) }
                 let sorted = sums.sorted { isDates || $0.value.sum == $1.value.sum ? $0.key < $1.key : $0.value.sum > $1.value.sum }
                 lines.append("Total \(header[value]) by \(isDates ? "month" : header[column]): " + sorted.map { kind, total in
                     let average = rounded(total.sum / Decimal(total.rows), to: 2)

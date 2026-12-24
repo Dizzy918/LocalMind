@@ -7,6 +7,19 @@ import XCTest
 @testable import LocalMind
 
 final class ColumnFiguresTests: XCTestCase {
+    func testAColumnThatSaysWhichWayTheMoneyWent() {
+        let rows = [["Datum", "Naam", "Af Bij", "Bedrag"], ["2026-03-01", "Lidl", "Af", "20,50"], ["2026-03-05", "Acme", "Bij", "2100,00"], ["2026-03-20", "Lidl", "Af", "15,25"], ["2026-04-01", "Lidl", "Af", "7,00"], ["2026-04-02", "Shell", "Af", "3,00"]]
+        let lines = ColumnFigures.lines(rows: rows, commaGroups: false)
+        XCTAssertTrue(lines.contains { $0.hasPrefix("Bedrag: total 2145.75 (Af 45.75, Bij 2100), average") }, "\(lines)")
+        XCTAssertTrue(lines.contains { $0.contains("2026-03 2135.75 (3 rows, average 711.92, Af 35.75, Bij 2100), 2026-04 10 (2 rows, average 5)") }, "\(lines)")
+        let text = SpreadsheetText.described(named: "ing", rows: rows) ?? ""
+        XCTAssertEqual(
+            TableQuestions.results(for: "Hoeveel heb ik in maart uitgegeven?", in: [text]).first,
+            "In ing, 3 rows in March: Bedrag total 2135.75 (Af 35.75, Bij 2100), average 711.92"
+        )
+        XCTAssertNil(ColumnFigures.directions(in: [["Male", "Female"], ["C", "D", "E"], ["", ""]]))
+    }
+
     func testWhatCameInIsToldFromWhatWentOut() {
         let rows = [["Date", "Amount"], ["2026-03-01", "-20.50"], ["2026-03-05", "2100"], ["2026-03-20", "-15.25"], ["2026-04-01", "-7"], ["2026-04-02", "-3"]]
         let lines = ColumnFigures.lines(rows: rows, commaGroups: false)
