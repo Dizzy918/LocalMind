@@ -117,4 +117,12 @@ final class DocumentPagesTests: XCTestCase {
         XCTAssertEqual(documents[0].passages.map(\.number), [1, 3, 4])
         XCTAssertEqual(documents[1].passages.map(\.number), [2])
     }
+
+    func testTwoFilesWithOneNameAreTwoSources() {
+        let first = UUID(), second = UUID()
+        let documents = CitedDocument.documents(in: [first, second, first].map {
+            MessageSource(documentName: "report.pdf", snippet: "a", documentID: $0)
+        })
+        XCTAssertEqual(documents.map { $0.passages.map(\.number) }, [[1, 3], [2]])
+    }
 }

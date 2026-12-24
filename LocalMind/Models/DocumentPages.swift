@@ -161,6 +161,8 @@ nonisolated struct CitedDocument: Identifiable {
     let webAddress: String?
     var passages: [Passage]
 
+    private var documentID: UUID? { passages.first?.source.documentID }
+
     var id: Int { passages.first?.number ?? 0 }
 
     /// The pages used, each once, in order.
@@ -187,6 +189,9 @@ nonisolated struct CitedDocument: Identifiable {
             let passage = Passage(number: index + 1, source: source)
             if let known = documents.firstIndex(where: {
                 $0.documentName == source.documentName && $0.webAddress == source.webAddress
+                    // Two files can have one name. Together, "Open File" and
+                    // "Show in PDF" opened the first for passages of both.
+                    && ($0.documentID == source.documentID || $0.documentID == nil || source.documentID == nil)
             }) {
                 documents[known].passages.append(passage)
             } else {
