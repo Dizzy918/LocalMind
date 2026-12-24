@@ -222,7 +222,11 @@ struct SignInView: View {
                 TextField("How should we address you?", text: $name)
                     .textFieldStyle(.roundedBorder)
                     .focused($isNameFocused)
-                    .onAppear { isNameFocused = true }
+                    .task {
+                        // Not while the form is still sliding in.
+                        try? await Task.sleep(for: .milliseconds(300))
+                        isNameFocused = true
+                    }
             }
 
             VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
