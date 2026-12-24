@@ -22,6 +22,9 @@
 	<true/>
 	<key>com.apple.security.device.audio-input</key>
 	<true/>
+	<!-- Reminders too: with the hardened runtime macOS doesn't ask without it. -->
+	<key>com.apple.security.personal-information.calendars</key>
+	<true/>
 	<!-- Sign in with Apple. Without this Apple returns error 1000. -->
 	<key>com.apple.developer.applesignin</key>
 	<array>

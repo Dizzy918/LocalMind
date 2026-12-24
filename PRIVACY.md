@@ -55,6 +55,10 @@ Don't trust — check:
 
 Voice input and voice mode use Apple's on-device speech recognition (`SFSpeechRecognizer`, required to run on-device). Recordings you attach are written down on your Mac too; macOS downloads the language for that from Apple the first time. Audio is processed locally: for a language macOS can't recognise on-device, LocalMind says so rather than sending your voice to Apple's servers; the app asks for microphone and speech permissions the first time you use a voice feature, and never records unless you start it. While it records a meeting or voice note, a bar at the top of the window says so. That sound stays on your Mac, and is deleted 30 days after it was written up.
 
+## Reminders
+
+LocalMind asks for Reminders the first time you choose **Add to Reminders…** under an answer. It reads the names of your lists, to offer them, and adds what you ticked. It doesn't read your reminders.
+
 ## Questions
 
 Open an issue — privacy questions get answered in public so everyone benefits from the answer.

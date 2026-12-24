@@ -526,6 +526,7 @@ struct LocalMindApp: App {
                     .modifier(StudyCommandReceiver(dataStore: sharedDataStore, aiManager: sharedAIManager))
                     .modifier(SlidesCommandReceiver(dataStore: sharedDataStore, aiManager: sharedAIManager))
                     .modifier(BookmarksCommandReceiver(dataStore: sharedDataStore))
+                    .modifier(ToDosReceiver())
                     .modifier(RecordingBarHost())
                     .modifier(CommandPaletteHost(dataStore: sharedDataStore, generationService: sharedGenerationService))
                     .environment(sharedProfileStore)

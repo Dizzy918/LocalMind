@@ -645,6 +645,37 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertTrue(page.waitForNonExistence(timeout: 5))
     }
 
+    /// What an answer says has to be done, into Reminders.
+    @MainActor
+    func testToDosGoToReminders() throws {
+        let app = launchApp(settings: ["-uitestReminders", "YES", "-preferredBackend", "OpenAI Compatible", "-openAIServerURL", "http://localhost:1234"])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        let field = app.textFields["Message LocalMind..."].firstMatch
+        field.click()
+        field.typeText("What is there to do?")
+        let send = app.buttons["Send"].firstMatch
+        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: send)
+        waitForExpectations(timeout: 20)
+        send.click()
+        let done = app.staticTexts.matching(NSPredicate(format: "value CONTAINS 's all.' OR label CONTAINS 's all.'")).firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 40), "no answer came")
+        Thread.sleep(forTimeInterval: 4)
+        done.hover()
+        let more = app.menuButtons["More"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 10))
+        more.click()
+        app.menuItems["Add to Reminders…"].firstMatch.click()
+
+        let add = app.sheets.buttons["Add 2 Reminders"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 5), "the two under To do, not what was decided")
+        app.sheets.checkBoxes.firstMatch.click()
+        app.sheets.buttons["Add 1 Reminder"].firstMatch.click()
+        XCTAssertTrue(app.sheets.buttons["Open Reminders"].firstMatch.waitForExistence(timeout: 5))
+        app.sheets.buttons["Done"].firstMatch.click()
+    }
+
     /// A presentation written, changed and shown.
     @MainActor
     func testSlidesAreMadeAndShown() throws {

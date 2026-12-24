@@ -357,6 +357,11 @@ struct MessageBubble: View {
                 Label("Make Flashcards", systemImage: "rectangle.on.rectangle.angled")
             }
         }
+        if let showToDos, !isStreaming, !message.isFailureNotice {
+            Button { showToDos(ConversationExport.visibleText(of: message)) } label: {
+                Label("Add to Reminders…", systemImage: "checklist")
+            }
+        }
         if let makeSlides, !isStreaming, !message.isFailureNotice {
             Button {
                 let text = ConversationExport.visibleText(of: message)
@@ -416,6 +421,7 @@ struct MessageBubble: View {
     @Environment(\.openAsPage) private var openAsPage
     @Environment(\.makeFlashcards) private var makeFlashcards
     @Environment(\.makeSlides) private var makeSlides
+    @Environment(\.showToDos) private var showToDos
     @Environment(\.messageTextSize) private var textSize
     @Environment(\.accessibilityVoiceOverEnabled) private var usesVoiceOver
     @Environment(\.accessibilitySwitchControlEnabled) private var usesSwitchControl
