@@ -8,6 +8,9 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- MT940 and MT942 bank statements (.sta, .mt940, .940, or a .txt) are read
+  as a table with who, what for and how much, one table for each account
+  however many days there are, with exact totals.
 - Kindle books (.mobi, .azw, .azw3) that aren’t locked are read. For one that is, LocalMind says so.
 - Add a chat exported from WhatsApp (Export Chat) or Telegram (as JSON) and ask about it: “What did we talk about last week?”, “What did Ana say about the hotel?”, “How many messages did Boris send in March?”.
 - Ask about a mailbox by person and time: “What did Ana write last week?”, “How many emails did I get from the bank in March?”, “What’s the latest email from Boris?”. The emails are looked up and counted, not guessed from four passages.

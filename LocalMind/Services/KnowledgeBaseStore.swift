@@ -199,7 +199,7 @@ nonisolated enum DocumentImporter {
         // Spreadsheets
         "xls", "xlsx", "xlsm", "ods", "numbers",
         // What banks give for money apps
-        "ofx", "qfx", "qif",
+        "ofx", "qfx", "qif", "sta", "mt940", "940",
         // Images (indexed via on-device OCR)
         "png", "jpg", "jpeg", "heic", "heif", "tiff", "tif", "webp", "bmp", "gif",
         // Source code
@@ -591,7 +591,7 @@ nonisolated enum DocumentImporter {
             guard let data = try? Data(contentsOf: MailboxText.file(at: url), options: .mappedIfSafe) else { return nil }
             return MailboxText.text(data, progress: progress)
 
-        case "ofx", "qfx", "qif", "xml":
+        case "ofx", "qfx", "qif", "sta", "mt940", "940", "xml":
             // A European bank's statement is an .xml.
             guard let raw = readText(at: url) else { return nil }
             return BankFileText.text(raw, named: url.deletingPathExtension().lastPathComponent) ?? raw
@@ -600,6 +600,8 @@ nonisolated enum DocumentImporter {
             // A chat from WhatsApp or Telegram.
             guard let raw = readText(at: url) else { return nil }
             let name = url.deletingPathExtension().lastPathComponent
+            // Dutch banks call their MT940 .txt.
+            if BankFileText.isMT940(raw.replacingOccurrences(of: "\r\n", with: "\n")) { return BankFileText.text(raw, named: name) ?? raw }
             return ChatLogText.text(raw, named: name.hasPrefix("_chat") ? "WhatsApp" : name) ?? raw
 
         case "ics":

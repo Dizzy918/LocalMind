@@ -83,6 +83,9 @@
 				<string>ofx</string>
 				<string>qfx</string>
 				<string>qif</string>
+				<string>sta</string>
+				<string>mt940</string>
+				<string>940</string>
 				<string>srt</string>
 				<string>vtt</string>
 				<string>ipynb</string>

@@ -1,17 +1,17 @@
 import Foundation
 
-/// What banks give for money apps: OFX and QFX, QIF, and the camt.053 XML of
+/// What banks give for money apps: OFX and QFX, QIF, and the camt.053 XML and MT940 of
 /// European banks. Read as they are, a model got tags and codes; as a table,
 /// what was spent where is added up exactly.
 nonisolated enum BankFileText {
-    private struct Entry {
+    struct Entry {
         var day = ""
         var about: [String] = []
         var category = ""
         var amount: Decimal?
     }
 
-    private struct Account {
+    struct Account {
         var name = ""
         var currency = ""
         var balances: [String] = []
@@ -28,6 +28,8 @@ nonisolated enum BankFileText {
             accounts = camt(raw)
         } else if raw.range(of: #"(?mi)^!Type:"#, options: .regularExpression) != nil {
             accounts = qif(raw)
+        } else if isMT940(raw) {
+            accounts = mt940(raw)
         } else {
             return nil
         }
