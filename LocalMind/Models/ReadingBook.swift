@@ -167,11 +167,19 @@ nonisolated enum BookText {
             return isNumbered || line == line.uppercased() || [":", ".", "—", "-"].contains(words[0].suffix(1).description) ? 2 : nil
         }
         // "第三章"
-        if first.first == "第", first.contains(where: { "章回节節部".contains($0) }) { return 2 }
+        if isNumberedInChinese(first) { return 2 }
         let letters = line.filter(\.isLetter)
         guard next.isEmpty, letters.count >= 4, words.count <= 10, letters.contains(where: { $0.isCased }), line == line.uppercased() else { return nil }
         // "VII. THE BLUE CARBUNCLE"
         return words[0].last == "." && words[0].dropLast().allSatisfy { "IVXLC0123456789".contains($0) } ? 2 : 3
+    }
+
+    /// "第三章", but not "第二天他回家了": the next day, he went home.
+    private static func isNumberedInChinese(_ word: String) -> Bool {
+        guard word.first == "第" else { return false }
+        let number = word.dropFirst().prefix { $0.isNumber || "〇零百千两兩".contains($0) }
+        guard !number.isEmpty, let kind = word.dropFirst(1 + number.count).first else { return false }
+        return "章回节節部卷話话".contains(kind)
     }
 
     /// Books typed for a screen of 80 letters end their lines anywhere.

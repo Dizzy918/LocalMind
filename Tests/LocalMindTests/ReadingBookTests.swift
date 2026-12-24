@@ -76,6 +76,11 @@ final class ReadingBookTests: XCTestCase {
         XCTAssertEqual(html, "<h2>@@h2@@ <a id=\"c\"></a> CHAPTER I. Down the Hole</h2><p>One<br/>two</p>")
     }
 
+    func testTheNextDayIsNoChapterInChinese() {
+        let text = String(repeating: "花园里很安静。", count: 20)
+        XCTAssertEqual(titles("第一章\n\n\(text)\n\n第二天他很早就回家了。\n\n\(text)\n\n第十二章 雨\n\n\(text)"), ["第一章", "第十二章 雨"])
+    }
+
     func testProgress() {
         var book = ReadingBook(title: "Garden", length: 1000, words: 23_000)
         XCTAssertEqual(book.minutesLeft, 100)
