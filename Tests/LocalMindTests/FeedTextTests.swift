@@ -16,7 +16,7 @@ final class FeedTextTests: XCTestCase {
         <item><title>Ferry &amp; bridge reopen</title><link>https://news.example/1?a=1&amp;b=2</link>
         <pubDate>Tue, 22 Dec 2026 08:00:00 GMT</pubDate>
         <description><![CDATA[<p>The <b>ferry</b> runs again.</p><p>So does the bridge.</p>]]></description></item>
-        <item><title>Snow</title><description>Snow</description></item>
+        <item><title>Snow</title><description>Snow</description><link>https://news.example/2?utm_source=rss&amp;at_medium=RSS</link></item>
         <item><guid>3</guid></item>
         </channel></rss>
         """
@@ -29,6 +29,7 @@ final class FeedTextTests: XCTestCase {
         The ferry runs again. So does the bridge.
 
         Snow
+        https://news.example/2
         """)
     }
 

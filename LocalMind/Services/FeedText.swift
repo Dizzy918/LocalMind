@@ -49,7 +49,17 @@ nonisolated enum FeedText {
         if summary == title { summary = nil }
         guard title != nil || summary != nil else { return nil }
         let date = onOneLine(entry.date) ?? onOneLine(entry.updated)
-        return [title, date, onOneLine(entry.link), summary].compactMap(\.self).joined(separator: "\n")
+        return [title, date, onOneLine(entry.link).map(withoutTracking), summary].compactMap(\.self).joined(separator: "\n")
+    }
+
+    /// "?utm_source=rss&…" says where a click came from. It's no part of the
+    /// address, and for 25 entries it's a good deal to read.
+    private static func withoutTracking(_ link: String) -> String {
+        guard var parts = URLComponents(string: link), let items = parts.percentEncodedQueryItems else { return link }
+        let kept = items.filter { !$0.name.hasPrefix("utm_") && !$0.name.hasPrefix("at_") }
+        guard kept.count < items.count else { return link }
+        parts.percentEncodedQueryItems = kept.isEmpty ? nil : kept
+        return parts.string ?? link
     }
 
     /// Entries carry HTML, escaped or not.
