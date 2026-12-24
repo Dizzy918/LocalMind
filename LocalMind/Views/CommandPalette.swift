@@ -193,6 +193,10 @@ struct CommandPalette: View {
             command("sidebar", "Show or Hide Sidebar", "sidebar.left", "⌃⌘S", words: "toggle"),
             command("settings", "Settings", "gear", "⌘,", words: "preferences options")
         ]
+        if MeetingRecorder.isOffered {
+            all.insert(command("record", "Record a Meeting or Voice Note", "record.circle", "⌥⌘R",
+                               words: "microphone transcribe transcript lecture memo notes minutes"), at: 2)
+        }
         if let conversation {
             all.insert(contentsOf: [
                 command("page", "Open a Page Beside This Chat", "rectangle.righthalf.inset.filled", words: "canvas write document edit text"),
@@ -282,6 +286,7 @@ struct CommandPalette: View {
         case "documents": post(.showDocuments)
         case "bookmarks": post(.showBookmarks)
         case "study": post(.showStudy)
+        case "record": post(.recordMeeting)
         case "search": post(.searchChats)
         case "focus": openWindow(id: "focus-timer")
         case "sidebar": post(.toggleAppSidebar)

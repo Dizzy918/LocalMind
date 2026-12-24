@@ -1355,8 +1355,14 @@ struct ChatView: View {
             SuggestionChip(icon: "pencil.and.outline", text: "Write an email") {
                 startSuggestion("Help me write a professional email about ")
             }
-            SuggestionChip(icon: "lightbulb", text: "Brainstorm ideas") {
-                startSuggestion("Help me brainstorm ideas for ")
+            if MeetingRecorder.isOffered {
+                SuggestionChip(icon: "record.circle", text: "Record a meeting") {
+                    NotificationCenter.default.post(name: .recordMeeting, object: nil)
+                }
+            } else {
+                SuggestionChip(icon: "lightbulb", text: "Brainstorm ideas") {
+                    startSuggestion("Help me brainstorm ideas for ")
+                }
             }
             SuggestionChip(icon: "doc.text.magnifyingglass", text: "Summarize a document") {
                 // The document is what's missing: ask for it first.
@@ -2658,11 +2664,15 @@ final class ConversationTokenCounter {
     private var cachedTokens = 0
     private var perMessage: [UUID: (size: Int, tokens: Int)] = [:]
 
+    private static func size(of message: ChatMessage) -> Int {
+        message.content.utf8.count + (message.wholeReading?.notes?.utf8.count ?? 0)
+    }
+
     func tokens(in messages: [ChatMessage]) -> Int {
         var hasher = Hasher()
         for message in messages {
             hasher.combine(message.id)
-            hasher.combine(message.content.utf8.count)
+            hasher.combine(Self.size(of: message))
         }
         let key = hasher.finalize()
         if key != self.key {
@@ -2671,11 +2681,13 @@ final class ConversationTokenCounter {
             // builds), so the count reflects what the user actually sees.
             var counted: [UUID: (size: Int, tokens: Int)] = [:]
             for message in messages {
-                let size = message.content.utf8.count
+                let size = Self.size(of: message)
                 if let known = perMessage[message.id], known.size == size {
                     counted[message.id] = known
                 } else {
-                    counted[message.id] = (size, TokenEstimator.estimate(message.content.strippingThinkBlocks))
+                    // Of a file read to its end, only the notes are sent.
+                    let sent = message.wholeReading?.notes.map { $0 + ComposerAttachment.split(message.content).text }
+                    counted[message.id] = (size, TokenEstimator.estimate(sent ?? message.content.strippingThinkBlocks))
                 }
             }
             perMessage = counted

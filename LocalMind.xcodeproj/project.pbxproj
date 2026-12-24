@@ -443,7 +443,7 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Config/Info.plist;
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "LocalMind needs microphone access to let you dictate your prompts.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "LocalMind needs microphone access to let you dictate your prompts and record meetings you ask it to write up.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "LocalMind needs speech recognition to transcribe your voice to text.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
@@ -500,7 +500,7 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Config/Info.plist;
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "LocalMind needs microphone access to let you dictate your prompts.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "LocalMind needs microphone access to let you dictate your prompts and record meetings you ask it to write up.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "LocalMind needs speech recognition to transcribe your voice to text.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;

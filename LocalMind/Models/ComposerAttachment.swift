@@ -90,6 +90,11 @@ nonisolated struct ComposerAttachment: Identifiable, Equatable, Codable, Sendabl
         return String(filePath.dropFirst(folderPath.count + 1))
     }
 
+    /// All of `text`, however long, for a question it's read to the end for.
+    static func whole(name: String, text: String) -> ComposerAttachment {
+        ComposerAttachment(name: name, sentText: text)
+    }
+
     /// One already cut to size: a sent message's attachment, taken back.
     private init(name: String, sentText: String) {
         self.name = name

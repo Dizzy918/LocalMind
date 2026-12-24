@@ -645,6 +645,26 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertTrue(page.waitForNonExistence(timeout: 5))
     }
 
+    /// A meeting recorded, written down and written up in a new chat.
+    @MainActor
+    func testAMeetingIsRecordedAndWrittenUp() throws {
+        let app = launchApp(settings: ["-uitestRecording", "YES", "-preferredBackend", "OpenAI Compatible", "-openAIServerURL", "http://localhost:1234"])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        app.typeKey("r", modifierFlags: [.command, .option])
+        let pause = app.buttons["Pause"].firstMatch
+        XCTAssertTrue(pause.waitForExistence(timeout: 10), "the bar should show while it records")
+        pause.click()
+        let resume = app.buttons["Resume"].firstMatch
+        XCTAssertTrue(resume.waitForExistence(timeout: 5))
+        resume.click()
+        app.buttons["Stop and Write Up"].firstMatch.click()
+        let answer = app.staticTexts.matching(NSPredicate(format: "value == 'I read all of it.' OR label == 'I read all of it.' OR value CONTAINS 'Hello from the test model' OR label CONTAINS 'Hello from the test model' OR value == 'The notes were missing.' OR label == 'The notes were missing.'")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 30), "the write-up should come in a new chat")
+        XCTAssertFalse(app.buttons["Stop and Write Up"].exists)
+    }
+
     /// A document too long for the model, read part by part and answered from
     /// the notes.
     @MainActor

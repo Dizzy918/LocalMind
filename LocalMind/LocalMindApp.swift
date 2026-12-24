@@ -525,6 +525,7 @@ struct LocalMindApp: App {
                     .modifier(DocumentsCommandReceiver(dataStore: sharedDataStore, aiManager: sharedAIManager))
                     .modifier(StudyCommandReceiver(dataStore: sharedDataStore, aiManager: sharedAIManager))
                     .modifier(BookmarksCommandReceiver(dataStore: sharedDataStore))
+                    .modifier(RecordingBarHost())
                     .modifier(CommandPaletteHost(dataStore: sharedDataStore, generationService: sharedGenerationService))
                     .environment(sharedProfileStore)
                 } else {
@@ -751,6 +752,13 @@ struct LocalMindApp: App {
                         NotificationCenter.default.post(name: .showStudy, object: nil)
                     }
                     .keyboardShortcut("y", modifiers: [.command, .shift])
+                }
+
+                if MeetingRecorder.isOffered {
+                    Button("Record a Meeting or Voice Note") {
+                        NotificationCenter.default.post(name: .recordMeeting, object: nil)
+                    }
+                    .keyboardShortcut("r", modifiers: [.command, .option])
                 }
 
                 Section {

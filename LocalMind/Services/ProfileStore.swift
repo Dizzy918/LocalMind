@@ -198,6 +198,7 @@ final class ProfileStore {
     func deleteProfile(_ id: UUID) {
         profiles.removeAll { $0.id == id }
         try? fileManager.removeItem(at: profileURL(for: id))
+        MeetingRecorder.shared.forget(id)
         if currentProfileID == id { signOut() }
         NotificationCenter.default.post(name: .profileDeleted, object: id)
     }
