@@ -239,6 +239,14 @@ final class ReadingDesk {
         step = nil
     }
 
+    /// Stopped by hand, or for something else asked: a question goes back to
+    /// where it was typed.
+    func putBack() {
+        let left = pending
+        stop()
+        unanswered = left
+    }
+
     /// As far as they've read, for a question that mustn't give the rest
     /// away.
     private var readSoFar: String {
@@ -356,9 +364,8 @@ final class ReadingDesk {
     private typealias Write = (_ instructions: String, _ prompt: String, _ before: String) async throws -> String
 
     private func start(_ mark: ReadingBook.Mark, dataStore: DataStore, aiManager: AIServiceManager, working: @escaping (Write) async throws -> String) {
-        stop()
+        putBack()
         failure = nil
-        unanswered = nil
         guard let service = aiManager.currentService else {
             failure = ChatGenerationService.AutomationError.noBackend.localizedDescription
             unanswered = mark

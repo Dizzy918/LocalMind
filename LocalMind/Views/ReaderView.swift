@@ -380,7 +380,7 @@ private struct BookPage: View {
                             MarkCard(mark: mark, step: nil, go: { desk.go(to: mark.start) }) { desk.remove(mark, in: dataStore) }
                         }
                         if let pending = desk.pending {
-                            MarkCard(mark: pending, step: desk.step ?? "Thinking…", go: {}) { desk.stop() }
+                            MarkCard(mark: pending, step: desk.step ?? "Thinking…", go: {}) { desk.putBack() }
                         }
                         if let failure = desk.failure {
                             Label(failure, systemImage: "exclamationmark.triangle")
