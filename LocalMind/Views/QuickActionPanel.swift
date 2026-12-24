@@ -445,7 +445,7 @@ struct QuickActionPanel: View {
         }
         .background(TakesTypingAtOnce())
         // Esc did nothing, though it closes the bubble and every menu.
-        .onExitCommand(perform: Self.close)
+        .onExitCommand { Self.close() }
         // What one person was asking isn't left there for the next.
         .onChange(of: isGenerating) { wasGenerating, generating in
             // Quiet answers aren't announced for the panel; it does so itself.
@@ -541,7 +541,9 @@ struct QuickActionPanel: View {
         func button(in view: NSView) -> NSStatusBarButton? {
             (view as? NSStatusBarButton) ?? view.subviews.lazy.compactMap(button).first
         }
-        guard NSApp.windows.contains(where: { $0.isVisible && $0.contentView.map(TakesTypingAtOnce.isIn) == true }) else { return }
+        guard NSApp.windows.contains(where: { window in
+            window.isVisible && window.contentView.map { TakesTypingAtOnce.isIn($0) } == true
+        }) else { return }
         NSApp.windows.lazy.compactMap { $0.contentView.flatMap(button) }.first?.performClick(nil)
     }
 
@@ -577,7 +579,7 @@ private struct TakesTypingAtOnce: NSViewRepresentable {
 
     /// Whether `view` is the panel's.
     static func isIn(_ view: NSView) -> Bool {
-        view is Probe || view.subviews.contains(where: isIn)
+        view is Probe || view.subviews.contains { isIn($0) }
     }
 
     func updateNSView(_ view: NSView, context: Context) {}

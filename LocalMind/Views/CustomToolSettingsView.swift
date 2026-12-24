@@ -13,6 +13,8 @@ struct CustomToolSettingsView: View {
     
     @State private var showingAddTool = false
     @State private var toolBeingEdited: CustomTool?
+    /// One to start from, open to be changed.
+    @State private var starter: CustomTool?
     @State private var toolPendingDeletion: CustomTool?
     
     var body: some View {
@@ -31,6 +33,11 @@ struct CustomToolSettingsView: View {
                     .font(AppTheme.Typography.body)
                     .foregroundStyle(AppTheme.Colors.textSecondary)
                     .padding(.vertical, AppTheme.Spacing.lg)
+                StarterList(starters: CustomTool.starters(), name: \.name) { tool in
+                    String(tool.systemPrompt.prefix { $0 != "." }) + "."
+                } setUp: {
+                    starter = $0
+                }
             } else {
                 List {
                     ForEach(dataStore.customTools) { tool in
@@ -81,6 +88,9 @@ struct CustomToolSettingsView: View {
                 showingAddTool = false
             }
         }
+        .sheet(item: $starter) { tool in
+            AddCustomToolView(dataStore: dataStore, starter: tool) { starter = nil }
+        }
         .sheet(item: $toolBeingEdited) { tool in
             AddCustomToolView(dataStore: dataStore, existing: tool) {
                 toolBeingEdited = nil
@@ -89,8 +99,7 @@ struct CustomToolSettingsView: View {
     }
 }
 
-/// Creates a tool, or edits one when `existing` is given. A tool's name is
-/// what its chats point at, so it can't change once the tool exists.
+/// Creates a tool, or edits one when `existing` is given.
 struct AddCustomToolView: View {
     let dataStore: DataStore
     var existing: CustomTool?
@@ -100,11 +109,11 @@ struct AddCustomToolView: View {
     @State private var icon = "hammer"
     @State private var systemPrompt = ""
 
-    init(dataStore: DataStore, existing: CustomTool? = nil, onDismiss: @escaping () -> Void) {
+    init(dataStore: DataStore, existing: CustomTool? = nil, starter: CustomTool? = nil, onDismiss: @escaping () -> Void) {
         self.dataStore = dataStore
         self.existing = existing
         self.onDismiss = onDismiss
-        if let existing {
+        if let existing = existing ?? starter {
             _name = State(initialValue: existing.name)
             _icon = State(initialValue: existing.icon)
             _systemPrompt = State(initialValue: existing.systemPrompt)
@@ -117,7 +126,7 @@ struct AddCustomToolView: View {
     /// Saving a new tool under a name that's taken replaced the old one
     /// without a word, along with whatever its chats were set up to do.
     private var nameIsTaken: Bool {
-        existing == nil && dataStore.customTools.contains { $0.name.caseInsensitiveCompare(trimmedName) == .orderedSame }
+        dataStore.customTools.contains { $0.id != existing?.id && $0.name.caseInsensitiveCompare(trimmedName) == .orderedSame }
     }
 
     private var iconExists: Bool {
@@ -131,7 +140,6 @@ struct AddCustomToolView: View {
             
             Form {
                 TextField("Tool Name", text: $name)
-                    .disabled(existing != nil)
                 if nameIsTaken {
                     Label("There's already a tool called \(trimmedName).", systemImage: "exclamationmark.triangle.fill")
                         .font(.caption)
@@ -164,9 +172,10 @@ struct AddCustomToolView: View {
                 SaveButton(isDisabled: trimmedName.isEmpty || nameIsTaken
                            || systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
                     var tool = existing ?? CustomTool(name: trimmedName, icon: trimmedIcon, systemPrompt: systemPrompt)
+                    tool.name = trimmedName
                     tool.icon = iconExists ? trimmedIcon : "hammer"
                     tool.systemPrompt = systemPrompt
-                    dataStore.saveCustomTool(tool)
+                    dataStore.renameCustomTool(existing ?? tool, to: tool)
                     onDismiss()
                 }
             }

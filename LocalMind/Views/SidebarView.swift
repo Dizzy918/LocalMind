@@ -179,9 +179,9 @@ struct SidebarView: View {
         .onChange(of: searchRequest) { _, _ in openSearch() }
         // A tool deleted in Settings while its chats were showing: a new
         // chat would have been filed under it.
-        .onChange(of: dataStore.customTools) { _, tools in
+        .onChange(of: dataStore.customTools) { before, tools in
             if case .customTool(let id) = selectedSelection, !tools.contains(where: { $0.id == id }) {
-                selectedSelection = .chat
+                selectedSelection = DataStore.newName(of: id, from: before, to: tools).map(SidebarSelection.customTool) ?? .chat
             }
         }
         .sheet(isPresented: $isCreatingProject) {

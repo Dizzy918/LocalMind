@@ -47,6 +47,40 @@ extension View {
     }
 }
 
+/// What an empty settings page offers to begin with, each opened to be
+/// changed before it's saved.
+struct StarterList<Starter: Identifiable>: View {
+    let starters: [Starter]
+    let name: (Starter) -> String
+    let detail: (Starter) -> String
+    let setUp: (Starter) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
+            Text("Or start from one of these, and change what you like:")
+                .font(AppTheme.Typography.caption)
+                .foregroundStyle(.secondary)
+            ForEach(starters) { starter in
+                HStack(spacing: AppTheme.Spacing.md) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(name(starter))
+                            .font(.system(size: 13, weight: .semibold))
+                        Text(detail(starter))
+                            .font(AppTheme.Typography.captionSecondary)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Set Up…") { setUp(starter) }
+                        .controlSize(.small)
+                        .accessibilityLabel("Set up \(name(starter))")
+                }
+                .padding(AppTheme.Spacing.md)
+                .background(AppTheme.Colors.hoverSubtle, in: RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusSmall))
+            }
+        }
+    }
+}
+
 /// Picks a custom tool's icon by its look. It had to be typed, by the name
 /// Apple's designers know it by.
 struct IconPicker: View {

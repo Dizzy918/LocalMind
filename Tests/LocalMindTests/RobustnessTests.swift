@@ -360,6 +360,44 @@ final class StoreRobustnessTests: XCTestCase {
         XCTAssertTrue(store.conversationsForSelection(.chat).contains { $0.id == convo.id })
     }
 
+    func testRenamingAToolTakesItsChatsAlong() throws {
+        let old = CustomTool(name: "translator", icon: "globe", systemPrompt: "Translate.")
+        store.saveCustomTool(old)
+        store.saveCustomTool(CustomTool(name: "Cook", icon: "leaf", systemPrompt: "Cook."))
+        var convo = Conversation(title: "Menu", customToolID: old.id)
+        convo.messages.append(ChatMessage(role: .user, content: "Speisekarte"))
+        store.saveConversation(convo)
+
+        // The same file, on a disk that doesn't tell the cases apart.
+        var new = old
+        new.name = "Translator"
+        let before = store.customTools
+        store.renameCustomTool(old, to: new)
+        XCTAssertEqual(store.customTools.map(\.name), ["Cook", "Translator"])
+        XCTAssertEqual(DataStore.newName(of: old.id, from: before, to: store.customTools), "Translator")
+        XCTAssertEqual(store.conversationsForSelection(.customTool("Translator")).map(\.id), [convo.id])
+
+        // An answer that began before is saved with the old name.
+        var newest = new
+        newest.name = "Dolmetscher"
+        store.renameCustomTool(new, to: newest)
+        convo.messages.append(ChatMessage(role: .assistant, content: "Menu"))
+        store.saveConversation(convo)
+        XCTAssertEqual(store.conversationsForSelection(.customTool("Dolmetscher")).map(\.messages.count), [2])
+
+        DataStore.waitForPendingSaves()
+        let relaunched = DataStore(baseDirectoryOverride: testDir)
+        XCTAssertEqual(relaunched.customTools.map(\.name), ["Cook", "Dolmetscher"])
+        XCTAssertEqual(relaunched.conversations.first?.customToolID, "Dolmetscher")
+    }
+
+    func testADeletedToolHasNoNewName() {
+        let tools = CustomTool.starters(language: "German")
+        XCTAssertNil(DataStore.newName(of: "Cook", from: tools, to: tools.filter { $0.name != "Cook" }))
+        XCTAssertTrue(tools[0].systemPrompt.contains("German"))
+        for tool in tools { XCTAssertTrue(IconPicker.choices.contains { $0.symbol == tool.icon }, tool.icon) }
+    }
+
     func testDecodeRejectsNonExports() {
         XCTAssertNil(ExportedList<Conversation>(Data("{\"a\":1}".utf8)))
         XCTAssertEqual(ExportedList<Conversation>(Data("[]".utf8))?.items.count, 0)

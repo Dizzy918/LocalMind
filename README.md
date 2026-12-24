@@ -84,7 +84,7 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **Servers That Ask and Show** — a tool can ask you something while it runs, in a small form or on a web page; pictures it returns, such as screenshots, show in the chat; and the prompts a server offers come up under `/`
 - **Custom & Remote MCP Servers** — add any server as a command on your Mac or as a URL; remote servers that use the MCP authorization spec are signed in to from the server's menu (OAuth with PKCE, tokens in the Keychain); keys in a server's environment or headers are kept in the Keychain too
 - **Stop All** — when several chats are generating at once, the sidebar shows a count with a one-click kill switch
-- **Custom Tools** — create reusable AI tools with custom system prompts
+- **Custom Tools** — create reusable AI tools with instructions of their own; Settings → Tools has a few to start from
 - **Menu Bar App** — quick access from the menu bar without switching windows
 - **Global Hotkey** — summon a floating bubble window from anywhere
 - **Focus Timer** — Pomodoro-style focus sessions in their own window (Window → Focus Timer, ⇧⌘F) that keep running when it's closed, with pauses, breaks and the minutes left in the menu bar

@@ -33,6 +33,9 @@ final class DataStore {
     @ObservationIgnored private var lastSearch: (terms: [String], profile: UUID?, found: [Conversation])?
     private(set) var focusSessions: [FocusSession] = []
     private(set) var customTools: [CustomTool] = []
+    /// Tools' new names by their old ones since launch. A chat being
+    /// answered, or not sent yet, is saved with a copy that has the old one.
+    @ObservationIgnored private var renamedTools: [String: String] = [:]
     private(set) var agents: [Agent] = []
     private(set) var promptSnippets: [PromptSnippet] = []
     private(set) var projects: [Project] = []
@@ -319,6 +322,9 @@ final class DataStore {
            let raw = defaults.string(forKey: "activeProfileID"),
            let uuid = UUID(uuidString: raw) {
             stamped.profileID = uuid
+        }
+        if let toolID = stamped.customToolID, let renamed = renamedTools[toolID] {
+            stamped.customToolID = renamed
         }
         if let index = conversations.firstIndex(where: { $0.id == stamped.id }) {
             // Kept while an answer was coming in, it stays kept: the answer
@@ -1167,6 +1173,7 @@ final class DataStore {
     // MARK: - Custom Tools
 
     func saveCustomTool(_ tool: CustomTool) {
+        renamedTools[tool.id] = nil
         if let index = customTools.firstIndex(where: { $0.id == tool.id }) {
             customTools[index] = tool
         } else {
@@ -1177,6 +1184,31 @@ final class DataStore {
         if let data = try? JSONEncoder().encode(tool) {
             writeOrLog(data, to: url)
         }
+    }
+
+    /// Saves a tool under another name, taking its chats along. A name was
+    /// for good: another one meant a new tool, without the chats.
+    func renameCustomTool(_ old: CustomTool, to tool: CustomTool) {
+        guard old.id != tool.id else { return saveCustomTool(tool) }
+        // Gone before the new one is written: "editor" and "Editor" are the
+        // same file on most Macs.
+        try? fileManager.removeItem(at: customToolURL(for: old.id))
+        // In one go, for the sidebar to see one become the other.
+        customTools = Self.sortedByName(customTools.filter { $0.id != old.id && $0.id != tool.id } + [tool])
+        saveCustomTool(tool)
+        for (earlier, name) in renamedTools where name == old.id { renamedTools[earlier] = tool.id }
+        renamedTools[old.id] = tool.id
+        for conversation in conversations where conversation.customToolID == old.id {
+            saveConversation(conversation)
+        }
+    }
+
+    /// The tool that `gone` became, when `tools` differ from `before` by a
+    /// new name only.
+    static func newName(of gone: String, from before: [CustomTool], to tools: [CustomTool]) -> String? {
+        let known = Set(before.map(\.id))
+        let new = tools.filter { !known.contains($0.id) }
+        return new.count == 1 && tools.count == before.count && !tools.contains { $0.id == gone } ? new[0].id : nil
     }
 
     /// Deletes a tool. Its chats aren't deleted: they become loose chats, as

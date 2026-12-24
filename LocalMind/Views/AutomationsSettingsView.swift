@@ -113,27 +113,10 @@ struct AutomationsSettingsView: View {
 
     /// Shown while there are none.
     private var starters: some View {
-        VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
-            Text("Or start from one of these, and change what you like:")
-                .font(AppTheme.Typography.caption)
-                .foregroundStyle(.secondary)
-            ForEach(ScheduledRun.starters) { run in
-                HStack(spacing: AppTheme.Spacing.md) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(run.name)
-                            .font(.system(size: 13, weight: .semibold))
-                        Text("\(Self.timeLabel(hour: run.hour, minute: run.minute)) · \(run.frequencyDescription)\(run.pagesToRead.isEmpty ? "" : " · reads \(run.pagesToRead.map(PageAddresses.name).joined(separator: ", "))")")
-                            .font(AppTheme.Typography.captionSecondary)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button("Set Up…") { starter = run }
-                        .controlSize(.small)
-                        .accessibilityLabel("Set up \(run.name)")
-                }
-                .padding(AppTheme.Spacing.md)
-                .background(AppTheme.Colors.hoverSubtle, in: RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusSmall))
-            }
+        StarterList(starters: ScheduledRun.starters, name: \.name) { run in
+            "\(Self.timeLabel(hour: run.hour, minute: run.minute)) · \(run.frequencyDescription)\(run.pagesToRead.isEmpty ? "" : " · reads \(run.pagesToRead.map(PageAddresses.name).joined(separator: ", "))")"
+        } setUp: {
+            starter = $0
         }
     }
 
