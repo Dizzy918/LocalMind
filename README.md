@@ -32,6 +32,7 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **Multiple AI Backends** — Apple Intelligence, Ollama, LM Studio, and any OpenAI-compatible server
 - **Auto-detection** — automatically discovers running AI servers and connects
 - **Modern Chat UI** — centered content column, suggestion chips, hover actions, markdown rendering
+- **What LocalMind Can Do** — a page of the best things to try, each with a button that starts it, from a new chat or the Help menu
 - **Go to Anything** — ⌘K finds a chat, a project, a tool or a command as you type, or starts a chat with what you typed
 - **Your Colors** — eight accent colors, a light and a dark look, and a black background for dark mode (Settings → General)
 - **A Page Beside the Chat** — **More** → **Edit Beside the Chat** opens an answer as a page to write on: change it by hand, or ask for a change to all of it or to what's selected, and take any change back
