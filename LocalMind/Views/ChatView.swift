@@ -28,6 +28,7 @@ struct ChatView: View {
     @State private var isFollowingLatest = true
     @State private var lastSpot = LastScrollSpot()
     @State private var rowPlaces = ChatRowPlaces()
+    @State private var part = ChatPart()
 
     /// Streaming state lives in the generation service (keyed by conversation
     /// ID) so an in-flight answer survives switching conversations.
@@ -1062,7 +1063,7 @@ struct ChatView: View {
             Task {
                 // A chat just opened goes to its end first.
                 try? await Task.sleep(for: .milliseconds(350))
-                await rowPlaces.show(id, in: conversation.messages.map(\.id))
+                await go(to: id)
                 lastSpot.staysPut = false
             }
         }
@@ -1093,11 +1094,39 @@ struct ChatView: View {
         jumpToCurrentMatch()
     }
 
+    private func go(to id: UUID, centered: Bool = false) async {
+        guard let index = conversation.messages.firstIndex(where: { $0.id == id }) else { return }
+        isFollowingLatest = false
+        part.show(index, of: conversation.messages.count)
+        await rowPlaces.show(id, centered: centered)
+    }
+
+    /// More of a long chat, before the reader comes to the end of what's
+    /// laid out.
+    private func addMessagesNearby(_ spot: ChatScrollSpot?) {
+        guard let spot, !lastSpot.isGrowing else { return }
+        let count = conversation.messages.count
+        if spot.top < 900, part.hasEarlier(in: count) {
+            if !isFollowingLatest { rowPlaces.stayAsMessagesComeAbove() }
+            part.addEarlier(in: count)
+        } else if spot.fromBottom < 900, part.hasLater {
+            part.addLater(in: count)
+        } else {
+            return
+        }
+        lastSpot.isGrowing = true
+        Task {
+            try? await Task.sleep(for: .milliseconds(150))
+            lastSpot.isGrowing = false
+            addMessagesNearby(lastSpot.value)
+        }
+    }
+
     private func jumpToCurrentMatch() {
         guard let match = currentMatch else { return }
         // To the message, then to the words themselves once it's laid out.
         Task {
-            await rowPlaces.show(match.messageID, in: conversation.messages.map(\.id), centered: true)
+            await go(to: match.messageID, centered: true)
             guard isChatSearching, currentMatch == match else { return }
             scrollProxy?.scrollTo(MessageMarkdownView.matchID, anchor: .center)
         }
@@ -1119,13 +1148,14 @@ struct ChatView: View {
     private var messagesList: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: AppTheme.Spacing.xl) {
+                // Not lazy: see ChatPart.
+                VStack(spacing: AppTheme.Spacing.xl) {
                     // Worked out once, not per message: each lookup filters
                     // the whole conversation.
                     let spotlight = isChatSearching ? currentMatch : nil
                     let spotlightID = spotlight?.messageID
                     let dayDividers = dayDividerCache.dividers(in: conversation.messages)
-                    ForEach(conversation.messages) { message in
+                    ForEach(conversation.messages[part.range(in: conversation.messages.count)]) { message in
                         if let day = dayDividers[message.id] {
                             Text(day)
                                 .font(AppTheme.Typography.captionSecondary)
@@ -1165,7 +1195,9 @@ struct ChatView: View {
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                     }
 
-                    if isStreaming {
+                    if part.hasLater {
+                        EmptyView()
+                    } else if isStreaming {
                         StreamingAnswerView(
                             generationService: generationService,
                             conversationID: conversation.id,
@@ -1193,18 +1225,21 @@ struct ChatView: View {
             .defaultScrollAnchor(isFollowingLatest ? .bottom : nil, for: .sizeChanges)
             .onScrollGeometryChange(for: ChatScrollSpot.self, of: { ChatScrollSpot($0) }) { old, new in
                 lastSpot.value = new
-                let follows = ChatScrollSpot.follows(was: isFollowingLatest, from: old, to: new)
+                let follows = !part.hasLater && ChatScrollSpot.follows(was: isFollowingLatest, from: old, to: new)
                 // Set every time, not compared first: as a chat opens, several
                 // of these come in one pass, where what was just set still
                 // reads as before. The arrow stayed up at the very end.
                 withAnimation(AppTheme.Animations.quick) { isFollowingLatest = follows }
                 if follows { keepAtLatest(proxy: proxy) }
+                addMessagesNearby(new)
             }
             .overlay(alignment: .bottom) {
                 if !isFollowingLatest {
                     Button {
                         isFollowingLatest = true
                         scrollToBottom(proxy: proxy)
+                        // Again once those that weren't there are laid out.
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { scrollToBottom(proxy: proxy) }
                     } label: {
                         Image(systemName: "arrow.down")
                             .font(.system(size: 12, weight: .semibold))
@@ -1220,7 +1255,10 @@ struct ChatView: View {
                     .transition(.opacity)
                 }
             }
-            .onAppear { scrollProxy = proxy }
+            .onAppear {
+                scrollProxy = proxy
+                part.goToLatest(of: conversation.messages.count)
+            }
             .task { await settleAtLatest(proxy: proxy) }
             .onChange(of: conversation.messages.count) { _, _ in
                 // A message just sent: show it, wherever the chat was.
@@ -2127,6 +2165,7 @@ struct ChatView: View {
     /// further up the chat each frame of the animation changed the guess, back
     /// and forth, with the app frozen until it was force-quit.
     private func scrollToBottom(proxy: ScrollViewProxy) {
+        part.goToLatest(of: conversation.messages.count)
         if isStreaming {
             proxy.scrollTo(StreamingAnswerView.scrollID, anchor: .bottom)
         } else if let lastMessage = conversation.messages.last {
@@ -3191,6 +3230,8 @@ enum PendingChatFind {
 /// The chat's newest `ChatScrollSpot`, kept without redrawing the chat for it.
 private final class LastScrollSpot {
     var value: ChatScrollSpot?
+    /// Whether more of the chat was just laid out.
+    var isGrowing = false
     /// Whether the chat is being taken back to its end.
     var isSettling = false
     /// Whether it's been opened at a message, and isn't to go to its end.

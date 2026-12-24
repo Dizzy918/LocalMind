@@ -267,7 +267,7 @@ Notable changes to LocalMind. Dates are release dates.
 - Done, warning and delete are green, orange and red again instead of three greys.
 
 ### Fixed
-- Going to a bookmarked answer or a found word near the end of a long chat could freeze the app
+- A chat with a short question after a very long answer could freeze the app while scrolling, or on the way to a bookmark or a found word
 - With Dictation turned off on the Mac, Voice Mode and dictation say where to turn it on.
 - Bank exports whose lines about the account are as wide as the table
   below them are read right, the balance under the table is no longer
