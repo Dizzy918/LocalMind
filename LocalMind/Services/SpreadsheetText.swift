@@ -456,12 +456,14 @@ nonisolated enum SpreadsheetText {
     /// A sheet's rows under its name, after the totals of its number columns.
     /// They come first because the end of a long file may not fit the model.
     static func described(named name: String, rows: [[String]], label: String = "Sheet", commaGroups: Bool = true, isWhole: Bool = true) -> String? {
+        let (above, rows) = TableShape.arranged(rows)
         guard let text = section(named: name, rows: rows, label: label) else { return nil }
+        let top = above.isEmpty ? "" : "Above \(name):\n" + above.joined(separator: "\n") + "\n\n"
         // A sheet that wasn't read to its end has no totals to give.
-        guard isWhole else { return text }
+        guard isWhole else { return top + text }
         let figures = ColumnFigures.lines(rows: rows, commaGroups: commaGroups)
-        guard !figures.isEmpty else { return text }
-        return "## Totals of \(name)\n" + figures.joined(separator: "\n") + "\n\n" + text
+        guard !figures.isEmpty else { return top + text }
+        return top + "## Totals of \(name)\n" + figures.joined(separator: "\n") + "\n\n" + text
     }
 
     /// A document's text, its tables of figures with their totals before them

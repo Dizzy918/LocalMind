@@ -109,8 +109,8 @@ nonisolated enum ColumnFigures {
     private static let ways: [(out: Set<String>, in: Set<String>)] = [
         (["debit", "dr", "d", "dbit", "db", "débit", "débito", "debito", "debet", "дебит", "дт"],
          ["credit", "cr", "c", "crdt", "crédit", "crédito", "credito", "кредит", "кт"]),
-        (["af"], ["bij"]), (["soll", "s", "lastschrift", "belastung"], ["haben", "h", "gutschrift"]),
-        (["expense", "expenses", "out", "money out", "withdrawal", "payment", "sent"], ["income", "in", "money in", "deposit", "received", "refund"]),
+        (["af"], ["bij"]), (["kiadás", "terhelés"], ["bevétel", "jóváírás"]), (["soll", "s", "lastschrift", "belastung"], ["haben", "h", "gutschrift"]),
+        (["expense", "expenses", "out", "outflow", "money out", "withdrawal", "payment", "sent"], ["income", "in", "inflow", "money in", "deposit", "received", "refund"]),
         (["разход", "изходящ", "расход", "списание", "видаток"], ["приход", "входящ", "доход", "зачисление", "пополнение", "надходження"]),
         (["dépense", "gasto", "cargo", "uscita", "spesa", "despesa", "saída", "uitgave", "obciążenie", "wydatek"],
          ["revenu", "ingreso", "abono", "entrata", "receita", "entrada", "inkomst", "uznanie", "przychód"]),
@@ -285,6 +285,8 @@ nonisolated enum ColumnFigures {
         if words.contains(where: labels.contains) || name.hasSuffix("ID") || name.hasSuffix("Id") { return true }
         let values = found.compactMap { $0 }
         if values.allSatisfy({ $0 >= 1900 && $0 <= 2100 && $0.exponent >= 0 }) { return true }
+        // The number of an account or a payment.
+        if values.count > 1, values.allSatisfy({ abs($0) >= 100_000_000 && $0.exponent >= 0 }) { return true }
         // 20260314, as some banks have it.
         if values.allSatisfy({ $0 >= 19_000_101 && $0 <= 21_001_231 && $0.exponent >= 0 && day(of: text($0)) != nil }) { return true }
         return zip(values, values.dropFirst()).allSatisfy { $1 - $0 == 1 }
@@ -292,6 +294,7 @@ nonisolated enum ColumnFigures {
 
     private static let labels: Set<String> = [
         "id", "ids", "no", "nr", "#", "number", "year", "month", "day", "zip", "postcode", "postal", "phone", "mobile", "tel", "code",
+        "symbol", "reference", "referenz", "referentie", "transactiereferentie", "rate", "kurs", "wechselkurs", "umrechnungskurs", "koers", "kurz", "číslo", "numer", "volgnr", "kontonummer", "blz",
         "balance", "saldo", "index", "row", "rank", "latitude", "longitude", "lat", "lon", "lng", "isbn", "ean", "sku", "account", "iban",
         "наличност", "салдо", "баланс", "остатък", "остаток", "solde", "kontostand", "balans", "bakiye", "година", "код", "номер", "телефон", "jahr", "plz", "telefon", "año", "année",
     ]
@@ -304,6 +307,9 @@ nonisolated enum ColumnFigures {
     static func isDay(_ text: String) -> Bool {
         text.range(of: #"^\d{4}-(0[1-9]|1[0-2])-\d{2}($|[ T])"#, options: .regularExpression) != nil
     }
+
+    /// Whether it's a day, however it's written.
+    static func isDate(_ text: String) -> Bool { day(of: text) != nil }
 
     /// A column of dates as "2026-03-14", empty where a cell is; nil when
     /// something else is in it, or when 03/04/2026 could be either month.
