@@ -36,6 +36,10 @@ final class DataStore {
     /// Tools' new names by their old ones since launch. A chat being
     /// answered, or not sent yet, is saved with a copy that has the old one.
     @ObservationIgnored private var renamedTools: [String: String] = [:]
+    /// Tools and projects deleted since launch, which such a copy, or a chat
+    /// deleted before them, still names.
+    @ObservationIgnored private var deletedTools: Set<String> = []
+    @ObservationIgnored private var deletedProjects: Set<UUID> = []
     private(set) var agents: [Agent] = []
     private(set) var promptSnippets: [PromptSnippet] = []
     private(set) var projects: [Project] = []
@@ -337,9 +341,7 @@ final class DataStore {
            let uuid = UUID(uuidString: raw) {
             stamped.profileID = uuid
         }
-        if let toolID = stamped.customToolID, let renamed = renamedTools[toolID] {
-            stamped.customToolID = renamed
-        }
+        stamped = inAListThatExists(stamped)
         if let index = conversations.firstIndex(where: { $0.id == stamped.id }) {
             // Kept while an answer was coming in, it stays kept: the answer
             // is saved with the copy it began from.
@@ -362,6 +364,18 @@ final class DataStore {
         }
 
         enqueueWrite(stamped)
+    }
+
+    /// The chat under its tool's present name, and out of a tool or project
+    /// that's gone: named by it alone, the chat was in no list at all.
+    func inAListThatExists(_ conversation: Conversation) -> Conversation {
+        var conversation = conversation
+        if let toolID = conversation.customToolID, let renamed = renamedTools[toolID] {
+            conversation.customToolID = renamed
+        }
+        if let toolID = conversation.customToolID, deletedTools.contains(toolID) { conversation.customToolID = nil }
+        if let projectID = conversation.projectID, deletedProjects.contains(projectID) { conversation.projectID = nil }
+        return conversation
     }
 
     /// One-time migration: when the user creates their first profile, claim
@@ -1095,13 +1109,13 @@ final class DataStore {
 
         focusSessions = loadItems(from: "focus_sessions")
         customTools = Self.sortedByName(loadItems(from: "custom_tools"))
-        freeChatsOfDeletedTools()
         agents = loadItems(from: "agents")
         agents.sort { $0.createdAt < $1.createdAt }
         promptSnippets = loadItems(from: "prompt_snippets")
         promptSnippets.sort { $0.createdAt < $1.createdAt }
         projects = loadItems(from: "projects")
         projects.sort { $0.createdAt < $1.createdAt }
+        freeChatsOfDeletedLists()
         pipelines = loadItems(from: "pipelines")
         pipelines.sort { $0.createdAt < $1.createdAt }
         studyDecks = loadItems(from: "study_decks")
@@ -1203,6 +1217,7 @@ final class DataStore {
 
     func saveCustomTool(_ tool: CustomTool) {
         renamedTools[tool.id] = nil
+        deletedTools.remove(tool.id)
         if let index = customTools.firstIndex(where: { $0.id == tool.id }) {
             customTools[index] = tool
         } else {
@@ -1230,6 +1245,7 @@ final class DataStore {
         for conversation in conversations where conversation.customToolID == old.id {
             saveConversation(conversation)
         }
+        if !unsentChats.isEmpty { setUnsentChats(unsentChats.map(inAListThatExists)) }
     }
 
     /// The tool that `gone` became, when `tools` differ from `before` by a
@@ -1245,6 +1261,7 @@ final class DataStore {
     /// only a search could find them.
     func deleteCustomTool(_ tool: CustomTool) {
         customTools.removeAll { $0.id == tool.id }
+        deletedTools.insert(tool.id)
         try? fileManager.removeItem(at: customToolURL(for: tool.id))
 
         for conversation in conversations where conversation.customToolID == tool.id {
@@ -1252,18 +1269,29 @@ final class DataStore {
             freed.customToolID = nil
             saveConversation(freed)
         }
+        if !unsentChats.isEmpty { setUnsentChats(unsentChats.map(inAListThatExists)) }
     }
 
-    /// Brings back the chats of tools deleted before that freed them. One
-    /// whose file is there but can't be read keeps its chats.
-    private func freeChatsOfDeletedTools() {
-        let known = Set(customTools.map(\.id))
-        var gone: [String: Bool] = [:]
+    /// Brings back the chats of tools and projects that are gone, which
+    /// earlier versions could leave under them. One whose file is there but
+    /// can't be read keeps its chats.
+    private func freeChatsOfDeletedLists() {
+        let tools = Set(customTools.map(\.id))
+        let known = Set(projects.map(\.id))
+        // Each looked for once.
+        var goneTools: [String: Bool] = [:]
+        var goneProjects: [UUID: Bool] = [:]
         for index in conversations.indices {
-            guard let toolID = conversations[index].customToolID, !known.contains(toolID) else { continue }
-            let isGone = gone[toolID] ?? !fileManager.fileExists(atPath: customToolURL(for: toolID).path)
-            gone[toolID] = isGone
-            if isGone { conversations[index].customToolID = nil }
+            if let toolID = conversations[index].customToolID, !tools.contains(toolID) {
+                let isGone = goneTools[toolID] ?? !fileManager.fileExists(atPath: customToolURL(for: toolID).path)
+                goneTools[toolID] = isGone
+                if isGone { conversations[index].customToolID = nil }
+            }
+            if let projectID = conversations[index].projectID, !known.contains(projectID) {
+                let isGone = goneProjects[projectID] ?? !fileManager.fileExists(atPath: projectURL(for: projectID).path)
+                goneProjects[projectID] = isGone
+                if isGone { conversations[index].projectID = nil }
+            }
         }
     }
 
@@ -1377,6 +1405,7 @@ final class DataStore {
 
     func saveProject(_ project: Project) {
         var project = project
+        deletedProjects.remove(project.id)
         if let index = projects.firstIndex(where: { $0.id == project.id }) {
             projects[index] = project
         } else {
@@ -1384,11 +1413,8 @@ final class DataStore {
             if project.profileID == nil { project.profileID = activeProfileID() }
             projects.append(project)
         }
-        let url = baseDirectory
-            .appendingPathComponent("projects")
-            .appendingPathComponent("\(project.id.uuidString).json")
         if let data = try? JSONEncoder().encode(project) {
-            writeOrLog(data, to: url)
+            writeOrLog(data, to: projectURL(for: project.id))
         }
     }
 
@@ -1396,16 +1422,19 @@ final class DataStore {
     /// loose conversations again (visible under Chat).
     func deleteProject(_ project: Project) {
         projects.removeAll { $0.id == project.id }
-        let url = baseDirectory
-            .appendingPathComponent("projects")
-            .appendingPathComponent("\(project.id.uuidString).json")
-        try? fileManager.removeItem(at: url)
+        deletedProjects.insert(project.id)
+        try? fileManager.removeItem(at: projectURL(for: project.id))
 
         for conversation in conversations where conversation.projectID == project.id {
             var freed = conversation
             freed.projectID = nil
             saveConversation(freed)
         }
+        if !unsentChats.isEmpty { setUnsentChats(unsentChats.map(inAListThatExists)) }
+    }
+
+    private func projectURL(for id: UUID) -> URL {
+        baseDirectory.appendingPathComponent("projects").appendingPathComponent("\(id.uuidString).json")
     }
 
     // MARK: - Presentations

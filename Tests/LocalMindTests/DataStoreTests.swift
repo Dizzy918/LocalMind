@@ -278,6 +278,57 @@ final class DataStoreTests: XCTestCase {
         XCTAssertEqual(dataStore.conversations.map(\.title), ["Gone"])
     }
 
+    // MARK: - Lists that are gone
+
+    /// A chat deleted, being answered or not sent when its project or tool
+    /// went still names it. Saved like that, it was in no list at all.
+    func testAChatOfADeletedProjectOrToolGoesToChats() {
+        let project = Project(name: "House")
+        let tool = CustomTool(name: "Cook", icon: "leaf", systemPrompt: "Cook.")
+        dataStore.saveProject(project)
+        dataStore.saveCustomTool(tool)
+        let hello = [ChatMessage(role: .user, content: "Hello")]
+        let inProject = Conversation(title: "Roof", messages: hello, projectID: project.id)
+        let withTool = Conversation(title: "Soup", messages: hello, customToolID: tool.id)
+        let unsent = Conversation(projectID: project.id)
+        dataStore.saveConversation(inProject)
+        dataStore.saveConversation(withTool)
+        dataStore.defaults.set("half a thought", forKey: DataStore.draftKey(for: unsent.id))
+        dataStore.noteUnsent(unsent)
+
+        dataStore.deleteConversations([inProject, withTool], undoable: true)
+        dataStore.deleteProject(project)
+        dataStore.deleteCustomTool(tool)
+        dataStore.undoDelete()
+        XCTAssertEqual(Set(dataStore.conversationsForSelection(.chat).map(\.title)), ["Roof", "Soup"])
+
+        XCTAssertEqual(dataStore.unsentChatsToOffer.map(\.projectID), [nil])
+        // Its window has the copy from before.
+        dataStore.noteUnsent(unsent)
+        XCTAssertEqual(dataStore.unsentChatsToOffer.map(\.projectID), [nil])
+
+        dataStore.saveCustomTool(tool)
+        dataStore.saveConversation(withTool)
+        XCTAssertEqual(dataStore.conversationsForSelection(.customTool(tool.id)).map(\.title), ["Soup"], "made again")
+    }
+
+    func testAChatLeftInAProjectThatIsGoneIsListedAtLaunch() throws {
+        let kept = Project(name: "House"), unreadable = Project(name: "Garden")
+        dataStore.saveProject(kept)
+        dataStore.saveProject(unreadable)
+        let hello = [ChatMessage(role: .user, content: "Hello")]
+        dataStore.saveConversation(Conversation(title: "Lost", messages: hello, projectID: UUID()))
+        dataStore.saveConversation(Conversation(title: "Roof", messages: hello, projectID: kept.id))
+        dataStore.saveConversation(Conversation(title: "Roses", messages: hello, projectID: unreadable.id))
+        DataStore.waitForPendingSaves()
+        try Data("not json".utf8).write(to: testDir.appendingPathComponent("projects/\(unreadable.id.uuidString).json"))
+
+        let reopened = DataStore(baseDirectoryOverride: testDir)
+        XCTAssertEqual(reopened.conversationsForSelection(.chat).map(\.title), ["Lost"])
+        XCTAssertEqual(reopened.conversationsForSelection(.project(kept.id)).map(\.title), ["Roof"])
+        XCTAssertEqual(reopened.conversationsForSelection(.project(unreadable.id)).map(\.title), ["Roses"])
+    }
+
     /// Only so many are kept, and the text of the oldest goes with them.
     func testOnlyTheLatestUnsentChatsAreKept() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

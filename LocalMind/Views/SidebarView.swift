@@ -771,6 +771,11 @@ struct SidebarView: View {
                 activeTag = nil
                 chosenChats.clear()
             }
+            // A project deleted in another window while it was showing: a new
+            // chat would have been made in it.
+            .onChange(of: dataStore.projectsForActiveProfile.map(\.id)) { _, projects in
+                if case .project(let id) = selectedSelection, !projects.contains(id) { selectedSelection = .chat }
+            }
             // Opened some other way, a chat has to show as the open one.
             .onChange(of: selectedConversationID) { _, _ in chosenChats.clear() }
             // Tags and search words are the last profile's own.

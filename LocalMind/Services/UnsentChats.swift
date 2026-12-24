@@ -36,7 +36,7 @@ extension DataStore {
             forgetUnsent([chat.id])
             return
         }
-        var chat = chat
+        var chat = inAListThatExists(chat)
         if chat.profileID == nil {
             chat.profileID = defaults.string(forKey: "activeProfileID").flatMap(UUID.init(uuidString:))
         }
