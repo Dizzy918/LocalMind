@@ -156,6 +156,47 @@ final class EmailTextTests: XCTestCase {
         """)
     }
 
+    func testAttachedFilesAreReadWithTheMessage() {
+        let email = """
+        From: Shop <shop@example.com>
+        Subject: Your bill
+        Content-Type: multipart/mixed; boundary=b
+
+        --b
+        Content-Type: text/plain
+
+        The bill is attached.
+        --b
+        Content-Type: text/csv; name="bill.csv"
+        Content-Disposition: attachment; filename="bill.csv"
+        Content-Transfer-Encoding: base64
+
+        \(Data("Item,Sum\nLamp,40".utf8).base64EncodedString())
+        --b
+        Content-Type: application/zip; name="photos.zip"
+        Content-Disposition: attachment; filename="photos.zip"
+        Content-Transfer-Encoding: base64
+
+        UEsDBA==
+        --b--
+        """
+        let text = EmailText.text(from: Data(email.utf8)) { name, data in
+            name == "bill.csv" ? "Read: " + String(decoding: data, as: UTF8.self) : nil
+        }
+        XCTAssertEqual(text, """
+        From: Shop <shop@example.com>
+        Subject: Your bill
+        Attachments: bill.csv
+        Attachments (not included here): photos.zip
+
+        The bill is attached.
+
+        Attached file bill.csv:
+        Read: Item,Sum
+        Lamp,40
+        """)
+    }
+
     func testAnHTMLOnlyEmailIsReadAsText() {
         let html = "<html><body><h2>News</h2><p>Hello &amp; <b>welcome</b>,\nall</p><p>Second</p></body></html>"
         let email = """
@@ -210,5 +251,23 @@ final class EmailTextTests: XCTestCase {
         try "From: bo@example.com\nSubject: Lunch\n\nNoon on Friday?\n".write(to: url, atomically: true, encoding: .utf8)
         XCTAssertTrue(DocumentImporter.supportedExtensions.contains("eml"))
         XCTAssertEqual(DocumentImporter.extractText(from: url), "From: bo@example.com\nSubject: Lunch\n\nNoon on Friday?")
+
+        let bill = folder.appendingPathComponent("Bill.eml")
+        try """
+        Subject: Bill
+        Content-Type: multipart/mixed; boundary=b
+
+        --b
+        Content-Type: application/octet-stream; name="../May: costs.csv"
+        Content-Disposition: attachment
+
+        Item,Sum
+        Lamp,40
+        Desk,60
+        --b--
+        """.write(to: bill, atomically: true, encoding: .utf8)
+        let read = try XCTUnwrap(DocumentImporter.extractText(from: bill))
+        XCTAssertTrue(read.contains("Attached file ../May: costs.csv:"), read)
+        XCTAssertTrue(read.contains("Item | Sum\nLamp | 40\nDesk | 60"), read)
     }
 }

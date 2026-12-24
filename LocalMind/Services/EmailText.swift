@@ -6,22 +6,26 @@
 //  to the Finder — as its sender, recipients, date, subject and the text of
 //  its body. MIME is unpacked: the plain-text version of a message is chosen
 //  over its HTML twin, base64 and quoted-printable bodies are decoded in their
-//  own character sets, encoded headers ("=?UTF-8?B?…?=") are read, forwarded
-//  messages are included, and attachments are named but not read.
+//  own character sets, encoded headers ("=?UTF-8?B?…?=") are read, and
+//  forwarded messages and the files attached are included.
 //
 
 import Foundation
 import CoreFoundation
 
 nonisolated enum EmailText {
-    static func text(from data: Data) -> String? {
+    /// The text of an attached file by its name and contents; nil when it
+    /// can't be read.
+    typealias FileReader = (_ name: String, _ data: Data) -> String?
+
+    static func text(from data: Data, readingFiles: @escaping FileReader = { _, _ in nil }) -> String? {
         // Latin-1 maps every byte to one character, so the message can be
         // taken apart as text and each part's bytes recovered exactly.
         guard let raw = String(data: data, encoding: .isoLatin1) else { return nil }
-        return text(fromRaw: raw, depth: 0)
+        return text(fromRaw: raw, depth: 0, readingFiles: readingFiles)
     }
 
-    private static func text(fromRaw raw: String, depth: Int) -> String? {
+    private static func text(fromRaw raw: String, depth: Int, readingFiles: @escaping FileReader) -> String? {
         let message = Part(raw: raw)
         var lines: [String] = []
         for name in ["From", "To", "Cc", "Date", "Subject"] {
@@ -29,16 +33,38 @@ nonisolated enum EmailText {
                 lines.append("\(name): \(decodedHeader(value))")
             }
         }
-        // Named, though not read: "the numbers are attached" left the model
-        // guessing at numbers it had never been given.
-        let attached = attachmentNames(in: message, depth: depth)
-        if !attached.isEmpty { lines.append("Attachments (not included here): " + attached.joined(separator: ", ")) }
-        let body = bodyText(of: message, depth: depth)
+        let files = files(attachments(in: message, depth: depth).map { ($0.name, decodedBody(of: $0.part)) }, readBy: readingFiles)
+        lines += files.lines
+        let body = bodyText(of: message, depth: depth, readingFiles: readingFiles)
         guard !lines.isEmpty || body != nil else { return nil }
-        let text = ([lines.joined(separator: "\n")] + [body].compactMap { $0 })
+        let text = ([lines.joined(separator: "\n")] + [body].compactMap { $0 } + files.texts)
             .filter { !$0.isEmpty }
             .joined(separator: "\n\n")
         return text.isEmpty ? nil : text
+    }
+
+    /// What to say of the files attached at the top of a message, and what's
+    /// in them for the end. "The numbers are attached" left the model
+    /// guessing at numbers it had never been given, so one that can't be
+    /// read is named at least.
+    static func files(_ attached: [(name: String, data: Data?)], readBy reader: FileReader) -> (lines: [String], texts: [String]) {
+        var read: [String] = []
+        var unread: [String] = []
+        var texts: [String] = []
+        for (name, data) in attached {
+            // An email with fifty files is an archive, not a message.
+            let text = texts.count < 20 ? data.flatMap { reader(name, $0) }?.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+            if let text, !text.isEmpty {
+                read.append(name)
+                texts.append("Attached file \(name):\n\(text)")
+            } else {
+                unread.append(name)
+            }
+        }
+        var lines: [String] = []
+        if !read.isEmpty { lines.append("Attachments: " + read.joined(separator: ", ")) }
+        if !unread.isEmpty { lines.append("Attachments (not included here): " + unread.joined(separator: ", ")) }
+        return (lines, texts)
     }
 
     // MARK: - Parts
@@ -140,9 +166,9 @@ nonisolated enum EmailText {
         return result
     }
 
-    /// The names of the files attached to a message, not those of messages
-    /// forwarded in it, which list their own.
-    private static func attachmentNames(in part: Part, depth: Int) -> [String] {
+    /// The files attached to a message, not those of messages forwarded in
+    /// it, which list their own.
+    private static func attachments(in part: Part, depth: Int) -> [(name: String, part: Part)] {
         guard depth < 8 else { return [] }
         let (type, parameters) = part.contentType
         // A signed message's signature isn't a file anyone attached.
@@ -154,10 +180,10 @@ nonisolated enum EmailText {
         let isPicture = !type.hasPrefix("text/") && !type.hasPrefix("multipart/") && !type.hasPrefix("message/")
             && part.header("content-id") == nil
         if part.isAttachment || type.hasPrefix("application/") || isPicture {
-            return [fileName(of: part)].compactMap { $0 }
+            return fileName(of: part).map { [($0, part)] } ?? []
         }
         guard type.hasPrefix("multipart/"), let boundary = parameters["boundary"] else { return [] }
-        return subparts(of: part.body, boundary: boundary).flatMap { attachmentNames(in: Part(raw: $0), depth: depth + 1) }
+        return subparts(of: part.body, boundary: boundary).flatMap { attachments(in: Part(raw: $0), depth: depth + 1) }
     }
 
     /// The disposition's "filename", or the older "name" beside the type.
@@ -168,7 +194,7 @@ nonisolated enum EmailText {
         return decoded.isEmpty ? nil : decoded
     }
 
-    private static func bodyText(of part: Part, depth: Int) -> String? {
+    private static func bodyText(of part: Part, depth: Int, readingFiles: @escaping FileReader) -> String? {
         guard depth < 8 else { return nil }
         let (type, parameters) = part.contentType
         guard !part.isAttachment || type == "message/rfc822" else { return nil }
@@ -182,15 +208,15 @@ nonisolated enum EmailText {
                 let ranked = parts.filter { $0.contentType.type == "text/plain" }
                     + parts.filter { $0.contentType.type == "text/html" }
                     + parts.filter { !["text/plain", "text/html"].contains($0.contentType.type) }
-                return ranked.lazy.compactMap { bodyText(of: $0, depth: depth + 1) }.first
+                return ranked.lazy.compactMap { bodyText(of: $0, depth: depth + 1, readingFiles: readingFiles) }.first
             }
-            let texts = parts.compactMap { bodyText(of: $0, depth: depth + 1) }
+            let texts = parts.compactMap { bodyText(of: $0, depth: depth + 1, readingFiles: readingFiles) }
             return texts.isEmpty ? nil : texts.joined(separator: "\n\n")
         }
 
         if type == "message/rfc822" {
             guard let forwarded = decodedBody(of: part).flatMap({ String(data: $0, encoding: .isoLatin1) }),
-                  let text = text(fromRaw: forwarded, depth: depth + 1) else { return nil }
+                  let text = text(fromRaw: forwarded, depth: depth + 1, readingFiles: readingFiles) else { return nil }
             return "Forwarded message:\n" + text
         }
 

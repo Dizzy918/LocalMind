@@ -15,6 +15,7 @@ import Foundation
 import os
 import CoreFoundation
 import CoreServices
+import UniformTypeIdentifiers
 #if os(macOS)
 import PDFKit
 import Vision
@@ -491,7 +492,8 @@ nonisolated enum DocumentImporter {
         case "msg":
             guard let data = try? Data(contentsOf: url) else { return nil }
             return OutlookText.text(
-                data, page: { EmailText.pageText($0) }, richText: { OlderDocuments.richText($0, type: .rtf) }
+                data, page: { EmailText.pageText($0) }, richText: { OlderDocuments.richText($0, type: .rtf) },
+                readingFiles: attachedFileText
             )
 
         case "pptx", "pptm", "ppsx", "ppsm":
@@ -559,7 +561,7 @@ nonisolated enum DocumentImporter {
 
         case "eml":
             guard let data = try? Data(contentsOf: url) else { return nil }
-            return EmailText.text(from: data)
+            return EmailText.text(from: data, readingFiles: attachedFileText)
 
         case "ics":
             guard let raw = readText(at: url) else { return nil }
@@ -715,6 +717,24 @@ nonisolated enum DocumentImporter {
             path.hasPrefix("/xl/") && (path.hasSuffix(".xml") || path == "/xl/_rels/workbook.xml.rels")
         }) else { return nil }
         return SpreadsheetText.xlsx(entries: Dictionary(entries.map { ($0.path, $0.text) }, uniquingKeysWith: { first, _ in first }))
+    }
+
+    /// What a file attached to an email says, read as the file itself is.
+    private static func attachedFileText(name: String, data: Data) -> String? {
+        let ext = (name as NSString).pathExtension.lowercased()
+        guard !Task.isCancelled, supportedExtensions.contains(ext) else { return nil }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("localmind-attached-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        // Not under its own name, which could be anything. A table is named
+        // after its file, though.
+        let safe = String(name.map { "/:\\\0".contains($0) ? "-" : $0 }.prefix(80))
+        let file = folder.appendingPathComponent(safe.lowercased().hasSuffix("." + ext) && !safe.hasPrefix(".") ? safe : "file." + ext)
+        guard (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil,
+              (try? data.write(to: file)) != nil,
+              let text = extractText(from: file) else { return nil }
+        // The word or two in a signature's logo.
+        let isPicture = UTType(filenameExtension: ext)?.conforms(to: .image) == true
+        return isPicture && text.count < 40 ? nil : text
     }
 
     /// A Pages, Numbers or Keynote document, which is an archive or a folder

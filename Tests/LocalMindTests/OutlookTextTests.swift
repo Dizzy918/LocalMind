@@ -38,7 +38,8 @@ final class OutlookTextTests: XCTestCase {
             ("__recip_version1.0_#00000001/__properties_version1.0", properties([(0x0C15, 2)], headerSize: 8)),
             ("__recip_version1.0_#00000001/__substg1.0_3001001F", CompoundFileTests.wide("Boss")),
             ("__recip_version1.0_#00000001/__substg1.0_3003001F", CompoundFileTests.wide("/O=FIRM/CN=BOSS")),
-            ("__attach_version1.0_#00000000/__substg1.0_3707001F", CompoundFileTests.wide("price.pdf"))
+            ("__attach_version1.0_#00000000/__substg1.0_3707001F", CompoundFileTests.wide("price.pdf")),
+            ("__attach_version1.0_#00000000/__substg1.0_37010102", Array("%PDF".utf8))
         ])
     }
 
@@ -55,6 +56,14 @@ final class OutlookTextTests: XCTestCase {
 
         the price is attached.
         """)
+    }
+
+    func testItsAttachedFilesAreRead() throws {
+        let text = try XCTUnwrap(OutlookText.text(Self.message, page: { $0 }, richText: { _ in nil }, readingFiles: { name, data in
+            name + " starts with " + String(decoding: data, as: UTF8.self)
+        }))
+        XCTAssertTrue(text.contains("Attachments: price.pdf\n"), text)
+        XCTAssertTrue(text.hasSuffix("Attached file price.pdf:\nprice.pdf starts with %PDF"), text)
     }
 
     func testAMessageWithOnlyAPageIsRead() {

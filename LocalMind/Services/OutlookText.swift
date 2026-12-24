@@ -3,8 +3,7 @@
 //  LocalMind
 //
 //  An email saved from Outlook (.msg), read as one saved from Mail is: who
-//  from and to, when, the subject, the names of what's attached, and the
-//  text. It's a compound file with a stream for each property, described in
+//  from and to, when, the subject, the text, and the files attached. It's a compound file with a stream for each property, described in
 //  Microsoft's [MS-OXMSG].
 //
 
@@ -13,9 +12,19 @@ import Foundation
 nonisolated enum OutlookText {
     /// `page` gives the text of HTML and `richText` that of RTF, for messages
     /// that have no plain version.
-    static func text(_ data: Data, page: (String) -> String?, richText: (Data) -> String?) -> String? {
+    static func text(
+        _ data: Data, page: @escaping (String) -> String?, richText: @escaping (Data) -> String?,
+        readingFiles: @escaping EmailText.FileReader = { _, _ in nil }
+    ) -> String? {
         guard let file = CompoundFile(data) else { return nil }
-        return Message(file: file, folder: 0, headerSize: 32).text(page: page, richText: richText, depth: 0)
+        return Message(file: file, folder: 0, headerSize: 32)
+            .text(Readers(page: page, richText: richText, file: readingFiles), depth: 0)
+    }
+
+    private struct Readers {
+        let page: (String) -> String?
+        let richText: (Data) -> String?
+        let file: EmailText.FileReader
     }
 
     private struct Message {
@@ -70,7 +79,7 @@ nonisolated enum OutlookText {
             return name.contains(address) ? name : "\(name) <\(address)>"
         }
 
-        func text(page: (String) -> String?, richText: (Data) -> String?, depth: Int) -> String? {
+        func text(_ readers: Readers, depth: Int) -> String? {
             guard depth < 8 else { return nil }
             let recipients = folders("__recip_version1.0_")
             func people(_ kind: Int, or shown: Int) -> String? {
@@ -89,34 +98,37 @@ nonisolated enum OutlookText {
             add("Date", sentHeader ?? numbers[0x0039].flatMap(Self.date) ?? numbers[0x0E06].flatMap(Self.date))
             add("Subject", string(0x0037))
 
-            var names: [String] = []
+            var attached: [(name: String, data: Data?)] = []
             var forwarded: [String] = []
             for attachment in folders("__attach_version1.0_") {
                 if let inside = attachment.streams["__substg1.0_3701000d"], file.entries[inside].isFolder, attachment.number(0x3705) == 5 {
                     let message = Message(file: file, folder: inside, headerSize: 24)
-                    if let text = message.text(page: page, richText: richText, depth: depth + 1) { forwarded.append("Forwarded message:\n" + text) }
+                    if let text = message.text(readers, depth: depth + 1) { forwarded.append("Forwarded message:\n" + text) }
                     continue
                 }
                 // A logo or the like in the page.
                 if (attachment.number(0x7FFE) ?? 0) & 1 != 0 { continue }
-                if let name = attachment.string(0x3707) ?? attachment.string(0x3704) ?? attachment.string(0x3001) { names.append(name) }
+                if let name = attachment.string(0x3707) ?? attachment.string(0x3704) ?? attachment.string(0x3001) {
+                    attached.append((name, attachment.stream(0x3701, type: "0102").map { Data($0) }))
+                }
             }
-            if !names.isEmpty { lines.append("Attachments (not included here): " + names.joined(separator: ", ")) }
+            let files = EmailText.files(attached, readBy: readers.file)
+            lines += files.lines
 
-            let parts = [lines.joined(separator: "\n"), body(page: page, richText: richText) ?? ""] + forwarded
+            let parts = [lines.joined(separator: "\n"), body(readers) ?? ""] + files.texts + forwarded
             let text = parts.filter { !$0.isEmpty }.joined(separator: "\n\n")
             return text.isEmpty ? nil : text
         }
 
-        private func body(page: (String) -> String?, richText: (Data) -> String?) -> String? {
+        private func body(_ readers: Readers) -> String? {
             if let plain = string(0x1000) {
                 // Outlook puts a line with a space between paragraphs, and
                 // empty ones around it.
                 return plain.replacingOccurrences(of: #"\n([ \t\x{A0}]*\n){2,}"#, with: "\n\n", options: .regularExpression)
             }
             let html = stream(0x1013, type: "0102").map { CompoundFile.text($0, codePage: number(0x3FDE)) } ?? string(0x1013)
-            if let text = html.flatMap(page) { return text }
-            return stream(0x1009, type: "0102").flatMap(OutlookText.unpackedRichText).flatMap { richText(Data($0)) }
+            if let text = html.flatMap(readers.page) { return text }
+            return stream(0x1009, type: "0102").flatMap(OutlookText.unpackedRichText).flatMap { readers.richText(Data($0)) }
         }
 
         /// As the sender's own mail program wrote it, time zone and all.
