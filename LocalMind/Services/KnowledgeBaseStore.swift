@@ -208,12 +208,12 @@ nonisolated enum DocumentImporter {
         "proto", "graphql"
     ]
 
-    /// The above, zip archives, and recordings where this Mac can write them
+    /// The above, zip archives, exported mailboxes, and recordings where this Mac can write them
     /// down. Those are read when picked themselves, not when they're in a
     /// folder: listening to one takes a while, and Downloads is full of zips
     /// nobody meant.
     static var pickableExtensions: Set<String> {
-        supportedExtensions.union(["zip"]).union(RecordingText.isAvailable ? RecordingText.extensions : [])
+        supportedExtensions.union(["zip", "mbox"]).union(RecordingText.isAvailable ? RecordingText.extensions : [])
     }
 
     /// Flattens a selection of files and folders into supported document URLs.
@@ -243,7 +243,7 @@ nonisolated enum DocumentImporter {
     }
 
     /// Documents that can be folders, which the Finder shows as files.
-    static let packageExtensions: Set<String> = ["pages", "numbers", "key", "rtfd"]
+    static let packageExtensions: Set<String> = ["pages", "numbers", "key", "rtfd", "mbox"]
 
     /// Whether to read what's in it, file by file: not a document that is a
     /// folder.
@@ -337,7 +337,7 @@ nonisolated enum DocumentImporter {
     static let formatsWithOwnReader: Set<String> = [
         "pdf", "png", "jpg", "jpeg", "heic", "heif", "tiff", "tif", "webp", "bmp", "gif",
         "doc", "docx", "docm", "pptx", "pptm", "odt", "odp", "xlsx", "xlsm", "ods", "epub", "pages", "numbers", "key",
-        "xls", "ppt", "pps", "ppsx", "ppsm", "msg", "zip",
+        "xls", "ppt", "pps", "ppsx", "ppsm", "msg", "zip", "mbox",
         "ipynb", "eml", "html", "htm", "xhtml", "webarchive", "mhtml", "mht", "rtf", "rtfd", "fb2"
     ]
 
@@ -575,6 +575,11 @@ nonisolated enum DocumentImporter {
 
         case "zip":
             return archiveText(url, progress: progress)
+
+        case "mbox":
+            // Not all of it in memory: years of email are gigabytes.
+            guard let data = try? Data(contentsOf: MailboxText.file(at: url), options: .mappedIfSafe) else { return nil }
+            return MailboxText.text(data, progress: progress)
 
         case "ics":
             guard let raw = readText(at: url) else { return nil }
