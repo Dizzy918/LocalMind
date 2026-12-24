@@ -340,6 +340,8 @@ struct ContentView: View {
         }
         // For the Chat menu, which acts on the front window's chat.
         .focusedSceneValue(\.selectedConversationID, selectedConversationID)
+        // Another window closed: its tabs aren't kept for the next launch.
+        .onChange(of: dataStore.openChatIDs.count) { _, _ in persistOpenTabs() }
         .onReceive(NotificationCenter.default.publisher(for: .beginChat)) { note in
             guard isCommandTarget, let chat = note.object as? Conversation else { return }
             DispatchQueue.main.async {
@@ -945,9 +947,13 @@ struct ContentView: View {
     /// from, so persisting its id would resurrect a tab pointing at nothing.
     private func persistOpenTabs() {
         guard layout == .tabbed else { return }
+        // The other windows' tabs after them: each window saved its own over
+        // the rest, and only those of the one changed last came back.
+        let others = dataStore.openChatIDs.filter { $0.key != windowToken }.values.reduce(into: Set<UUID>()) { $0.formUnion($1) }
+        let elsewhere = dataStore.conversations.map(\.id).filter { others.contains($0) && !openTabIDs.contains($0) }
         let saved = openTabIDs.filter { id in
             dataStore.conversations.contains { $0.id == id }
-        }
+        } + elsewhere
         UserDefaults.standard.set(saved.map(\.uuidString), forKey: Self.persistedTabsKey)
 
         let active = selectedConversationID.flatMap { id in
@@ -959,8 +965,10 @@ struct ContentView: View {
     /// Rebuilds last session's strip. Ids are filtered against what the *active
     /// profile* can see, so a profile switch between launches can't reopen
     /// someone else's chats.
+    ///
+    /// Not in a second window: it opened with every tab of the first.
     private func restoreOpenTabs() {
-        guard layout == .tabbed, openTabIDs.isEmpty else { return }
+        guard layout == .tabbed, openTabIDs.isEmpty, dataStore.openChatIDs.isEmpty else { return }
 
         let visible = Set(dataStore.conversationsForActiveProfile(includeArchived: true).map(\.id))
         let stored = (UserDefaults.standard.array(forKey: Self.persistedTabsKey) as? [String] ?? [])
