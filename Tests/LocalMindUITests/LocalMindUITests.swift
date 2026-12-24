@@ -834,6 +834,33 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertTrue(app.textFields["Go to a chat, do something, or ask…"].waitForExistence(timeout: 5), "⌘K should work from here too")
     }
 
+    /// A passage of a book is explained beside it, and what's been read is
+    /// summed up.
+    @MainActor
+    func testABookIsReadAndExplained() throws {
+        let app = launchApp(settings: ["-preferredBackend", "OpenAI Compatible", "-openAIServerURL", "http://localhost:1234"])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        app.typeKey("o", modifierFlags: [.command, .option])
+        let window = app.windows["Reader"].firstMatch
+        let story = window.descendants(matching: .any)["Try a Short Story"].firstMatch
+        XCTAssertTrue(story.waitForExistence(timeout: 10))
+        story.click()
+        let page = window.textViews["Text of the book"].firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: 10))
+        XCTAssertTrue((page.value as? String)?.contains("forty lamps of Harrow Quay") == true)
+        page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).doubleClick()
+        let explain = window.buttons["Explain"].firstMatch
+        XCTAssertTrue(explain.waitForExistence(timeout: 5), "words selected should offer what to do with them")
+        explain.click()
+        XCTAssertTrue(window.staticTexts["Someone in town is lighting a lamp of their own."].waitForExistence(timeout: 20))
+        window.buttons["The Story So Far"].firstMatch.click()
+        XCTAssertTrue(window.staticTexts.matching(NSPredicate(format: "value BEGINSWITH 'Tomas'")).firstMatch.waitForExistence(timeout: 30))
+        window.buttons["All books"].firstMatch.click()
+        XCTAssertTrue(window.buttons.matching(NSPredicate(format: "label BEGINSWITH 'The Lamplighter'")).firstMatch.waitForExistence(timeout: 5))
+    }
+
     /// A question about a table becomes a sum the app works out itself.
     @MainActor
     func testATableIsAskedAbout() throws {

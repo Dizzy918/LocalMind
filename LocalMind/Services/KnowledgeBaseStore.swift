@@ -1040,6 +1040,31 @@ nonisolated enum DocumentImporter {
     /// `entries` are lowercased archive paths without a leading slash, with
     /// their contents. A book in two versions (print and Braille, say) has
     /// two package files, and its container names the main one first.
+    /// A file to read from beginning to end, with what's known of its
+    /// headings marked for `BookText`. An EPUB's go with the rest of its tags
+    /// otherwise, and it had no chapters.
+    static func bookText(from url: URL) -> (title: String?, author: String?, text: String)? {
+        guard url.pathExtension.lowercased() == "epub",
+              let entries = unzippedEntries(of: url, matching: { path in
+                  [".xhtml", ".html", ".htm", ".opf", ".xml"].contains { path.hasSuffix($0) }
+              }) else {
+            return extractText(from: url).map { (nil, nil, $0) }
+        }
+        let text = epubChapters(entries)
+            .map { $0.replacingOccurrences(of: #"(?is)<head\b[^>]*>.*?</head\s*>"#, with: " ", options: .regularExpression) }
+            .compactMap { WebPageImporter.readableText(ofBody: BookText.markingHeadings($0)) }
+            .joined(separator: "\n\n")
+        guard !text.isEmpty else { return nil }
+        let package = entries.first { $0.path.hasSuffix(".opf") }?.text ?? ""
+        func named(_ tag: String) -> String? {
+            matches(of: "(?is)<dc:\(tag)\\b[^>]*>.*?</dc:\(tag)\\s*>", in: package).first
+                .flatMap { strippingMarkup($0, paragraphBreaks: []) }
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .flatMap { $0.isEmpty ? nil : $0 }
+        }
+        return (named("title"), named("creator"), text)
+    }
+
     static func epubChapters(_ entries: [(path: String, text: String)]) -> [String] {
         let files = Dictionary(entries.map { ($0.path, $0.text) }, uniquingKeysWith: { first, _ in first })
         // Without a spine to say so, XML and drawings aren't chapters.

@@ -788,6 +788,8 @@ struct LocalMindApp: App {
 
                     PodcastsButton()
 
+                    ReaderButton()
+
                     MindMapsButton()
 
                     TablesButton()
@@ -959,13 +961,22 @@ struct LocalMindApp: App {
         .defaultSize(width: 880, height: 620)
         .commandsRemoved()
 
-        Window("Tables", id: TablesView.windowID) {
-            TablesView(aiManager: sharedAIManager)
-                .frame(minWidth: 640, minHeight: 480)
+        Window("Reader", id: ReaderView.windowID) {
+            ReaderView(dataStore: sharedDataStore, aiManager: sharedAIManager)
+                .frame(minWidth: 680, minHeight: 460)
                 .preferredColorScheme(appearance.colorScheme)
                 .tint(AppTheme.Colors.controlTint)
         }
-        .defaultSize(width: 920, height: 720)
+        .defaultSize(width: 1000, height: 760)
+        .commandsRemoved()
+
+        Window("Tables", id: TablesView.windowID) {
+            TablesView(aiManager: sharedAIManager)
+                .frame(minWidth: 640, minHeight: 600)
+                .preferredColorScheme(appearance.colorScheme)
+                .tint(AppTheme.Colors.controlTint)
+        }
+        .defaultSize(width: 920, height: 760)
         .commandsRemoved()
 
         Window("Mind Maps", id: MindMapsView.windowID) {

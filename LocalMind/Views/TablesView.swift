@@ -21,7 +21,7 @@ struct TablesView: View {
                 Divider().overlay(AppTheme.Colors.divider)
                 VSplitView {
                     result(table)
-                        .frame(maxWidth: .infinity, minHeight: 150, idealHeight: 290, maxHeight: .infinity)
+                        .frame(maxWidth: .infinity, minHeight: 330, maxHeight: .infinity)
                     grid(table)
                         .frame(maxWidth: .infinity, minHeight: 120, maxHeight: .infinity)
                 }
@@ -88,6 +88,7 @@ struct TablesView: View {
             HStack(spacing: AppTheme.Spacing.sm) {
                 Image(systemName: "sparkles").foregroundStyle(AppTheme.Colors.accentPrimary).accessibilityHidden(true)
                 TextField("Ask about it", text: $question, prompt: Text(Self.example(for: table)))
+                    .accessibilityLabel("Ask about it")
                     .textFieldStyle(.plain)
                     .focused($isAsking)
                     .onSubmit(ask)
@@ -129,9 +130,7 @@ struct TablesView: View {
     }
 
     private func openMenu(_ title: String) -> some View {
-        let documents = KnowledgeBaseStore.shared.documents.filter {
-            ["csv", "tsv", "xlsx", "xls", "ods", "numbers"].contains(($0.file?.pathExtension ?? "").lowercased())
-        }
+        let documents = KnowledgeBaseStore.shared.documents.filter { TableDesk.isTable($0.file) }
         return Group {
             if documents.isEmpty {
                 Button(title, action: choose)
@@ -170,7 +169,7 @@ struct TablesView: View {
                         .foregroundStyle(AppTheme.Colors.textSecondary)
                 }
                 HStack(alignment: .firstTextBaseline, spacing: AppTheme.Spacing.sm) {
-                    Text(desk.answer.value.map { DataAnswer.text($0) } ?? "Nothing to add up")
+                    Text(desk.answer.value.map(text) ?? "Nothing to add up")
                         .font(.system(size: 28, weight: .semibold, design: .rounded))
                         .textSelection(.enabled)
                         .contentTransition(.numericText())
@@ -211,7 +210,18 @@ struct TablesView: View {
     private var chart: TableChart? {
         guard drawn.count > 1, let table = desk.table else { return nil }
         let value = desk.query.measure == .rows ? "Rows" : desk.query.measure.rawValue.capitalized + (desk.query.of.map { " " + table.columns[$0].name } ?? "")
-        return TableChart(rows: [["Name", value]] + drawn.map { [$0.name, ColumnFigures.text(ColumnFigures.rounded($0.value, to: 2))] })
+        return TableChart(name: value, labels: drawn.map(name), values: drawn.map(\.value), texts: drawn.map { text($0.value) }, isTimeline: isByDate)
+    }
+
+    private func name(_ group: DataAnswer.Group) -> String {
+        guard isByDate else { return group.name }
+        let years = Set(drawn.map { $0.id.prefix(4) })
+        return DataAnswer.periodName(group.id, showsYear: years.count > 1 || desk.query.part == .month)
+    }
+
+    private func text(_ value: Decimal) -> String {
+        guard desk.query.measure != .rows, let of = desk.query.of, let table = desk.table, table.columns.indices.contains(of) else { return DataAnswer.text(value) }
+        return DataAnswer.text(value, cents: table.columns[of].hasCents)
     }
 
     /// When there's nothing to draw of them.
@@ -219,9 +229,9 @@ struct TablesView: View {
         VStack(alignment: .leading, spacing: 4) {
             ForEach(drawn) { group in
                 HStack {
-                    Text(group.name).lineLimit(1)
+                    Text(name(group)).lineLimit(1)
                     Spacer()
-                    Text(DataAnswer.text(group.value)).monospacedDigit()
+                    Text(text(group.value)).monospacedDigit()
                 }
                 .font(AppTheme.Typography.callout)
             }
@@ -402,6 +412,21 @@ private struct QueryBar: View {
                 changed.of = (table.measures.first ?? table.columns.first { $0.kind == .number })?.id
             }
             query = changed
+        }
+    }
+}
+
+/// A file or an answer's table, taken to the window.
+struct OpenInTablesButton: View {
+    let open: (TableDesk) -> Void
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button {
+            open(.shared)
+            openWindow(id: TablesView.windowID)
+        } label: {
+            Label("Open in Tables", systemImage: "tablecells.badge.ellipsis")
         }
     }
 }

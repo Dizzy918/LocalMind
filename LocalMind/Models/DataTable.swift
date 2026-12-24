@@ -15,6 +15,15 @@ nonisolated struct DataTable: Sendable {
         let days: [String]
         /// Years, IDs and running balances aren't there to be added up.
         let isLabel: Bool
+        /// Whether its numbers are written with cents.
+        var hasCents: Bool {
+            var isAny = false
+            for number in numbers.lazy.compactMap({ $0 }) where number.exponent < 0 {
+                guard number.exponent >= -2 else { return false }
+                isAny = true
+            }
+            return isAny
+        }
     }
 
     let name: String
@@ -154,9 +163,24 @@ nonisolated struct DataAnswer: Equatable, Sendable {
     var found: Int?
     var groups: [Group] = []
 
-    /// Rounded for reading, with the thousands apart.
-    static func text(_ value: Decimal, locale: Locale = .current) -> String {
-        value.formatted(.number.precision(.fractionLength(0...2)).locale(locale))
+    /// Rounded for reading, with the thousands apart. Money keeps its cents:
+    /// 1,532.70 read as "1,532.7".
+    static func text(_ value: Decimal, cents: Bool = false, locale: Locale = .current) -> String {
+        value.formatted(.number.precision(.fractionLength(cents ? 2...2 : 0...2)).locale(locale))
+    }
+
+    /// "Mar 2026" for "2026-03"; days leave out the year when it's the same
+    /// for all.
+    static func periodName(_ id: String, showsYear: Bool, locale: Locale = .current) -> String {
+        let parts = id.split(separator: "-").compactMap { Int($0) }
+        guard parts.count > 1, let utc = TimeZone(identifier: "UTC") else { return id }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = utc
+        guard let date = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts.count > 2 ? parts[2] : 1)) else { return id }
+        var style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: utc).month(.abbreviated)
+        if parts.count > 2 { style = style.day() }
+        if showsYear { style = style.year() }
+        return date.formatted(style)
     }
 }
 

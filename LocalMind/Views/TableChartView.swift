@@ -31,7 +31,7 @@ struct ChartableTable: View {
             } else {
                 MarkdownTableView(table: table)
             }
-            if chart != nil {
+            if chart != nil { HStack(spacing: AppTheme.Spacing.md) {
                 Button {
                     showsChart.toggle()
                     if showsChart { Self.charted.insert(Self.key(table)) } else { Self.charted.remove(Self.key(table)) }
@@ -39,9 +39,11 @@ struct ChartableTable: View {
                     Label(showsChart ? "Show as Table" : "Show as Chart", systemImage: showsChart ? "tablecells" : "chart.bar.xaxis")
                         .font(AppTheme.Typography.caption)
                 }
-                .buttonStyle(.roomy)
-                .foregroundStyle(AppTheme.Colors.accentPrimary)
+                OpenInTablesButton { $0.open(table) }
+                    .font(AppTheme.Typography.caption)
             }
+            .buttonStyle(.roomy)
+            .foregroundStyle(AppTheme.Colors.accentPrimary) }
         }
     }
 }

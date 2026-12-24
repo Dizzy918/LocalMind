@@ -49,6 +49,22 @@ final class TableDesk {
         }
     }
 
+    /// Files that are tables and little else.
+    static func isTable(_ file: URL?) -> Bool {
+        ["csv", "tsv", "xlsx", "xlsm", "xls", "ods", "numbers", "ofx", "qfx", "qif"].contains(file?.pathExtension.lowercased() ?? "")
+    }
+
+    /// A table in an answer.
+    func open(_ table: MarkdownTable) {
+        let rows = TableExport.rows(of: table)
+        guard let header = rows.first else { return }
+        file = "From a chat"
+        // Models write 1,240 for a thousand and more.
+        tables = [DataTable(name: "Table", header: header, rows: Array(rows.dropFirst()), counted: Set(header))]
+        tableIndex = 0
+        begin()
+    }
+
     func openExample() {
         file = "Example household"
         tables = [DataTable.example()]

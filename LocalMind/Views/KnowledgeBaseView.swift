@@ -733,6 +733,14 @@ struct KnowledgeBaseView: View {
         TranslateTextButton(text: { store.text(of: document) }, then: onClose).labelStyle(.titleOnly)
         MakePodcastButton(about: { (document.name, store.text(of: document)) }, then: onClose).labelStyle(.titleOnly)
         MakeMindMapButton(about: { (document.name, store.text(of: document)) }, then: onClose).labelStyle(.titleOnly)
+        if document.noteID == nil, !TableDesk.isTable(document.file) { ReadInReaderButton(document: document, then: onClose) }
+        if let file = document.file, TableDesk.isTable(file) {
+            OpenInTablesButton {
+                $0.open(file)
+                onClose()
+            }
+            .labelStyle(.titleOnly)
+        }
         collectionMenu(for: [document])
         #if os(macOS)
         if let note = document.noteID {

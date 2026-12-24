@@ -70,6 +70,8 @@ struct Feature: Identifiable {
                     text: "Several pages on a subject, looked up in your documents part by part, with the sources.", shortcut: "⌥⌘E", start: .post(.writeReport)),
             Feature(symbol: "note.text", title: "Notes",
                     text: "Write your own, have your model go on or change them, and let chats answer from the ones you choose.", shortcut: "⌥⌘J", start: .window(NotesView.windowID)),
+            Feature(symbol: "book", title: "Reader",
+                    text: "Books, papers and web articles to read here. Have a passage explained or translated, and be reminded of the story so far.", shortcut: "⌥⌘O", start: .window(ReaderView.windowID)),
             Feature(symbol: "tablecells", title: "Tables",
                     text: "Ask a spreadsheet or bank statement in your own words. Totals are worked out exactly and drawn.", shortcut: "⌥⌘B", start: .window(TablesView.windowID)),
             Feature(symbol: "point.3.connected.trianglepath.dotted", title: "Mind Maps",

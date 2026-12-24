@@ -44,6 +44,7 @@ final class DataStore {
     private(set) var presentations: [Presentation] = []
     private(set) var podcasts: [Podcast] = []
     private(set) var mindMaps: [MindMap] = []
+    private(set) var readingBooks: [ReadingBook] = []
     private(set) var notes: [Note] = []
     /// New chats typed in and never sent, the latest last; see `noteUnsent`.
     private(set) var unsentChats: [Conversation] = []
@@ -169,6 +170,7 @@ final class DataStore {
                 self?.deletePresentations(ownedBy: id)
                 self?.deletePodcasts(ownedBy: id)
                 self?.deleteMindMaps(ownedBy: id)
+                self?.deleteReadingBooks(ownedBy: id)
                 self?.deleteNotes(ownedBy: id)
                 self?.deleteUnsentChats(ownedBy: id)
             }
@@ -191,7 +193,7 @@ final class DataStore {
     // MARK: - Directory Management
 
     private func ensureDirectories() {
-        let dirs = ["conversations", "focus_sessions", "custom_tools", "agents", "prompt_snippets", "projects", "pipelines", "study_decks", "presentations", "podcasts", "mind_maps", "notes"]
+        let dirs = ["conversations", "focus_sessions", "custom_tools", "agents", "prompt_snippets", "projects", "pipelines", "study_decks", "presentations", "podcasts", "mind_maps", "notes", "reading"]
         for dir in dirs {
             let path = baseDirectory.appendingPathComponent(dir, isDirectory: true)
             try? fileManager.createDirectory(at: path, withIntermediateDirectories: true)
@@ -1102,6 +1104,7 @@ final class DataStore {
         presentations.sort { $0.createdAt > $1.createdAt }
         podcasts = loadItems(from: "podcasts")
         podcasts.sort { $0.createdAt > $1.createdAt }
+        readingBooks = loadItems(from: "reading")
         mindMaps = loadItems(from: "mind_maps")
         mindMaps.sort { $0.createdAt > $1.createdAt }
         notes = loadItems(from: "notes")
@@ -1487,6 +1490,58 @@ final class DataStore {
 
     private func mindMapURL(for id: UUID) -> URL {
         baseDirectory.appendingPathComponent("mind_maps").appendingPathComponent("\(id.uuidString).json")
+    }
+
+    // MARK: - Reader
+
+    /// The one opened last comes first.
+    var readingBooksForActiveProfile: [ReadingBook] {
+        let profile = activeProfileID()
+        return readingBooks.filter { $0.profileID == profile }.sorted { $0.openedAt > $1.openedAt }
+    }
+
+    /// False when its text couldn't be written: without it there's nothing
+    /// to read.
+    func addReadingBook(_ book: ReadingBook, text: String) -> Bool {
+        var book = book
+        book.profileID = activeProfileID()
+        do {
+            try Data(text.utf8).write(to: readingTextURL(for: book.id), options: .atomic)
+        } catch {
+            return false
+        }
+        readingBooks.append(book)
+        saveReadingBook(book)
+        return true
+    }
+
+    func readingText(of book: ReadingBook) -> String? {
+        try? String(contentsOf: readingTextURL(for: book.id), encoding: .utf8)
+    }
+
+    /// Not one deleted meanwhile.
+    func saveReadingBook(_ book: ReadingBook) {
+        guard let index = readingBooks.firstIndex(where: { $0.id == book.id }) else { return }
+        readingBooks[index] = book
+        if let data = try? JSONEncoder().encode(book) { writeOrLog(data, to: readingURL(for: book.id)) }
+    }
+
+    func deleteReadingBook(_ book: ReadingBook) {
+        readingBooks.removeAll { $0.id == book.id }
+        try? fileManager.removeItem(at: readingURL(for: book.id))
+        try? fileManager.removeItem(at: readingTextURL(for: book.id))
+    }
+
+    func deleteReadingBooks(ownedBy profileID: UUID) {
+        for book in readingBooks where book.profileID == profileID { deleteReadingBook(book) }
+    }
+
+    private func readingURL(for id: UUID) -> URL {
+        baseDirectory.appendingPathComponent("reading").appendingPathComponent("\(id.uuidString).json")
+    }
+
+    private func readingTextURL(for id: UUID) -> URL {
+        baseDirectory.appendingPathComponent("reading").appendingPathComponent("\(id.uuidString).txt")
     }
 
     // MARK: - Notes

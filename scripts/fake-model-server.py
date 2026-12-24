@@ -300,6 +300,12 @@ class Handler(BaseHTTPRequestHandler):
             reply = "Then the bees came back, and the garden was loud again."
         if "Say what to look up in these lines" in str(last.get("content")):
             reply = "SHOW: total of Amount\nBY: Category\nWHERE: Shop is not Rent" if "spend" in str(last.get("content")) else "I am not sure."
+        if "Explain this passage from it in plain words" in str(last.get("content")):
+            reply = "Someone in town is lighting a lamp of their own."
+        if "Sum up this part in three to five sentences" in str(last.get("content")):
+            reply = "Tomas counts one lamp too many."
+        if "I'm picking it up again" in str(last.get("content")):
+            reply = "Tomas climbed the hill and met Wren, who mends a net for falling stars."
         if "What do they come to?" in str(last.get("content")):
             reply = "The rent goes up, and pets have to go." if "REMOVED: Pets" in str(last.get("content")) else "I wasn't given the changes."
         if "Translate into " in str(last.get("content")) and "<text>" in str(last.get("content")):

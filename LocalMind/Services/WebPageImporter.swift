@@ -107,7 +107,8 @@ nonisolated enum WebPageImporter {
 
     /// Downloads the page and pulls out its text. A plain-http address that
     /// macOS refuses is tried once over https.
-    static func fetch(_ url: URL, session: URLSession = .shared) async throws -> Page {
+    /// `marksHeadings` is for `BookText`.
+    static func fetch(_ url: URL, session: URLSession = .shared, marksHeadings: Bool = false) async throws -> Page {
         var request = URLRequest(url: url, timeoutInterval: 30)
         // Some sites send an empty page or a block notice to clients that
         // don't say what they are.
@@ -123,14 +124,14 @@ nonisolated enum WebPageImporter {
             parts.scheme = "https"
             guard let secure = parts.url else { throw ImportError.insecure }
             do {
-                return try await fetch(secure, session: session)
+                return try await fetch(secure, session: session, marksHeadings: marksHeadings)
             } catch is URLError {
                 throw ImportError.insecure
             }
         }
         let (data, response) = downloaded
         return try await Task.detached(priority: .utility) {
-            try WebPageImporter.page(from: data, response: response, requestedURL: url)
+            try WebPageImporter.page(from: data, response: response, requestedURL: url, marksHeadings: marksHeadings)
         }.value
     }
 
@@ -172,7 +173,7 @@ nonisolated enum WebPageImporter {
     /// The page in a downloaded response: HTML is reduced to its readable
     /// text; PDFs, Word files, plain text and the other formats the knowledge
     /// base reads go through the same importer as files do.
-    static func page(from data: Data, response: URLResponse, requestedURL: URL) throws -> Page {
+    static func page(from data: Data, response: URLResponse, requestedURL: URL, marksHeadings: Bool = false) throws -> Page {
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             throw ImportError.httpStatus(http.statusCode)
         }
@@ -187,7 +188,7 @@ nonisolated enum WebPageImporter {
 
         if mimeType.contains("html") || (mimeType.isEmpty && looksLikeHTML(data)) {
             let html = decodedText(data, declaredEncoding: response.textEncodingName)
-            let content = pageText(html: html)
+            let content = pageText(html: html, marksHeadings: marksHeadings)
             guard let text = content.text else { throw ImportError.empty }
             let name = content.title.map { "\($0) — \(host)" } ?? host + url.path
             return Page(
@@ -302,7 +303,7 @@ nonisolated enum WebPageImporter {
     /// The readable part of an HTML page and its title. The page's `<main>`
     /// or `<article>` is preferred when it has one; navigation, sidebars,
     /// forms' controls, scripts and drawings are dropped everywhere.
-    static func pageText(html: String) -> (title: String?, text: String?) {
+    static func pageText(html: String, marksHeadings: Bool = false) -> (title: String?, text: String?) {
         // The og:title usually leaves off the " | Site name" a <title> carries.
         let title = (metaContent(named: "og:title", in: html)
             ?? firstCapture(#"(?is)<title[^>]*>(.*?)</title>"#, in: html))
@@ -332,7 +333,8 @@ nonisolated enum WebPageImporter {
             )
         }
         body = body.replacingOccurrences(of: #"(?is)<footer\b[^>]*>.*?</footer\s*>"#, with: " ", options: .regularExpression)
-        return (title, readableText(ofBody: body, addsTotals: true))
+        if marksHeadings { body = BookText.markingHeadings(body) }
+        return (title, readableText(ofBody: body, addsTotals: !marksHeadings))
     }
 
     /// The words of an HTML body, a line for each paragraph, heading, list

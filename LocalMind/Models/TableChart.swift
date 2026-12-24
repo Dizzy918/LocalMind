@@ -25,6 +25,14 @@ nonisolated struct TableChart: Equatable {
     static let mostRows = 60
     static let mostSeries = 6
 
+    /// Values worked out by the app, which needn't be read back.
+    init?(name: String, labels: [String], values: [Decimal], texts: [String], isTimeline: Bool) {
+        guard labels.count == values.count, labels.count == texts.count, labels.count > 1, Set(labels).count == labels.count else { return nil }
+        self.labels = labels
+        groups = [[Series(id: 0, name: name, unit: "", values: values.map { NSDecimalNumber(decimal: $0).doubleValue }, texts: texts)]]
+        self.isTimeline = isTimeline
+    }
+
     /// `rows` with the columns' names first, as `TableExport.rows` gives them.
     init?(rows: [[String]]) {
         guard let header = rows.first, header.count >= 2 else { return nil }
@@ -146,6 +154,8 @@ nonisolated struct TableChart: Equatable {
         }
         if words.count == 1, isYear(first) { return true }
         if words.count == 2, isYear(words[0]), isYear(words[1]) { return true }
+        // "2026-03"
+        if words.count == 2, isYear(words[0]), words[1].count == 2, let month = Int(words[1]), (1...12).contains(month) { return true }
         if ["week", "day", "month", "year", "quarter", "q"].contains(first), words.count == 2, Int(words[1]) != nil { return true }
         if words.contains(where: { $0.count == 2 && $0.first == "q" && "1234".contains($0.last!) }) { return true }
         let isMonth = words.map { ColumnFigures.month(Substring($0)) != nil }

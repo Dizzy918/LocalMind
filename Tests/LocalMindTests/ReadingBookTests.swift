@@ -1,0 +1,99 @@
+import XCTest
+@testable import LocalMind
+
+final class ReadingBookTests: XCTestCase {
+    private let filler = String(repeating: "It was a long and quiet afternoon in the garden. ", count: 6).trimmingCharacters(in: .whitespaces)
+
+    private func titles(_ raw: String, title: String = "Book") -> [String] {
+        let book = BookText.tidied(raw)
+        return BookText.chapters(of: book.text, headings: book.headings, title: title).map(\.title)
+    }
+
+    func testMarkedHeadingsMakeChapters() {
+        let html = BookText.markingHeadings("<h1 class=\"a\">The Bees</h1><h2>One</h2>")
+        XCTAssertEqual(html, "<h1 class=\"a\">@@h1@@ The Bees</h1><h2>@@h2@@ One</h2>")
+        let raw = "@@h1@@ The Bees\nby Ana\n\n@@h2@@ One\n\(filler)\n@@h2@@\n@@h2@@ Two\n\(filler)"
+        let book = BookText.tidied(raw)
+        XCTAssertFalse(book.text.contains("@@"))
+        for heading in book.headings {
+            XCTAssertTrue(["The Bees", "One", "Two"].contains { (book.text as NSString).substring(from: heading.start).hasPrefix($0 + "\n") })
+        }
+        let chapters = BookText.chapters(of: book.text, headings: book.headings, title: "x")
+        XCTAssertEqual(chapters.map(\.title), ["One", "Two"], "the name of the book goes with the first chapter")
+        XCTAssertEqual(chapters.first?.range.location, 0)
+        XCTAssertEqual(chapters.last?.end, (book.text as NSString).length)
+        XCTAssertEqual(chapters[0].end, chapters[1].range.location)
+    }
+
+    func testPlainBooks() {
+        let wrapped = """
+        The Project Gutenberg eBook
+        *** START OF THE PROJECT GUTENBERG EBOOK ***
+
+        CHAPTER I.
+
+        CHAPTER II.
+
+        CHAPTER I.
+
+        Alice was beginning to get very tired of sitting by her sister on the
+        bank, and of having nothing to do: once or twice she had peeped into
+        the book her sister was reading, but it had no pictures.
+
+        Part of it was lost, she thought, and the rest of the afternoon went by
+        slowly, so she got up and walked down to the river and sat there until
+        it was dark.
+
+        CHAPTER II.
+
+        \(filler)
+
+        *** END OF THE PROJECT GUTENBERG EBOOK ***
+        licence
+        """
+        let book = BookText.tidied(wrapped)
+        XCTAssertTrue(book.text.contains("her sister on the bank, and of having nothing"))
+        XCTAssertFalse(book.text.contains("Gutenberg") || book.text.contains("licence"))
+        XCTAssertEqual(titles(wrapped), ["CHAPTER I.", "CHAPTER II."])
+        XCTAssertEqual(titles("Глава 1\n\(filler)\n\nГлава 2\n\(filler)"), ["Глава 1", "Глава 2"])
+        XCTAssertEqual(titles(filler, title: "Garden"), ["Garden"])
+        XCTAssertEqual(titles("# Trip\n\(filler)\n## Day 1\n\(filler)\n## Day 2\n\(filler)"), ["Trip", "Day 1", "Day 2"])
+        XCTAssertEqual(titles(""), [])
+    }
+
+    func testLongChaptersComeInParts() {
+        let raw = Array(repeating: filler, count: 500).joined(separator: "\n")
+        let book = BookText.tidied(raw)
+        let chapters = BookText.chapters(of: book.text, headings: book.headings, title: "Garden")
+        XCTAssertGreaterThan(chapters.count, 1)
+        XCTAssertEqual(chapters[1].title, "Garden (2)")
+        XCTAssertEqual(chapters.reduce(0) { $0 + $1.range.length }, (book.text as NSString).length)
+        XCTAssertTrue((book.text as NSString).substring(from: chapters[1].range.location).hasPrefix("It was"))
+    }
+
+    func testProgress() {
+        var book = ReadingBook(title: "Garden", length: 1000, words: 23_000)
+        XCTAssertEqual(book.minutesLeft, 100)
+        XCTAssertEqual(ReadingBook.duration(100), "1 h 40 min")
+        book.reached = 1000
+        XCTAssertEqual(book.progress, 1)
+        XCTAssertEqual(ReadingBook.duration(book.minutesLeft), "1 min")
+        XCTAssertEqual(BookText.wordCount("Two words\nand 三个字"), 6)
+        book.marks = [
+            .init(kind: .asked, start: 9, length: 2, quote: "a bee\nflew", question: "Why?", answer: "To eat."),
+            .init(kind: .highlight, start: 2, length: 2, quote: "It rained."),
+        ]
+        XCTAssertEqual(book.marksAsPage(), "# Garden\n\n> It rained.\n\n> a bee\n>\n> flew\n\n**Why?**\n\nTo eat.")
+    }
+
+    func testExcerptsAreWhatTheQuestionIsAboutAndTheLastOfIt() {
+        let text = (0..<200).map { $0 == 20 ? "The blacksmith Orlin forged a silver key for the miller. \(filler)" : "\($0). \(filler)" }.joined(separator: "\n")
+        let found = BookQuestion.excerpts(for: "Who forged the silver key?", in: text, limit: 6_000)
+        XCTAssertLessThan(found.count, 6_200)
+        XCTAssertTrue(found.contains("Orlin"))
+        XCTAssertTrue(found.hasSuffix(filler))
+        XCTAssertEqual(BookQuestion.excerpts(for: "x", in: "short", limit: 100), "short")
+        XCTAssertTrue(BookQuestion.ask("Who?", about: "T", excerpts: "e", passage: "", isSoFar: true).contains("don't tell me what happens later"))
+        XCTAssertFalse(BookQuestion.ask("Who?", about: "T", excerpts: "e", passage: "", isSoFar: false).contains("happens later"))
+    }
+}

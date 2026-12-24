@@ -79,6 +79,19 @@ final class DataTableTests: XCTestCase {
         XCTAssertEqual(table.answer(DataQuery(measure: .total, of: 3, conditions: [.init(column: 1, test: .is, value: "Rent")])).value, 5_460)
     }
 
+    func testAnswersAreWrittenToBeRead() {
+        let us = Locale(identifier: "en_US")
+        XCTAssertTrue(bank.columns[3].hasCents)
+        XCTAssertFalse(DataTable(name: "", header: ["a", "Hours"], rows: [["x", "1.125"], ["y", "2.5"], ["z", "3"]]).columns[1].hasCents)
+        XCTAssertEqual(DataAnswer.text(1532.7, cents: true, locale: us), "1,532.70")
+        XCTAssertEqual(DataAnswer.text(1532, locale: us), "1,532")
+        XCTAssertEqual(DataAnswer.periodName("2026-03", showsYear: true, locale: us), "Mar 2026")
+        XCTAssertEqual(DataAnswer.periodName("2026-03-05", showsYear: false, locale: us), "Mar 5")
+        XCTAssertEqual(DataAnswer.periodName("2026", showsYear: true, locale: us), "2026")
+        XCTAssertTrue(TableChart.isTime("2026-03"))
+        XCTAssertFalse(TableChart.isTime("2026-30"))
+    }
+
     func testRowsAreWrittenOut() {
         XCTAssertEqual(DataTable.separated([["a", "b,\"c\""], ["1", "2"]], by: ","), "a,\"b,\"\"c\"\"\"\n1,2\n")
         XCTAssertEqual(DataTable.separated([["a", "b,c"]], by: "\t"), "a\tb,c\n")
