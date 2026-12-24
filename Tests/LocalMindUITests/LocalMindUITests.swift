@@ -653,10 +653,10 @@ final class LocalMindUITests: XCTestCase {
             return XCTFail("app did not reach the welcome screen")
         }
         app.typeKey("p", modifierFlags: [.command, .option])
-        let topic = app.textFields["Slides about…"].firstMatch
+        let topic = app.sheets.textFields.firstMatch
         XCTAssertTrue(topic.waitForExistence(timeout: 10))
         topic.click()
-        topic.typeText("bees\r")
+        topic.typeText("bees\n")
         let show = app.buttons["Show"].firstMatch
         XCTAssertTrue(show.waitForExistence(timeout: 20), "the presentation should open once it's written")
         show.click()
