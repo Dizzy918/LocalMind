@@ -26,6 +26,24 @@ nonisolated enum SidebarSelection: Hashable, Sendable {
     }
 }
 
+/// Lets chats be dropped on a tool's row, outlined while one is held over it
+/// as a project's row is.
+private struct TakesChats: ViewModifier {
+    let drop: ([String]) -> Bool
+    @State private var isTargeted = false
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                if isTargeted {
+                    RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadiusSmall)
+                        .strokeBorder(AppTheme.Colors.accentPrimary, lineWidth: 1.5)
+                }
+            }
+            .dropDestination(for: String.self) { payloads, _ in drop(payloads) } isTargeted: { isTargeted = $0 }
+    }
+}
+
 /// A request to select the chat `step` places down the sidebar's list (up,
 /// when negative). Each is new, so the same step twice moves twice.
 nonisolated struct AdjacentChatRequest: Equatable {
@@ -490,11 +508,9 @@ struct SidebarView: View {
                     selectedConversationID = nil
                 }
             }
-            .padding(.horizontal, AppTheme.Spacing.sm)
             // Dropping a conversation here takes it out of its project or tool.
-            .dropDestination(for: String.self) { payloads, _ in
-                moveDroppedConversations(payloads, to: .chat)
-            }
+            .modifier(TakesChats { moveDroppedConversations($0, to: .chat) })
+            .padding(.horizontal, AppTheme.Spacing.sm)
             
             ForEach(dataStore.customTools) { customTool in
                 ToolButton(
@@ -509,10 +525,8 @@ struct SidebarView: View {
                         selectedConversationID = nil
                     }
                 }
+                .modifier(TakesChats { moveDroppedConversations($0, to: .customTool(customTool.id)) })
                 .padding(.horizontal, AppTheme.Spacing.sm)
-                .dropDestination(for: String.self) { payloads, _ in
-                    moveDroppedConversations(payloads, to: .customTool(customTool.id))
-                }
                 .contextMenu {
                     Button("Edit Tool…") { toolBeingEdited = customTool }
                     Button("Delete Tool…", role: .destructive) { toolPendingDeletion = customTool }
