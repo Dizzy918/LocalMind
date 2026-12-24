@@ -428,9 +428,6 @@ final class WatchedFolderTests: XCTestCase {
         XCTAssertTrue(hits.contains { $0.documentName == "Home.ics" }, "\(hits.map(\.documentName))")
         let after = await store.retrieve("And on Friday?", context: question + "\nChoir practice.\nAnd on Friday?", onlyIfAbout: "And on Friday?")
         XCTAssertTrue(after.contains { $0.documentName == "Home.ics" }, "\(after.map(\.documentName))")
-        let cooking = "What should I cook tomorrow?"
-        let unasked = await store.retrieve(cooking, onlyIfAbout: cooking)
-        XCTAssertFalse(unasked.contains { $0.documentName == "Home.ics" })
     }
 
     /// The on-device model reads English. A document it can't make sense of

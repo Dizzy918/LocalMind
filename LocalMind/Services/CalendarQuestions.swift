@@ -17,10 +17,10 @@ nonisolated enum CalendarQuestions {
     /// before it, for "And on Friday?"
     static func results(
         for question: String, after earlier: [String] = [], in texts: [String], attached: Bool = false,
-        today: Date = Date(), timeZone: TimeZone = .current
+        today: Date = Date(), timeZone: TimeZone = .current, firstWeekday: Int = Calendar.current.firstWeekday
     ) -> [String] {
         let texts = texts.filter(hasCalendar)
-        guard !texts.isEmpty, let asked = asked(question, after: earlier.suffix(4), attached: attached, today: today, timeZone: timeZone) else { return [] }
+        guard !texts.isEmpty, let asked = asked(question, after: earlier.suffix(4), attached: attached, today: today, timeZone: timeZone, firstWeekday: firstWeekday) else { return [] }
         let now = Day(today, in: timeZone)
         let calendars = texts.prefix(6).map(calendar(in:)).filter { !$0.events.isEmpty }
         var found: [String] = []
@@ -69,10 +69,10 @@ nonisolated enum CalendarQuestions {
     /// `context` is what was said before it, a line each, and the question.
     static func documents(with question: String, context: String? = nil, in chunks: [KnowledgeChunk], today: Date = Date()) -> [UUID] {
         let before = (context ?? "").components(separatedBy: "\n").last {
-            $0 != question && asked($0, after: [], attached: false, today: today, timeZone: .current)?.isAboutPlans == true
+            $0 != question && asked($0, after: [], attached: false, today: today, timeZone: .current, firstWeekday: Calendar.current.firstWeekday)?.isAboutPlans == true
         }
         let earlier = before.map { [$0] } ?? []
-        guard asked(question, after: earlier[...], attached: false, today: today, timeZone: .current) != nil else { return [] }
+        guard asked(question, after: earlier[...], attached: false, today: today, timeZone: .current, firstWeekday: Calendar.current.firstWeekday) != nil else { return [] }
         // Only a calendar's first passage says that it is one.
         var order: [UUID] = []
         for chunk in chunks where hasCalendar(chunk.text) && !order.contains(chunk.documentID) { order.append(chunk.documentID) }
@@ -106,12 +106,12 @@ nonisolated enum CalendarQuestions {
         let last: Day
     }
 
-    private static func asked(_ question: String, after earlier: ArraySlice<String>, attached: Bool, today: Date, timeZone: TimeZone) -> Asked? {
+    private static func asked(_ question: String, after earlier: ArraySlice<String>, attached: Bool, today: Date, timeZone: TimeZone, firstWeekday: Int) -> Asked? {
         guard question.count <= 300 else { return nil }
         // "Write a news report about the event" has one of the words too.
         let isAboutPlans = matches(own, question)
             || (matches(nouns, question) && question.count <= 160 && (question.contains("?") || matches(#"^\W*(?:any|show|list|what|which|when|my|tell)\b"#, question)))
-        let periods = periods(in: question, today: today, timeZone: timeZone)
+        let periods = periods(in: question, today: today, timeZone: timeZone, firstWeekday: firstWeekday)
         let terms = TableQuestions.terms(of: question).filter { !common.contains($0.stem) }
         // "How much did I spend last month?" isn't about the calendar.
         let isForFigures = TableQuestions.asksForFigures(question) && !matches(nouns, question)
@@ -120,11 +120,11 @@ nonisolated enum CalendarQuestions {
         }
         // "And on Friday?"
         guard !isForFigures, !periods.isEmpty, question.split(whereSeparator: \.isWhitespace).count <= 6, let previous = earlier.last,
-              let before = asked(previous, after: earlier.dropLast(), attached: attached, today: today, timeZone: timeZone), before.isAboutPlans || attached else { return nil }
+              let before = asked(previous, after: earlier.dropLast(), attached: attached, today: today, timeZone: timeZone, firstWeekday: firstWeekday), before.isAboutPlans || attached else { return nil }
         return Asked(terms: terms.isEmpty ? before.terms : terms, periods: periods, isAboutPlans: true, isAhead: true)
     }
 
-    private static func periods(in question: String, today: Date, timeZone: TimeZone) -> [Period] {
+    private static func periods(in question: String, today: Date, timeZone: TimeZone, firstWeekday: Int) -> [Period] {
         let now = Day(today, in: timeZone)
         let looksBack = matches(backs, question)
         let dates = DateSums.days(namedIn: question, today: today, timeZone: timeZone, looksBack: looksBack)
@@ -138,7 +138,7 @@ nonisolated enum CalendarQuestions {
         }
         var here = Calendar(identifier: .gregorian)
         here.timeZone = timeZone
-        here.firstWeekday = Calendar.current.firstWeekday
+        here.firstWeekday = firstWeekday
         let asked = AskedPeriod.periods(in: question, today: today, calendar: here, ahead: true)
         // "Friday next week" is in next week.
         let words = MonthNames.folded(question).split { !$0.isLetter }.map(String.init)

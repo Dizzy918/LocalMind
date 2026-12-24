@@ -58,7 +58,7 @@ final class CalendarQuestionsTests: XCTestCase {
     }
 
     private func answer(_ question: String, after earlier: [String] = [], attached: Bool = false) -> [String] {
-        CalendarQuestions.results(for: question, after: earlier, in: [text], attached: attached, today: today, timeZone: sofia)
+        CalendarQuestions.results(for: question, after: earlier, in: [text], attached: attached, today: today, timeZone: sofia, firstWeekday: 2)
     }
 
     func testTheDaysAsked() {
