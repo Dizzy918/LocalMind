@@ -1970,7 +1970,10 @@ final class KnowledgeBaseStore {
         if let subject, searchable.count > topK, await resolveProvider() == nil || embedderID == "apple" {
             let index = await lexicalIndex()
             let isAbout = await Task.detached(priority: .userInitiated) {
-                index.isAbout(subject) ?? true || context.map { index.isAbout($0) ?? true } ?? false
+                // "What is 15% of 80?" is worked out already, and too short
+                // to tell: it came with a bank statement as its source.
+                if Arithmetic.note(for: subject) != nil { return index.isAbout(subject) ?? false }
+                return index.isAbout(subject) ?? true || context.map { index.isAbout($0) ?? true } ?? false
             }.value
             guard isAbout else { return [] }
         }

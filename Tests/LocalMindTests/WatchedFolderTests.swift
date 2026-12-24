@@ -407,6 +407,10 @@ final class WatchedFolderTests: XCTestCase {
         let month = "How much did I spend altogether in March?"
         let inMonth = await store.retrieve(month, onlyIfAbout: month)
         XCTAssertTrue(inMonth.contains { $0.documentName == "Bank.csv" }, "\(inMonth.map(\.documentName))")
+        for sum in ["What is 15% of 80?", "What time is it in Tokyo?"] {
+            let nothing = await store.retrieve(sum, context: spent + "\n" + sum, onlyIfAbout: sum)
+            XCTAssertTrue(nothing.isEmpty, sum)
+        }
         let poem = "Write a short poem about autumn rain falling on Netflix"
         let unasked = await store.retrieve(poem, onlyIfAbout: poem)
         XCTAssertTrue(unasked.isEmpty, "\(unasked.map(\.documentName))")
