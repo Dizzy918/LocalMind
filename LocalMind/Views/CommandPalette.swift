@@ -171,6 +171,7 @@ struct CommandPalette: View {
             command("new", "New Chat", "square.and.pencil", "⌘N", words: "conversation start"),
             command("temporary", "New Temporary Chat", "hourglass", "⌥⌘N", words: "incognito private"),
             command("documents", "Your Documents", "books.vertical", "⇧⌘D", words: "knowledge base files library add"),
+            command("bookmarks", "Bookmarks", "bookmark", "⇧⌘B", words: "saved answers starred favorites kept"),
             command("search", "Search All Chats", "text.magnifyingglass", "⌥⌘F", words: "find messages history"),
             command("focus", "Focus Timer", "timer", "⇧⌘F", words: "pomodoro concentrate"),
             command("appearance", colorScheme == .dark ? "Switch to Light" : "Switch to Dark",
@@ -264,6 +265,7 @@ struct CommandPalette: View {
             FrontWindow.nextChatIsTemporary = true
             FrontWindow.startNewChat()
         case "documents": post(.showDocuments)
+        case "bookmarks": post(.showBookmarks)
         case "search": post(.searchChats)
         case "focus": openWindow(id: "focus-timer")
         case "sidebar": post(.toggleAppSidebar)

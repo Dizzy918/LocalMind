@@ -1577,6 +1577,7 @@ struct SidebarView: View {
                     // sidebar layout ⌘W still closes the window.
                     shortcutRow("⌘K", "Go to anything: chats, commands, documents")
                     shortcutRow("⌘T", "Open conversation…")
+                    shortcutRow("⇧⌘B", "Bookmarked answers")
                     if layout == .tabbed {
                         shortcutRow("⌘W", "Close tab")
                         shortcutRow("⇧⌘T", "Reopen closed tab")

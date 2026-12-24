@@ -294,6 +294,13 @@ struct MessageBubble: View {
                 }
             }
 
+            if !isUser, !message.isFailureNotice, let toggleBookmark {
+                let isKept = message.isBookmarked == true
+                MessageActionButton(icon: isKept ? "bookmark.slash" : "bookmark", label: isKept ? "Remove Bookmark" : "Bookmark") {
+                    toggleBookmark(message.id)
+                }
+            }
+
             if !isUser, let onPlay {
                 MessageActionButton(icon: "speaker.wave.2", label: "Read aloud", action: onPlay)
             }
@@ -383,6 +390,7 @@ struct MessageBubble: View {
     /// where they were pages of fenced text to scroll past.
     @State private var editingAttachments: [ComposerAttachment] = []
     @State private var showDeleteConfirmation = false
+    @Environment(\.toggleBookmark) private var toggleBookmark
     @Environment(\.messageTextSize) private var textSize
     @Environment(\.accessibilityVoiceOverEnabled) private var usesVoiceOver
     @Environment(\.accessibilitySwitchControlEnabled) private var usesSwitchControl
@@ -434,6 +442,14 @@ struct MessageBubble: View {
 
                     if isStreaming && !isUser {
                         PulsingDot(size: 6)
+                    }
+
+                    if message.isBookmarked == true {
+                        Image(systemName: "bookmark.fill")
+                            .font(.system(size: 10))
+                            .foregroundStyle(AppTheme.Colors.accentPrimary)
+                            .help("In File → Bookmarks")
+                            .accessibilityLabel("Bookmarked")
                     }
 
                     if !isUser, let onSelectVariant, (message.variants?.count ?? 0) > 1 {

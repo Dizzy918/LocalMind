@@ -161,6 +161,8 @@ nonisolated struct ChatMessage: Identifiable, Codable, Sendable {
     /// For `.tool` messages, the id of the tool call this result answers, so
     /// OpenAI-compatible servers can correlate result → call.
     var toolCallID: String?
+    /// Kept in File → Bookmarks; nil when it isn't.
+    var isBookmarked: Bool?
 
     // Performance stats for assistant messages.
     var generationSeconds: Double?

@@ -523,6 +523,7 @@ struct LocalMindApp: App {
                         generationService: sharedGenerationService
                     )
                     .modifier(DocumentsCommandReceiver(dataStore: sharedDataStore, aiManager: sharedAIManager))
+                    .modifier(BookmarksCommandReceiver(dataStore: sharedDataStore))
                     .modifier(CommandPaletteHost(dataStore: sharedDataStore, generationService: sharedGenerationService))
                     .environment(sharedProfileStore)
                 } else {
@@ -737,6 +738,11 @@ struct LocalMindApp: App {
                         NotificationCenter.default.post(name: .showDocuments, object: nil)
                     }
                     .keyboardShortcut("d", modifiers: [.command, .shift])
+
+                    Button("Bookmarks…") {
+                        NotificationCenter.default.post(name: .showBookmarks, object: nil)
+                    }
+                    .keyboardShortcut("b", modifiers: [.command, .shift])
                 }
 
                 Section {

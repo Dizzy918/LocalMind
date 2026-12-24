@@ -572,6 +572,42 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertTrue(back.waitForNonExistence(timeout: 5), "the table should come back")
     }
 
+    /// A follow-up offered under an answer is asked with a click, and an
+    /// answer bookmarked is found again.
+    @MainActor
+    func testFollowUpsAndBookmarks() throws {
+        let app = launchApp(settings: ["-preferredBackend", "OpenAI Compatible", "-openAIServerURL", "http://localhost:1234"])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        let field = app.textFields["Message LocalMind..."].firstMatch
+        field.click()
+        field.typeText("Show me the figures")
+        let send = app.buttons["Send"].firstMatch
+        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: send)
+        waitForExpectations(timeout: 20)
+        send.click()
+
+        let next = app.buttons["What changed in 2023?"].firstMatch
+        XCTAssertTrue(next.waitForExistence(timeout: 30), "questions to go on with should be offered")
+        next.click()
+        let answer = app.staticTexts.matching(
+            NSPredicate(format: "value == 'Hello from the test model.' OR label == 'Hello from the test model.'")
+        ).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 20), "the question should be asked and answered")
+
+        answer.hover()
+        let bookmark = app.buttons["Bookmark"].firstMatch
+        XCTAssertTrue(bookmark.waitForExistence(timeout: 5))
+        bookmark.click()
+        app.typeKey("b", modifierFlags: [.command, .shift])
+        XCTAssertTrue(app.sheets.staticTexts["Bookmarks"].waitForExistence(timeout: 5), "⇧⌘B should open the bookmarks")
+        let kept = app.sheets.buttons.matching(NSPredicate(format: "label CONTAINS 'What changed in 2023?'")).firstMatch
+        XCTAssertTrue(kept.waitForExistence(timeout: 5), "with the answer and its question")
+        kept.click()
+        XCTAssertTrue(app.sheets.firstMatch.waitForNonExistence(timeout: 5), "and go to it")
+    }
+
     /// A web page added to the documents, and the text that was read in it.
     @MainActor
     func testADocumentsTextCanBeRead() throws {

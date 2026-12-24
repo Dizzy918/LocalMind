@@ -56,6 +56,7 @@ struct SettingsView: View {
     @AppStorage("enableGlobalShortcut") private var enableGlobalShortcut: Bool = false
     @AppStorage("defaultSystemPrompt") private var defaultSystemPrompt: String = ChatGenerationService.standardRules
     @AppStorage("contextMessageLimit") private var contextMessageLimit = ChatGenerationService.defaultMessageLimit
+    @AppStorage(FollowUpQuestions.settingKey) private var suggestsFollowUps = true
     @AppStorage("rememberPastChats") private var rememberPastChats: Bool = false
     @State private var memoryEntryCount = 0
     @State private var confirmingForget = false
@@ -553,6 +554,10 @@ struct SettingsView: View {
                     Text("20 messages").tag(20)
                     Text("50 messages").tag(50)
                 }
+            }
+
+            Section(header: Text("Follow-ups"), footer: Text("Up to three questions to go on with, under an answer that has just come in. The model is asked for them after it has answered.")) {
+                Toggle("Suggest follow-up questions", isOn: $suggestsFollowUps)
             }
 
             Section(header: Text("Memory"), footer: Text("Recalls relevant exchanges from your other conversations when you chat, so the AI remembers what you've discussed before. They are found by the words they share with your message, on your Mac.")) {

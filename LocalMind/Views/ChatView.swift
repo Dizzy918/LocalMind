@@ -1039,6 +1039,18 @@ struct ChatView: View {
     /// Opens Find on the words this chat was found by in the sidebar, at
     /// the first place they appear.
     private func startPendingFind() {
+        if let id = PendingChatFind.messages.removeValue(forKey: conversation.id) {
+            lastSpot.staysPut = true
+            isFollowingLatest = false
+            // Again once the messages above it have found their height.
+            Task {
+                for pause in [350, 250, 400] {
+                    try? await Task.sleep(for: .milliseconds(pause))
+                    scrollProxy?.scrollTo(id, anchor: .top)
+                }
+                lastSpot.staysPut = false
+            }
+        }
         guard let query = PendingChatFind.queries.removeValue(forKey: conversation.id),
               let text = ConversationExport.findText(for: query, in: conversation.messages) else { return }
         isChatSearching = true
@@ -1148,8 +1160,11 @@ struct ChatView: View {
                         .id(StreamingAnswerView.scrollID)
                     } else if isUnanswered {
                         AnswerNowRow(action: answerLastQuestion)
+                    } else {
+                        FollowUpRow(conversation: conversation, aiManager: aiManager, ask: askFollowUp)
                     }
                 }
+                .environment(\.toggleBookmark, toggleBookmark)
                 .frame(maxWidth: 720)
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, AppTheme.Spacing.xl)
@@ -1787,6 +1802,22 @@ struct ChatView: View {
 
     // MARK: - Message Actions
 
+    private func toggleBookmark(_ id: UUID) {
+        guard let index = conversation.messages.firstIndex(where: { $0.id == id }) else { return }
+        // Not `change`: it isn't news to move the chat up the list for.
+        var changed = conversation
+        changed.messages[index].isBookmarked = changed.messages[index].isBookmarked == true ? nil : true
+        conversation = changed
+    }
+
+    private func askFollowUp(_ question: String) {
+        // What was being written stays in the box, for after.
+        let typed = inputText, files = pendingAttachments, pictures = attachedImages
+        (inputText, pendingAttachments, attachedImages) = (question, [], [])
+        sendMessage()
+        (inputText, pendingAttachments, attachedImages) = (typed, files, pictures)
+    }
+
     /// Delete a single message from the conversation.
     private func deleteMessage(_ message: ChatMessage) {
         guard let index = conversation.messages.firstIndex(where: { $0.id == message.id }) else { return }
@@ -2010,7 +2041,7 @@ struct ChatView: View {
     private func settleAtLatest(proxy: ScrollViewProxy) async {
         for pause in [50, 150, 300] {
             try? await Task.sleep(for: .milliseconds(pause))
-            guard !Task.isCancelled, !isChatSearching else { return }
+            guard !Task.isCancelled, !isChatSearching, !lastSpot.staysPut else { return }
             if (lastSpot.value?.fromBottom ?? .infinity) >= ChatScrollSpot.nearBottom {
                 isFollowingLatest = true
                 scrollToBottom(proxy: proxy)
@@ -2021,7 +2052,7 @@ struct ChatView: View {
     /// Diagrams drawn in place of their code can make the end of a chat much
     /// taller all at once, which left the view somewhere in the answer.
     private func keepAtLatest(proxy: ScrollViewProxy) {
-        guard !isStreaming, !isChatSearching, !lastSpot.isSettling,
+        guard !isStreaming, !isChatSearching, !lastSpot.isSettling, !lastSpot.staysPut,
               let spot = lastSpot.value, spot.fromBottom >= ChatScrollSpot.nearBottom else { return }
         lastSpot.isSettling = true
         Task {
@@ -3098,6 +3129,8 @@ private struct StreamingAnswerView: View {
 /// results, so that chat's Find starts on it. Taken by the chat that opens.
 enum PendingChatFind {
     static var queries: [UUID: String] = [:]
+    /// Or the message it opens at, for a bookmark.
+    static var messages: [UUID: UUID] = [:]
 }
 
 /// The chat's newest `ChatScrollSpot`, kept without redrawing the chat for it.
@@ -3105,6 +3138,8 @@ private final class LastScrollSpot {
     var value: ChatScrollSpot?
     /// Whether the chat is being taken back to its end.
     var isSettling = false
+    /// Whether it's been opened at a message, and isn't to go to its end.
+    var staysPut = false
 }
 
 /// Where the chat is scrolled to, for telling a reader's scroll from the
