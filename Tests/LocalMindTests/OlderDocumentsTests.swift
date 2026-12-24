@@ -51,6 +51,29 @@ final class OlderDocumentsTests: XCTestCase {
         XCTAssertNil(OlderDocuments.plain("\u{FFFC}\n"))
     }
 
+    func testTablesKeepTheirRows() throws {
+        let cells = [["Item", "Cost"], ["Rent", "900"], ["Power", "60.50"], ["Water", "20"]]
+        let table = NSTextTable()
+        table.numberOfColumns = 2
+        let text = NSMutableAttributedString(string: "Our costs\n")
+        for (row, values) in cells.enumerated() {
+            for (column, value) in values.enumerated() {
+                let style = NSMutableParagraphStyle()
+                style.textBlocks = [NSTextTableBlock(table: table, startingRow: row, rowSpan: 1, startingColumn: column, columnSpan: 1)]
+                text.append(NSAttributedString(string: value + "\n", attributes: [.paragraphStyle: style]))
+            }
+        }
+        text.append(NSAttributedString(string: "Split in two.\n"))
+        XCTAssertEqual(OlderDocuments.keepingRows(of: text), "Our costs\nItem | Cost\nRent | 900\nPower | 60.50\nWater | 20\nSplit in two.\n")
+        for (type, name) in [(NSAttributedString.DocumentType.rtf, "costs.rtf"), (.docFormat, "costs.doc")] {
+            let data = try text.data(from: NSRange(location: 0, length: text.length), documentAttributes: [.documentType: type])
+            let read = try XCTUnwrap(self.text(data, named: name))
+            XCTAssertTrue(read.contains("Item | Cost\nRent | 900\nPower | 60.50\nWater | 20"), "\(name): \(read)")
+            XCTAssertTrue(read.contains("Cost: total 980.5"), "\(name): \(read)")
+            XCTAssertTrue(read.hasSuffix("Split in two."), "\(name): \(read)")
+        }
+    }
+
     func testRichTextWithPicturesIsRead() throws {
         // A folder, as TextEdit saves it.
         let package = folder.appendingPathComponent("Trip.rtfd")

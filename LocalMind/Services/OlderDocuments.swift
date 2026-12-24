@@ -28,7 +28,45 @@ nonisolated enum OlderDocuments {
         guard let attributed = try? NSAttributedString(
             data: data, options: [.documentType: type], documentAttributes: nil
         ) else { return nil }
-        return plain(attributed.string)
+        return plain(keepingRows(of: attributed)).map(SpreadsheetText.addingFigures(toTablesIn:))
+    }
+
+    /// The text with each table row on a line, " | " between its cells. A
+    /// cell is a paragraph of its own here, so "Rent" and "900" came out on
+    /// two lines, with nothing to say they belong together.
+    static func keepingRows(of attributed: NSAttributedString) -> String {
+        let source = attributed.string as NSString
+        var result = ""
+        var table: NSTextTable?
+        var rows: [Int: [Int: String]] = [:]
+        func endTable() {
+            for (_, cells) in rows.sorted(by: { $0.key < $1.key }) {
+                let line = (0...(cells.keys.max() ?? 0)).map { cells[$0] ?? "" }.joined(separator: " | ")
+                // What the empty cells at the end leave.
+                result += line.replacingOccurrences(of: #"[\s|]+$"#, with: "", options: .regularExpression) + "\n"
+            }
+            rows = [:]
+            table = nil
+        }
+        var place = 0
+        while place < source.length {
+            let paragraph = source.paragraphRange(for: NSRange(location: place, length: 0))
+            place = NSMaxRange(paragraph)
+            let style = attributed.attribute(.paragraphStyle, at: paragraph.location, effectiveRange: nil) as? NSParagraphStyle
+            // The outer one, where a table is in another's cell.
+            guard let cell = style?.textBlocks.lazy.compactMap({ $0 as? NSTextTableBlock }).first else {
+                endTable()
+                result += source.substring(with: paragraph)
+                continue
+            }
+            if table !== cell.table { endTable() }
+            table = cell.table
+            let words = source.substring(with: paragraph).components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
+            let before = rows[cell.startingRow]?[cell.startingColumn] ?? ""
+            rows[cell.startingRow, default: [:]][cell.startingColumn] = [before, words].filter { !$0.isEmpty }.joined(separator: " ")
+        }
+        endTable()
+        return result
     }
 
     /// Without the character that holds a picture's place, and with a line
