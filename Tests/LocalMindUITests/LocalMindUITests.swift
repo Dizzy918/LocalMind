@@ -899,6 +899,34 @@ final class LocalMindUITests: XCTestCase {
         wait(for: [expectation(for: isSorted, evaluatedWith: nil)], timeout: 10)
     }
 
+    /// An email is written from a few words, then shortened.
+    @MainActor
+    func testAnEmailIsWritten() throws {
+        let app = launchApp(settings: ["-preferredBackend", "OpenAI Compatible", "-openAIServerURL", "http://localhost:1234"])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        app.typeKey("k", modifierFlags: [.command, .option])
+        let window = app.windows["Write"].firstMatch
+        let points = window.textViews["What you want to say"].firstMatch
+        XCTAssertTrue(points.waitForExistence(timeout: 10))
+        points.click()
+        points.typeText("Can't come Friday, next week instead?")
+        app.typeKey(.return, modifierFlags: .command)
+        let draft = window.textViews["Draft"].firstMatch
+        XCTAssertTrue(draft.waitForExistence(timeout: 20))
+        func reads(_ words: String) -> XCTestExpectation {
+            expectation(for: NSPredicate { _, _ in (draft.value as? String) == words }, evaluatedWith: nil)
+        }
+        wait(for: [reads("Dear Ana,\n\nI'm sorry, but I can't come on Friday. Could we meet next week instead?\n\nBest regards")], timeout: 20)
+        XCTAssertEqual(window.textFields["Subject"].firstMatch.value as? String, "Our meeting on Friday")
+        window.buttons["Shorter"].firstMatch.click()
+        wait(for: [reads("Ana, I can't make Friday. Next week?")], timeout: 20)
+        XCTAssertTrue(window.staticTexts["2 of 2"].exists)
+        window.buttons["The version before"].firstMatch.click()
+        XCTAssertTrue((draft.value as? String)?.hasPrefix("Dear Ana") == true)
+    }
+
     /// The model plays the other side, and says how it went when asked.
     @MainActor
     func testAnInterviewIsPractised() throws {

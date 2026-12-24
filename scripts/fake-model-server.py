@@ -304,6 +304,10 @@ class Handler(BaseHTTPRequestHandler):
             reply = "Someone in town is lighting a lamp of their own."
         if "Sum up this part in three to five sentences" in str(last.get("content")):
             reply = "Tomas counts one lamp too many."
+        if "<notes>" in str(last.get("content")) and "Friday" in str(last.get("content")):
+            reply = "Subject: Our meeting on Friday\n\nDear Ana,\n\nI'm sorry, but I can't come on Friday. Could we meet next week instead?\n\nBest regards"
+        if "Make the text about half as long" in str(last.get("content")) and "Our meeting on Friday" in str(last.get("content")):
+            reply = "Subject: Our meeting on Friday\n\nAna, I can't make Friday. Next week?"
         if "I'm picking it up again" in str(last.get("content")):
             reply = "Tomas climbed the hill and met Wren, who mends a net for falling stars."
         if "What do they come to?" in str(last.get("content")):

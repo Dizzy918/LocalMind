@@ -789,6 +789,8 @@ struct LocalMindApp: App {
                         FrontWindow.send(.practice)
                     }
 
+                    LetterButton()
+
                     TranslateButton()
 
                     ProofreadButton()
@@ -947,6 +949,15 @@ struct LocalMindApp: App {
                 .tint(AppTheme.Colors.controlTint)
         }
         .defaultSize(width: 920, height: 560)
+        .commandsRemoved()
+
+        Window("Write", id: LetterView.windowID) {
+            LetterView(aiManager: sharedAIManager)
+                .frame(minWidth: 820, minHeight: 440)
+                .preferredColorScheme(appearance.colorScheme)
+                .tint(AppTheme.Colors.controlTint)
+        }
+        .defaultSize(width: 960, height: 600)
         .commandsRemoved()
 
         Window("Proofread", id: ProofreadView.windowID) {
