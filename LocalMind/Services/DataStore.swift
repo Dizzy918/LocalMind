@@ -42,6 +42,7 @@ final class DataStore {
     private(set) var pipelines: [AgentPipeline] = []
     private(set) var studyDecks: [StudyDeck] = []
     private(set) var presentations: [Presentation] = []
+    private(set) var podcasts: [Podcast] = []
     /// New chats typed in and never sent, the latest last; see `noteUnsent`.
     private(set) var unsentChats: [Conversation] = []
     /// The chats each window has open: on screen, or in a tab.
@@ -164,6 +165,7 @@ final class DataStore {
                 self?.deleteProjects(ownedBy: id)
                 self?.deleteDecks(ownedBy: id)
                 self?.deletePresentations(ownedBy: id)
+                self?.deletePodcasts(ownedBy: id)
                 self?.deleteUnsentChats(ownedBy: id)
             }
         }
@@ -185,7 +187,7 @@ final class DataStore {
     // MARK: - Directory Management
 
     private func ensureDirectories() {
-        let dirs = ["conversations", "focus_sessions", "custom_tools", "agents", "prompt_snippets", "projects", "pipelines", "study_decks", "presentations"]
+        let dirs = ["conversations", "focus_sessions", "custom_tools", "agents", "prompt_snippets", "projects", "pipelines", "study_decks", "presentations", "podcasts"]
         for dir in dirs {
             let path = baseDirectory.appendingPathComponent(dir, isDirectory: true)
             try? fileManager.createDirectory(at: path, withIntermediateDirectories: true)
@@ -1094,6 +1096,8 @@ final class DataStore {
         studyDecks.sort { $0.createdAt > $1.createdAt }
         presentations = loadItems(from: "presentations")
         presentations.sort { $0.createdAt > $1.createdAt }
+        podcasts = loadItems(from: "podcasts")
+        podcasts.sort { $0.createdAt > $1.createdAt }
         unsentChats = savedUnsentChats()
         forgetOrphanedDrafts()
     }
@@ -1416,6 +1420,35 @@ final class DataStore {
 
     private func presentationURL(for id: UUID) -> URL {
         baseDirectory.appendingPathComponent("presentations").appendingPathComponent("\(id.uuidString).json")
+    }
+
+    // MARK: - Podcasts
+
+    var podcastsForActiveProfile: [Podcast] {
+        let profile = activeProfileID()
+        return podcasts.filter { $0.profileID == profile }
+    }
+
+    func addPodcast(_ podcast: Podcast) {
+        var podcast = podcast
+        podcast.profileID = activeProfileID()
+        podcasts.insert(podcast, at: 0)
+        if let data = try? JSONEncoder().encode(podcast) { writeOrLog(data, to: podcastURL(for: podcast.id)) }
+    }
+
+    /// Its sound goes with it.
+    func deletePodcast(_ podcast: Podcast) {
+        podcasts.removeAll { $0.id == podcast.id }
+        try? fileManager.removeItem(at: podcastURL(for: podcast.id))
+        PodcastSound.remove(podcast.id)
+    }
+
+    func deletePodcasts(ownedBy profileID: UUID) {
+        for podcast in podcasts where podcast.profileID == profileID { deletePodcast(podcast) }
+    }
+
+    private func podcastURL(for id: UUID) -> URL {
+        baseDirectory.appendingPathComponent("podcasts").appendingPathComponent("\(id.uuidString).json")
     }
 
     // MARK: - Study decks

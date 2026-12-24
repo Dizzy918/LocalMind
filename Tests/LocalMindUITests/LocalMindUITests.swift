@@ -718,6 +718,23 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertTrue(show.exists, "and leave the presentation open")
     }
 
+    /// A podcast written, spoken by the Mac's voices and played.
+    @MainActor
+    func testAPodcastIsMadeAndPlayed() throws {
+        let app = launchApp(settings: ["-preferredBackend", "OpenAI Compatible", "-openAIServerURL", "http://localhost:1234"])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        app.typeKey("a", modifierFlags: [.command, .option])
+        let window = app.windows["Podcasts"].firstMatch
+        let topic = window.textFields.firstMatch
+        XCTAssertTrue(topic.waitForExistence(timeout: 10))
+        topic.click()
+        topic.typeText("bees\n")
+        XCTAssertTrue(window.buttons["Play"].firstMatch.waitForExistence(timeout: 90), "it should be ready to play once it's spoken")
+        XCTAssertTrue(window.buttons["Coffee too? Then I'm listening."].firstMatch.exists, "with what's said beside it")
+    }
+
     /// A text typed in the Translate window is translated by itself.
     @MainActor
     func testATextIsTranslated() throws {

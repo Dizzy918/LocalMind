@@ -373,6 +373,10 @@ struct MessageBubble: View {
 
         if !isStreaming, !message.isFailureNotice {
             TranslateTextButton { ConversationExport.visibleText(of: message) }
+            MakePodcastButton {
+                let text = ConversationExport.visibleText(of: message)
+                return (ConversationExport.title(ofAnswer: text), text)
+            }
         }
 
         if let onRegenerate, !message.isFailureNotice {

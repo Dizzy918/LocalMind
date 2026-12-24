@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Podcasts (⌥⌘A, or Make a Podcast in an answer’s More menu or a document’s): two voices talk through a subject, an answer or a document. The words light up as they’re said, a click on a line goes there, the media keys work, and the sound can be saved. It’s written by your model and spoken by the Mac’s voices
 - A chat with three questions or more has a list of them in its header, to go back to any.
 - Compare Documents (File menu): two versions of a document, with each sentence that was added, removed or reworded marked in the text, even when lines and pages fall differently. Explain the Changes asks the model what they come to.
 - Translate: File → Translate… (⌥⌘L) opens a window with a text on one side and its translation on the other. Short texts are translated as you pause, files and long texts part by part to the end, and the language is recognized by itself. Also in an answer’s More menu and a document’s.

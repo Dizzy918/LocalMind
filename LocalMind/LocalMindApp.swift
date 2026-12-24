@@ -769,6 +769,8 @@ struct LocalMindApp: App {
 
                     TranslateButton()
 
+                    PodcastsButton()
+
                     CompareDocumentsButton()
                 }
 
@@ -913,6 +915,16 @@ struct LocalMindApp: App {
                 .tint(AppTheme.Colors.controlTint)
         }
         .defaultSize(width: 920, height: 560)
+        .commandsRemoved()
+
+        // Its own window, to listen to while chatting.
+        Window("Podcasts", id: PodcastsView.windowID) {
+            PodcastsView(dataStore: sharedDataStore, aiManager: sharedAIManager)
+                .frame(minWidth: 440, minHeight: 460)
+                .preferredColorScheme(appearance.colorScheme)
+                .tint(AppTheme.Colors.controlTint)
+        }
+        .defaultSize(width: 520, height: 640)
         .commandsRemoved()
 
         // Its own window, so a session can run beside the chats. The session
