@@ -30,6 +30,8 @@ struct ChatView: View {
 
     /// Streaming state lives in the generation service (keyed by conversation
     /// ID) so an in-flight answer survives switching conversations.
+    @AppStorage(FollowUpQuestions.settingKey) private var suggestsFollowUps = true
+
     private var isStreaming: Bool {
         generationService.isStreaming(conversation.id)
     }
@@ -1101,6 +1103,7 @@ struct ChatView: View {
 
     private var messagesArea: some View {
         messagesList
+            .background { FollowUpThinker(conversation: conversation, aiManager: aiManager, isStreaming: isStreaming) }
             .background {
                 if !showingVoiceMode {
                     AutoReader(generationService: generationService, conversationID: conversation.id,
@@ -1167,8 +1170,9 @@ struct ChatView: View {
                         .id(StreamingAnswerView.scrollID)
                     } else if isUnanswered {
                         AnswerNowRow(action: answerLastQuestion)
-                    } else {
-                        FollowUpRow(conversation: conversation, aiManager: aiManager, ask: askFollowUp)
+                    } else if suggestsFollowUps, let answer = conversation.messages.last,
+                              let questions = FollowUps.shared.known[answer.id], !questions.isEmpty {
+                        FollowUpRow(questions: questions, ask: askFollowUp)
                     }
                 }
                 .environment(\.toggleBookmark, toggleBookmark)
