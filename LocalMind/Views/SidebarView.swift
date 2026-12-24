@@ -275,9 +275,7 @@ struct SidebarView: View {
             Button("Delete", role: .destructive) {
                 dataStore.deleteConversation(conversation, undoable: true)
                 registerUndo(ofDeleting: conversation.id)
-                if selectedConversationID == conversation.id {
-                    selectedConversationID = nil
-                }
+                leaveDeleted([conversation])
             }
         } message: { _ in
             Text("The chat and everything LocalMind remembers from it are removed. Edit → Undo brings it back.")
@@ -422,10 +420,17 @@ struct SidebarView: View {
     private func deleteArchivedPendingDeletion() {
         let doomed = archivedPendingDeletion
         archivedPendingDeletion = []
-        if let selected = selectedConversationID, doomed.contains(where: { $0.id == selected }) {
-            selectedConversationID = nil
-        }
         dataStore.deleteConversations(doomed)
+        leaveDeleted(doomed)
+    }
+
+    /// A new chat takes the place of the open one when it's deleted. With
+    /// tabs, the next tab does as its own goes: from here, a new empty one
+    /// was opened instead.
+    private func leaveDeleted(_ deleted: [Conversation]) {
+        guard layout != .tabbed, let open = selectedConversationID,
+              deleted.contains(where: { $0.id == open }) else { return }
+        selectedConversationID = nil
     }
 
     // MARK: - App Header
@@ -1087,9 +1092,7 @@ struct SidebarView: View {
         guard let first = doomed.first else { return }
         dataStore.deleteConversations(doomed, undoable: true)
         registerUndo(ofDeleting: first.id)
-        if let open = selectedConversationID, doomed.contains(where: { $0.id == open }) {
-            selectedConversationID = nil
-        }
+        leaveDeleted(doomed)
     }
 
     @ViewBuilder
