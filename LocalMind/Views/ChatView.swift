@@ -729,6 +729,8 @@ struct ChatView: View {
         }
         .padding(.horizontal, AppTheme.Spacing.xl)
         .padding(.vertical, AppTheme.Spacing.sm)
+        // It's in the title bar's place, so it moves the window.
+        .background { WindowDragArea() }
         .sheet(isPresented: $showingSystemPromptEditor) {
             SystemPromptEditor(
                 initial: conversation.systemPromptOverride ?? "",
@@ -1257,16 +1259,7 @@ struct ChatView: View {
         } else if let tool {
             ToolWelcome(tool: tool)
         } else {
-            VStack(spacing: AppTheme.Spacing.lg) {
-                Image(systemName: "brain.head.profile")
-                    .accessibilityHidden(true)
-                    .font(.system(size: 44, weight: .light))
-                    .foregroundStyle(AppTheme.Colors.accentGradient)
-
-                Text("What can I help you with?")
-                    .font(.system(size: 24, weight: .semibold))
-                    .foregroundStyle(AppTheme.Colors.textPrimary)
-            }
+            HomeHeading()
         }
     }
 
@@ -1302,6 +1295,8 @@ struct ChatView: View {
                     }
                 }
 
+                if tool == nil { suggestions }
+
                 UnsentChatRow(dataStore: dataStore, current: conversation.id)
 
                 if conversation.isTemporary {
@@ -1313,9 +1308,10 @@ struct ChatView: View {
 
             Spacer()
 
-            // Suggestion chips at the bottom
-            VStack(spacing: AppTheme.Spacing.md) {
-                if tool == nil { suggestions }
+            VStack(spacing: AppTheme.Spacing.lg) {
+                if tool == nil, project == nil {
+                    RecentChatCards(dataStore: dataStore, current: conversation.id)
+                }
 
                 Text("Drop files, a folder, an image or a web link here, or paste them with ⌘V")
                     .font(AppTheme.Typography.captionSecondary)
@@ -1328,14 +1324,14 @@ struct ChatView: View {
 
     /// Not for a tool: "Help me write an email" is no use to a translator.
     private var suggestions: some View {
-        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: AppTheme.Spacing.sm) {
-            SuggestionChip(icon: "pencil.and.outline", text: "Help me write an email", color: .blue) {
+        HStack(spacing: AppTheme.Spacing.sm) {
+            SuggestionChip(icon: "pencil.and.outline", text: "Write an email") {
                 startSuggestion("Help me write a professional email about ")
             }
-            SuggestionChip(icon: "lightbulb", text: "Brainstorm ideas", color: .orange) {
+            SuggestionChip(icon: "lightbulb", text: "Brainstorm ideas") {
                 startSuggestion("Help me brainstorm ideas for ")
             }
-            SuggestionChip(icon: "doc.text.magnifyingglass", text: "Summarize a document", color: .purple) {
+            SuggestionChip(icon: "doc.text.magnifyingglass", text: "Summarize a document") {
                 // The document is what's missing: ask for it first.
                 if pickFile() {
                     startSuggestion("Summarize this.")
@@ -1343,11 +1339,10 @@ struct ChatView: View {
                     startSuggestion("Can you summarize this for me: ")
                 }
             }
-            SuggestionChip(icon: "chevron.left.forwardslash.chevron.right", text: "Help me code", color: .green) {
+            SuggestionChip(icon: "chevron.left.forwardslash.chevron.right", text: "Help me code") {
                 startSuggestion("Help me write code that ")
             }
         }
-        .frame(maxWidth: 600)
     }
 
     private var tool: CustomTool? { dataStore.customTools.first { $0.id == conversation.customToolID } }
@@ -1580,8 +1575,6 @@ struct ChatView: View {
 
                     if canSendNext { SendNextButton(action: sendMessage) }
 
-                    // Send button — icon must contrast with accentPrimary which
-                    // is white in dark mode and black in light mode.
                     Button {
                         if isStreaming { stopStreaming() } else { sendMessage() }
                     } label: {
@@ -1592,7 +1585,7 @@ struct ChatView: View {
                                 .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(
                                     canSend || isStreaming
-                                        ? AppTheme.Colors.backgroundPrimary
+                                        ? AppTheme.Colors.onAccent
                                         : AppTheme.Colors.textTertiary
                                 )
                         }

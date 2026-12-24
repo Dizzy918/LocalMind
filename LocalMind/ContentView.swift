@@ -366,7 +366,7 @@ struct ContentView: View {
         // invalidation — it renders one interaction behind, so closing a tab
         // appears to do nothing until the next click. The pane crossfade is
         // scoped to detailView instead.
-        .background(WindowChrome(mergesTitleBar: layout == .tabbed, onWindow: registerWindow))
+        .background(WindowChrome(mergesTitleBar: true, onWindow: registerWindow))
         .onAppear {
             // Clamp any previously-persisted width to the current cap, so a
             // value saved before the cap existed can't reopen the sidebar wide.
@@ -594,9 +594,13 @@ struct ContentView: View {
 
             resizer
 
+            // Up to the window's top edge. The title bar over it was a strip
+            // of its own that said the chat's name a second time.
             detailView
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .ignoresSafeArea(.container, edges: .top)
         }
+        .background(AppTheme.Colors.sidebarBackground)
     }
 
     private var tabbedLayout: some View {
@@ -652,6 +656,7 @@ struct ContentView: View {
             }
             .animation(AppTheme.Animations.drawer, value: isTabbedSidebarVisible)
         }
+        .background(AppTheme.Colors.backgroundSecondary)
     }
 
     private func sidebar(isCompact: Binding<Bool>) -> some View {

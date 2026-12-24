@@ -15,7 +15,7 @@ import AppKit
 ///
 /// `lightContrast` and `darkContrast` take over when Increase Contrast is on
 /// in System Settings, which used to change nothing here.
-private func adaptiveColor(light: NSColor, dark: NSColor, lightContrast: NSColor? = nil, darkContrast: NSColor? = nil) -> Color {
+func adaptiveColor(light: NSColor, dark: NSColor, lightContrast: NSColor? = nil, darkContrast: NSColor? = nil) -> Color {
     Color(nsColor: NSColor(name: nil) { appearance in
         let match = appearance.bestMatch(from: [.aqua, .darkAqua, .vibrantDark, .vibrantLight])
         let increased = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
@@ -33,21 +33,25 @@ enum AppTheme {
     
     enum Colors {
         // Backgrounds
-        static let backgroundPrimary = adaptiveColor(light: .white, dark: .black)
-        static let backgroundSecondary = adaptiveColor(light: NSColor(white: 0.95, alpha: 1.0), dark: NSColor(white: 0.05, alpha: 1.0))
-        static let backgroundTertiary = adaptiveColor(light: NSColor(white: 0.92, alpha: 1.0), dark: NSColor(white: 0.08, alpha: 1.0))
-        static let sidebarBackground = adaptiveColor(light: NSColor(white: 0.97, alpha: 1.0), dark: .black)
+        private static var palette: ThemeChoice.Palette { ThemeChoice.shared.palette }
+        static var backgroundPrimary: Color { palette.primary }
+        static var backgroundSecondary: Color { palette.secondary }
+        static var backgroundTertiary: Color { palette.tertiary }
+        static var sidebarBackground: Color { palette.sidebar }
 
         // Accents
-        static let accentPrimary = adaptiveColor(light: .black, dark: .white)
+        static var accentPrimary: Color { palette.accent }
+        /// The tint of macOS's own switches, buttons and progress bars.
+        static var controlTint: Color { palette.control }
         /// What is written on the accent colours above and below. It was
         /// white in both themes, so in dark mode "Start Focus" and the
         /// profile letter were white on white.
         static let onAccent = adaptiveColor(light: .white, dark: .black)
         static let accentSecondary = adaptiveColor(light: NSColor(white: 0.3, alpha: 1.0), dark: NSColor(white: 0.7, alpha: 1.0))
-        static let accentGreen = adaptiveColor(light: NSColor(white: 0.15, alpha: 1.0), dark: NSColor(white: 0.85, alpha: 1.0))
-        static let accentOrange = adaptiveColor(light: NSColor(white: 0.4, alpha: 1.0), dark: NSColor(white: 0.6, alpha: 1.0))
-        static let accentRed = adaptiveColor(light: NSColor(white: 0.41, alpha: 1.0), dark: NSColor(white: 0.58, alpha: 1.0))
+        // Done, take care, delete. They were three greys.
+        static var accentGreen: Color { statusOnline }
+        static var accentOrange: Color { statusWarning }
+        static var accentRed: Color { statusOffline }
 
         // Text. Each reads at 4.5:1 or better on every background above
         // (ThemeContrastTests); timestamps, captions and hints were as low
@@ -83,11 +87,9 @@ enum AppTheme {
         static let hoverSubtle = adaptiveColor(light: NSColor(white: 0.0, alpha: 0.03), dark: NSColor(white: 1.0, alpha: 0.03))
 
         // Gradients
-        static let accentGradient = LinearGradient(
-            colors: [accentPrimary, adaptiveColor(light: NSColor(white: 0.35, alpha: 1.0), dark: NSColor(white: 0.65, alpha: 1.0))],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
+        static var accentGradient: LinearGradient {
+            LinearGradient(colors: [palette.accent, palette.gradientEnd], startPoint: .topLeading, endPoint: .bottomTrailing)
+        }
 
         static let subtleGradient = LinearGradient(
             colors: [
@@ -168,7 +170,7 @@ enum AppTheme {
         static let small = ShadowStyle(color: .black.opacity(0.15), radius: 4, x: 0, y: 2)
         static let medium = ShadowStyle(color: .black.opacity(0.2), radius: 8, x: 0, y: 4)
         static let large = ShadowStyle(color: .black.opacity(0.3), radius: 16, x: 0, y: 8)
-        static let glow = ShadowStyle(color: Colors.accentPrimary.opacity(0.3), radius: 12, x: 0, y: 0)
+        static var glow: ShadowStyle { ShadowStyle(color: Colors.accentPrimary.opacity(0.3), radius: 12, x: 0, y: 0) }
     }
     
     // MARK: - Animation

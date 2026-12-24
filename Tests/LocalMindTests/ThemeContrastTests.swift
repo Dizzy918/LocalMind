@@ -30,10 +30,27 @@ final class ThemeContrastTests: XCTestCase {
         return red + green + blue
     }
 
+    /// With every colour that can be picked, on grey and on black.
+    private func withEveryTheme(_ check: (String) throws -> Void) rethrows {
+        let theme = ThemeChoice.shared
+        let (accent, isBlack) = (theme.accent, theme.isBlack)
+        defer { (theme.accent, theme.isBlack) = (accent, isBlack) }
+        for choice in AccentChoice.allCases {
+            for black in [false, true] {
+                (theme.accent, theme.isBlack) = (choice, black)
+                try check("\(choice.rawValue), \(black ? "black" : "grey")")
+            }
+        }
+    }
+
     func testTextIsReadableOnEveryBackground() throws {
+        try withEveryTheme(checkTexts)
+    }
+
+    private func checkTexts(theme: String) throws {
         typealias Colors = AppTheme.Colors
         let texts: [(String, Color)] = [
-            ("primary", Colors.textPrimary), ("secondary", Colors.textSecondary), ("tertiary", Colors.textTertiary),
+            ("primary", Colors.textPrimary), ("accent", Colors.accentPrimary), ("secondary", Colors.textSecondary), ("tertiary", Colors.textTertiary),
             ("red", Colors.accentRed), ("orange", Colors.accentOrange), ("green", Colors.accentGreen),
             ("online", Colors.statusOnline), ("offline", Colors.statusOffline), ("warning", Colors.statusWarning)
         ]
@@ -52,7 +69,7 @@ final class ThemeContrastTests: XCTestCase {
                     let first = try luminance(text, in: appearance)
                     let second = try luminance(background, in: appearance)
                     let ratio = (max(first, second) + 0.05) / (min(first, second) + 0.05)
-                    XCTAssertGreaterThanOrEqual(ratio, 4.5, "\(textName) text on \(backgroundName) in \(name.rawValue)")
+                    XCTAssertGreaterThanOrEqual(ratio, 4.5, "\(textName) text on \(backgroundName) in \(name.rawValue), \(theme)")
                 }
             }
         }
@@ -61,6 +78,10 @@ final class ThemeContrastTests: XCTestCase {
     /// The selected Settings tab, switches and links take the asset
     /// catalog's accent, which was white in the light theme too.
     func testTheAccentShowsInBothThemesAndCanBeWrittenOn() throws {
+        try withEveryTheme(checkAccents)
+    }
+
+    private func checkAccents(theme: String) throws {
         typealias Colors = AppTheme.Colors
         let pairs: [(String, Color, Color)] = [
             ("system accent on the window", Color("AccentColor"), Colors.backgroundPrimary),
@@ -73,7 +94,7 @@ final class ThemeContrastTests: XCTestCase {
                 let first = try luminance(front, in: appearance)
                 let second = try luminance(back, in: appearance)
                 let ratio = (max(first, second) + 0.05) / (min(first, second) + 0.05)
-                XCTAssertGreaterThanOrEqual(ratio, 4.5, "\(what) in \(name.rawValue)")
+                XCTAssertGreaterThanOrEqual(ratio, 4.5, "\(what) in \(name.rawValue), \(theme)")
             }
         }
     }

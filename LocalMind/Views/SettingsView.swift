@@ -179,6 +179,11 @@ struct SettingsView: View {
                 }
                 .pickerStyle(.segmented)
 
+                AccentPicker()
+
+                Toggle("Black background in dark mode", isOn: Bindable(ThemeChoice.shared).isBlack)
+                    .help("Black instead of dark grey, for an OLED screen or a dark room.")
+
                 Picker("Text size", selection: $messageTextSize) {
                     ForEach(MessageTextSize.steps, id: \.self) { size in
                         Text(size == MessageTextSize.standard ? "\(Int(size)) pt (standard)" : "\(Int(size)) pt")

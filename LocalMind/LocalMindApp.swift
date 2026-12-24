@@ -531,6 +531,7 @@ struct LocalMindApp: App {
                 .frame(minWidth: AppTheme.Dimensions.minWindowWidth, minHeight: AppTheme.Dimensions.minWindowHeight)
                 .background(AppTheme.Colors.backgroundPrimary)
                 .preferredColorScheme(appearance.colorScheme)
+                .tint(AppTheme.Colors.controlTint)
                 .environment(\.messageTextSize, MessageTextSize.clamped(messageTextSize))
                 // A link goes to the window that's open, not to a new one
                 // beside it.
@@ -850,6 +851,7 @@ struct LocalMindApp: App {
             FocusTimerView(aiManager: sharedAIManager, dataStore: sharedDataStore)
                 .frame(minWidth: 420, minHeight: 560)
                 .preferredColorScheme(appearance.colorScheme)
+                .tint(AppTheme.Colors.controlTint)
         }
         .defaultSize(width: 460, height: 640)
         // The Window menu listed it twice: once by itself, and once from
@@ -865,12 +867,14 @@ struct LocalMindApp: App {
                 scheduleService: sharedScheduleService
             )
                 .preferredColorScheme(appearance.colorScheme)
+                .tint(AppTheme.Colors.controlTint)
         }
         
         // Use the label initializer so we can attach a tooltip (.help) to the icon
         MenuBarExtra {
             QuickActionPanel(aiManager: sharedAIManager, dataStore: sharedDataStore, generationService: sharedGenerationService, profileStore: sharedProfileStore)
                 .preferredColorScheme(appearance.colorScheme)
+                .tint(AppTheme.Colors.controlTint)
                 .environment(\.messageTextSize, MessageTextSize.clamped(messageTextSize))
         } label: {
             MenuBarIcon()

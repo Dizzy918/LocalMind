@@ -8,6 +8,9 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Colour: pick one of eight accent colours in Settings → General. Buttons, links, selections and your own messages take it.
+- A new home screen: a greeting by name, quick starts under the message box, and your last three chats to go on with.
+- Dark mode is a soft dark grey now, easier on the eyes than black. "Black background in dark mode" in Settings brings black back.
 - A workspace exported from Notion can be added as the .zip it comes in:
   the pages have their names without the long IDs, and a database that is
   in it twice is counted once.
@@ -240,6 +243,10 @@ Notable changes to LocalMind. Dates are release dates.
 - **Context window** and **response length** settings under Settings → Chat → Generation Parameters
 - Reasoning from OpenAI-compatible servers (`reasoning_content` / `reasoning`, as sent by LM Studio, llama.cpp and vLLM) and from Ollama's `thinking` field is shown in the Thinking disclosure, like inline `<think>` blocks
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
+
+### Changed
+- The chat reaches up to the top edge of the window. The title bar above it said the chat's name a second time.
+- Done, warning and delete are green, orange and red again instead of three greys.
 
 ### Fixed
 - Bank exports whose lines about the account are as wide as the table

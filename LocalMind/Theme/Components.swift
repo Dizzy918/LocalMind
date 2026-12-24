@@ -1543,41 +1543,32 @@ struct ConversationRow: View {
 struct SuggestionChip: View {
     let icon: String
     let text: String
-    let color: Color
     let action: () -> Void
 
     @State private var isHovered = false
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: AppTheme.Spacing.sm) {
+            HStack(spacing: AppTheme.Spacing.xs) {
                 Image(systemName: icon)
-                    .font(.system(size: 14))
-                    .foregroundStyle(color)
-                    .frame(width: 28, height: 28)
-                    .background(color.opacity(0.12))
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .font(.system(size: 12))
+                    .foregroundStyle(AppTheme.Colors.accentPrimary)
+                    .accessibilityHidden(true)
 
                 Text(text)
-                    .font(AppTheme.Typography.callout)
-                    .foregroundStyle(AppTheme.Colors.textSecondary)
+                    .font(AppTheme.Typography.caption)
+                    .foregroundStyle(isHovered ? AppTheme.Colors.textPrimary : AppTheme.Colors.textSecondary)
                     .lineLimit(1)
-
-                Spacer()
-
-                Image(systemName: "arrow.right")
-                    .font(.system(size: 10))
-                    .foregroundStyle(AppTheme.Colors.textTertiary)
+                    .fixedSize()
             }
-            .padding(AppTheme.Spacing.md)
+            .padding(.horizontal, AppTheme.Spacing.md)
+            .padding(.vertical, 7)
             .background {
-                RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadius)
-                    .fill(isHovered ? AppTheme.Colors.hover : AppTheme.Colors.backgroundTertiary.opacity(0.5))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadius)
-                            .stroke(AppTheme.Colors.border, lineWidth: 0.5)
-                    }
+                Capsule()
+                    .fill(isHovered ? AppTheme.Colors.hover : AppTheme.Colors.backgroundSecondary)
+                    .overlay { Capsule().stroke(AppTheme.Colors.border, lineWidth: 1) }
             }
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .onHover { h in
