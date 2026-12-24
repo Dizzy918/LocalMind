@@ -139,6 +139,21 @@ final class DocumentFormatTests: XCTestCase {
             "── Takeout/Mail/All mail.mbox ──\n── Email 1 ──\nFrom: Ana\nSubject: Lunch\n\nAt noon."
         )
 
+        // Notion's: a zip in a zip, with IDs in the names, and a database
+        // both as shown and whole.
+        let id = "0f3c5b1e9a7d4c2f8e6b1a2c3d4e5f60"
+        let part = workDir.appendingPathComponent("ExportBlock-Part-1.zip")
+        try zip([
+            "Trips \(id).md": Data("# Trips\n\n[Rome](Trips%20\(id)/Rome%20\(id).md)".utf8), "Trips \(id)/Rome \(id).md": Data("Colosseum".utf8),
+            "Costs \(id).csv": Data("Item,Sum\nLamp,40".utf8), "Costs \(id)_all.csv": Data("Item,Sum\nLamp,40\nBed,90".utf8)
+        ], into: part)
+        let notion = workDir.appendingPathComponent("Notion.zip")
+        try zip(["ExportBlock-Part-1.zip": Data(contentsOf: part)], into: notion)
+        XCTAssertEqual(
+            DocumentImporter.extractText(from: notion),
+            "── Costs.csv ──\n## Table: Costs\nItem | Sum\nLamp | 40\nBed | 90\n\n── Trips.md ──\n# Trips\n\nRome\n\n── Trips/Rome.md ──\nColosseum"
+        )
+
         // A link to a file outside isn't followed.
         let outside = workDir.appendingPathComponent("secret.txt")
         try Data("Private".utf8).write(to: outside)

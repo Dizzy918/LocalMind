@@ -556,7 +556,7 @@ nonisolated enum DocumentImporter {
             // As a table, so long files repeat their header row in every
             // passage; the raw text if it has no rows.
             guard let raw = readText(at: url) else { return nil }
-            let name = url.deletingPathExtension().lastPathComponent
+            let name = NotionExport.shown(url.deletingPathExtension().lastPathComponent)
             return SpreadsheetText.delimited(raw, named: name, fileExtension: ext) ?? raw
 
         case "epub":
@@ -832,7 +832,8 @@ nonisolated enum DocumentImporter {
 
     /// The files in a zip archive that LocalMind reads, each under its path,
     /// as a dropped folder's are. Pictures are left out, as there, and so
-    /// are archives in the archive.
+    /// are archives in the archive, unless there's nothing else: Notion's
+    /// export is a zip in a zip.
     private static func archiveText(_ url: URL, progress: (@Sendable (Double) -> Void)?) -> String? {
         // Resolved, so that the paths of what's found start with it.
         let folder = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
@@ -853,19 +854,39 @@ nonisolated enum DocumentImporter {
                   let inside = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.isSymbolicLinkKey]) else { return false }
             return inside.contains { ($0 as? URL).map(isLink) == true }
         }
-        let found = collectSupportedFiles(from: [folder], takingMailboxes: true).filter { file in
-            !isLink(file) && !holdsLinks(file)
-                && file.resolvingSymlinksInPath().path.hasPrefix(folder.path + "/")
-                && UTType(filenameExtension: file.pathExtension)?.conforms(to: .image) != true
-                && !file.pathComponents.contains("__MACOSX")
+        func files(in place: URL) -> [(path: String, url: URL)] {
+            let wanted = collectSupportedFiles(from: [place], takingMailboxes: true).filter { file in
+                !isLink(file) && !holdsLinks(file)
+                    && file.resolvingSymlinksInPath().path.hasPrefix(folder.path + "/")
+                    && UTType(filenameExtension: file.pathExtension)?.conforms(to: .image) != true
+                    && !file.pathComponents.contains("__MACOSX")
+            }
+            return wanted.map { (path: ComposerAttachment.relativePath(of: $0, in: place), url: $0) }
         }
-        .map { (path: ComposerAttachment.relativePath(of: $0, in: folder), url: $0) }
-        .sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+        var readable = files(in: folder)
+        if readable.isEmpty {
+            let inner = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
+                .filter { $0.pathExtension.lowercased() == "zip" && !isLink($0) }
+            var room = 1 << 30
+            for archive in inner.sorted(by: { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }) {
+                guard let size = unzippedSize(of: archive), size < room else { continue }
+                room -= size
+                // Each into a new folder: a link from the first archive could
+                // send the second one's files anywhere.
+                let place = folder.appendingPathComponent(UUID().uuidString)
+                guard (try? FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)) != nil else { continue }
+                _ = unzip(archive, entries: [], into: place)
+                readable += files(in: place)
+            }
+        }
+        let found = NotionExport.leavingOutViews(readable) { $0.path }
+            .map { (path: NotionExport.shown($0.path), url: $0.url) }
+            .sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
         var parts: [String] = []
         for (index, file) in found.prefix(500).enumerated() {
             if Task.isCancelled { return nil }
             let text = extractText(from: file.url)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            if !text.isEmpty { parts.append("── \(file.path) ──\n\(text)") }
+            if !text.isEmpty { parts.append("── \(file.path) ──\n\(NotionExport.withoutPageLinks(text))") }
             progress?(Double(index + 1) / Double(min(found.count, 500)))
         }
         if parts.isEmpty { return nil }

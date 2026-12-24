@@ -8,6 +8,9 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- A workspace exported from Notion can be added as the .zip it comes in:
+  the pages have their names without the long IDs, and a database that is
+  in it twice is counted once.
 - Notebooks exported from Evernote (.enex) can be added: every passage says
   which note it's from, with days, tags, checklists and tasks, and the PDFs
   and other files attached to the notes are read too.
