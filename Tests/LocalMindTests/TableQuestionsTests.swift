@@ -42,6 +42,19 @@ final class TableQuestionsTests: XCTestCase {
         XCTAssertEqual(result("What did I spend in March 2025?"), [])
     }
 
+    func testMonthsInOtherLanguages() {
+        for question in [
+            "Колко похарчих в Lidl през март?", "Wie viel habe ich im März bei Lidl ausgegeben?", "¿Cuánto gasté en Lidl en marzo de 2026?",
+            "Combien ai-je dépensé chez Lidl en mars ?", "Сколько я потратил в Lidl в марте?", "Ile wydałem w Lidl w marcu?",
+            "Πόσα ξόδεψα στο Lidl τον Μάρτιο;", "Kolik jsem utratil v Lidl v březnu?", "Mennyit költöttem márciusban, Lidl?",
+        ] {
+            XCTAssertTrue(TableQuestions.asksForFigures(question), question)
+            let first = result(question).first ?? ""
+            XCTAssertTrue(first.contains("in March") && first.hasSuffix("Amount total 25.25, average 12.63"), "\(question): \(first)")
+        }
+        XCTAssertEqual(result("What did the Mars bar from Lidl cost?"), ["In bank, 3 rows mention “Lidl”: Amount total 45.75, average 15.25"])
+    }
+
     func testQuestionsThatNameNoRowsGetNothing() {
         XCTAssertEqual(result("What is this file about?"), [])
         XCTAssertEqual(result("What's the total amount?"), [])
