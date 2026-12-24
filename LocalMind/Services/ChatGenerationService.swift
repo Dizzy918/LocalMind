@@ -1249,7 +1249,12 @@ final class ChatGenerationService {
             ).offered)
         }
         do {
-            guard try await readWhole(&conversation, service: service, model: effectiveModel, serverWindow: serverWindow) else { return }
+            guard try await readWhole(&conversation, service: service, model: effectiveModel, serverWindow: serverWindow) else {
+                // The question was deleted while its text was read. The chat
+                // went on answering, with nothing to end it.
+                if !Task.isCancelled { stop(conversationID: conversationID) }
+                return
+            }
         } catch {
             if !Task.isCancelled { appendFailure(Self.notice(for: error)) }
             return
