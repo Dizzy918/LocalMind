@@ -92,7 +92,7 @@ final class DocumentPageWindow: NSObject, NSWindowDelegate {
 
     /// The letters' own places, put together line by line. A `PDFSelection`
     /// marks the whole paragraph its words are in, which can be all of a page.
-    private static func lines(of range: NSRange, on page: PDFPage) -> [CGRect] {
+    nonisolated static func lines(of range: NSRange, on page: PDFPage) -> [CGRect] {
         guard let text = page.string as NSString?, NSMaxRange(range) <= text.length else { return [] }
         func isBreak(_ index: Int) -> Bool { [10, 13].contains(text.character(at: index)) }
         // PDFKit gives places to the letters without counting the line breaks

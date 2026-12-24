@@ -672,6 +672,34 @@ nonisolated enum DocumentImporter {
     /// page, or a scanning app's stamp on every page, and none of the scanned
     /// pages were read. OCR is capped so a 1000-page scan can't stall an
     /// import for an hour.
+    /// A bank statement that was drawn a column at a time comes out of PDFKit
+    /// as all its dates, then all its amounts. This puts its rows together by
+    /// where they are on the page, only where the balances or signs then
+    /// prove them right, so nothing else is ever reordered.
+    static func statementRows(on page: PDFPage) -> String? {
+        guard let text = page.string, StatementLines.mayBeIn(text), StatementLines.table(in: text) == nil else { return nil }
+        let source = text as NSString
+        var pieces: [(text: String, place: CGRect)] = []
+        source.enumerateSubstrings(in: NSRange(location: 0, length: source.length), options: .byLines) { line, range, _, _ in
+            guard let line = line?.trimmingCharacters(in: .whitespaces), !line.isEmpty,
+                  let place = DocumentPageWindow.lines(of: range, on: page).max(by: { $0.width < $1.width }) else { return }
+            pieces.append((line, place))
+        }
+        pieces.sort { $0.place.midY > $1.place.midY }
+        var rows: [[(text: String, place: CGRect)]] = []
+        for piece in pieces {
+            if let first = rows.last?.first, first.place.midY - piece.place.midY < first.place.height / 2 {
+                rows[rows.count - 1].append(piece)
+            } else {
+                rows.append([piece])
+            }
+        }
+        let together = rows.map { row in
+            row.sorted { $0.place.minX < $1.place.minX }.map(\.text).joined(separator: " ")
+        }.joined(separator: "\n")
+        return StatementLines.table(in: together) == nil ? nil : together
+    }
+
     static func pdfText(
         _ document: PDFDocument, maxOCRPages: Int = 200, keepingPages: Bool = false,
         progress: (@Sendable (Double) -> Void)? = nil
@@ -684,7 +712,7 @@ nonisolated enum DocumentImporter {
                 pages.append("")
                 continue
             }
-            var text = (page.string ?? "").replacingOccurrences(of: DocumentPages.mark, with: "\n")
+            var text = (statementRows(on: page) ?? page.string ?? "").replacingOccurrences(of: DocumentPages.mark, with: "\n")
             if ocrPages < maxOCRPages, looksScanned(pageText: text) {
                 ocrPages += 1
                 // Its pictures are let go of before the next page's.
