@@ -1497,6 +1497,8 @@ struct ChatView: View {
                             action: { pickFile() }
                         )
 
+                        WindowPictureButton { NSImage(data: $0).map(attachPicture) }
+
                         HoverIconButton(
                             systemName: "book",
                             size: 16,
