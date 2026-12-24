@@ -14,6 +14,8 @@ final class MindMapMaker {
     /// The thought more is being written under, and its map.
     private(set) var growing: (map: UUID, node: Int)?
     var failure: String?
+    /// Asks for the same once more.
+    private(set) var again: (() -> Void)?
     @ObservationIgnored private var task: Task<Void, Never>?
 
     var isBusy: Bool { making != nil || growing != nil }
@@ -22,8 +24,13 @@ final class MindMapMaker {
         var errorDescription: String? { "The model didn't write a mind map. Try again, or choose a larger model." }
     }
 
+    private struct NothingNew: LocalizedError {
+        var errorDescription: String? { "The model only wrote what's in the map already. Try again, or add a thought of your own." }
+    }
+
     func make(_ title: String, from text: String?, dataStore: DataStore, aiManager: AIServiceManager, then: @escaping (MindMap) -> Void) {
         guard !isBusy else { return }
+        again = { [weak self] in self?.make(title, from: text, dataStore: dataStore, aiManager: aiManager, then: then) }
         making = title
         draft = nil
         let source = text.map { StudyCards.sample(of: $0, limit: max(3_000, min(aiManager.contextWindow * 3 / 2, 40_000))) }
@@ -42,12 +49,15 @@ final class MindMapMaker {
     /// by then.
     func grow(_ node: Int, in map: MindMap, aiManager: AIServiceManager, then: @escaping ([MindMap.Node]) -> Void) {
         guard !isBusy, let prompt = MindMapWriting.deeper(node, in: map) else { return }
+        again = { [weak self] in self?.grow(node, in: map, aiManager: aiManager, then: then) }
         growing = (map.id, node)
         write(prompt, aiManager: aiManager) { _ in } then: { reply in
             var found = MindMapWriting.entries(in: reply)
             // Some write the entry itself over its points.
             if found.count == 1, !found[0].children.isEmpty { found = found[0].children }
             guard !found.isEmpty else { throw Unreadable() }
+            found = MindMapWriting.new(found, for: map)
+            guard !found.isEmpty else { throw NothingNew() }
             then(found)
         }
     }

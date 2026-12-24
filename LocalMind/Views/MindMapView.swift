@@ -66,7 +66,7 @@ struct MindMapsView: View {
                 Button("Draw", action: make)
                     .disabled(topic.trimmingCharacters(in: .whitespaces).isEmpty || maker.isBusy)
             }
-            if let failure = maker.failure { MindMapFailure(text: failure) }
+            if let failure = maker.failure { NotMadeRow(failure: failure, tryAgain: maker.again) }
             if maps.isEmpty {
                 ContentUnavailableView(
                     "See how it hangs together", systemImage: "point.3.connected.trianglepath.dotted",
@@ -110,16 +110,6 @@ struct MindMapsView: View {
         dataStore.saveConversation(chat)
         FrontWindow.show(chat.id)
         generationService.start(conversationID: chat.id)
-    }
-}
-
-private struct MindMapFailure: View {
-    let text: String
-
-    var body: some View {
-        Label(text, systemImage: "exclamationmark.triangle")
-            .font(AppTheme.Typography.caption)
-            .foregroundStyle(AppTheme.Colors.statusWarning)
     }
 }
 
@@ -251,7 +241,7 @@ private struct MindMapPage: View {
             }
             Divider().overlay(AppTheme.Colors.divider)
             VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
-                if let failure = maker.failure { MindMapFailure(text: failure) }
+                if let failure = maker.failure { NotMadeRow(failure: failure, tryAgain: maker.again) }
                 bar
             }
             .padding(.horizontal, AppTheme.Spacing.lg)

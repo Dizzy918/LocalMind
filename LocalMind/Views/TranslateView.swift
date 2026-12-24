@@ -74,11 +74,11 @@ struct TranslateView: View {
                 if desk.isTranslating {
                     Button("Stop") { desk.stop() }.keyboardShortcut(".", modifiers: .command)
                 } else {
-                    Button("Translate") { desk.translate(with: aiManager) }
+                    Button(desk.canGoOn ? "Continue" : "Translate") { desk.translate(with: aiManager, goingOn: desk.canGoOn) }
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.return, modifiers: .command)
                         .disabled(desk.isEmpty)
-                        .help("Translate the text (⌘↩)")
+                        .help(desk.canGoOn ? "Go on from where it stopped (⌘↩)" : "Translate the text (⌘↩)")
                 }
             }
             .frame(maxWidth: .infinity)
@@ -132,6 +132,9 @@ struct TranslateView: View {
                     } else {
                         ProgressView().controlSize(.small)
                     }
+                } else if desk.canGoOn, let rest = desk.rest {
+                    Text("Stopped after part \(rest.next) of \(rest.parts.count)").monospacedDigit()
+                    Button("Start Over") { desk.translate(with: aiManager) }.buttonStyle(.link)
                 }
                 Spacer()
                 Group {

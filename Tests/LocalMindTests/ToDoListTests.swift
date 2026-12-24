@@ -71,6 +71,10 @@ final class ToDoListTests: XCTestCase {
         XCTAssertEqual([hour.day, hour.hour, hour.minute], [15, 15, 30])
         XCTAssertNil(ToDoDates.due(in: "As agreed on January 15, 2020", now: now))
         XCTAssertNil(ToDoDates.due(in: "Buy paint", now: now))
+        let noon = try XCTUnwrap(ToDoDates.due(in: "Lunch on January 15, 2027 at 12:00 PM", now: now))
+        XCTAssertEqual(noon.hour, 12)
+        // The dots of a date aren't a time.
+        if let dotted = ToDoDates.due(in: "Send it by 12.01.2027", now: now) { XCTAssertNil(dotted.hour) }
     }
     #endif
 }

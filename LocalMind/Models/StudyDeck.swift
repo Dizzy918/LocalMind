@@ -60,6 +60,25 @@ nonisolated struct StudyDeck: Codable, Identifiable, Equatable, Sendable {
     var cards: [StudyCard]
     var profileID: UUID?
     var createdAt = Date()
+    /// What it was made from, for more cards later.
+    var source: String?
+
+    /// `found` without those that ask what a card here asks.
+    func new(_ found: [StudyCard]) -> [StudyCard] {
+        func key(_ card: StudyCard) -> String { card.front.lowercased().filter { $0.isLetter || $0.isNumber } }
+        let known = Set(cards.map(key))
+        return found.filter { !known.contains(key($0)) }
+    }
+
+    /// For Anki's File → Import, and any other program that takes columns.
+    var ankiText: String {
+        func field(_ text: String) -> String {
+            guard text.contains(where: { "\t\"".contains($0) || $0.isNewline }) else { return text }
+            return "\"" + text.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+        }
+        return "#separator:tab\n#html:false\n"
+            + cards.filter { !$0.isBlank }.map { "\(field($0.front))\t\(field($0.back))\n" }.joined()
+    }
 
     func due(at now: Date = Date()) -> [StudyCard] {
         cards.filter { $0.due <= now && !$0.isBlank }.sorted { $0.due < $1.due }

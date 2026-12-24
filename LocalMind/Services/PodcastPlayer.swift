@@ -11,10 +11,13 @@ final class PodcastMaker {
     private(set) var making: String?
     private(set) var lineCount = 0
     var failure: String?
+    /// Asks for the same once more.
+    private(set) var again: (() -> Void)?
     @ObservationIgnored private var task: Task<Void, Never>?
 
     func make(_ title: String, from text: String?, lines: Int, dataStore: DataStore, aiManager: AIServiceManager, then: @escaping (Podcast) -> Void) {
         guard making == nil else { return }
+        again = { [weak self] in self?.make(title, from: text, lines: lines, dataStore: dataStore, aiManager: aiManager, then: then) }
         guard let service = aiManager.currentService else {
             failure = ChatGenerationService.AutomationError.noBackend.localizedDescription
             return

@@ -72,21 +72,9 @@ struct PodcastsView: View {
                     .disabled(topic.trimmingCharacters(in: .whitespaces).isEmpty || maker.making != nil)
             }
             if let making = maker.making {
-                HStack(spacing: AppTheme.Spacing.sm) {
-                    ProgressView().controlSize(.small)
-                    Text(maker.lineCount == 0 ? "Writing about \u{201C}\(making)\u{201D}…" : "\(maker.lineCount) line\(maker.lineCount == 1 ? "" : "s") written…")
-                        .foregroundStyle(AppTheme.Colors.textSecondary)
-                        .lineLimit(1)
-                    Spacer()
-                    Button("Stop") { maker.stop() }.controlSize(.small)
-                }
-                .font(AppTheme.Typography.callout)
+                MakingRow(text: maker.lineCount == 0 ? "Writing about \u{201C}\(making)\u{201D}…" : "\(maker.lineCount) line\(maker.lineCount == 1 ? "" : "s") written…") { maker.stop() }
             }
-            if let failure = maker.failure {
-                Label(failure, systemImage: "exclamationmark.triangle")
-                    .font(AppTheme.Typography.caption)
-                    .foregroundStyle(AppTheme.Colors.statusWarning)
-            }
+            if let failure = maker.failure { NotMadeRow(failure: failure, tryAgain: maker.again) }
             if podcasts.isEmpty {
                 ContentUnavailableView(
                     "Something to listen to", systemImage: "headphones",
@@ -188,7 +176,11 @@ private struct PodcastPage: View {
             Divider().overlay(AppTheme.Colors.divider)
             Group {
                 if !isLoaded {
-                    Button("Listen to This One") { player.open(podcast) }
+                    Button("Listen to This One") {
+                        player.open(podcast)
+                        // At once, unless it has to be spoken first.
+                        player.play()
+                    }
                 } else if let recording = player.recording {
                     VStack(spacing: AppTheme.Spacing.sm) {
                         ProgressView(value: Double(recording), total: Double(max(podcast.lines.count, 1)))

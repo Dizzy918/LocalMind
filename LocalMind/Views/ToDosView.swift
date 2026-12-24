@@ -15,10 +15,20 @@ nonisolated enum ToDoDates {
               let date = match.date, let range = Range(match.range, in: text) else { return nil }
         let calendar = Calendar.current
         guard date >= calendar.startOfDay(for: now) else { return nil }
-        // Without a time the detector says noon.
-        let said = text[range].lowercased()
-        let hasTime = said.range(of: #"\d[:.h]\d\d|\d\s*(am|pm|a\.m|p\.m|uhr|ч)"#, options: .regularExpression) != nil
+        // Without a time the detector says noon, and "24.12.2026" has no
+        // time though it looks like one.
+        let time = calendar.dateComponents([.hour, .minute], from: date)
+        let noon = #"\b12\s*(am|pm|a\.m|p\.m|uhr|ч|h)|\b12[:.]00|noon"#
+        let any = #"\d[:.h]\d\d|\d\s*(am|pm|a\.m|p\.m|uhr|ч)"#
+        let hasTime = text[range].lowercased()
+            .range(of: time.hour == 12 && time.minute == 0 ? noon : any, options: .regularExpression) != nil
         return calendar.dateComponents(hasTime ? [.year, .month, .day, .hour, .minute] : [.year, .month, .day], from: date)
+    }
+
+    /// The day `days` from now.
+    static func day(in days: Int, now: Date = Date()) -> DateComponents {
+        let calendar = Calendar.current
+        return calendar.dateComponents([.year, .month, .day], from: calendar.date(byAdding: .day, value: days, to: now) ?? now)
     }
 }
 
@@ -215,6 +225,20 @@ private struct ToDoRow: View {
                 .font(AppTheme.Typography.captionSecondary)
                 .foregroundStyle(AppTheme.Colors.accentPrimary)
                 .help("Take the date off")
+            } else {
+                Menu {
+                    Button("Today") { toDo.due = ToDoDates.day(in: 0) }
+                    Button("Tomorrow") { toDo.due = ToDoDates.day(in: 1) }
+                    Button("In a Week") { toDo.due = ToDoDates.day(in: 7) }
+                } label: {
+                    Image(systemName: "calendar.badge.plus")
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .tint(AppTheme.Colors.textTertiary)
+                .help("When it's due")
+                .accessibilityLabel("Give it a date")
             }
         }
         .opacity(toDo.isWanted ? 1 : 0.5)

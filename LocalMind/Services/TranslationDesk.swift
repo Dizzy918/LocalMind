@@ -25,6 +25,12 @@ final class TranslationDesk {
 
     /// What `result` was made of.
     @ObservationIgnored private var translated: (source: String, target: String, tone: Translating.Tone)?
+    /// What's left of a long text that was stopped, or went wrong partway:
+    /// the parts of it and the first that isn't translated.
+    private(set) var rest: (parts: [String], next: Int)?
+    /// How far it is: the parts, the first that isn't done, and what the
+    /// ones before came to.
+    @ObservationIgnored private var progress: (parts: [String], next: Int, done: String)?
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var readingTask: Task<Void, Never>?
 
@@ -32,7 +38,7 @@ final class TranslationDesk {
     /// Longer than this, translating waits to be asked for.
     static let shortText = 1_500
 
-    private init() {
+    init() {
         let home = Translating.home(preferred: Locale.preferredLanguages)
         target = UserDefaults.standard.stringArray(forKey: Self.targetsKey)?.first ?? home
         tone = UserDefaults.standard.string(forKey: Self.toneKey).flatMap(Translating.Tone.init) ?? .asIs
@@ -59,8 +65,12 @@ final class TranslationDesk {
         UserDefaults.standard.set(Array(([code] + recent.filter { $0 != code }).prefix(4)), forKey: Self.targetsKey)
     }
 
+    /// Whether translating can go on from where it stopped.
+    var canGoOn: Bool { rest != nil && !isTranslating && !isStale }
+
     private func sourceChanged() {
         if isTranslating { stop() }
+        rest = nil
         failure = nil
         guard !isEmpty else {
             detected = nil
@@ -125,12 +135,27 @@ final class TranslationDesk {
     func stop() {
         task?.cancel()
         task = nil
+        if isTranslating { keepWhatsDone() }
         isTranslating = false
         place = nil
     }
 
-    func translate(with aiManager: AIServiceManager) {
+    /// The whole parts, to go on from. Stopped, a book started over from its
+    /// first page. Half a part looked finished, so it isn't left.
+    private func keepWhatsDone() {
+        defer { progress = nil }
+        guard let progress, progress.next > 0, progress.next < progress.parts.count else {
+            translated = nil
+            return
+        }
+        result = progress.done
+        rest = (progress.parts, progress.next)
+    }
+
+    /// `goingOn` after what's there, with what was corrected in it.
+    func translate(with aiManager: AIServiceManager, goingOn: Bool = false) {
         guard !isEmpty else { return }
+        let rest = goingOn && canGoOn ? rest : nil
         stop()
         failure = nil
         guard let service = aiManager.currentService else {
@@ -139,21 +164,30 @@ final class TranslationDesk {
         }
         let source = source, target = target, tone = tone
         remember(target)
+        self.rest = nil
+        progress = rest.map { ($0.parts, $0.next, result) }
         isTranslating = true
-        result = ""
+        if rest == nil { result = "" }
+        let before = result
         translated = (source, target, tone)
         task = Task {
             let window = aiManager.contextWindow
             var parameters = aiManager.parameters(temperature: 0.2)
             parameters.thinksFirst = false
             let size = Translating.partTokens(window: window)
-            let parts = await Task.detached(priority: .userInitiated) {
-                WholeReading.parts(of: source, tokens: size, estimate: TokenEstimator.estimate)
-            }.value
+            let parts: [String]
+            if let rest {
+                parts = rest.parts
+            } else {
+                parts = await Task.detached(priority: .userInitiated) {
+                    WholeReading.parts(of: source, tokens: size, estimate: TokenEstimator.estimate)
+                }.value
+            }
             guard !Task.isCancelled else { return }
-            var done = ""
+            var done = before
             do {
-                for (index, part) in parts.enumerated() {
+                for (index, part) in parts.enumerated().dropFirst(rest?.next ?? 0) {
+                    progress = (parts, index, done)
                     let around = Translating.surroundings(of: part)
                     if around.before.count == part.count {
                         done += part
@@ -173,11 +207,11 @@ final class TranslationDesk {
                         onDelta: {
                             guard !Task.isCancelled else { return }
                             reply += $0
-                            result = done + Translating.read(reply)
+                            result = done + Translating.read(reply, of: part)
                         }
                     )
                     try Task.checkCancellation()
-                    let translation = Translating.read(reply)
+                    let translation = Translating.read(reply, of: part)
                     guard !translation.isEmpty else {
                         failure = "The model didn’t translate \(parts.count > 1 ? "part \(index + 1)" : "it"). Try again, or choose a larger model."
                         break
@@ -189,10 +223,10 @@ final class TranslationDesk {
                 guard !Task.isCancelled else { return }
                 failure = error.localizedDescription
             }
+            if failure != nil { keepWhatsDone() }
+            progress = nil
             isTranslating = false
             place = nil
-            // Asked for again, it starts over.
-            if failure != nil { translated = nil }
         }
     }
 }

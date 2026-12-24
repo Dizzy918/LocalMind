@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 extension Notification.Name {
     /// File → Study…; the note's object is a `StudyDeck.ID` to open, if any.
@@ -14,11 +15,22 @@ final class StudyMaker {
     private(set) var making: String?
     private(set) var madeCount = 0
     var failure: String?
+    /// The deck more cards are being made for, or were to be.
+    private(set) var deckID: UUID?
+    /// Asks for the same once more.
+    private(set) var again: (() -> Void)?
     private var task: Task<Void, Never>?
 
-    /// Cards about `title`, from `text` where there is one.
-    func make(_ title: String, from text: String?, count: Int = 12, dataStore: DataStore, aiManager: AIServiceManager) {
+    /// Cards about `title`, from `text` where there is one. With `deck`,
+    /// they're put with those it has.
+    func make(_ title: String, from text: String?, count: Int = 12, addingTo deck: StudyDeck? = nil, dataStore: DataStore, aiManager: AIServiceManager) {
         guard making == nil else { return }
+        deckID = deck?.id
+        again = { [weak self] in
+            // With the cards it has by then.
+            let now = deck.flatMap { deck in dataStore.studyDecks.first { $0.id == deck.id } }
+            self?.make(title, from: text, count: count, addingTo: now, dataStore: dataStore, aiManager: aiManager)
+        }
         guard let service = aiManager.currentService else {
             failure = ChatGenerationService.AutomationError.noBackend.localizedDescription
             return
@@ -26,17 +38,20 @@ final class StudyMaker {
         making = title
         madeCount = 0
         failure = nil
+        // Kept from another profile, were they to change meanwhile.
+        let profile = UserDefaults.standard.string(forKey: "activeProfileID")
         task = Task {
             defer { making = nil }
             // About half the window for the text, at some three characters a
             // token, so there's room for the cards.
             let limit = max(3_000, min(aiManager.contextWindow * 3 / 2, 40_000))
+            let source = text.map { StudyCards.sample(of: $0, limit: limit) }
             var reply = ""
             do {
                 _ = try await aiManager.streamChatWithTools(
                     service: service,
                     messages: [ChatMessage(role: .user, content: StudyCards.prompt(
-                        topic: title, text: text.map { StudyCards.sample(of: $0, limit: limit) }, count: count
+                        topic: title, text: source, count: count, known: deck?.cards.map(\.front) ?? []
                     ))],
                     systemPrompt: StudyCards.instructions,
                     modelOverride: nil,
@@ -51,13 +66,26 @@ final class StudyMaker {
                 )
                 try Task.checkCancellation()
                 let cards = StudyCards.read(await aiManager.withoutStrayWords(reply, source: text ?? title))
+                guard !Task.isCancelled, profile == UserDefaults.standard.string(forKey: "activeProfileID") else { return }
                 guard !cards.isEmpty else {
                     failure = "The model didn't make any cards. Try again, or choose a larger model."
                     return
                 }
-                let deck = StudyDeck(title: title, cards: cards)
-                dataStore.saveDeck(deck)
-                NotificationCenter.default.post(name: .showStudy, object: deck.id)
+                if let deck {
+                    // As it is by now: cards may have been answered meanwhile.
+                    guard var now = dataStore.studyDecks.first(where: { $0.id == deck.id }) else { return }
+                    let new = now.new(cards)
+                    guard !new.isEmpty else {
+                        failure = "The model only made cards that are here already. Try again, or add your own."
+                        return
+                    }
+                    now.cards += new
+                    dataStore.saveDeck(now)
+                } else {
+                    let deck = StudyDeck(title: title, cards: cards, source: source)
+                    dataStore.saveDeck(deck)
+                    NotificationCenter.default.post(name: .showStudy, object: deck.id)
+                }
             } catch {
                 if !Task.isCancelled { failure = error.localizedDescription }
             }
@@ -110,6 +138,7 @@ struct StudyView: View {
     private enum Mode { case cards, quiz }
     @State private var mode: Mode?
     @State private var topic = ""
+    @AppStorage("studyCardCount") private var count = 12
     @State private var deckPendingDeletion: StudyDeck?
 
     private var maker: StudyMaker { .shared }
@@ -125,7 +154,7 @@ struct StudyView: View {
                 } else if let deck, mode == .quiz {
                     QuizSession(deck: deck, dataStore: dataStore) { mode = nil }
                 } else if let deck {
-                    DeckPage(deck: deck, dataStore: dataStore, study: { mode = .cards }, quiz: { mode = .quiz })
+                    DeckPage(deck: deck, dataStore: dataStore, aiManager: aiManager, study: { mode = .cards }, quiz: { mode = .quiz })
                 } else {
                     decks
                 }
@@ -153,10 +182,20 @@ struct StudyView: View {
                     if mode != nil { mode = nil } else { deckID = nil }
                 }
             }
-            Text(deck?.title ?? "Study")
-                .font(AppTheme.Typography.title)
-                .foregroundStyle(AppTheme.Colors.textPrimary)
-                .lineLimit(1)
+            Group {
+                if let deck, mode == nil {
+                    TextField("Title", text: Binding { deck.title } set: { new in
+                        guard var changed = dataStore.studyDecks.first(where: { $0.id == deck.id }), changed.title != new else { return }
+                        changed.title = new
+                        dataStore.saveDeck(changed)
+                    })
+                    .textFieldStyle(.plain)
+                } else {
+                    Text(deck?.title ?? "Study").lineLimit(1)
+                }
+            }
+            .font(AppTheme.Typography.title)
+            .foregroundStyle(AppTheme.Colors.textPrimary)
             Spacer()
             Button("Done", action: close).keyboardShortcut(.cancelAction)
         }
@@ -170,25 +209,15 @@ struct StudyView: View {
                 TextField("Make cards about…", text: $topic, prompt: Text("Make cards about… (the French Revolution, Spanish verbs)"))
                     .textFieldStyle(.roundedBorder)
                     .onSubmit(make)
+                Picker("Cards", selection: $count) {
+                    ForEach([8, 12, 20, 30], id: \.self) { Text("\($0) cards").tag($0) }
+                }
+                .labelsHidden()
+                .fixedSize()
                 Button("Make Cards", action: make)
                     .disabled(topic.trimmingCharacters(in: .whitespaces).isEmpty || maker.making != nil)
             }
-            if let making = maker.making {
-                HStack(spacing: AppTheme.Spacing.sm) {
-                    ProgressView().controlSize(.small)
-                    Text(maker.madeCount == 0 ? "Making cards about \u{201C}\(making)\u{201D}…" : "\(maker.madeCount) card\(maker.madeCount == 1 ? "" : "s") so far…")
-                        .foregroundStyle(AppTheme.Colors.textSecondary)
-                        .lineLimit(1)
-                    Spacer()
-                    Button("Stop") { maker.stop() }.controlSize(.small)
-                }
-                .font(AppTheme.Typography.callout)
-            }
-            if let failure = maker.failure {
-                Label(failure, systemImage: "exclamationmark.triangle")
-                    .font(AppTheme.Typography.caption)
-                    .foregroundStyle(AppTheme.Colors.statusWarning)
-            }
+            StudyMakerRows()
             if decks.isEmpty {
                 ContentUnavailableView(
                     "Learn it for good", systemImage: "rectangle.on.rectangle.angled",
@@ -214,7 +243,19 @@ struct StudyView: View {
         let asked = topic.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !asked.isEmpty, maker.making == nil else { return }
         topic = ""
-        maker.make(asked, from: nil, dataStore: dataStore, aiManager: aiManager)
+        maker.make(asked, from: nil, count: count, dataStore: dataStore, aiManager: aiManager)
+    }
+}
+
+/// The cards being made, or why there are none.
+private struct StudyMakerRows: View {
+    private var maker: StudyMaker { .shared }
+
+    var body: some View {
+        if let making = maker.making {
+            MakingRow(text: maker.madeCount == 0 ? "Making cards about \u{201C}\(making)\u{201D}…" : "\(maker.madeCount) card\(maker.madeCount == 1 ? "" : "s") so far…") { maker.stop() }
+        }
+        if let failure = maker.failure { NotMadeRow(failure: failure, tryAgain: maker.again) }
     }
 }
 
@@ -274,8 +315,12 @@ private struct KnownBar: View {
 private struct DeckPage: View {
     let deck: StudyDeck
     let dataStore: DataStore
+    let aiManager: AIServiceManager
     let study: () -> Void
     let quiz: () -> Void
+
+    @State private var failure: String?
+    private var maker: StudyMaker { .shared }
 
     var body: some View {
         let due = deck.due().count
@@ -284,35 +329,74 @@ private struct DeckPage: View {
                 Button(due == 0 ? "Go Through All" : "Study \(due) Card\(due == 1 ? "" : "s")", action: study)
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(deck.cards.isEmpty)
+                    .disabled(deck.cards.allSatisfy(\.isBlank))
                 Button("Take a Quiz", action: quiz)
-                    .disabled(Set(deck.cards.map(\.back)).count < 2)
+                    .disabled(Set(deck.cards.filter { !$0.isBlank }.map(\.back)).count < 2)
+                Menu("More") {
+                    Button("Make More Cards") {
+                        maker.make(deck.title, from: deck.source, count: 8, addingTo: deck, dataStore: dataStore, aiManager: aiManager)
+                    }
+                    .disabled(maker.making != nil)
+                    Button("Save for Anki…", action: save).disabled(deck.cards.allSatisfy(\.isBlank))
+                }
+                .fixedSize()
                 Spacer()
                 KnownBar(deck: deck).frame(width: 140)
             }
             .controlSize(.large)
             .padding(AppTheme.Spacing.lg)
+            if maker.deckID == deck.id, maker.making != nil || maker.failure != nil {
+                VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) { StudyMakerRows() }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, AppTheme.Spacing.lg)
+                    .padding(.bottom, AppTheme.Spacing.sm)
+            }
             List {
                 ForEach(deck.cards) { card in
                     HStack(alignment: .top, spacing: AppTheme.Spacing.md) {
                         field("Question", text: binding(card, \.front)).fontWeight(.medium)
                         field("Answer", text: binding(card, \.back))
                         HoverIconButton(systemName: "minus.circle", size: 12, helpText: "Remove this card") {
-                            var changed = deck
-                            changed.cards.removeAll { $0.id == card.id }
-                            dataStore.saveDeck(changed)
+                            change { $0.cards.removeAll { $0.id == card.id } }
                         }
                     }
                 }
                 Button("Add a Card", systemImage: "plus") {
-                    var changed = deck
-                    changed.cards.append(StudyCard(front: "", back: ""))
-                    dataStore.saveDeck(changed)
+                    change { $0.cards.append(StudyCard(front: "", back: "")) }
                 }
                 .buttonStyle(.roomy)
                 .foregroundStyle(AppTheme.Colors.accentPrimary)
             }
             .scrollContentBackground(.hidden)
+        }
+        .alert("Couldn’t Save It", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+            Button("OK") {}
+        } message: {
+            Text(failure ?? "")
+        }
+    }
+
+    /// Changes the deck as it is now, not as it was when this was drawn.
+    private func change(_ edit: (inout StudyDeck) -> Void) {
+        guard let current = dataStore.studyDecks.first(where: { $0.id == deck.id }) else { return }
+        var changed = current
+        edit(&changed)
+        if changed != current { dataStore.saveDeck(changed) }
+    }
+
+    private func save() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.plainText]
+        panel.nameFieldStringValue = "\(ConversationExport.fileName(for: deck.title)).txt"
+        panel.message = "In Anki, choose File → Import and pick this file."
+        let text = deck.ankiText
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            do {
+                try Data(text.utf8).write(to: url, options: .atomic)
+            } catch {
+                failure = error.localizedDescription
+            }
         }
     }
 
@@ -327,10 +411,9 @@ private struct DeckPage: View {
         Binding {
             deck.cards.first { $0.id == card.id }?[keyPath: part] ?? ""
         } set: { new in
-            var changed = deck
-            guard let index = changed.cards.firstIndex(where: { $0.id == card.id }), changed.cards[index][keyPath: part] != new else { return }
-            changed.cards[index][keyPath: part] = new
-            dataStore.saveDeck(changed)
+            change { deck in
+                if let index = deck.cards.firstIndex(where: { $0.id == card.id }) { deck.cards[index][keyPath: part] = new }
+            }
         }
     }
 }
@@ -379,7 +462,7 @@ private struct CardsSession: View {
         } else {
             Color.clear.onAppear {
                 let due = deck.due()
-                queue = (due.isEmpty ? deck.cards.shuffled() : due).filter { !$0.front.isEmpty }.map(\.id)
+                queue = (due.isEmpty ? deck.cards.shuffled() : due).filter { !$0.isBlank }.map(\.id)
                 total = queue.count
                 if queue.isEmpty { finish() }
             }
@@ -421,8 +504,8 @@ private struct CardsSession: View {
 
     private func reply(_ title: String, _ reply: StudyCard.Reply, _ card: StudyCard, key: KeyEquivalent) -> some View {
         Button {
-            var changed = deck
-            guard let index = changed.cards.firstIndex(where: { $0.id == card.id }) else { return }
+            guard var changed = dataStore.studyDecks.first(where: { $0.id == deck.id }),
+                  let index = changed.cards.firstIndex(where: { $0.id == card.id }) else { return }
             changed.cards[index].answer(reply)
             dataStore.saveDeck(changed)
             isTurned = false
@@ -492,7 +575,7 @@ private struct QuizSession: View {
         } else if questions.isEmpty {
             Color.clear.onAppear {
                 var generator = SystemRandomNumberGenerator()
-                questions = QuizQuestion.quiz(of: deck.cards.filter { !$0.front.isEmpty && !$0.back.isEmpty }, using: &generator)
+                questions = QuizQuestion.quiz(of: deck.cards.filter { !$0.isBlank }, using: &generator)
                 if questions.isEmpty { finish() }
             }
         } else {
@@ -541,8 +624,8 @@ private struct QuizSession: View {
     /// Asked again soon. One answered right was picked from four, which isn't
     /// knowing it by heart, so it keeps its place.
     private func missed(_ card: StudyCard) {
-        var changed = deck
-        guard let index = changed.cards.firstIndex(where: { $0.id == card.id }) else { return }
+        guard var changed = dataStore.studyDecks.first(where: { $0.id == deck.id }),
+              let index = changed.cards.firstIndex(where: { $0.id == card.id }) else { return }
         changed.cards[index].answer(.again)
         dataStore.saveDeck(changed)
     }

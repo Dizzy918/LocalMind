@@ -117,4 +117,27 @@ final class StudyDeckTests: XCTestCase {
         XCTAssertTrue(StudyCards.prompt(topic: "Bees", text: nil, count: 5, known: ["What is wax?"]).contains("  - What is wax?"))
         XCTAssertFalse(StudyCards.prompt(topic: "Bees", text: nil, count: 5).contains("Other facts"))
     }
+
+    func testCardsADeckHasAreNotAddedAgain() {
+        let deck = StudyDeck(title: "Bees", cards: [StudyCard(front: "What is wax?", back: "Comb")])
+        let found = [StudyCard(front: "what is **wax**", back: "Else"), StudyCard(front: "Who lays eggs?", back: "The queen")]
+        XCTAssertEqual(deck.new(found).map(\.front), ["Who lays eggs?"])
+    }
+
+    func testDecksAreWrittenForAnki() {
+        let deck = StudyDeck(title: "Bees", cards: [
+            StudyCard(front: "Wax?", back: "Comb"), StudyCard(front: "", back: "nothing"),
+            StudyCard(front: "Say \"bee\"", back: "One\nTwo"),
+        ])
+        XCTAssertEqual(deck.ankiText, "#separator:tab\n#html:false\nWax?\tComb\n\"Say \"\"bee\"\"\"\t\"One\nTwo\"\n")
+    }
+
+    func testDecksMadeBeforeStillOpen() throws {
+        let deck = StudyDeck(title: "Bees", cards: [StudyCard(front: "Wax?", back: "Comb")], source: "About bees")
+        var old = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(deck)) as? [String: Any])
+        XCTAssertNotNil(old.removeValue(forKey: "source"))
+        let read = try JSONDecoder().decode(StudyDeck.self, from: JSONSerialization.data(withJSONObject: old))
+        XCTAssertNil(read.source)
+        XCTAssertEqual(read.cards, deck.cards)
+    }
 }

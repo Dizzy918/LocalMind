@@ -42,7 +42,8 @@ struct NotesView: View {
         .foregroundStyle(AppTheme.Colors.textPrimary)
         .background(AppTheme.Colors.backgroundPrimary)
         .onAppear {
-            openID = UUID(uuidString: lastOpen) ?? shown.first?.id
+            // The one open last may be gone, or another profile's.
+            openID = dataStore.notesForActiveProfile.first { $0.id.uuidString == lastOpen }?.id ?? shown.first?.id
             showWanted()
         }
         .onChange(of: openID) { lastOpen = openID?.uuidString ?? "" }
@@ -237,6 +238,16 @@ private struct NoteEditor: View {
                 TranslateTextButton { page.text }
                 MakePodcastButton { (note.title, page.text) }
                 MakeMindMapButton { (note.title, page.text) }
+                Button("Make Flashcards") {
+                    StudyMaker.shared.make(Note(page: page).title, from: page.text, dataStore: dataStore, aiManager: aiManager)
+                    FrontWindow.send(.showStudy)
+                }
+                .disabled(page.text.isEmpty || StudyMaker.shared.making != nil)
+                Button("Make Slides") {
+                    SlideMaker.shared.make(Note(page: page).title, from: page.text, dataStore: dataStore, aiManager: aiManager)
+                    FrontWindow.send(.showSlides)
+                }
+                .disabled(page.text.isEmpty || SlideMaker.shared.making != nil)
             }
             .labelStyle(.titleOnly)
             .disabled(page.text.isEmpty)

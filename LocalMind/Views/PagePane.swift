@@ -327,8 +327,14 @@ struct PageEditor<More: View>: View {
                 page.replace(with: part.map { whole.replacingCharacters(in: $0, with: new) } ?? wanted.applied(whole, with: new))
                 selection = nil
             } catch {
-                // Stopped by hand, there's nothing to say.
-                if !Task.isCancelled { failure = error.localizedDescription }
+                if !Task.isCancelled {
+                    failure = error.localizedDescription
+                } else if whole.isEmpty || wanted == .goOn, let new = TextRewrite.replacement(from: raw, for: whole) {
+                    // Stopped by hand, what's written so far is kept where
+                    // nothing was to be replaced: Undo takes it back.
+                    page.replace(with: wanted.applied(whole, with: new))
+                    selection = nil
+                }
             }
         }
     }

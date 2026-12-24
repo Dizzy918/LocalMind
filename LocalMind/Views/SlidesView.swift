@@ -19,10 +19,13 @@ final class SlideMaker {
     private(set) var making: String?
     private(set) var madeCount = 0
     var failure: String?
+    /// Asks for the same once more.
+    private(set) var again: (() -> Void)?
     private var task: Task<Void, Never>?
 
     func make(_ title: String, from text: String?, count: Int = 8, dataStore: DataStore, aiManager: AIServiceManager) {
         guard making == nil else { return }
+        again = { [weak self] in self?.make(title, from: text, count: count, dataStore: dataStore, aiManager: aiManager) }
         guard let service = aiManager.currentService else {
             failure = ChatGenerationService.AutomationError.noBackend.localizedDescription
             return
@@ -159,21 +162,9 @@ struct SlidesView: View {
                     .disabled(topic.trimmingCharacters(in: .whitespaces).isEmpty || maker.making != nil)
             }
             if let making = maker.making {
-                HStack(spacing: AppTheme.Spacing.sm) {
-                    ProgressView().controlSize(.small)
-                    Text(maker.madeCount == 0 ? "Writing slides about \u{201C}\(making)\u{201D}…" : "\(maker.madeCount) slide\(maker.madeCount == 1 ? "" : "s") so far…")
-                        .foregroundStyle(AppTheme.Colors.textSecondary)
-                        .lineLimit(1)
-                    Spacer()
-                    Button("Stop") { maker.stop() }.controlSize(.small)
-                }
-                .font(AppTheme.Typography.callout)
+                MakingRow(text: maker.madeCount == 0 ? "Writing slides about \u{201C}\(making)\u{201D}…" : "\(maker.madeCount) slide\(maker.madeCount == 1 ? "" : "s") so far…") { maker.stop() }
             }
-            if let failure = maker.failure {
-                Label(failure, systemImage: "exclamationmark.triangle")
-                    .font(AppTheme.Typography.caption)
-                    .foregroundStyle(AppTheme.Colors.statusWarning)
-            }
+            if let failure = maker.failure { NotMadeRow(failure: failure, tryAgain: maker.again) }
             if decks.isEmpty {
                 ContentUnavailableView(
                     "A talk, ready to give", systemImage: "rectangle.on.rectangle",

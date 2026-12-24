@@ -117,10 +117,20 @@ final class MeetingRecorder {
     // MARK: - Recording
 
     func start(for profile: UUID?) async {
-        guard phase == .idle, let profile else { return }
+        guard let profile else { return }
         problem = nil
+        switch phase {
+        case .idle, .recording: break
+        // One that waits to be written up goes on waiting. Before, nothing
+        // happened, and the meeting wasn't recorded.
+        case .waiting: later()
+        case .writing:
+            problem = "The last recording is still being written down. To record now, choose Not Now beside it; it can be written up later."
+        }
+        guard phase == .idle, problem == nil else { return }
         guard await askForMicrophone() else {
             problem = "LocalMind may not use the microphone. Allow it in System Settings → Privacy & Security → Microphone."
+            lookForWaiting(for: profile)
             return
         }
         // Asked for twice while the question was on screen.

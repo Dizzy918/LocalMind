@@ -17,6 +17,10 @@ Notable changes to LocalMind. Dates are release dates.
 - Practice: rehearse a job interview, a difficult talk, a negotiation or an oral exam, or speak a language you’re learning, with your model playing the other side. It stays in its part, gives a hint when you’re stuck, and says honestly how you did when you ask. In the Studio and in the File menu.
 - Proofread: File → Proofread… (⌥⌘G) opens a window that underlines what a model would change in a text, with each change beside it to apply or dismiss, and Why? to have it explained. It looks for mistakes, or makes a text clearer, shorter, more formal or friendlier, of any length. Nothing is changed by itself, ⌘Z takes a change back, and quotes, dashes and line breaks stay yours. Also in an answer’s, a note’s and a document’s menu.
 - Remote MCP servers whose sign-in service has apps registered by hand, such as GitHub’s or Google’s, can be signed in to with a client ID of your own
+- Study: choose how many cards to make, have more made for a deck without repeats, rename a deck, and save one for Anki
+- A long translation that was stopped or went wrong goes on from there with Continue, keeping what you corrected
+- “Make Flashcards” and “Make Slides” in a note’s menu, and a date for a to-do that names none
+- Try Again beside a deck, a talk, a podcast or a mind map that couldn’t be made
 - A new chat also offers the book you’re reading, the study cards that are due and your last note, to go on with
 - Reader (⌥⌘O): a shelf for books (EPUB and others), papers and web articles, set like a page of a book, with chapters and the time that’s left. Select a passage to have it explained, translated or highlighted, ask about the book without being told the end, and let “The Story So Far” remind you of what you’ve read. Or have it read aloud, with the words marked as they’re said. All your highlights and answers are kept beside the text and can be saved as a note
 - Tables (⌥⌘B): open a spreadsheet, a bank statement or any file with a table and ask about it in your own words. Your model only says what to look up; LocalMind works it out exactly, shows how it understood the question, and draws it. Sort and search the rows, break totals down by name, day, month or year, and save what’s left as CSV. A table in an answer, or one of your documents, opens there too
@@ -332,6 +336,12 @@ Notable changes to LocalMind. Dates are release dates.
 - With tabs, deleting the open chat shows the tab beside it, deleted chats leave no empty tabs, and a second window starts with its own.
 - A chat whose project or tool is gone is listed under Chat, a chat no longer appears twice after a force-quit, and one deleted twice can be brought back twice.
 - Searches find words however their apostrophe is written, and ⌘K finds short Chinese, Japanese and Korean words. Date headings change at midnight.
+- Flashcards, slides, podcasts, mind maps, to-dos and translations are read however your model lays them out: as tables, JSON, numbered lists, bold headings, drawn trees or with remarks around them
+- Going through study cards before they’re due no longer puts them off for weeks
+- A meeting can be recorded while an earlier recording waits to be written up; before, nothing happened
+- “Go Deeper” in a mind map no longer adds what’s there already
+- Stopping while the model writes on a page keeps what it wrote so far; Undo takes it back
+- A to-do due “24.12.2026” isn’t given a time of day
 - ⌘K, Your Documents, Slides, Study and the other commands that belong to a chat window work from Notes, Settings and every other window too; they did nothing there
 - A chat with a short question after a very long answer could freeze the app while scrolling, or on the way to a bookmark or a found word
 - With Dictation turned off on the Mac, Voice Mode and dictation say where to turn it on.

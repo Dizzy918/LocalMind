@@ -118,4 +118,30 @@ final class MeetingRecorderTests: XCTestCase {
         let chat = MeetingRecorder.chat(about: text, named: "Recording")
         XCTAssertEqual(ComposerAttachment.split(chat.messages[0].content).attachments.first?.text, text)
     }
+
+    func testTheNextMeetingIsRecordedWhileOneWaits() async throws {
+        let recorder = makeRecorder(says: nil)
+        await recorder.start(for: profile)
+        recorder.stop()
+        try await settle(recorder)
+        guard case .waiting(let first, _) = recorder.phase else { return XCTFail("it should wait") }
+        // Files are named by the second.
+        try await Task.sleep(for: .seconds(1.1))
+        await recorder.start(for: profile)
+        XCTAssertEqual(recorder.phase, .recording(isPaused: false))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: first.path))
+        recorder.discard()
+        XCTAssertEqual(recorder.phase, .waiting(first, nil), "the first is offered again")
+    }
+
+    func testWhileOneIsWrittenDownItSaysWhyItCantRecord() async {
+        let recorder = makeRecorder(says: nil)
+        recorder.write = { _, _ in try? await Task.sleep(for: .seconds(5)); return nil }
+        await recorder.start(for: profile)
+        recorder.stop()
+        await recorder.start(for: profile)
+        XCTAssertEqual(recorder.phase, .writing(nil))
+        XCTAssertNotNil(recorder.problem)
+        recorder.stopWriting()
+    }
 }
