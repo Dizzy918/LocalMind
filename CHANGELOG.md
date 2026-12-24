@@ -8,8 +8,8 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
-- Right-click a message of yours → **Run on a Schedule…** makes an automation that asks it again, in the same project and with the same agent.
-- “Remember that I'm vegetarian” in a chat gets a **Remember in Every Chat** button, which adds it to your Personal Context; Forget takes it out again. Any message of yours can be remembered from its right-click menu.
+- **Run on a Schedule…** in the menu of a message of yours makes an automation that asks it again, in the same project and with the same agent.
+- “Remember that I'm vegetarian” in a chat gets a **Remember in Every Chat** button, which adds it to your Personal Context; Forget takes it out again. Any message of yours can be remembered from its menu.
 - Downloading a model says so when the disk hasn't room for it, rather than failing gigabytes later. The first-run guide can cancel a download, and turn on the floating bubble's shortcut.
 - `localmind://ask` links take `tool=` and `project=`, so a script or a launcher can ask your translator or ask in a project.
 - Shortcuts: Ask LocalMind can answer as a custom tool, and a new action starts a focus session.

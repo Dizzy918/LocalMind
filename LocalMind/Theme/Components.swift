@@ -316,6 +316,7 @@ struct MessageBubble: View {
                 if let onQuote {
                     MessageActionButton(icon: "text.quote", label: "Quote", action: onQuote)
                 }
+                MessageMoreMenu { questionItems }
             } else {
                 MessageMoreMenu { moreItems }
             }
@@ -349,6 +350,17 @@ struct MessageBubble: View {
         if let onNewChatFromHere {
             Button(action: onNewChatFromHere) {
                 Label("New Chat from Here", systemImage: "arrow.triangle.branch")
+            }
+        }
+    }
+
+    /// The same for a message of one's own.
+    @ViewBuilder
+    private var questionItems: some View {
+        RememberMenuItem(message: message)
+        if let onAutomate {
+            Button(action: onAutomate) {
+                Label("Run on a Schedule…", systemImage: "clock.badge")
             }
         }
     }
@@ -639,12 +651,7 @@ struct MessageBubble: View {
                         Label("Quote in Reply", systemImage: "text.quote")
                     }
                 }
-                RememberMenuItem(message: message)
-                if let onAutomate {
-                    Button(action: onAutomate) {
-                        Label("Run on a Schedule…", systemImage: "clock.badge")
-                    }
-                }
+                questionItems
             }
 
             if onEdit != nil {
