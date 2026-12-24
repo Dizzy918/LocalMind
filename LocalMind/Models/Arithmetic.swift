@@ -19,13 +19,20 @@ nonisolated enum Arithmetic {
     /// `tables` is what `TableQuestions` found for it.
     static func note(for message: String, tables: [String] = [], today: Date = Date()) -> String? {
         let text = ComposerAttachment.split(message).text
-        let results = tables + results(in: text) + UnitSums.results(in: text) + DateSums.results(in: text, today: today)
+        let results = figures(for: message, tables: tables, today: today)
         let clock = WorldClock.results(in: text, now: today)
         let notes = [
             results.isEmpty ? "" : "Worked out exactly by a calculator, for you to answer from: \(results.joined(separator: "; ")).",
             clock.isEmpty ? "" : "From this Mac's clock: \(clock.joined(separator: "; ")).",
         ].filter { !$0.isEmpty }
         return notes.isEmpty ? nil : "\n\n(" + notes.joined(separator: " ") + ")"
+    }
+
+    /// What was worked out for a question, a line each, as it's shown under
+    /// the answer. Not the time, which would be another by then.
+    static func figures(for message: String, tables: [String] = [], today: Date = Date()) -> [String] {
+        let text = ComposerAttachment.split(message).text
+        return tables + results(in: text) + UnitSums.results(in: text) + DateSums.results(in: text, today: today)
     }
 
     /// Each sum in the text with its result: "4837 * 269 = 1301153".

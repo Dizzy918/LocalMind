@@ -737,6 +737,8 @@ final class ChatGenerationService {
         var messages: [ChatMessage]
         var parameters: AIParameters
         var sources: [MessageSource]
+        /// What was worked out for the question.
+        var figures: [String] = []
         /// Earlier messages that didn't fit the context window.
         var excludedCount: Int
 
@@ -868,6 +870,7 @@ final class ChatGenerationService {
             messages: recentMessages,
             parameters: effectiveParameters,
             sources: hits.map(\.source),
+            figures: Arithmetic.figures(for: lastUserMessage, tables: figures),
             excludedCount: selection.excludedCount
         )
     }
@@ -991,6 +994,7 @@ final class ChatGenerationService {
 
         live[conversationID]?.details.modelUsed = effectiveModel ?? aiManager.defaultModelLabel(for: service.backend)
         if !retrievedSources.isEmpty { live[conversationID]?.details.sources = retrievedSources }
+        if !request.figures.isEmpty { live[conversationID]?.details.figures = request.figures }
 
         let generationStart = Date()
         live[conversationID]?.asked = Asked(
@@ -1038,6 +1042,7 @@ final class ChatGenerationService {
                     if !retrievedSources.isEmpty {
                         assistantMessage.sources = retrievedSources
                     }
+                    if !request.figures.isEmpty { assistantMessage.figures = request.figures }
                     assistantMessage.agentName = agent?.name
                     assistantMessage.agentEmoji = agent?.emoji
                     assistantMessage.modelUsed = effectiveModel ?? aiManager.defaultModelLabel(for: service.backend)

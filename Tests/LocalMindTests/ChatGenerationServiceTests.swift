@@ -844,6 +844,7 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertTrue(asked.hasPrefix("What is 4,837 × 269?"), asked)
         XCTAssertTrue(asked.contains("4837 * 269 = 1301153"), asked)
         XCTAssertEqual(prepared.messages.first?.content, "what is 2 + 2")
+        XCTAssertEqual(prepared.figures, ["4837 * 269 = 1301153"], "for showing under the answer")
     }
 
     func testAFollowUpIsAnsweredFromTheDocumentTheQuestionBeforeItRead() async throws {

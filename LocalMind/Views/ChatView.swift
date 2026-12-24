@@ -2999,6 +2999,7 @@ struct ModelCompareView: View {
                 request.conversation, agent: request.agent, backend: service.backend, serverWindow: serverWindow
             ), !Task.isCancelled else { return }
             if !prepared.sources.isEmpty { altDetails.sources = prepared.sources }
+            if !prepared.figures.isEmpty { altDetails.figures = prepared.figures }
             aiManager.beginRequest()
             defer { aiManager.endRequest() }
             do {

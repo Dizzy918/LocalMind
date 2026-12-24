@@ -97,6 +97,7 @@ nonisolated struct MessageSource: Codable, Identifiable, Sendable {
 nonisolated struct AnswerDetails: Codable, Sendable {
     var reasoning: String?
     var sources: [MessageSource]?
+    var figures: [String]?
     var toolRuns: [ToolRun]?
     var agentName: String?
     var agentEmoji: String?
@@ -129,6 +130,8 @@ nonisolated struct ChatMessage: Identifiable, Codable, Sendable {
 
     /// Knowledge-base passages this answer cited (RAG). nil/empty = none.
     var sources: [MessageSource]?
+    /// What LocalMind worked out for the question: "15% of 80 = 12".
+    var figures: [String]?
     /// Alternative generations for this turn. When present, `content` mirrors
     /// `variants[activeVariantIndex]`; nil/≤1 means a single answer.
     var variants: [String]?
@@ -202,6 +205,7 @@ nonisolated struct ChatMessage: Identifiable, Codable, Sendable {
     func addingVersion(_ answer: String, details: AnswerDetails) -> ChatMessage {
         var message = addingVersion(answer, reasoning: details.reasoning, model: details.modelUsed)
         message.sources = details.sources
+        message.figures = details.figures
         message.toolRuns = details.toolRuns
         return message
     }
@@ -225,7 +229,7 @@ nonisolated struct ChatMessage: Identifiable, Codable, Sendable {
     var details: AnswerDetails {
         get {
             AnswerDetails(
-                reasoning: reasoning, sources: sources, toolRuns: toolRuns,
+                reasoning: reasoning, sources: sources, figures: figures, toolRuns: toolRuns,
                 agentName: agentName, agentEmoji: agentEmoji, modelUsed: modelUsed,
                 generationSeconds: generationSeconds, tokensPerSecond: tokensPerSecond,
                 promptTokens: promptTokens, completionTokens: completionTokens,
@@ -235,6 +239,7 @@ nonisolated struct ChatMessage: Identifiable, Codable, Sendable {
         set {
             reasoning = newValue.reasoning
             sources = newValue.sources
+            figures = newValue.figures
             toolRuns = newValue.toolRuns
             agentName = newValue.agentName
             agentEmoji = newValue.agentEmoji

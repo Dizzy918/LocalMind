@@ -301,6 +301,7 @@ final class AppAppearanceTests: XCTestCase {
         var details = AnswerDetails()
         details.modelUsed = "qwen"
         details.sources = [MessageSource(documentName: "Notes.pdf", snippet: "…")]
+        details.figures = ["15% of 80 = 12"]
         var answer = original.addingVersion("Second take", details: details)
         XCTAssertNil(answer.toolRuns)
         XCTAssertEqual(answer.sources?.first?.documentName, "Notes.pdf")

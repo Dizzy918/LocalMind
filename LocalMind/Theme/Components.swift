@@ -603,6 +603,10 @@ struct MessageBubble: View {
                     ToolRunTranscript(runs: toolRuns)
                 }
 
+                if !isUser, !isStreaming, let figures = message.figures, !figures.isEmpty {
+                    FiguresRow(figures: figures)
+                }
+
                 // RAG citations — which documents grounded this answer.
                 if !isUser, let sources = message.sources, !sources.isEmpty {
                     SourcesRow(sources: sources, answer: message.content)
