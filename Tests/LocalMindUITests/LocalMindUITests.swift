@@ -899,6 +899,33 @@ final class LocalMindUITests: XCTestCase {
         wait(for: [expectation(for: isSorted, evaluatedWith: nil)], timeout: 10)
     }
 
+    /// Corrections are taken one by one, and taken back.
+    @MainActor
+    func testATextIsProofread() throws {
+        let app = launchApp(settings: ["-preferredBackend", "OpenAI Compatible", "-openAIServerURL", "http://localhost:1234"])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        app.typeKey("g", modifierFlags: [.command, .option])
+        let window = app.windows["Proofread"].firstMatch
+        let text = window.textViews["Text to proofread"].firstMatch
+        XCTAssertTrue(text.waitForExistence(timeout: 10))
+        text.click()
+        text.typeText("Every garden needs bees. I has two apple and a pear.")
+        app.typeKey(.return, modifierFlags: .command)
+        let has = window.buttons["Grammar: have instead of has"].firstMatch
+        XCTAssertTrue(has.waitForExistence(timeout: 20))
+        XCTAssertTrue(window.staticTexts["2 suggestions"].exists)
+        window.buttons["Apply"].firstMatch.click()
+        XCTAssertTrue(window.staticTexts["1 suggestion"].waitForExistence(timeout: 5))
+        XCTAssertEqual(text.value as? String, "Every garden needs bees. I have two apple and a pear.")
+        text.click()
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertEqual(text.value as? String, "Every garden needs bees. I has two apple and a pear.")
+        window.buttons["Dismiss"].firstMatch.click()
+        XCTAssertTrue(window.staticTexts["All done"].waitForExistence(timeout: 5))
+    }
+
     /// A text typed in the Translate window is translated by itself.
     @MainActor
     func testATextIsTranslated() throws {

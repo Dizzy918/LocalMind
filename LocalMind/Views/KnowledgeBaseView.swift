@@ -730,6 +730,7 @@ struct KnowledgeBaseView: View {
             }
         }
         .disabled(SlideMaker.shared.making != nil) }
+        ProofreadTextButton(text: { store.text(of: document) }, then: onClose).labelStyle(.titleOnly)
         TranslateTextButton(text: { store.text(of: document) }, then: onClose).labelStyle(.titleOnly)
         MakePodcastButton(about: { (document.name, store.text(of: document)) }, then: onClose).labelStyle(.titleOnly)
         MakeMindMapButton(about: { (document.name, store.text(of: document)) }, then: onClose).labelStyle(.titleOnly)

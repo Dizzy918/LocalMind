@@ -233,6 +233,7 @@ private struct NoteEditor: View {
     private var menu: some View {
         Menu {
             Group {
+                ProofreadTextButton { page.text }
                 TranslateTextButton { page.text }
                 MakePodcastButton { (note.title, page.text) }
                 MakeMindMapButton { (note.title, page.text) }

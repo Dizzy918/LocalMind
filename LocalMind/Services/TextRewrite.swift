@@ -10,14 +10,25 @@
 import AppKit
 import SwiftUI
 
-nonisolated enum TextRewrite: Sendable {
-    case correct, clearer
+nonisolated enum TextRewrite: String, CaseIterable, Sendable {
+    case correct, clearer, shorter, moreFormal, friendlier
+
+    /// What's looked for in the Proofread window.
+    var name: String {
+        switch self {
+        case .correct: "Mistakes"
+        case .clearer: "Clearer"
+        case .shorter: "Shorter"
+        case .moreFormal: "More Formal"
+        case .friendlier: "Friendlier"
+        }
+    }
 
     /// Shown while the model is at it.
     var progress: String {
         switch self {
         case .correct: "Correcting…"
-        case .clearer: "Rewriting…"
+        default: "Rewriting…"
         }
     }
 
@@ -27,6 +38,12 @@ nonisolated enum TextRewrite: Sendable {
             "Correct the spelling, grammar and punctuation of the text between <text> and </text>. Change nothing else: keep its words, its tone and its line breaks."
         case .clearer:
             "Rewrite the text between <text> and </text> so it reads clearly and naturally. Keep its meaning, its tone, about its length, and every name, number and link."
+        case .shorter:
+            "Tighten the text between <text> and </text>: take out what repeats or says nothing, and say long phrases in fewer words. Leave sentences that are short and clear already as they are. Keep its meaning, its tone, and every name, number and link."
+        case .moreFormal:
+            "Make the text between <text> and </text> more formal and professional. Leave what is formal already as it is. Keep its meaning, about its length, and every name, number and link."
+        case .friendlier:
+            "Make the text between <text> and </text> warmer and friendlier. Leave what is friendly already as it is. Keep its meaning, about its length, and every name, number and link."
         }
         // Small models answer a question they were to correct, and translate
         // into the language of the instructions.

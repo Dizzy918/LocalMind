@@ -78,6 +78,8 @@ struct Feature: Identifiable {
                     text: "A subject, an answer or a document drawn as branches. Click one to go deeper or ask about it.", shortcut: "⌥⌘I", start: .window(MindMapsView.windowID)),
             Feature(symbol: "headphones", title: "Podcasts",
                     text: "Two voices talk through a subject, an answer or a document. Listen here, or take the sound along.", shortcut: "⌥⌘A", start: .window(PodcastsView.windowID)),
+            Feature(symbol: "text.badge.checkmark", title: "Proofread",
+                    text: "Mistakes in a text underlined, each to take or leave, and why. Or have it clearer, shorter or friendlier.", shortcut: "⌥⌘G", start: .window(ProofreadView.windowID)),
             Feature(symbol: "translate", title: "Translate",
                     text: "Any text or file into 40 languages, beside the original. Long ones are done part by part.", shortcut: "⌥⌘L", start: .window(TranslateView.windowID)),
             Feature(symbol: "doc.on.doc", title: "Compare Documents",
@@ -190,7 +192,7 @@ private struct FeatureCard: View {
 /// more to show.
 struct FeaturesLink: View {
     static let key = "seenFeaturesEdition"
-    static let edition = 4
+    static let edition = 5
     @AppStorage(FeaturesLink.key) private var seen = 0
 
     init() {}

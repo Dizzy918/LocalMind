@@ -378,6 +378,7 @@ struct MessageBubble: View {
 
         if !isStreaming, !message.isFailureNotice {
             SaveToNotesButton { ConversationExport.visibleText(of: message) }
+            ProofreadTextButton { ConversationExport.visibleText(of: message) }
             TranslateTextButton { ConversationExport.visibleText(of: message) }
             MakePodcastButton {
                 let text = ConversationExport.visibleText(of: message)

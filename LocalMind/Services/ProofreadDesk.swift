@@ -1,0 +1,193 @@
+import AppKit
+
+/// The text in the Proofread window and what a model would change in it.
+@Observable
+final class ProofreadDesk {
+    static let shared = ProofreadDesk()
+
+    var text = "" {
+        didSet {
+            guard text != oldValue else { return }
+            failure = nil
+            if !isApplying { edits = Proofreading.moved(edits, from: oldValue, to: text) }
+            if text.isEmpty { checked = nil }
+            if !edits.contains(where: { $0.id == selected }) { selected = nil }
+        }
+    }
+    private(set) var edits: [Proofreading.Edit] = []
+    /// The one looked at, in the text and beside it.
+    var selected: UUID?
+    var mode: TextRewrite {
+        didSet { UserDefaults.standard.set(mode.rawValue, forKey: Self.modeKey) }
+    }
+    private(set) var isChecking = false
+    private(set) var place: (part: Int, count: Int)?
+    private(set) var reading: String?
+    private(set) var failure: String?
+    /// What was last looked for, and how many changes there were.
+    private(set) var checked: (mode: TextRewrite, found: Int)?
+    /// Why a change is better; empty while the model is asked.
+    private(set) var reasons: [UUID: String] = [:]
+
+    @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var readingTask: Task<Void, Never>?
+    @ObservationIgnored private var isApplying = false
+    private static let modeKey = "proofreadMode"
+
+    private init() {
+        mode = UserDefaults.standard.string(forKey: Self.modeKey).flatMap(TextRewrite.init) ?? .correct
+    }
+
+    var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    func begin(with text: String) {
+        stop()
+        edits = []
+        checked = nil
+        self.text = text
+    }
+
+    // MARK: - Looking it through
+
+    func check(with aiManager: AIServiceManager) {
+        guard !isEmpty else { return }
+        stop()
+        failure = nil
+        edits = []
+        reasons = [:]
+        selected = nil
+        checked = nil
+        isChecking = true
+        let text = text, mode = mode
+        task = Task {
+            let size = Translating.partTokens(window: aiManager.contextWindow)
+            let parts = await Task.detached(priority: .userInitiated) {
+                WholeReading.parts(of: text, tokens: size, estimate: TokenEstimator.estimate)
+            }.value
+            var offset = 0, found = 0, strange = 0
+            do {
+                for (index, part) in parts.enumerated() {
+                    try Task.checkCancellation()
+                    defer { offset += part.utf16.count }
+                    guard part.contains(where: \.isLetter) else { continue }
+                    if parts.count > 1 { place = (index + 1, parts.count) }
+                    let new = try await aiManager.rewrite(part, as: mode)
+                    try Task.checkCancellation()
+                    guard mode != .correct || Proofreading.isCorrection(new, of: part) else {
+                        strange += 1
+                        continue
+                    }
+                    let start = offset
+                    let changes = await Task.detached(priority: .userInitiated) {
+                        Proofreading.edits(from: part, to: new, at: start, isRewrite: mode != .correct)
+                    }.value
+                    try Task.checkCancellation()
+                    found += changes.count
+                    edits += changes
+                }
+                if strange > 0 {
+                    failure = parts.count == 1
+                        ? "The model sent back another text instead of corrections. Try again, or choose a larger model."
+                        : "For \(strange) of \(parts.count) parts, the model sent back another text instead of corrections."
+                }
+                if strange < parts.count { checked = (mode, found) }
+            } catch {
+                // Stopped, or asked for again.
+                guard !Task.isCancelled else { return }
+                failure = error.localizedDescription
+            }
+            isChecking = false
+            place = nil
+        }
+    }
+
+    func stop() {
+        task?.cancel()
+        task = nil
+        isChecking = false
+        place = nil
+    }
+
+    // MARK: - Taking and leaving them
+
+    func apply(_ edit: Proofreading.Edit) {
+        guard !isChecking, let edit = edits.first(where: { $0.id == edit.id }) else { return }
+        let next = edits.first { $0.range.location > edit.range.location }?.id
+        isApplying = true
+        edits = Proofreading.remaining(edits, after: edit)
+        text = Proofreading.applying(edit, to: text)
+        isApplying = false
+        selected = next
+    }
+
+    func applyAll() {
+        guard !isChecking else { return }
+        var text = text
+        for edit in edits.reversed() { text = Proofreading.applying(edit, to: text) }
+        isApplying = true
+        edits = []
+        self.text = text
+        isApplying = false
+        selected = nil
+    }
+
+    func dismiss(_ edit: Proofreading.Edit) {
+        let next = edits.first { $0.range.location > edit.range.location }?.id
+        edits.removeAll { $0.id == edit.id }
+        selected = next
+    }
+
+    func explain(_ edit: Proofreading.Edit, with aiManager: AIServiceManager) {
+        guard reasons[edit.id] == nil else { return }
+        reasons[edit.id] = ""
+        let question = Proofreading.question(about: edit, in: text)
+        Task {
+            var parameters = aiManager.parameters(temperature: 0.2)
+            parameters.thinksFirst = false
+            do {
+                guard let service = aiManager.currentService else { throw ChatGenerationService.AutomationError.noBackend }
+                let answer = try await aiManager.streamChatWithTools(
+                    service: service, messages: [ChatMessage(role: .user, content: question)],
+                    systemPrompt: "You are an editor who explains corrections in plain words.",
+                    modelOverride: nil, parameters: parameters, tools: nil, shouldContinue: { true }, onDelta: { _ in }
+                )
+                let reason = answer.text.strippingThinkBlocks.trimmingCharacters(in: .whitespacesAndNewlines)
+                reasons[edit.id] = reason.isEmpty ? "The model gave no reason." : reason
+            } catch {
+                reasons[edit.id] = nil
+                failure = error.localizedDescription
+            }
+        }
+    }
+
+    static func kind(of edit: Proofreading.Edit) -> Proofreading.Kind {
+        Proofreading.kind(of: edit) { word in
+            // In the languages the Mac spells in, whichever the word is in.
+            NSSpellChecker.shared.checkSpelling(of: word, startingAt: 0).location == NSNotFound
+        }
+    }
+
+    // MARK: - Files
+
+    func open(_ url: URL, then: @escaping () -> Void) {
+        readingTask?.cancel()
+        failure = nil
+        reading = url.lastPathComponent
+        readingTask = Task {
+            let text = await DocumentImporter.extractTextInBackground(from: url)
+            guard !Task.isCancelled else { return }
+            reading = nil
+            guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                failure = "There’s no text to read in \u{201C}\(url.lastPathComponent)\u{201D}."
+                return
+            }
+            begin(with: text)
+            then()
+        }
+    }
+
+    func stopReading() {
+        readingTask?.cancel()
+        reading = nil
+    }
+}
