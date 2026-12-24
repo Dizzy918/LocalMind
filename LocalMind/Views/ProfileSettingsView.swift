@@ -14,6 +14,7 @@ struct ProfileSettingsView: View {
     let profileStore: ProfileStore
     let dataStore: DataStore
 
+    @Environment(\.openWindow) private var openWindow
     @State private var confirmingDeleteProfile = false
 
     @State private var personalContextDraft: String = ""
@@ -245,6 +246,7 @@ struct ProfileSettingsView: View {
         Section("Account") {
             Button("Sign Out") {
                 profileStore.signOut()
+                showSignInScreen()
             }
             .foregroundStyle(AppTheme.Colors.statusOffline)
 
@@ -278,6 +280,17 @@ struct ProfileSettingsView: View {
         guard let id = profile?.id else { return }
         dataStore.deleteConversations(ownedBy: id)
         profileStore.deleteProfile(id)
+        showSignInScreen()
+    }
+
+    /// This window said "Not signed in." and lay over the screen to sign in
+    /// with. Opens that one when no window is left.
+    private func showSignInScreen() {
+        NSApp.keyWindow?.close()
+        let isOpen = NSApp.windows.contains {
+            $0.identifier?.rawValue.hasPrefix("main") == true && ($0.isVisible || $0.isMiniaturized)
+        }
+        if !isOpen { openWindow(id: "main") }
     }
 
     private func methodLabel(_ method: SignInMethod) -> String {

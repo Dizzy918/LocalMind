@@ -209,6 +209,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Signing out in Settings closes Settings, which covered the screen to sign in with.
 - Personal Context is given to models as the words of the person they're talking with; “I'm a nurse” could read as what the model is.
 - Creating a profile starts in the name field, with your name from the Mac filled in.
 - A custom tool’s chat moved to a project was listed in both, and dragging it to Chat did nothing.
