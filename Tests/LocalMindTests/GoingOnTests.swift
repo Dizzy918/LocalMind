@@ -56,4 +56,11 @@ final class GoingOnTests: XCTestCase {
         XCTAssertEqual(BookSpeaker.paragraph(at: 9, in: text), NSRange(location: 9, length: 7))
         XCTAssertNil(BookSpeaker.paragraph(at: 16, in: text))
     }
+
+    func testReadingAloudBeginsWithAWholeWord() {
+        let text = "One two.\nThree.\n" as NSString
+        XCTAssertEqual([0, 2, 4, 6, 9, 12, 16].map { BookSpeaker.wordStart(at: $0, in: text) }, [0, 0, 4, 4, 9, 9, 16])
+        let long = String(repeating: "花", count: 100) as NSString
+        XCTAssertEqual(BookSpeaker.wordStart(at: 70, in: long), 70)
+    }
 }

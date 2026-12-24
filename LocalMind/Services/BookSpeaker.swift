@@ -49,6 +49,17 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
         return NSRange(location: place, length: NSMaxRange(text.lineRange(for: NSRange(location: place, length: 0))) - place)
     }
 
+    /// The beginning of the word at `place`: the first line on the screen may
+    /// go on with one divided at the end of the line before.
+    nonisolated static func wordStart(at place: Int, in text: NSString) -> Int {
+        let place = min(max(0, place), text.length)
+        let near = NSRange(location: max(0, place - 40), length: min(40, place))
+        let space = text.rangeOfCharacter(from: .whitespacesAndNewlines, options: .backwards, range: near)
+        if space.location != NSNotFound { return NSMaxRange(space) }
+        // No word is that long: they're written without spaces.
+        return place <= 40 ? 0 : place
+    }
+
     /// A paragraph at a time, so there's one utterance to follow.
     private func say(from place: Int) {
         guard let range = Self.paragraph(at: place, in: text) else { return stop() }

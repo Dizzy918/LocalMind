@@ -186,7 +186,7 @@ final class ReadingDesk {
 
     func readAloud(from place: Int?) {
         guard let book else { return }
-        if speaker.isSpeaking { speaker.pauseOrGoOn() } else { speaker.start(text, from: place ?? book.place) }
+        if speaker.isSpeaking { speaker.pauseOrGoOn() } else { speaker.start(text, from: BookSpeaker.wordStart(at: place ?? book.place, in: text)) }
     }
 
     /// The first and the last letter on the screen.
