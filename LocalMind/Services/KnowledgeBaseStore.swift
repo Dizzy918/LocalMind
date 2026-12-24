@@ -2794,6 +2794,13 @@ final class KnowledgeBaseStore {
     /// One per store: each writes its own file.
     private let saveTickets = LatestTicket()
 
+    /// Hands over what a folder's sync has put off saving, before quitting.
+    /// Through a long one, a document removed or a collection renamed was as
+    /// before at the next launch.
+    static func saveWhatWaits() {
+        if sharedIsLoaded { shared.flushDeferredSave() }
+    }
+
     /// Blocks until every save asked for so far is on disk.
     nonisolated static func waitForPendingSaves() {
         saveQueue.sync {}
