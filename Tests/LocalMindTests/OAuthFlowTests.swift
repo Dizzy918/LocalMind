@@ -30,6 +30,12 @@ private final class ScriptedSignIn: @unchecked Sendable {
             return ScriptedHTTPServer.json(#"{"authorization_servers":["http://\#(host)/realm"],"scopes_supported":["notes"]}"#)
         case "/.well-known/oauth-authorization-server/realm":
             return ScriptedHTTPServer.json(#"{"authorization_endpoint":"http://\#(host)/authorize","token_endpoint":"http://\#(host)/token","registration_endpoint":"http://\#(host)/register"}"#)
+        case "/.well-known/oauth-protected-resource/elsewhere":
+            return ScriptedHTTPServer.json(#"{"resource":"https://other.example.com/mcp","authorization_servers":["http://\#(host)/realm"]}"#)
+        case "/.well-known/oauth-protected-resource/byhand":
+            return ScriptedHTTPServer.json(#"{"resource":"http://\#(host)/","authorization_servers":["http://\#(host)/closed"]}"#)
+        case "/.well-known/oauth-authorization-server/closed":
+            return ScriptedHTTPServer.json(#"{"issuer":"http://\#(host)/closed","authorization_endpoint":"http://\#(host)/authorize","token_endpoint":"http://\#(host)/token"}"#)
         case "/register":
             clients += 1
             return ScriptedHTTPServer.json(#"{"client_id":"client-\#(clients)"}"#)
@@ -137,6 +143,51 @@ final class OAuthFlowTests: XCTestCase {
         XCTAssertTrue(body.contains("refresh_token=renew-1"))
         XCTAssertTrue(body.contains("client_id=client-1"))
         XCTAssertEqual(MCPTokenStore.load(for: mcpName)?.refreshToken, "renew-2")
+    }
+
+    func testMoreAccessIsAskedForAlongWithWhatWasGiven() async throws {
+        let service = service(answering: "code=c1")
+        _ = try await service.signIn(serverName: mcpName, serverURL: serverURL)
+        try XCTSkipUnless(MCPTokenStore.load(for: mcpName) != nil, "no Keychain here")
+        service.note(try XCTUnwrap(MCPSignInChallenge(
+            status: 403, header: #"Bearer error="insufficient_scope", scope="notes admin""#
+        )), from: mcpName)
+        _ = try await service.signIn(serverName: mcpName, serverURL: serverURL)
+        XCTAssertEqual(query(try XCTUnwrap(openedPages.last))["scope"], "notes admin")
+        XCTAssertNil(service.challenges[mcpName])
+    }
+
+    func testAServerWhoseDetailsAreForAnotherAddressIsNotSignedInTo() async throws {
+        do {
+            _ = try await service(answering: "code=c1").signIn(
+                serverName: mcpName, serverURL: server.baseURL.appendingPathComponent("elsewhere"))
+            XCTFail("signed in")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("other.example.com"), error.localizedDescription)
+        }
+        XCTAssertTrue(openedPages.isEmpty)
+    }
+
+    func testAServiceThatRegistersNoAppsTakesATypedClientID() async throws {
+        let address = server.baseURL.appendingPathComponent("byhand")
+        let service = service(answering: "code=c1")
+        do {
+            _ = try await service.signIn(serverName: mcpName, serverURL: address)
+            XCTFail("signed in without a client ID")
+        } catch MCPOAuthError.clientNeeded(let host) {
+            XCTAssertEqual(host, "127.0.0.1")
+        }
+        _ = try await service.signIn(serverName: mcpName, serverURL: address, typed: MCPOAuthClient(id: "mine", secret: "s3cret"))
+        let asked = query(try XCTUnwrap(openedPages.last))
+        XCTAssertEqual(asked["client_id"], "mine")
+        XCTAssertEqual(asked["resource"], server.baseURL.absoluteString + "/", "as the server writes it")
+        let expected = "Basic " + Data("mine:s3cret".utf8).base64EncodedString()
+        XCTAssertTrue(server.receivedHeaders.last?.contains(expected) ?? false)
+        XCTAssertFalse(server.receivedBodies.last?.contains("s3cret") ?? true)
+        // It isn't asked for again after signing out.
+        service.signOut(serverName: mcpName)
+        _ = try await service.signIn(serverName: mcpName, serverURL: address)
+        XCTAssertEqual(query(try XCTUnwrap(openedPages.last))["client_id"], "mine")
     }
 
     func testCancellingEndsTheWait() async throws {

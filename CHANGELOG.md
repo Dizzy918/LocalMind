@@ -11,6 +11,7 @@ Notable changes to LocalMind. Dates are release dates.
 - A question in one language finds what your documents say in another: asked in Bulgarian about an English report, it’s looked up in English and answered in Bulgarian.
 - Practice: rehearse a job interview, a difficult talk, a negotiation or an oral exam, or speak a language you’re learning, with your model playing the other side. It stays in its part, gives a hint when you’re stuck, and says honestly how you did when you ask. In the Studio and in the File menu.
 - Proofread: File → Proofread… (⌥⌘G) opens a window that underlines what a model would change in a text, with each change beside it to apply or dismiss, and Why? to have it explained. It looks for mistakes, or makes a text clearer, shorter, more formal or friendlier, of any length. Nothing is changed by itself, ⌘Z takes a change back, and quotes, dashes and line breaks stay yours. Also in an answer’s, a note’s and a document’s menu.
+- Remote MCP servers whose sign-in service has apps registered by hand, such as GitHub’s or Google’s, can be signed in to with a client ID of your own
 - A new chat also offers the book you’re reading, the study cards that are due and your last note, to go on with
 - Reader (⌥⌘O): a shelf for books (EPUB and others), papers and web articles, set like a page of a book, with chapters and the time that’s left. Select a passage to have it explained, translated or highlighted, ask about the book without being told the end, and let “The Story So Far” remind you of what you’ve read. Or have it read aloud, with the words marked as they’re said. All your highlights and answers are kept beside the text and can be saved as a note
 - Tables (⌥⌘B): open a spreadsheet, a bank statement or any file with a table and ask about it in your own words. Your model only says what to look up; LocalMind works it out exactly, shows how it understood the question, and draws it. Sort and search the rows, break totals down by name, day, month or year, and save what’s left as CSV. A table in an answer, or one of your documents, opens there too
@@ -282,6 +283,9 @@ Notable changes to LocalMind. Dates are release dates.
 - Done, warning and delete are green, orange and red again instead of three greys.
 
 ### Fixed
+- Signing in to remote MCP servers works with many more of them, following the protocol’s latest version: servers that name their own sign-in page or permissions, ask for more access later, or want the app’s secret in a header. A Sign In button is shown on the server when that’s what it waits for, and details that belong to another server are refused
+- A remote MCP server’s long-running tool that closes its connection meanwhile is asked for the rest of its answer, and its questions and changed tools arrive between requests
+- One MCP server that doesn’t answer no longer keeps the other servers’ tools away for a minute and a half after launch
 - ⌘K, Your Documents, Slides, Study and the other commands that belong to a chat window work from Notes, Settings and every other window too; they did nothing there
 - A chat with a short question after a very long answer could freeze the app while scrolling, or on the way to a bookmark or a found word
 - With Dictation turned off on the Mac, Voice Mode and dictation say where to turn it on.

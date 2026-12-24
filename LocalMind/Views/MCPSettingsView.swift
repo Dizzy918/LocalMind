@@ -316,6 +316,38 @@ struct MCPServerRowView: View {
     /// instead of starting a second attempt.
     @State private var isSigningIn = false
     @State private var confirmingDelete = false
+    /// The sign-in service that wants a client ID, while asking for one.
+    @State private var askingForClient: MCPClientIDRequest?
+
+    /// Where to sign in: nil for a program, or a server with its own key.
+    private var signInAddress: URL? {
+        guard case .http(let address, let headers) = config.transport,
+              !(headers ?? [:]).keys.contains(where: { $0.caseInsensitiveCompare("Authorization") == .orderedSame }) else { return nil }
+        return URL(string: address)
+    }
+
+    /// Set when the server turned something down for lack of a sign-in.
+    private var challenge: MCPSignInChallenge? {
+        config.enabled ? MCPOAuthService.shared.challenges[config.name] : nil
+    }
+
+    private func signIn(at address: URL, as client: MCPOAuthClient? = nil) {
+        Task {
+            oauthError = nil
+            isSigningIn = true
+            defer { isSigningIn = false }
+            do {
+                try await MCPOAuthService.shared.signIn(serverName: config.name, serverURL: address, typed: client)
+                await onReconnect()
+            } catch MCPOAuthError.cancelled {
+                // The user cancelled; nothing to report.
+            } catch MCPOAuthError.clientNeeded(let host) {
+                askingForClient = MCPClientIDRequest(host: host, address: address)
+            } catch {
+                oauthError = error.localizedDescription
+            }
+        }
+    }
 
     var body: some View {
         HStack(spacing: AppTheme.Spacing.md) {
@@ -357,6 +389,16 @@ struct MCPServerRowView: View {
 
             Spacer()
 
+            // In sight when it's what the server waits for: it was only in
+            // the menu, which the error had to explain.
+            if let signInAddress, isSigningIn || challenge != nil {
+                Button(isSigningIn ? "Cancel Sign-In" : challenge?.needsMoreAccess == true ? "Sign In Again…" : "Sign In…") {
+                    if isSigningIn { MCPOAuthService.shared.cancelSignIn() } else { signIn(at: signInAddress) }
+                }
+                .controlSize(.small)
+                .help("Opens the server's sign-in page in your browser")
+            }
+
             Toggle("", isOn: Binding(
                 get: { config.enabled },
                 set: { _ in Task { await onToggle() } }
@@ -374,7 +416,7 @@ struct MCPServerRowView: View {
                 }
                 // Remote servers increasingly require OAuth rather than a
                 // hand-typed API key header.
-                if case .http(let url, _) = config.transport, let parsed = URL(string: url) {
+                if let signInAddress {
                     Divider()
                     if isSigningIn {
                         Button {
@@ -382,29 +424,19 @@ struct MCPServerRowView: View {
                         } label: {
                             Label("Cancel Sign-In", systemImage: "xmark.circle")
                         }
-                    } else if MCPOAuthService.shared.isSignedIn(serverName: config.name) {
-                        Button {
-                            MCPOAuthService.shared.signOut(serverName: config.name)
-                        } label: {
-                            Label("Sign Out", systemImage: "person.crop.circle.badge.xmark")
-                        }
                     } else {
+                        let isSignedIn = MCPOAuthService.shared.isSignedIn(serverName: config.name)
                         Button {
-                            Task {
-                                oauthError = nil
-                                isSigningIn = true
-                                defer { isSigningIn = false }
-                                do {
-                                    try await MCPOAuthService.shared.signIn(serverName: config.name, serverURL: parsed)
-                                    await onReconnect()
-                                } catch MCPOAuthError.cancelled {
-                                    // The user cancelled; nothing to report.
-                                } catch {
-                                    oauthError = error.localizedDescription
-                                }
-                            }
+                            signIn(at: signInAddress)
                         } label: {
-                            Label("Sign In…", systemImage: "person.crop.circle.badge.checkmark")
+                            Label(isSignedIn ? "Sign In Again…" : "Sign In…", systemImage: "person.crop.circle.badge.checkmark")
+                        }
+                        if isSignedIn {
+                            Button {
+                                MCPOAuthService.shared.signOut(serverName: config.name)
+                            } label: {
+                                Label("Sign Out", systemImage: "person.crop.circle.badge.xmark")
+                            }
                         }
                     }
                 }
@@ -437,6 +469,12 @@ struct MCPServerRowView: View {
         } message: {
             Text("Its settings, including any keys in its environment or headers, are removed.")
         }
+        .sheet(item: $askingForClient) { request in
+            MCPClientIDSheet(serverName: config.name, host: request.host) { client in
+                askingForClient = nil
+                if let client { signIn(at: request.address, as: client) }
+            }
+        }
         .padding(AppTheme.Spacing.md)
         .background(
             RoundedRectangle(cornerRadius: 8)
@@ -451,6 +489,67 @@ struct MCPServerRowView: View {
         case .http(let url, _):
             return url
         }
+    }
+}
+
+struct MCPClientIDRequest: Identifiable {
+    let host: String
+    let address: URL
+    var id: String { host }
+}
+
+/// Asks for a client ID, for sign-in services such as GitHub's and Google's
+/// that have each app registered by hand. Those couldn't be used at all.
+struct MCPClientIDSheet: View {
+    let serverName: String
+    let host: String
+    /// nil when it was called off.
+    let onDone: (MCPOAuthClient?) -> Void
+
+    @State private var clientID = ""
+    @State private var secret = ""
+
+    private var trimmedID: String { clientID.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppTheme.Spacing.lg) {
+            Text("Sign In to \(serverName)")
+                .font(AppTheme.Typography.title2)
+            Text("\(host) wants every app registered by hand first. Register one in its developer settings, with this as the redirect (or callback) URL, then enter the client ID it gives you.")
+                .font(AppTheme.Typography.captionSecondary)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Text(MCPOAuthRequests.redirectURI)
+                    .font(.system(size: 12, design: .monospaced))
+                    .textSelection(.enabled)
+                Button("Copy") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(MCPOAuthRequests.redirectURI, forType: .string)
+                }
+                .controlSize(.small)
+                .accessibilityLabel("Copy the redirect URL")
+            }
+            Form {
+                TextField("Client ID", text: $clientID)
+                SecureField("Client secret", text: $secret, prompt: Text("Only if you were given one"))
+            }
+            .formStyle(.grouped)
+            HStack {
+                Button("Cancel") { onDone(nil) }
+                    .keyboardShortcut(.cancelAction)
+                Spacer()
+                Button("Continue in Browser") {
+                    let secret = secret.trimmingCharacters(in: .whitespacesAndNewlines)
+                    onDone(MCPOAuthClient(id: trimmedID, secret: secret.isEmpty ? nil : secret))
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(trimmedID.isEmpty)
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(AppTheme.Spacing.xl)
+        .frame(width: 480)
     }
 }
 

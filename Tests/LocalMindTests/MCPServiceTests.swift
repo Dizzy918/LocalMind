@@ -102,6 +102,34 @@ final class MCPServiceTests: XCTestCase {
         await service.disconnectAll()
     }
 
+    /// One that never answered used to keep the others' tools away until it
+    /// was given up on.
+    func testASilentServerHoldsUpNobodyElse() async throws {
+        await service.addServer(try config("Quick", tools: ["a"]))
+        let silent = try ScriptedHTTPServer(handler: { _, _, body in
+            guard let message = (try? JSONSerialization.jsonObject(with: Data(body.utf8))) as? [String: Any],
+                  let id = message["id"] as? Int else { return "HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\n\r\n" }
+            guard message["method"] as? String == "initialize" else {
+                if message["method"] as? String == "tools/list" { Thread.sleep(forTimeInterval: 4) }
+                return ScriptedHTTPServer.json("{}", status: 400)
+            }
+            return ScriptedHTTPServer.json(#"{"jsonrpc":"2.0","id":\#(id),"result":{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"s","version":"1"}}}"#)
+        })
+        try silent.start()
+        servers.append(silent)
+        let slow = MCPServerConfig(name: "Silent", transport: .http(url: "http://127.0.0.1:\(silent.port)/mcp", headers: nil), enabled: true)
+        let adding = Task { await service.addServer(slow) }
+        try await Task.sleep(for: .milliseconds(300))
+        let start = Date()
+        await service.addServer(try config("Later", tools: ["b"]))
+        XCTAssertEqual(toolNames, ["quick__a", "later__b"])
+        await service.setToolEnabled(false, server: "Quick", tool: "a")
+        XCTAssertEqual(toolNames, ["later__b"])
+        XCTAssertLessThan(Date().timeIntervalSince(start), 3)
+        await adding.value
+        await service.disconnectAll()
+    }
+
     func testACallReachesTheRightServerUnderTheToolsOwnName() async throws {
         defaults.set(false, forKey: "mcpRequireApproval")
         await service.addServer(try config("My Notes", tools: ["pages.read"], label: "first"))
