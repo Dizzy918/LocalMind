@@ -494,6 +494,9 @@ struct ContentView: View {
             // Switching into the tabbed layout mid-session: the current chat
             // becomes the first tab, so the strip is never empty.
             select(selectedConversationID)
+            // Those deleted in the other layout were still in the strip's
+            // list, and ⌃Tab went to an empty chat.
+            pruneDeletedTabs()
             noteOpenChats()
         }
         // Menu commands reach us through NotificationCenter, which delivers
@@ -645,6 +648,9 @@ struct ContentView: View {
                     closing.forEach(closeTab)
                 },
                 onDropTab: { dragged, target in
+                    // A new chat of another window, not sent yet, is only there.
+                    guard draftConversations[dragged] != nil
+                        || dataStore.conversations.contains(where: { $0.id == dragged }) else { return }
                     withAnimation(AppTheme.Animations.tab) {
                         openTabIDs = ChatTabBar.moving(dragged, onto: target, in: openTabIDs)
                     }
@@ -905,6 +911,8 @@ struct ContentView: View {
     private func reopenLastClosedTab() {
         guard layout == .tabbed else { return }
         while let id = recentlyClosedIDs.popLast() {
+            // Opened again some other way: ⇧⌘T only went to its tab.
+            guard !openTabIDs.contains(id) else { continue }
             guard dataStore.conversations.contains(where: { $0.id == id }) else {
                 if openUnsent(id) { return }
                 continue
@@ -983,11 +991,12 @@ struct ContentView: View {
         let survivors = openTabIDs.filter { live.contains($0) || draftConversations[$0] != nil }
         guard survivors.count != openTabIDs.count else { return }
 
+        let neighbour = selectedConversationID.flatMap { ChatTabBar.neighbour(of: $0, in: openTabIDs, among: survivors) }
         openTabIDs = survivors
         recentlyClosedIDs.removeAll { !live.contains($0) && draftConversations[$0] == nil }
 
         guard let selected = selectedConversationID, !survivors.contains(selected) else { return }
-        if let fallback = survivors.last {
+        if let fallback = neighbour ?? survivors.last {
             selectedConversationID = fallback
         } else {
             startNewConversation()

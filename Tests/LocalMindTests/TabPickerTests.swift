@@ -76,4 +76,14 @@ final class TabPickerTests: XCTestCase {
         XCTAssertEqual(step(UUID(), 1), b, "one that no longer matches")
         XCTAssertNil(SearchResultKeys.result(from: a, in: [], step: 1))
     }
+
+    func testDeletingTheOpenChatShowsTheTabBesideIt() {
+        let a = UUID(), b = UUID(), c = UUID(), d = UUID()
+        let ids = [a, b, c, d]
+        XCTAssertEqual(ChatTabBar.neighbour(of: b, in: ids, among: [a, c, d]), c, "not the last one")
+        XCTAssertEqual(ChatTabBar.neighbour(of: d, in: ids, among: [a, b, c]), c)
+        XCTAssertEqual(ChatTabBar.neighbour(of: b, in: ids, among: [a]), a, "several deleted")
+        XCTAssertNil(ChatTabBar.neighbour(of: a, in: ids, among: []))
+        XCTAssertNil(ChatTabBar.neighbour(of: UUID(), in: ids, among: ids))
+    }
 }

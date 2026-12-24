@@ -67,6 +67,13 @@ struct ChatTabBar: View {
         return number <= ids.count ? ids[number - 1] : nil
     }
 
+    /// The tab shown once `id`'s chat is deleted: the one that comes into its
+    /// place, or the one before it.
+    nonisolated static func neighbour(of id: UUID, in ids: [UUID], among left: [UUID]) -> UUID? {
+        guard let index = ids.firstIndex(of: id) else { return nil }
+        return ids[index...].first(where: { left.contains($0) }) ?? ids[..<index].last(where: { left.contains($0) })
+    }
+
     /// What "Close Other Tabs", or "Close Tabs to the Right", on `id` closes.
     nonisolated static func tabs(besides id: UUID, in ids: [UUID], rightOnly: Bool) -> [UUID] {
         guard let index = ids.firstIndex(of: id) else { return [] }
