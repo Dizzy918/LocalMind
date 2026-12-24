@@ -61,6 +61,40 @@ final class OlderDocumentsTests: XCTestCase {
         XCTAssertEqual(DocumentImporter.collectSupportedFiles(from: [folder]).map(\.lastPathComponent), ["Trip.rtfd"])
     }
 
+    /// Columns far apart, drawn row by row as most banks' programs do, or a
+    /// column at a time.
+    func testABankStatementInAPDFIsAddedUp() throws {
+        let rows = [
+            ["01/03/2026", "Opening balance", "", "1,000.00"], ["02/03/2026", "CARD LIDL 412", "20.50", "979.50"],
+            ["05/03/2026", "SALARY ACME", "2,100.00", "3,079.50"], ["14/03/2026", "CARD CINEMA CITY", "12.00", "3,067.50"],
+            ["20/03/2026", "CARD LIDL 88", "15.25", "3,052.25"]
+        ]
+        for isByColumn in [false, true] {
+            let data = NSMutableData()
+            var box = CGRect(x: 0, y: 0, width: 595, height: 842)
+            let consumer = try XCTUnwrap(CGDataConsumer(data: data))
+            let pdf = try XCTUnwrap(CGContext(consumer: consumer, mediaBox: &box, nil))
+            pdf.beginPDFPage(nil)
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: pdf, flipped: false)
+            func draw(_ row: Int, _ column: Int) {
+                let place = NSPoint(x: [50, 130, 380, 480][column], y: 700 - row * 22)
+                (rows[row][column] as NSString).draw(at: place, withAttributes: [.font: NSFont.systemFont(ofSize: 10)])
+            }
+            for first in 0..<(isByColumn ? 4 : rows.count) {
+                for second in 0..<(isByColumn ? rows.count : 4) { isByColumn ? draw(second, first) : draw(first, second) }
+            }
+            NSGraphicsContext.restoreGraphicsState()
+            pdf.endPDFPage()
+            pdf.closePDF()
+            let read = try XCTUnwrap(text(data as Data, named: "statement \(isByColumn).pdf"))
+            XCTAssertEqual(
+                TableQuestions.results(for: "How much did I spend at Lidl?", in: [read]),
+                ["In the statement, 2 rows mention “Lidl”: Money out total 35.75, average 17.88"], read
+            )
+        }
+    }
+
     func testAPageSavedFromChromeIsRead() throws {
         let saved = """
         From: <Saved by Blink>
