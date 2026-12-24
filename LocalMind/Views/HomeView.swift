@@ -39,17 +39,93 @@ struct RecentChatCards: View {
         let recent = dataStore.conversationsForActiveProfile()
             .filter { $0.id != current && !$0.isTemporary }
             .prefix(3)
-        if !recent.isEmpty {
+        let goingOn = GoingOn.found(in: dataStore)
+        if !recent.isEmpty || !goingOn.isEmpty {
             VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
                 Text("Jump back in")
                     .font(AppTheme.Typography.caption)
                     .foregroundStyle(AppTheme.Colors.textTertiary)
-                HStack(alignment: .top, spacing: AppTheme.Spacing.md) {
-                    ForEach(Array(recent)) { RecentChatCard(conversation: $0) }
+                if !recent.isEmpty {
+                    HStack(alignment: .top, spacing: AppTheme.Spacing.md) {
+                        ForEach(Array(recent)) { RecentChatCard(conversation: $0) }
+                    }
+                }
+                if !goingOn.isEmpty {
+                    HStack(spacing: AppTheme.Spacing.sm) {
+                        ForEach(goingOn) { GoingOnButton(item: $0, dataStore: dataStore) }
+                    }
                 }
             }
             .frame(maxWidth: 680)
             .padding(.horizontal, AppTheme.Spacing.xl)
+        }
+    }
+}
+
+/// A book half read, cards to go over today, a note from yesterday: outside
+/// the chats, what was begun was out of sight.
+struct GoingOn: Identifiable {
+    enum Kind { case book(ReadingBook), cards, note(UUID) }
+
+    let kind: Kind
+    let symbol: String
+    let title: String
+    let detail: String
+
+    var id: String { symbol }
+
+    static func found(in dataStore: DataStore, now: Date = Date()) -> [GoingOn] {
+        func isRecent(_ date: Date, days: Double) -> Bool { now.timeIntervalSince(date) < days * 86_400 }
+        var found: [GoingOn] = []
+        if let book = dataStore.readingBooksForActiveProfile.first(where: { $0.reached > 0 && $0.progress < 0.995 && isRecent($0.openedAt, days: 30) }) {
+            found.append(GoingOn(kind: .book(book), symbol: "book", title: book.title, detail: "\(Int(book.progress * 100))% read"))
+        }
+        // Only those gone over before: a new deck isn't something forgotten.
+        let due = dataStore.decksForActiveProfile.filter { $0.cards.contains { $0.due != .distantPast } }.reduce(0) { $0 + $1.due(at: now).count }
+        if due > 0 {
+            found.append(GoingOn(kind: .cards, symbol: "rectangle.on.rectangle.angled", title: "Study", detail: "\(due) card\(due == 1 ? "" : "s") to go over"))
+        }
+        if let note = dataStore.notesForActiveProfile.max(by: { $0.updatedAt < $1.updatedAt }), isRecent(note.updatedAt, days: 7) {
+            found.append(GoingOn(kind: .note(note.id), symbol: "note.text", title: note.title, detail: note.updatedAt.formatted(.relative(presentation: .named))))
+        }
+        return found
+    }
+}
+
+private struct GoingOnButton: View {
+    let item: GoingOn
+    let dataStore: DataStore
+    @State private var isHovered = false
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: AppTheme.Spacing.sm) {
+                Image(systemName: item.symbol).foregroundStyle(AppTheme.Colors.accentPrimary)
+                Text(item.title).foregroundStyle(AppTheme.Colors.textPrimary).lineLimit(1)
+                Text(item.detail).foregroundStyle(AppTheme.Colors.textTertiary).fixedSize()
+            }
+            .font(AppTheme.Typography.captionSecondary)
+            .padding(.horizontal, AppTheme.Spacing.md)
+            .padding(.vertical, 7)
+            .background(isHovered ? AppTheme.Colors.hover : AppTheme.Colors.backgroundSecondary, in: Capsule())
+            .overlay { Capsule().stroke(AppTheme.Colors.border, lineWidth: 1).allowsHitTesting(false) }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .accessibilityLabel("Go on with \(item.title), \(item.detail)")
+    }
+
+    private func open() {
+        switch item.kind {
+        case .book(let book):
+            ReadingDesk.shared.open(book, in: dataStore)
+            openWindow(id: ReaderView.windowID)
+        case .cards: FrontWindow.send(.showStudy)
+        case .note(let id):
+            NotesDesk.shared.wanted = id
+            openWindow(id: NotesView.windowID)
         }
     }
 }

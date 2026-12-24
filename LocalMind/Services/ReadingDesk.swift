@@ -27,6 +27,7 @@ final class ReadingDesk {
     private(set) var step: String?
     /// The question that got no answer, to be put back.
     private(set) var unanswered: ReadingBook.Mark?
+    let speaker = BookSpeaker()
     var failure: String?
     @ObservationIgnored private var saving: Task<Void, Never>?
     @ObservationIgnored private var asking: Task<Void, Never>?
@@ -125,6 +126,7 @@ final class ReadingDesk {
 
     func close(in dataStore: DataStore) {
         stop()
+        speaker.stop()
         if let book { dataStore.saveReadingBook(book) }
         saving?.cancel()
         book = nil
@@ -142,6 +144,17 @@ final class ReadingDesk {
     func turn(_ step: Int) {
         guard chapters.indices.contains(chapterIndex + step) else { return }
         go(to: chapters[chapterIndex + step].range.location)
+    }
+
+    /// Turns to the chapter the word being read aloud is in.
+    func follow(_ word: NSRange?) {
+        guard let word, let chapter, !NSLocationInRange(word.location, chapter.range) else { return }
+        go(to: word.location)
+    }
+
+    func readAloud(from place: Int?) {
+        guard let book else { return }
+        if speaker.isSpeaking { speaker.pauseOrGoOn() } else { speaker.start(text, from: place ?? book.place) }
     }
 
     /// The first and the last letter on the screen.

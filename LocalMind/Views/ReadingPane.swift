@@ -10,6 +10,8 @@ struct ReadingPane: NSViewRepresentable {
     let marks: [ReadingBook.Mark]
     let jump: (place: Int, id: UUID)?
     let size: CGFloat
+    /// The word being read aloud.
+    let spoken: NSRange?
     /// The first and last letters shown, counted from the book's first.
     let moved: (Int, Int) -> Void
     let selected: (NSRange?) -> Void
@@ -70,6 +72,7 @@ struct ReadingPane: NSViewRepresentable {
         var observer: (any NSObjectProtocol)?
         private var shown: (chapter: BookText.Chapter, size: CGFloat)?
         private var shownMarks: [ReadingBook.Mark]?
+        private var shownWord: NSRange?
         private var lastJump: UUID?
         /// The letter to keep at the top when lines break anew.
         private var anchor = 0
@@ -89,6 +92,11 @@ struct ReadingPane: NSViewRepresentable {
             if shownMarks != pane.marks {
                 shownMarks = pane.marks
                 paint(pane)
+            }
+            if isNew || shownWord != pane.spoken {
+                let last = shownWord
+                shownWord = pane.spoken
+                follow(pane, after: last)
             }
             if let jump = pane.jump, jump.id != lastJump {
                 lastJump = jump.id
@@ -135,6 +143,35 @@ struct ReadingPane: NSViewRepresentable {
                     .backgroundColor, value: color, forCharacterRange: NSRange(location: part.location - pane.chapter.range.location, length: part.length)
                 )
             }
+        }
+
+        /// Underlines the word being said, and turns the page when it's off
+        /// the screen.
+        private func follow(_ pane: ReadingPane, after last: NSRange?) {
+            guard let view, let layout = view.layoutManager, let container = view.textContainer, let scroll = view.enclosingScrollView else { return }
+            let whole = NSRange(location: 0, length: storage.length)
+            layout.removeTemporaryAttribute(.underlineStyle, forCharacterRange: whole)
+            layout.removeTemporaryAttribute(.underlineColor, forCharacterRange: whole)
+            guard let spoken = pane.spoken else { return }
+            let word = NSRange(location: spoken.location - pane.chapter.range.location, length: spoken.length)
+            guard word.location >= 0, NSMaxRange(word) <= storage.length else { return }
+            layout.addTemporaryAttributes([
+                .underlineStyle: NSUnderlineStyle.thick.rawValue, .underlineColor: NSColor(AppTheme.Colors.accentPrimary),
+            ], forCharacterRange: word)
+            guard !isRestoring else { return }
+            func rect(_ range: NSRange) -> NSRect {
+                layout.boundingRect(forGlyphRange: layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil), in: container)
+                    .offsetBy(dx: view.textContainerOrigin.x, dy: view.textContainerOrigin.y)
+            }
+            let place = rect(word)
+            let visible = scroll.contentView.bounds
+            // Someone looking something up elsewhere isn't pulled back.
+            if let last, last.location >= pane.chapter.range.location, NSMaxRange(last) <= pane.chapter.end,
+               !rect(NSRange(location: last.location - pane.chapter.range.location, length: last.length)).intersects(visible) { return }
+            guard place.maxY > visible.maxY - 20 || place.minY < visible.minY else { return }
+            let most = max(0, view.frame.height - visible.height)
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: min(max(0, place.minY - 40), most)))
+            scroll.reflectScrolledClipView(scroll.contentView)
         }
 
         /// Back to the letter that was at the top, once there's a width to

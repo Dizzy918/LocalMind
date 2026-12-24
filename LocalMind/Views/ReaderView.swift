@@ -234,12 +234,14 @@ private struct BookPage: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+                .onChange(of: desk.speaker.word) { desk.follow(desk.speaker.word) }
             Divider().overlay(AppTheme.Colors.divider)
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
                     if let chapter = desk.chapter {
                         ReadingPane(
                             chapter: chapter, text: desk.text, headings: book.headings, marks: book.marks, jump: desk.jump, size: textSize,
+                            spoken: desk.speaker.word,
                             moved: { desk.moved(first: $0, last: $1, in: dataStore) }, selected: { selection = $0 }, turn: { desk.turn($0) }
                         )
                         .overlay(alignment: .bottom) { if selection != nil { selectionBar.padding(.bottom, AppTheme.Spacing.md) } }
@@ -278,6 +280,13 @@ private struct BookPage: View {
                 .fixedSize(horizontal: true, vertical: false)
                 .help("Contents")
                 .accessibilityLabel("Contents")
+            }
+            HoverIconButton(
+                systemName: desk.speaker.isSpeaking && !desk.speaker.isPaused ? "pause.fill" : "speaker.wave.2", size: 14,
+                helpText: !desk.speaker.isSpeaking ? "Read aloud" : desk.speaker.isPaused ? "Go on reading aloud" : "Pause"
+            ) { desk.readAloud(from: selection?.location) }
+            if desk.speaker.isSpeaking {
+                HoverIconButton(systemName: "stop.fill", size: 13, helpText: "Stop reading aloud") { desk.speaker.stop() }
             }
             HoverIconButton(systemName: "textformat.size.smaller", size: 14, helpText: "Smaller text") { textSize = max(13, textSize - 1) }
             HoverIconButton(systemName: "textformat.size.larger", size: 14, helpText: "Larger text") { textSize = min(30, textSize + 1) }
