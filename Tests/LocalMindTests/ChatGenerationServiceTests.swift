@@ -1936,6 +1936,17 @@ extension ChatGenerationServiceTests {
         XCTAssertEqual(storedConversation(conversation.id)?.messages.count, 0)
     }
 
+    func testAChatRenamedWhileItsFileIsReadKeepsTheNameWhenThatFails() async throws {
+        mock.onceError = AIServiceError.serverError("boom")
+        let conversation = try await makeLongReading()
+        var changed = try XCTUnwrap(storedConversation(conversation.id))
+        changed.title = "Ferries"
+        dataStore.saveConversation(changed)
+        await waitForFinish(conversation.id)
+        XCTAssertEqual(storedConversation(conversation.id)?.title, "Ferries")
+        XCTAssertEqual(storedConversation(conversation.id)?.messages.last?.isFailureNotice, true)
+    }
+
     func testDeletingAChatWhileItAnswersKeepsItDeleted() async throws {
         mock.chunks = ["one ", "two ", "three"]
         mock.chunkDelayNanos = 100_000_000

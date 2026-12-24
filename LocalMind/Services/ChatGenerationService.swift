@@ -1089,11 +1089,14 @@ final class ChatGenerationService {
 
         func appendFailure(_ text: String, reasoning: String? = nil, toolRuns: [ToolRun] = []) {
             // Deleted while it ran: there's nothing to report the failure in.
-            guard dataStore.conversations.contains(where: { $0.id == conversationID }) else {
+            guard let fresh = dataStore.conversations.first(where: { $0.id == conversationID }) else {
                 endLive(conversationID)
                 pendingVariants[conversationID] = nil
                 return
             }
+            // As it is now: a chat renamed while a long text was read got its
+            // old name back with the failure.
+            conversation = fresh
             var failure = ChatMessage(role: .assistant, content: text)
             failure.reasoning = reasoning
             failure.agentName = live[conversationID]?.agentName
@@ -1175,9 +1178,6 @@ final class ChatGenerationService {
         /// An error that ended the answer, with what there was of it.
         func fail(with error: Error) {
             var description = Self.notice(for: error)
-            if let fresh = dataStore.conversations.first(where: { $0.id == conversationID }) {
-                conversation = fresh
-            }
             // What it had written before the connection dropped is kept as
             // the version before the failure; it used to vanish with it.
             pacers[conversationID]?.flush()
