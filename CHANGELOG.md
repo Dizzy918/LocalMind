@@ -201,6 +201,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Esc closes the menu bar panel, and it no longer stays open over the chat or window it opens.
 - A chat or automation named after a message with a web address in it shows “example.com/news”, where “https://www.exam…” took the whole name.
 - A follow-up question about a long attached file is answered from the file. One that filled most of what the model reads at once was left out from the second question on.
 - A file longer than the model reads keeps its beginning, and the model is told the rest is missing. The model server dropped the beginning, which on a news page is the newest.

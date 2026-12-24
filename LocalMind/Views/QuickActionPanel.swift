@@ -343,6 +343,7 @@ struct QuickActionPanel: View {
             }
             
             FocusInProgress {
+                Self.close()
                 openWindow(id: "focus-timer")
                 NSApp.activate()
             }
@@ -443,6 +444,8 @@ struct QuickActionPanel: View {
             }
         }
         .background(TakesTypingAtOnce())
+        // Esc did nothing, though it closes the bubble and every menu.
+        .onExitCommand(perform: Self.close)
         // What one person was asking isn't left there for the next.
         .onChange(of: isGenerating) { wasGenerating, generating in
             // Quiet answers aren't announced for the panel; it does so itself.
@@ -530,9 +533,22 @@ struct QuickActionPanel: View {
     }
 
     
+    /// Puts the panel away as a click on its icon does. Closing its window
+    /// instead would leave the icon lit, and the next click only unlit it.
+    /// With another LocalMind window coming to the front, macOS leaves the
+    /// panel open over it.
+    static func close() {
+        func button(in view: NSView) -> NSStatusBarButton? {
+            (view as? NSStatusBarButton) ?? view.subviews.lazy.compactMap(button).first
+        }
+        guard NSApp.windows.contains(where: { $0.isVisible && $0.contentView.map(TakesTypingAtOnce.isIn) == true }) else { return }
+        NSApp.windows.lazy.compactMap { $0.contentView.flatMap(button) }.first?.performClick(nil)
+    }
+
     /// Shows the panel's chat in the main window, to carry on there.
     private func openInChat() {
         guard let id = currentConversation?.id else { return }
+        Self.close()
         NSApplication.shared.activate(ignoringOtherApps: true)
         if FrontWindow.token != nil {
             NotificationCenter.default.post(name: .openConversation, object: id)
@@ -545,6 +561,7 @@ struct QuickActionPanel: View {
 
     private func openMainApp() {
         #if os(macOS)
+        Self.close()
         NSApplication.shared.activate(ignoringOtherApps: true)
         // Uses SwiftUI environment API to guarantee the window opens, even if it was closed
         openWindow(id: "main")
@@ -557,6 +574,12 @@ struct QuickActionPanel: View {
 /// what was typed went nowhere until the field was clicked.
 private struct TakesTypingAtOnce: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView { Probe() }
+
+    /// Whether `view` is the panel's.
+    static func isIn(_ view: NSView) -> Bool {
+        view is Probe || view.subviews.contains(where: isIn)
+    }
+
     func updateNSView(_ view: NSView, context: Context) {}
 
     private final class Probe: NSView {
