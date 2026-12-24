@@ -53,7 +53,7 @@ final class TableQuestionsTests: XCTestCase {
         """, named: "Konto", fileExtension: "csv"))
         XCTAssertEqual(TableQuestions.results(for: "Wie viel habe ich im März bei Lidl ausgegeben?", in: [german]), [
             "In Konto, 2 rows in March mention “Lidl”: Betrag total -22, average -11",
-            "In Konto, 3 rows mention “Lidl” in any month: Betrag total -32.5, average -10.83",
+            "In Konto, 3 rows mention “Lidl” at any time: Betrag total -32.5, average -10.83",
         ])
         // March or April: all it can say is which months it can't tell.
         let unclear = try XCTUnwrap(SpreadsheetText.delimited("""
@@ -63,7 +63,26 @@ final class TableQuestionsTests: XCTestCase {
         05/06/2026,Lidl,35
         """, named: "bank", fileExtension: "csv"))
         XCTAssertEqual(TableQuestions.results(for: "How much at Lidl in March?", in: [unclear]),
-                       ["In bank, 2 rows mention “Lidl” in any month: Amount total 45, average 22.5"])
+                       ["In bank, 2 rows mention “Lidl” at any time: Amount total 45, average 22.5"])
+    }
+
+    func testLastMonthAndOtherPeriods() {
+        // Wednesday, 15 April 2026.
+        let today = Date(timeIntervalSince1970: 1_776_254_400)
+        func first(_ question: String) -> String { TableQuestions.results(for: question, in: [bank], today: today).first ?? "" }
+        XCTAssertEqual(first("How much did I spend at Lidl last month?"),
+                       "In bank, 2 rows in March 2026 (last month) mention “Lidl”: Amount total 25.25, average 12.63")
+        for question in ["Колко похарчих в Lidl миналия месец?", "Wie viel habe ich letzten Monat bei Lidl ausgegeben?", "Combien chez Lidl le mois dernier ?", "¿Cuánto gasté en Lidl el mes pasado?"] {
+            XCTAssertTrue(first(question).contains("(last month) mention “Lidl”: Amount total 25.25"), "\(question): \(first(question))")
+        }
+        XCTAssertEqual(first("What did I spend this month?"), "In bank, 1 row in April 2026 (this month): Amount total 9")
+        XCTAssertEqual(first("What did I spend in Q1?"), "In bank, 6 rows in Q1 2026: Amount total 148.75, average 24.79")
+        XCTAssertEqual(first("What did I spend in 2026?"), "In bank, 7 rows in 2026: Amount total 157.75, average 22.54")
+        XCTAssertEqual(first("What did I spend in the last 30 days?"), "In bank, 2 rows from 2026-03-16 to 2026-04-15 (the last 30 days): Amount total 69, average 34.5")
+        XCTAssertEqual(first("How much at Shell this month?"), "In bank, no rows in April 2026 (this month) mention “Shell”")
+        XCTAssertEqual(first("What did I spend last year?"), "")
+        XCTAssertEqual(AskedPeriod.periods(in: "Combien ai-je dépensé hier ?", today: today).map(\.first), ["2026-04-14"])
+        XCTAssertEqual(AskedPeriod.periods(in: "Wie viel habe ich hier ausgegeben?", today: today), [])
     }
 
     func testMonthsInOtherLanguages() {

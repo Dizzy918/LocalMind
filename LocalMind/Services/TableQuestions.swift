@@ -27,15 +27,15 @@ nonisolated enum TableQuestions {
     /// What the rows a question names add up to: "In Budget, 14 rows mention
     /// Lidl: Amount total 312.4, average 22.31". Empty for a question that
     /// names none, or all of them.
-    static func results(for question: String, in texts: [String]) -> [String] {
+    static func results(for question: String, in texts: [String], today: Date = Date()) -> [String] {
         guard question.count <= 1_000 else { return [] }
         let terms = terms(of: question)
-        let months = months(in: question)
-        guard !terms.isEmpty || !months.isEmpty else { return [] }
+        let periods = AskedPeriod.periods(in: question, today: today)
+        guard !terms.isEmpty || !periods.isEmpty else { return [] }
         var found: [String] = []
         for text in texts where hasTables(text) {
             for table in tables(in: text) {
-                found += results(for: question, terms: terms, months: months, in: table)
+                found += results(for: question, terms: terms, periods: periods, in: table)
                 if found.count >= 6 { return Array(found.prefix(6)) }
             }
         }
@@ -112,7 +112,7 @@ nonisolated enum TableQuestions {
         return tables
     }
 
-    private static func results(for question: String, terms: [Term], months: [String], in table: Table) -> [String] {
+    private static func results(for question: String, terms: [Term], periods: [AskedPeriod], in table: Table) -> [String] {
         var header = table.header
         var rows = table.rows
         // A title above the columns' names was taken for them.
@@ -166,15 +166,11 @@ nonisolated enum TableQuestions {
         // out, a question about it got the figures of all the others too.
         groups = groups.filter { $0.rows.count < rows.count }
 
-        let days = months.isEmpty ? nil : columns.lazy.compactMap { ColumnFigures.days(in: $0) }.first
-        var inMonths: [(name: String, rows: Set<Int>)] = []
+        let days = periods.isEmpty ? nil : columns.lazy.compactMap { ColumnFigures.days(in: $0) }.first
+        var inPeriods: [(name: String, rows: Set<Int>)] = []
         if let days {
-            for month in months {
-                let place = Set(rows.indices.filter { row in
-                    let day = days[row]
-                    return month.count == 7 ? day.hasPrefix(month) : day.dropFirst(4).hasPrefix(month)
-                })
-                if !place.isEmpty { inMonths.append((monthName(month), place)) }
+            for period in periods {
+                inPeriods.append((period.name, Set(rows.indices.filter { period.contains(days[$0]) })))
             }
         }
 
@@ -191,24 +187,29 @@ nonisolated enum TableQuestions {
         }
 
         var lines: [String] = []
-        for month in inMonths {
+        for period in inPeriods {
             var narrowed = false
             for group in groups {
-                let both = group.rows.intersection(month.rows)
-                guard !both.isEmpty else { continue }
-                narrowed = true
-                if let line = said(both, "in \(month.name) mention\(both.count == 1 ? "s" : "") “\(group.words.joined(separator: " "))”") { lines.append(line) }
+                let both = group.rows.intersection(period.rows)
+                let words = "“\(group.words.joined(separator: " "))”"
+                if both.isEmpty {
+                    // Or the rest of the month was taken for the answer.
+                    lines.append("In \(table.name), no rows \(period.name) mention \(words)")
+                } else if let line = said(both, "\(period.name) mention\(both.count == 1 ? "s" : "") \(words)") {
+                    narrowed = true
+                    lines.append(line)
+                }
             }
-            if !narrowed, let line = said(month.rows, "in \(month.name)") { lines.append(line) }
+            if !narrowed, let line = said(period.rows, period.name) { lines.append(line) }
         }
         if groups.count > 1 {
             let all = groups.dropFirst().reduce(groups[0].rows) { $0.intersection($1.rows) }
-            if !all.isEmpty, let line = said(all, "mention\(all.count == 1 ? "s" : "") " + groups.map { "“\($0.words.joined(separator: " "))”" }.joined(separator: " and ") + (months.isEmpty ? "" : " in any month")) {
+            if !all.isEmpty, let line = said(all, "mention\(all.count == 1 ? "s" : "") " + groups.map { "“\($0.words.joined(separator: " "))”" }.joined(separator: " and ") + (periods.isEmpty ? "" : " at any time")) {
                 lines.append(line)
             }
         }
         // Not to be taken for the month's.
-        let always = months.isEmpty ? "" : " in any month"
+        let always = periods.isEmpty ? "" : " at any time"
         for group in groups {
             if let line = said(group.rows, "mention\(group.rows.count == 1 ? "s" : "") “\(group.words.joined(separator: " "))”\(always)") { lines.append(line) }
         }
@@ -247,46 +248,7 @@ nonisolated enum TableQuestions {
         "its", "least", "list", "lowest", "made", "make", "many", "mean", "median", "month", "more", "most", "much", "not", "number", "our",
         "out", "over", "paid", "pay", "per", "please", "price", "row", "sale", "sheet", "show", "sold", "some", "spend", "spent", "spreadsheet", "sum",
         "table", "tell", "than", "that", "the", "their", "them", "there", "thi", "this", "time", "total", "wa", "was", "were", "what", "when", "where",
-        "which", "who", "why", "will", "with", "year", "you", "your", "january", "february", "march", "april", "may", "june", "july",
+        "which", "who", "why", "will", "with", "year", "you", "your", "last", "past", "previou", "yesterday", "today", "quarter", "january", "february", "march", "april", "may", "june", "july",
         "august", "september", "october", "november", "december", "money", "altogether", "amount", "value", "day", "week", "only", "just",
     ]
-
-    private static let monthNames = [
-        "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December",
-    ]
-
-    /// "2026-03" for March 2026, "-03" for March of any year.
-    private static func months(in question: String) -> [String] {
-        var found: [String] = []
-        for (index, name) in monthNames.enumerated() {
-            // "may" is mostly a verb.
-            let pattern = name == "May" ? #"\b(?:in|during|for|of|and) May\b(?: (\d{4}))?"# : "(?i)\\b\(name)\\b(?: (\\d{4}))?"
-            guard let regex = try? NSRegularExpression(pattern: pattern) else { continue }
-            for match in regex.matches(in: question, range: NSRange(question.startIndex..., in: question)) {
-                let year = Range(match.range(at: 1), in: question).map { String(question[$0]) } ?? ""
-                let month = year + (index < 9 ? "-0" : "-") + String(index + 1)
-                if !found.contains(month) { found.append(month) }
-            }
-        }
-        // "Колко похарчих в Lidl през март?" was given the whole year's.
-        // Not looked for in English, where Mars is a bar and Mart a shop.
-        guard found.isEmpty else { return found }
-        let words = question.split { !$0.isLetter && !$0.isNumber }.map { MonthNames.folded(String($0)) }
-        guard english.isDisjoint(with: words) else { return [] }
-        for (index, word) in words.enumerated() {
-            guard let number = MonthNames.elsewhere[word] else { continue }
-            // "marzo de 2026"
-            let year = words.dropFirst(index + 1).prefix(2).first { $0.count == 4 && $0.allSatisfy(\.isNumber) } ?? ""
-            let month = year + (number < 10 ? "-0" : "-") + String(number)
-            if !found.contains(month) { found.append(month) }
-        }
-        return found
-    }
-
-    private static let english: Set<String> = ["how", "what", "the", "did", "much", "many", "which", "show", "my", "was", "were", "is", "all", "from"]
-
-    private static func monthName(_ month: String) -> String {
-        let number = Int(month.suffix(2)) ?? 1
-        return monthNames[number - 1] + (month.count == 7 ? " \(month.prefix(4))" : "")
-    }
 }
