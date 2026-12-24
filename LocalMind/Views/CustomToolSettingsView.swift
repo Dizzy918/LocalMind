@@ -71,18 +71,7 @@ struct CustomToolSettingsView: View {
         // the Settings TabView centres it vertically — which reads as a bug in
         // the empty state, where the heading floats in the middle of the pane.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .confirmationDialog(
-            "Delete \"\(toolPendingDeletion?.name ?? "tool")\"?",
-            isPresented: Binding(
-                get: { toolPendingDeletion != nil },
-                set: { if !$0 { toolPendingDeletion = nil } }
-            ),
-            presenting: toolPendingDeletion
-        ) { tool in
-            Button("Delete", role: .destructive) { dataStore.deleteCustomTool(tool) }
-        } message: { _ in
-            Text("Its chats move to Chats; none are deleted. This can't be undone.")
-        }
+        .confirmsDeletion(of: $toolPendingDeletion, in: dataStore)
         .sheet(isPresented: $showingAddTool) {
             AddCustomToolView(dataStore: dataStore) {
                 showingAddTool = false
@@ -99,19 +88,66 @@ struct CustomToolSettingsView: View {
     }
 }
 
+extension View {
+    /// Asks before a custom tool is deleted.
+    func confirmsDeletion(of tool: Binding<CustomTool?>, in dataStore: DataStore) -> some View {
+        confirmationDialog(
+            "Delete \"\(tool.wrappedValue?.name ?? "tool")\"?",
+            isPresented: Binding(
+                get: { tool.wrappedValue != nil },
+                set: { if !$0 { tool.wrappedValue = nil } }
+            ),
+            presenting: tool.wrappedValue
+        ) { tool in
+            Button("Delete", role: .destructive) { dataStore.deleteCustomTool(tool) }
+        } message: { _ in
+            Text("Its chats move to Chats; none are deleted. This can't be undone.")
+        }
+    }
+}
+
+/// What a new chat with a custom tool begins with: which tool it is, and what
+/// it's told to do.
+struct ToolWelcome: View {
+    let tool: CustomTool
+
+    var body: some View {
+        VStack(spacing: AppTheme.Spacing.lg) {
+            Image(systemName: tool.icon)
+                .accessibilityHidden(true)
+                .font(.system(size: 40, weight: .light))
+                .foregroundStyle(AppTheme.Colors.accentGradient)
+            Text(tool.name)
+                .font(.system(size: 24, weight: .semibold))
+                .foregroundStyle(AppTheme.Colors.textPrimary)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+            Text(tool.systemPrompt)
+                .font(AppTheme.Typography.caption)
+                .foregroundStyle(AppTheme.Colors.textSecondary)
+                .lineLimit(3)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 480)
+        }
+        .padding(.horizontal, AppTheme.Spacing.xl)
+    }
+}
+
 /// Creates a tool, or edits one when `existing` is given.
 struct AddCustomToolView: View {
     let dataStore: DataStore
     var existing: CustomTool?
+    let onSaved: (CustomTool) -> Void
     let onDismiss: () -> Void
     
     @State private var name = ""
     @State private var icon = "hammer"
     @State private var systemPrompt = ""
 
-    init(dataStore: DataStore, existing: CustomTool? = nil, starter: CustomTool? = nil, onDismiss: @escaping () -> Void) {
+    init(dataStore: DataStore, existing: CustomTool? = nil, starter: CustomTool? = nil, onSaved: @escaping (CustomTool) -> Void = { _ in }, onDismiss: @escaping () -> Void) {
         self.dataStore = dataStore
         self.existing = existing
+        self.onSaved = onSaved
         self.onDismiss = onDismiss
         if let existing = existing ?? starter {
             _name = State(initialValue: existing.name)
@@ -138,6 +174,22 @@ struct AddCustomToolView: View {
             Text(existing == nil ? "New Custom Tool" : "Edit \(existing?.name ?? "Tool")")
                 .font(AppTheme.Typography.title2)
             
+            if existing == nil, name.isEmpty, systemPrompt.isEmpty {
+                HStack(spacing: AppTheme.Spacing.sm) {
+                    Text("Start from:")
+                        .foregroundStyle(.secondary)
+                    ForEach(CustomTool.starters()) { starter in
+                        Button(starter.name, systemImage: starter.icon) {
+                            name = starter.name
+                            icon = starter.icon
+                            systemPrompt = starter.systemPrompt
+                        }
+                    }
+                }
+                .font(AppTheme.Typography.caption)
+                .controlSize(.small)
+            }
+
             Form {
                 TextField("Tool Name", text: $name)
                 if nameIsTaken {
@@ -176,6 +228,7 @@ struct AddCustomToolView: View {
                     tool.icon = iconExists ? trimmedIcon : "hammer"
                     tool.systemPrompt = systemPrompt
                     dataStore.renameCustomTool(existing ?? tool, to: tool)
+                    onSaved(tool)
                     onDismiss()
                 }
             }

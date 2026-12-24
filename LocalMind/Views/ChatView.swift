@@ -1253,6 +1253,8 @@ struct ChatView: View {
     private var welcomeHeading: some View {
         if let project {
             ProjectWelcome(project: project, dataStore: dataStore)
+        } else if let tool {
+            ToolWelcome(tool: tool)
         } else {
             VStack(spacing: AppTheme.Spacing.lg) {
                 Image(systemName: "brain.head.profile")
@@ -1312,26 +1314,7 @@ struct ChatView: View {
 
             // Suggestion chips at the bottom
             VStack(spacing: AppTheme.Spacing.md) {
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: AppTheme.Spacing.sm) {
-                    SuggestionChip(icon: "pencil.and.outline", text: "Help me write an email", color: .blue) {
-                        startSuggestion("Help me write a professional email about ")
-                    }
-                    SuggestionChip(icon: "lightbulb", text: "Brainstorm ideas", color: .orange) {
-                        startSuggestion("Help me brainstorm ideas for ")
-                    }
-                    SuggestionChip(icon: "doc.text.magnifyingglass", text: "Summarize a document", color: .purple) {
-                        // The document is what's missing: ask for it first.
-                        if pickFile() {
-                            startSuggestion("Summarize this.")
-                        } else {
-                            startSuggestion("Can you summarize this for me: ")
-                        }
-                    }
-                    SuggestionChip(icon: "chevron.left.forwardslash.chevron.right", text: "Help me code", color: .green) {
-                        startSuggestion("Help me write code that ")
-                    }
-                }
-                .frame(maxWidth: 600)
+                if tool == nil { suggestions }
 
                 Text("Drop files, a folder, an image or a web link here, or paste them with ⌘V")
                     .font(AppTheme.Typography.captionSecondary)
@@ -1341,6 +1324,32 @@ struct ChatView: View {
         }
         .frame(maxWidth: .infinity)
     }
+
+    /// Not for a tool: "Help me write an email" is no use to a translator.
+    private var suggestions: some View {
+        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: AppTheme.Spacing.sm) {
+            SuggestionChip(icon: "pencil.and.outline", text: "Help me write an email", color: .blue) {
+                startSuggestion("Help me write a professional email about ")
+            }
+            SuggestionChip(icon: "lightbulb", text: "Brainstorm ideas", color: .orange) {
+                startSuggestion("Help me brainstorm ideas for ")
+            }
+            SuggestionChip(icon: "doc.text.magnifyingglass", text: "Summarize a document", color: .purple) {
+                // The document is what's missing: ask for it first.
+                if pickFile() {
+                    startSuggestion("Summarize this.")
+                } else {
+                    startSuggestion("Can you summarize this for me: ")
+                }
+            }
+            SuggestionChip(icon: "chevron.left.forwardslash.chevron.right", text: "Help me code", color: .green) {
+                startSuggestion("Help me write code that ")
+            }
+        }
+        .frame(maxWidth: 600)
+    }
+
+    private var tool: CustomTool? { dataStore.customTools.first { $0.id == conversation.customToolID } }
 
     /// One-time onboarding banner — dismisses for good once seen. Points the
     /// user at the ? button rather than forcing a modal tour.

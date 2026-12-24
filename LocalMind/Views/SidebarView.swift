@@ -84,6 +84,11 @@ struct SidebarView: View {
     /// back until another chat is deleted.
     @State private var undoBarDismissedID: UUID?
     @State private var isCreatingProject = false
+    /// Tools could only be made and changed in Settings, two steps from the
+    /// list they show up in.
+    @State private var isCreatingTool = false
+    @State private var toolBeingEdited: CustomTool?
+    @State private var toolPendingDeletion: CustomTool?
     /// Tag currently filtering the list; nil shows everything.
     @State private var activeTag: String?
     /// Conversation awaiting a new tag name, and the name being typed.
@@ -457,6 +462,15 @@ struct SidebarView: View {
                         .foregroundStyle(AppTheme.Colors.textTertiary)
                         .tracking(1.2)
                     Spacer()
+                    HoverIconButton(
+                        systemName: "plus",
+                        size: 11,
+                        baseColor: AppTheme.Colors.textTertiary,
+                        hoverColor: AppTheme.Colors.accentPrimary,
+                        helpText: "New tool"
+                    ) {
+                        isCreatingTool = true
+                    }
                 }
                 .padding(.horizontal, AppTheme.Spacing.lg)
                 .padding(.top, AppTheme.Spacing.md)
@@ -496,9 +510,23 @@ struct SidebarView: View {
                     }
                 }
                 .padding(.horizontal, AppTheme.Spacing.sm)
+                .contextMenu {
+                    Button("Edit Tool…") { toolBeingEdited = customTool }
+                    Button("Delete Tool…", role: .destructive) { toolPendingDeletion = customTool }
+                }
             }
         }
         .padding(.bottom, AppTheme.Spacing.md)
+        .sheet(isPresented: $isCreatingTool) {
+            AddCustomToolView(dataStore: dataStore, onSaved: { tool in
+                selectedSelection = .customTool(tool.id)
+                selectedConversationID = nil
+            }) { isCreatingTool = false }
+        }
+        .sheet(item: $toolBeingEdited) { tool in
+            AddCustomToolView(dataStore: dataStore, existing: tool) { toolBeingEdited = nil }
+        }
+        .confirmsDeletion(of: $toolPendingDeletion, in: dataStore)
     }
     
     /// Chats with a new answer in a section that isn't showing: those of the

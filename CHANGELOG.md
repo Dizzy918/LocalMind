@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Custom tools can be made with + in the sidebar, and edited or deleted by right-clicking them there. A new chat with one shows what the tool does, in place of suggestions that have nothing to do with it.
 - A custom tool can be renamed, and its chats go along. Settings → Tools has three to start from: a translator, a proofreader and a cook.
 - The Focus Timer can be paused, offers a break when a session ends, and shows the minutes left in the menu bar. The menu bar panel shows the running session, with Pause and Stop.
 - Settings → Automations has three to start from: the morning’s news, something to learn, and dinners for the week.
