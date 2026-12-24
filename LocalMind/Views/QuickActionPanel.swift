@@ -342,6 +342,11 @@ struct QuickActionPanel: View {
                 .background(AppTheme.Colors.backgroundPrimary)
             }
             
+            FocusInProgress {
+                openWindow(id: "focus-timer")
+                NSApp.activate()
+            }
+
             Divider().overlay(AppTheme.Colors.divider)
             
             // Bottom Status / Settings Bar

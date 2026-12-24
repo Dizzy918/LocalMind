@@ -122,6 +122,60 @@ final class FocusTimerModelTests: XCTestCase {
         XCTAssertEqual(scheduled.last, start.addingTimeInterval(60 + 50 * 60))
     }
 
+    func testPausingStopsTheClockAndItsAlert() throws {
+        model.start(minutes: 25, goal: "Report", dataStore: dataStore, at: start)
+        XCTAssertEqual(model.minutesLeft, 25)
+        model.pause(at: start.addingTimeInterval(600))
+        XCTAssertTrue(model.isPaused)
+        XCTAssertEqual(model.countdown, "15:00")
+        XCTAssertEqual(cancelled.count, 1)
+        // However long it lies there.
+        model.tick(at: start.addingTimeInterval(7200))
+        XCTAssertEqual(model.countdown, "15:00")
+        XCTAssertTrue(model.isActive)
+
+        model.resume(at: start.addingTimeInterval(7200))
+        XCTAssertEqual(scheduled.last, start.addingTimeInterval(7200 + 900))
+        XCTAssertNotNil(model.session?.alertID, "its alert isn't the one just taken back")
+        model.tick(at: start.addingTimeInterval(7200 + 900))
+        XCTAssertFalse(model.isActive)
+        XCTAssertNil(model.minutesLeft)
+        XCTAssertEqual(try XCTUnwrap(dataStore.focusSessions.first).wasCompleted, true)
+    }
+
+    func testAPausedSessionCanBeStopped() throws {
+        model.start(minutes: 25, goal: "", dataStore: dataStore, at: start)
+        model.pause(at: start.addingTimeInterval(60))
+        model.finish(completed: false, at: start.addingTimeInterval(120))
+        XCTAssertFalse(model.isPaused)
+        XCTAssertEqual(try XCTUnwrap(dataStore.focusSessions.first).wasCompleted, false)
+        model.resume()
+        XCTAssertFalse(model.isActive, "there's nothing to go on with")
+    }
+
+    func testABreakIsOfferedAfterASessionAndNotKept() {
+        model.start(minutes: 25, goal: "", dataStore: dataStore, at: start)
+        XCTAssertNil(model.breakOffered(at: start))
+        let end = start.addingTimeInterval(25 * 60)
+        model.tick(at: end)
+        XCTAssertEqual(model.breakOffered(at: end), 5)
+        XCTAssertNil(model.breakOffered(at: end.addingTimeInterval(3600)), "an hour later is too late")
+
+        model.startBreak(minutes: 5, dataStore: dataStore, at: end)
+        XCTAssertTrue(model.isBreak)
+        model.tick(at: end.addingTimeInterval(300))
+        XCTAssertFalse(model.isActive)
+        XCTAssertFalse(model.isBreak)
+        XCTAssertNil(model.breakOffered(at: end.addingTimeInterval(300)), "no break after a break")
+        XCTAssertEqual(dataStore.focusSessions.count, 1)
+    }
+
+    func testNoBreakAfterStoppingEarly() {
+        model.start(minutes: 60, goal: "", dataStore: dataStore, at: start)
+        model.finish(completed: false, at: start.addingTimeInterval(60))
+        XCTAssertNil(model.breakOffered(at: start.addingTimeInterval(60)))
+    }
+
     func testFinishingWithNothingRunningSavesNothing() {
         model.finish(completed: true)
         XCTAssertTrue(dataStore.focusSessions.isEmpty)

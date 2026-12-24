@@ -18,6 +18,9 @@ struct FocusSession: Identifiable, Codable, Sendable {
     /// The profile that ran it. nil for sessions from before profiles kept
     /// them apart; those are shown to everyone, as before.
     var profileID: UUID?
+    /// Names its alert once it has been paused and gone on; its own id does
+    /// until then.
+    var alertID: UUID?
 
     init(
         id: UUID = UUID(),

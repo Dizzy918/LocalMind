@@ -21,6 +21,15 @@ final class FocusTimerModel {
     private(set) var endDate: Date?
     /// Moved on by the ticker so views showing the countdown redraw.
     private(set) var now = Date()
+    /// What was left when it was paused; nil while the clock runs.
+    private(set) var pausedWith: TimeInterval?
+    /// The clock runs for a break, which isn't kept as a session.
+    private(set) var isBreak = false
+    /// When the last session ran to its end, and how long it was.
+    private(set) var lastCompleted: (at: Date, minutes: Int)?
+    /// What's left, in minutes begun, for the menu bar. Kept apart from the
+    /// countdown so the menu bar redraws once a minute, not twice a second.
+    private(set) var minutesLeft: Int?
 
     /// Books the "session complete" alert for when a session ends and takes
     /// it back if the session is stopped early. Tests swap it out.
@@ -42,6 +51,7 @@ final class FocusTimerModel {
     private weak var dataStore: DataStore?
 
     var isActive: Bool { session != nil }
+    var isPaused: Bool { pausedWith != nil }
 
     init() {
         // A session keeps to its profile: signing out stops it, saved as
@@ -57,8 +67,15 @@ final class FocusTimerModel {
     }
 
     var remainingSeconds: Int {
-        guard let endDate else { return 0 }
-        return max(0, Int(endDate.timeIntervalSince(now).rounded(.up)))
+        guard let left = pausedWith ?? endDate?.timeIntervalSince(now) else { return 0 }
+        return max(0, Int(left.rounded(.up)))
+    }
+
+    /// "24:59".
+    var countdown: String { Self.clock(remainingSeconds) }
+
+    static func clock(_ seconds: Int) -> String {
+        String(format: "%02d:%02d", seconds / 60, seconds % 60)
     }
 
     /// Share of the session already done, 0…1.
@@ -67,18 +84,57 @@ final class FocusTimerModel {
         return 1 - Double(remainingSeconds) / Double(session.durationSeconds)
     }
 
-    func start(minutes: Int, goal: String, dataStore: DataStore, at date: Date = Date()) {
+    /// How long a break to offer: a session has just run to its end. Not
+    /// long afterwards, when there has been one of its own.
+    func breakOffered(at date: Date = Date()) -> Int? {
+        guard !isActive, let lastCompleted, date.timeIntervalSince(lastCompleted.at) < 15 * 60 else { return nil }
+        return lastCompleted.minutes < 45 ? 5 : 10
+    }
+
+    func startBreak(minutes: Int, dataStore: DataStore, at date: Date = Date()) {
+        start(minutes: minutes, goal: "", dataStore: dataStore, isBreak: true, at: date)
+    }
+
+    /// Stops the clock until `resume`. A phone call used to cost the session:
+    /// the clock ran on, or it was stopped and started over.
+    func pause(at date: Date = Date()) {
+        tick(at: date)
+        guard let session, let endDate, !isPaused else { return }
+        pausedWith = endDate.timeIntervalSince(date)
+        self.endDate = nil
         stopTicker()
+        alerts.cancel(session)
+    }
+
+    func resume(at date: Date = Date()) {
+        guard var session, let left = pausedWith else { return }
+        // Its alert gets a new name: macOS takes the old one back in its own
+        // time, and could take the new one with it.
+        session.alertID = UUID()
+        self.session = session
+        pausedWith = nil
+        run(session, until: date.addingTimeInterval(left), from: date)
+    }
+
+    func start(minutes: Int, goal: String, dataStore: DataStore, isBreak: Bool = false, at date: Date = Date()) {
         if let replaced = session { alerts.cancel(replaced) }
         let session = FocusSession(
             durationMinutes: max(1, minutes), aiGeneratedGoal: goal, startedAt: date,
             profileID: dataStore.activeProfileIDForNewItems
         )
-        let endDate = date.addingTimeInterval(TimeInterval(session.durationSeconds))
         self.session = session
         self.dataStore = dataStore
+        self.isBreak = isBreak
+        pausedWith = nil
+        lastCompleted = nil
+        run(session, until: date.addingTimeInterval(TimeInterval(session.durationSeconds)), from: date)
+    }
+
+    private func run(_ session: FocusSession, until endDate: Date, from date: Date) {
+        stopTicker()
         self.endDate = endDate
         now = date
+        updateMinutesLeft()
         alerts.schedule(session, endDate)
 
         // .common, so the countdown keeps moving while a menu is open or a
@@ -98,6 +154,12 @@ final class FocusTimerModel {
         if session != nil, remainingSeconds == 0 {
             finish(completed: true, at: date)
         }
+        updateMinutesLeft()
+    }
+
+    private func updateMinutesLeft() {
+        let minutes = isActive ? (remainingSeconds + 59) / 60 : nil
+        if minutes != minutesLeft { minutesLeft = minutes }
     }
 
     /// Ends the session, saving it as completed or stopped early.
@@ -109,9 +171,13 @@ final class FocusTimerModel {
         finished.completedAt = completed ? min(date, endDate ?? date) : date
         finished.wasCompleted = completed
         finished.userNotes = finished.aiGeneratedGoal
-        dataStore?.saveFocusSession(finished)
+        if !isBreak { dataStore?.saveFocusSession(finished) }
+        lastCompleted = completed && !isBreak ? (at: finished.completedAt ?? date, minutes: finished.durationMinutes) : nil
         session = nil
         endDate = nil
+        pausedWith = nil
+        isBreak = false
+        updateMinutesLeft()
         now = date
         if !completed { alerts.cancel(finished) }
     }
@@ -122,14 +188,15 @@ final class FocusTimerModel {
     }
 
     private static func notificationID(for session: FocusSession) -> String {
-        "focus-session-\(session.id.uuidString)"
+        "focus-session-\((session.alertID ?? session.id).uuidString)"
     }
 
     private static func scheduleNotification(for session: FocusSession, at endDate: Date) {
         NotificationPermission.ask()
         let content = UNMutableNotificationContent()
-        content.title = "Focus session complete 🎉"
-        content.body = session.aiGeneratedGoal.isEmpty
+        let isBreak = shared.isBreak
+        content.title = isBreak ? "Your break is over" : "Focus session complete 🎉"
+        content.body = isBreak ? "Ready for another session?" : session.aiGeneratedGoal.isEmpty
             ? "You stayed focused for \(session.durationMinutes) minutes."
             : "\(session.durationMinutes) minutes on: \(session.aiGeneratedGoal)"
         content.sound = .default

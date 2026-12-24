@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- The Focus Timer can be paused, offers a break when a session ends, and shows the minutes left in the menu bar. The menu bar panel shows the running session, with Pause and Stop.
 - Settings → Automations has three to start from: the morning’s news, something to learn, and dinners for the week.
 - A web page that scripts put together in the browser can be attached, or added to your documents: LocalMind offers to open it as a browser would and read it then. It said to save the page as a PDF, or attached little more than a menu.
 - An automation reads the web pages its prompt names each time it runs, so “every morning, summarize https://…” works. A switch in the automation turns that off.

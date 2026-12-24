@@ -29,8 +29,7 @@ struct FocusTimerView: View {
 
     /// The countdown while running; the chosen length while idle.
     private var timeString: String {
-        let seconds = timerActive ? focus.remainingSeconds : customMinutes * 60
-        return String(format: "%02d:%02d", seconds / 60, seconds % 60)
+        timerActive ? focus.countdown : FocusTimerModel.clock(customMinutes * 60)
     }
     
     var body: some View {
@@ -50,7 +49,7 @@ struct FocusTimerView: View {
                     timerControls
                     
                     // AI Goal
-                    goalSection
+                    if !focus.isBreak { goalSection }
                     
                     // Session history
                     if !dataStore.focusSessionsForActiveProfile.isEmpty {
@@ -65,7 +64,7 @@ struct FocusTimerView: View {
         .background(AppTheme.Colors.backgroundPrimary)
         .onAppear {
             // Reopened mid-session: show what's running, not an empty field.
-            if let session = focus.session {
+            if let session = focus.session, !focus.isBreak {
                 goalContext = session.aiGeneratedGoal
                 customMinutes = session.durationMinutes
             }
@@ -89,8 +88,8 @@ struct FocusTimerView: View {
             
             if timerActive {
                 HStack(spacing: AppTheme.Spacing.xs) {
-                    PulsingDot(color: AppTheme.Colors.accentGreen, size: 8)
-                    Text("In Focus")
+                    if !focus.isPaused { PulsingDot(color: AppTheme.Colors.accentGreen, size: 8) }
+                    Text(focus.state)
                         .font(AppTheme.Typography.caption)
                         .foregroundStyle(AppTheme.Colors.accentGreen)
                 }
@@ -125,7 +124,7 @@ struct FocusTimerView: View {
                     .foregroundStyle(AppTheme.Colors.textPrimary)
                     .contentTransition(.numericText())
                 
-                Text(timerActive ? "Stay focused!" : "Ready?")
+                Text(!timerActive ? "Ready?" : focus.isPaused ? "Paused" : focus.isBreak ? "Take a breather" : "Stay focused!")
                     .font(AppTheme.Typography.caption)
                     .foregroundStyle(AppTheme.Colors.textTertiary)
             }
@@ -136,6 +135,13 @@ struct FocusTimerView: View {
     
     private var timerControls: some View {
         VStack(spacing: AppTheme.Spacing.lg) {
+            if let minutes = focus.breakOffered() {
+                Button("Take a \(minutes)-Minute Break", systemImage: "cup.and.saucer") {
+                    focus.startBreak(minutes: minutes, dataStore: dataStore)
+                }
+                .controlSize(.large)
+            }
+
             if !timerActive {
                 // Duration presets
                 HStack(spacing: AppTheme.Spacing.sm) {
@@ -190,6 +196,9 @@ struct FocusTimerView: View {
             // Start / Stop button
             HStack(spacing: AppTheme.Spacing.md) {
                 if timerActive {
+                    GradientButton(focus.isPaused ? "Resume" : "Pause", icon: focus.isPaused ? "play.fill" : "pause.fill") {
+                        if focus.isPaused { focus.resume() } else { focus.pause() }
+                    }
                     Button {
                         stopTimer(completed: false)
                     } label: {
@@ -396,5 +405,66 @@ struct FocusTimerView: View {
             
             isGeneratingGoal = false
         }
+    }
+}
+
+extension FocusTimerModel {
+    var state: String {
+        isPaused ? "Paused" : isBreak ? "On a Break" : "In Focus"
+    }
+}
+
+/// The running session in the menu bar panel. With its window closed there
+/// was nothing to say how long was left, or that it ran at all.
+struct FocusInProgress: View {
+    let onOpen: () -> Void
+    private let focus = FocusTimerModel.shared
+
+    var body: some View {
+        if let session = focus.session {
+            Divider().overlay(AppTheme.Colors.divider)
+            HStack(spacing: AppTheme.Spacing.md) {
+                Button(action: onOpen) {
+                    HStack(spacing: AppTheme.Spacing.sm) {
+                        Image(systemName: focus.isBreak ? "cup.and.saucer" : "timer")
+                            .accessibilityHidden(true)
+                        Text(focus.countdown).monospacedDigit()
+                        Text(session.aiGeneratedGoal.isEmpty || focus.isPaused ? focus.state : session.aiGeneratedGoal)
+                            .foregroundStyle(AppTheme.Colors.textSecondary)
+                            .lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundStyle(AppTheme.Colors.textPrimary)
+                }
+                .help("Open the Focus Timer")
+                Button(focus.isPaused ? "Resume" : "Pause") {
+                    if focus.isPaused { focus.resume() } else { focus.pause() }
+                }
+                Button("Stop") { focus.finish(completed: false) }
+            }
+            .buttonStyle(.roomy)
+            .font(AppTheme.Typography.caption)
+            .padding(.horizontal, AppTheme.Spacing.lg)
+            .padding(.vertical, AppTheme.Spacing.sm)
+        }
+    }
+}
+
+/// LocalMind's icon in the menu bar, with the minutes left of a session.
+struct MenuBarIcon: View {
+    private let focus = FocusTimerModel.shared
+
+    var body: some View {
+        HStack {
+            // A symbol is a template: macOS draws it dark on a light menu bar
+            // and light on a dark one, like the icons beside it. It was baked
+            // in white, and all but gone on a light menu bar.
+            Image(systemName: "brain.head.profile")
+            if let minutes = focus.minutesLeft {
+                Text("\(minutes)m")
+            }
+        }
+        .help("LocalMind")
+        .accessibilityLabel(focus.minutesLeft.map { "LocalMind, \($0) minutes left" } ?? "LocalMind")
     }
 }

@@ -896,12 +896,7 @@ struct LocalMindApp: App {
                 .preferredColorScheme(appearance.colorScheme)
                 .environment(\.messageTextSize, MessageTextSize.clamped(messageTextSize))
         } label: {
-            // A symbol is a template: macOS draws it dark on a light menu bar
-            // and light on a dark one, like the icons beside it. It was baked
-            // in white, and all but gone on a light menu bar.
-            Image(systemName: "brain.head.profile")
-                .help("LocalMind")
-                .accessibilityLabel("LocalMind")
+            MenuBarIcon()
         }
         .menuBarExtraStyle(.window)
     }
