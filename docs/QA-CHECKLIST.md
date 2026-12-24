@@ -56,6 +56,9 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 
 ## 2. Shortcuts / App Intents (5 min)
 
+Use a build signed with a team: in an ad-hoc one (CI's) the actions are listed,
+but running any says Shortcuts couldn't communicate with the app.
+
 - [ ] Open **Shortcuts.app** → search "LocalMind". Seven actions appear: Ask
       LocalMind, Search LocalMind Documents, Add Web Page to LocalMind, Add
       Files to LocalMind, New LocalMind Chat, Open LocalMind Chat, Start
@@ -70,6 +73,10 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 - [ ] Pick a **Project** in Ask, Search and Add Files: the chat is made there,
       only its files are searched, and the added file shows in Your Documents
       with the project's name.
+- [ ] Pick a custom **Tool** in Ask LocalMind: the answer follows the tool's
+      instructions, and the chat is listed under it in the sidebar.
+- [ ] Run **Start Focus Session in LocalMind** with 5 minutes: the menu bar
+      counts down, and LocalMind stays in the background.
 - [ ] Run **Ask LocalMind** with an agent name that exists. The answer should
       carry that agent's persona.
 - [ ] Settings → Providers → Ollama → Keep in memory: **5 minutes**. Ask

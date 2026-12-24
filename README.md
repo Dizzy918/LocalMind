@@ -383,7 +383,7 @@ All settings are available in the app's Settings panel (`Cmd + ,`):
 
 ### Automation & integration
 
-- **Shortcuts** — seven actions; Ask and Search, unlike the URL scheme, hand the result *back* to your shortcut:
+- **Shortcuts** — seven actions; Ask and Search, unlike the URL scheme, hand the result *back* to your shortcut (macOS runs them only in a build signed with a developer team, as the releases are):
   - **Ask LocalMind** — prompt (plus an optional project, custom tool, chat, agent or files) in, the answer out, so it can feed the next step. Runs through the normal pipeline, so it gets the agent's persona, your knowledge base, memory, and tools. "Save to History" is on by default; turn it off for shortcuts that run on a loop.
   - **Search LocalMind Documents** — returns the passages that match, without generating an answer; pick a project to search only its files
   - **Add Files to LocalMind** — adds files to your documents, a collection or a project

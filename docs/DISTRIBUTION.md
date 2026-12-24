@@ -10,7 +10,7 @@ How releases are built and how to install them.
 2. Open it and drag **LocalMind** to **Applications**.
 3. Launch it.
    - **Signed & notarized builds** (official releases) open normally.
-   - **Ad-hoc builds** (forks without an Apple Developer account) are blocked by Gatekeeper on first launch. Right-click the app → **Open** → **Open**, once. After that it launches normally.
+   - **Ad-hoc builds** (forks without an Apple Developer account) are blocked by Gatekeeper on first launch. Right-click the app → **Open** → **Open**, once. After that it launches normally. Shortcuts lists LocalMind's actions but can't run them ("couldn't communicate with the app"): macOS only lets it talk to apps signed by a team.
 
 Every release also ships a `LocalMind.dmg.sha256` — verify with:
 
