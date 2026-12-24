@@ -45,4 +45,9 @@ final class PaletteSearchTests: XCTestCase {
     func testASingleLetterOnlyBeginsWords() {
         XCTAssertEqual(titles("b", [item("Rabbit"), item("Big plans")]), ["Big plans"])
     }
+
+    func testAnApostropheIsFoundHoweverItIsWritten() {
+        XCTAssertEqual(titles("shakespeare's", [item("Shakespeare’s Sonnets")]), ["Shakespeare’s Sonnets"])
+        XCTAssertEqual(titles("l’été", [item("Plans pour l'été")]), ["Plans pour l'été"])
+    }
 }

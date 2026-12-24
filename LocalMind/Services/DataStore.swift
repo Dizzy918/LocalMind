@@ -946,6 +946,7 @@ final class DataStore {
     /// every keystroke in the sidebar's search, over every message, so a
     /// long history is searched on all cores.
     nonisolated static func matching(_ conversations: [Conversation], terms: [String]) -> [Conversation] {
+        let terms = terms.map(spellings(of:))
         guard conversations.count > 64 else {
             return conversations.filter { matches($0, terms: terms) }
         }
@@ -954,6 +955,14 @@ final class DataStore {
             if matches(conversations[index], terms: terms) { hits.mark(index) }
         }
         return hits.indices.map { conversations[$0] }
+    }
+
+    /// A word as typed, and with its apostrophe the other way: names and
+    /// answers have "it’s", and the keyboard types "it's".
+    nonisolated static func spellings(of term: String) -> [String] {
+        let straight = term.replacingOccurrences(of: "\u{2019}", with: "'")
+        guard straight.contains("'") else { return [term] }
+        return [straight, straight.replacingOccurrences(of: "'", with: "\u{2019}")]
     }
 
     /// Which conversations matched, marked from many threads at once.
@@ -982,7 +991,9 @@ final class DataStore {
         // Only the first word was looked for, so when the title was what held
         // it, nothing showed where the other words were found.
         for term in query.split(whereSeparator: \.isWhitespace) {
-            if let snippet = snippet(around: String(term), in: conversation) { return snippet }
+            for spelling in Self.spellings(of: String(term)) {
+                if let snippet = snippet(around: spelling, in: conversation) { return snippet }
+            }
         }
         return nil
     }
@@ -1049,10 +1060,12 @@ final class DataStore {
     /// and the app never had it — the lowercased index didn't fold accents
     /// either, so "cafe" never matched "café" and still doesn't (see
     /// DataStoreTests).
-    nonisolated private static func matches(_ conversation: Conversation, terms: [String]) -> Bool {
-        terms.allSatisfy { term in
-            if conversation.title.localizedCaseInsensitiveContains(term) { return true }
-            return conversation.messages.contains { $0.content.localizedCaseInsensitiveContains(term) }
+    nonisolated private static func matches(_ conversation: Conversation, terms: [[String]]) -> Bool {
+        terms.allSatisfy { spellings in
+            spellings.contains { term in
+                if conversation.title.localizedCaseInsensitiveContains(term) { return true }
+                return conversation.messages.contains { $0.content.localizedCaseInsensitiveContains(term) }
+            }
         }
     }
 

@@ -1853,8 +1853,9 @@ struct SearchSnippetView: View {
     /// and lowercasing can make a string longer ("İ" in Turkish), which put
     /// the highlight on the wrong letters or past the end of the snippet.
     nonisolated static func highlight(in snippet: String, term: String) -> Range<Int>? {
-        let ranges = term.split(whereSeparator: \.isWhitespace).lazy.compactMap {
-            snippet.range(of: String($0), options: .caseInsensitive, range: nil, locale: .current)
+        let spellings = term.split(whereSeparator: \.isWhitespace).flatMap { DataStore.spellings(of: String($0)) }
+        let ranges = spellings.lazy.compactMap {
+            snippet.range(of: $0, options: .caseInsensitive, range: nil, locale: .current)
         }
         guard let range = ranges.first else { return nil }
         let start = snippet.distance(from: snippet.startIndex, to: range.lowerBound)

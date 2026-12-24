@@ -467,6 +467,19 @@ final class DataStoreTests: XCTestCase {
         }
     }
 
+    /// Names and answers have curly ones, and the keyboard types straight ones.
+    func testAnApostropheIsFoundHoweverItIsWritten() throws {
+        let curly = Conversation(title: "Hamlet", messages: [ChatMessage(role: .assistant, content: "It’s Shakespeare’s longest play")])
+        let straight = Conversation(title: "l'été", messages: [ChatMessage(role: .user, content: "Hello")])
+        dataStore.saveConversation(curly)
+        dataStore.saveConversation(straight)
+        XCTAssertEqual(dataStore.searchConversations(query: "shakespeare's").map(\.title), ["Hamlet"])
+        XCTAssertEqual(dataStore.searchConversations(query: "l’été").map(\.title), ["l'été"])
+        let snippet = try XCTUnwrap(dataStore.searchSnippet(for: curly, query: "shakespeare's"))
+        let range = try XCTUnwrap(SearchSnippetView.highlight(in: snippet, term: "shakespeare's"))
+        XCTAssertEqual(String(Array(snippet)[range]), "Shakespeare’s")
+    }
+
     func testSearchingAManyChatsFindsTheSameAsOneByOne() {
         let chats = (0..<300).map { index in
             Conversation(title: "Chat \(index)", messages: [

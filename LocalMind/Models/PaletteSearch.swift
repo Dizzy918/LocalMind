@@ -81,5 +81,7 @@ nonisolated enum PaletteSearch {
 
     private static func folded(_ text: String) -> String {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+            // Curly in names, straight from the keyboard.
+            .replacingOccurrences(of: "\u{2019}", with: "'")
     }
 }
