@@ -391,6 +391,27 @@ final class StoreRobustnessTests: XCTestCase {
         XCTAssertEqual(relaunched.conversations.first?.customToolID, "Dolmetscher")
     }
 
+    func testAChatIsInOneListOnly() throws {
+        let tool = CustomTool(name: "Cook", icon: "leaf", systemPrompt: "Cook.")
+        store.saveCustomTool(tool)
+        let project = Project(name: "House")
+        store.saveProject(project)
+        let chat = saved("Dinner", "Rice and peas")
+        func lists() -> [SidebarSelection] {
+            [.chat, .customTool(tool.id), .project(project.id)].filter { list in
+                store.conversationsForSelection(list).contains { $0.id == chat.id }
+            }
+        }
+        store.moveConversation(chat, to: .customTool(tool.id))
+        XCTAssertEqual(lists(), [.customTool(tool.id)])
+        store.moveConversation(chat, to: .project(project.id))
+        XCTAssertEqual(lists(), [.project(project.id)])
+        store.moveConversation(chat, to: .customTool(tool.id))
+        XCTAssertEqual(lists(), [.customTool(tool.id)])
+        store.moveConversation(chat, toProject: nil)
+        XCTAssertEqual(lists(), [.chat])
+    }
+
     func testADeletedToolHasNoNewName() {
         let tools = CustomTool.starters(language: "German")
         XCTAssertNil(DataStore.newName(of: "Cook", from: tools, to: tools.filter { $0.name != "Cook" }))

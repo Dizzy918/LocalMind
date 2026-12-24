@@ -371,7 +371,8 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
       empty chat, Export As is dimmed.
 - [ ] With a chat showing, the menu bar's Chat menu: Rename… asks for a name;
       Pin moves it under Pinned and the item then reads Unpin; Archive hides
-      it from the list; Move to Project lists the projects, its own dimmed;
+      it from the list; Move to lists Chats, the projects and the custom
+      tools, the one it's in dimmed;
       Duplicate opens the copy; Copy Link puts a
       localmind://open link on the clipboard. On a new chat not yet sent, and
       with only Settings open, every item is dimmed.

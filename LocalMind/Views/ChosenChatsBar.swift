@@ -85,19 +85,7 @@ struct ChosenChatsMenu: View {
             Label("Tags", systemImage: "tag")
         }
 
-        if !dataStore.projectsForActiveProfile.isEmpty {
-            Menu {
-                ForEach(dataStore.projectsForActiveProfile) { project in
-                    Button("\(project.emoji) \(project.name)") { move(to: project.id) }
-                }
-                if chosen.contains(where: { $0.projectID != nil }) {
-                    Divider()
-                    Button("Remove from Project") { move(to: nil) }
-                }
-            } label: {
-                Label("Move to Project", systemImage: "folder")
-            }
-        }
+        MoveMenu(chats: chosen, dataStore: dataStore, done: done)
 
         Divider()
 
@@ -105,9 +93,49 @@ struct ChosenChatsMenu: View {
             Label("Delete \(chosen.count) Chat\(chosen.count == 1 ? "" : "s")…", systemImage: "trash")
         }
     }
+}
 
-    private func move(to project: UUID?) {
-        for chat in chosen { dataStore.moveConversation(chat, toProject: project) }
-        done()
+/// Moves chats to another list: Chats, a project, or a custom tool, whose
+/// instructions they follow from then on.
+struct MoveMenu: View {
+    let chats: [Conversation]
+    let dataStore: DataStore
+    var done: () -> Void = {}
+
+    var body: some View {
+        if !dataStore.projectsForActiveProfile.isEmpty || !dataStore.customTools.isEmpty {
+            Menu {
+                destination("Chats", icon: "bubble.left.and.bubble.right", .chat)
+                if !dataStore.projectsForActiveProfile.isEmpty {
+                    Section("Projects") {
+                        ForEach(dataStore.projectsForActiveProfile) { project in
+                            destination("\(project.emoji) \(project.name)", icon: "folder", .project(project.id))
+                        }
+                    }
+                }
+                if !dataStore.customTools.isEmpty {
+                    Section("Tools") {
+                        ForEach(dataStore.customTools) { tool in
+                            destination(tool.name, icon: tool.icon, .customTool(tool.id))
+                        }
+                    }
+                }
+            } label: {
+                Label("Move to", systemImage: "folder")
+            }
+            .disabled(chats.isEmpty)
+        }
+    }
+
+    /// Dimmed and ticked when they're all there already.
+    private func destination(_ name: String, icon: String, _ list: SidebarSelection) -> some View {
+        let isThere = !chats.isEmpty && chats.allSatisfy { SidebarSelection(for: $0) == list }
+        return Button {
+            for chat in chats { dataStore.moveConversation(chat, to: list) }
+            done()
+        } label: {
+            Label(name, systemImage: isThere ? "checkmark" : icon)
+        }
+        .disabled(isThere)
     }
 }

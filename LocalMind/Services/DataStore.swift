@@ -615,7 +615,7 @@ final class DataStore {
                     // Loose chats only — project conversations live under their project.
                     return $0.toolType == .chat && $0.customToolID == nil && $0.projectID == nil
                 case .customTool(let id):
-                    return $0.toolType == .chat && $0.customToolID == id
+                    return $0.toolType == .chat && $0.customToolID == id && $0.projectID == nil
                 case .project(let id):
                     return $0.projectID == id
                 }
@@ -687,7 +687,7 @@ final class DataStore {
                 case .chat:
                     return $0.toolType == .chat && $0.customToolID == nil && $0.projectID == nil
                 case .customTool(let id):
-                    return $0.toolType == .chat && $0.customToolID == id
+                    return $0.toolType == .chat && $0.customToolID == id && $0.projectID == nil
                 case .project(let id):
                     return $0.projectID == id
                 }
@@ -1389,9 +1389,21 @@ final class DataStore {
     /// nil. There was no way to do this: only a chat started inside a project
     /// ever belonged to one.
     func moveConversation(_ conversation: Conversation, toProject projectID: UUID?) {
+        moveConversation(conversation, to: projectID.map(SidebarSelection.project) ?? .chat)
+    }
+
+    /// Moves a conversation to another list, and only there: one moved from a
+    /// tool to a project was in both, and couldn't be taken out of its tool.
+    func moveConversation(_ conversation: Conversation, to list: SidebarSelection) {
         var moved = stored(conversation)
-        guard moved.projectID != projectID else { return }
-        moved.projectID = projectID
+        guard SidebarSelection(for: moved) != list else { return }
+        moved.projectID = nil
+        moved.customToolID = nil
+        switch list {
+        case .chat: break
+        case .project(let id): moved.projectID = id
+        case .customTool(let id): moved.customToolID = id
+        }
         saveConversation(moved)
     }
 

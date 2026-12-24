@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Chats can be moved to a custom tool, by dragging or with Move to, and follow its instructions from then on.
 - Custom tools can be made with + in the sidebar, and edited or deleted by right-clicking them there. A new chat with one shows what the tool does, in place of suggestions that have nothing to do with it.
 - A custom tool can be renamed, and its chats go along. Settings → Tools has three to start from: a translator, a proofreader and a cook.
 - The Focus Timer can be paused, offers a break when a session ends, and shows the minutes left in the menu bar. The menu bar panel shows the running session, with Pause and Stop.
@@ -203,6 +204,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- A custom tool’s chat moved to a project was listed in both, and dragging it to Chat did nothing.
 - Esc closes the menu bar panel, and it no longer stays open over the chat or window it opens.
 - A chat or automation named after a message with a web address in it shows “example.com/news”, where “https://www.exam…” took the whole name.
 - A follow-up question about a long attached file is answered from the file. One that filled most of what the model reads at once was left out from the second question on.

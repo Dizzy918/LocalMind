@@ -491,9 +491,9 @@ struct SidebarView: View {
                 }
             }
             .padding(.horizontal, AppTheme.Spacing.sm)
-            // Dropping a project's conversation here takes it out of the project.
+            // Dropping a conversation here takes it out of its project or tool.
             .dropDestination(for: String.self) { payloads, _ in
-                moveDroppedConversations(payloads, toProject: nil)
+                moveDroppedConversations(payloads, to: .chat)
             }
             
             ForEach(dataStore.customTools) { customTool in
@@ -510,6 +510,9 @@ struct SidebarView: View {
                     }
                 }
                 .padding(.horizontal, AppTheme.Spacing.sm)
+                .dropDestination(for: String.self) { payloads, _ in
+                    moveDroppedConversations(payloads, to: .customTool(customTool.id))
+                }
                 .contextMenu {
                     Button("Edit Tool…") { toolBeingEdited = customTool }
                     Button("Delete Tool…", role: .destructive) { toolPendingDeletion = customTool }
@@ -691,7 +694,7 @@ struct SidebarView: View {
                 project.add(files, in: dataStore)
                 return true
             }
-            return moveDroppedConversations(chats, toProject: project.id)
+            return moveDroppedConversations(chats, to: .project(project.id))
         } isTargeted: { targeted in
             if targeted {
                 dropTargetProjectID = project.id
@@ -1160,29 +1163,7 @@ struct SidebarView: View {
             Label("Merge into…", systemImage: "arrow.triangle.merge")
         }
 
-        if !dataStore.projectsForActiveProfile.isEmpty {
-            Menu {
-                ForEach(dataStore.projectsForActiveProfile) { project in
-                    Button {
-                        dataStore.moveConversation(conversation, toProject: project.id)
-                    } label: {
-                        Label("\(project.emoji) \(project.name)",
-                              systemImage: conversation.projectID == project.id ? "checkmark" : "folder")
-                    }
-                    .disabled(conversation.projectID == project.id)
-                }
-                if conversation.projectID != nil {
-                    Divider()
-                    Button {
-                        dataStore.moveConversation(conversation, toProject: nil)
-                    } label: {
-                        Label("Remove from Project", systemImage: "tray.and.arrow.up")
-                    }
-                }
-            } label: {
-                Label("Move to Project", systemImage: "folder")
-            }
-        }
+        MoveMenu(chats: [conversation], dataStore: dataStore)
 
         Divider()
 
@@ -1405,11 +1386,11 @@ struct SidebarView: View {
 
     /// Moves the conversations named by dropped drag payloads. Returns whether
     /// anything was moved, which tells the drop whether it was accepted.
-    private func moveDroppedConversations(_ payloads: [String], toProject projectID: UUID?) -> Bool {
+    private func moveDroppedConversations(_ payloads: [String], to list: SidebarSelection) -> Bool {
         var moved = false
         for id in payloads.flatMap(ConversationDrag.conversationIDs(in:)) {
             guard let conversation = dataStore.conversations.first(where: { $0.id == id }) else { continue }
-            dataStore.moveConversation(conversation, toProject: projectID)
+            dataStore.moveConversation(conversation, to: list)
             moved = true
         }
         if moved { chosenChats.clear() }

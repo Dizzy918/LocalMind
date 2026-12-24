@@ -134,23 +134,7 @@ struct ChatCommands: Commands {
             }
             .disabled(conversation == nil)
 
-            if !dataStore.projectsForActiveProfile.isEmpty {
-                Menu("Move to Project") {
-                    ForEach(dataStore.projectsForActiveProfile) { project in
-                        Button("\(project.emoji) \(project.name)") {
-                            if let conversation { dataStore.moveConversation(conversation, toProject: project.id) }
-                        }
-                        .disabled(conversation?.projectID == project.id)
-                    }
-                    if conversation?.projectID != nil {
-                        Divider()
-                        Button("Remove from Project") {
-                            if let conversation { dataStore.moveConversation(conversation, toProject: nil) }
-                        }
-                    }
-                }
-                .disabled(conversation == nil)
-            }
+            MoveMenu(chats: conversation.map { [$0] } ?? [], dataStore: dataStore)
 
             Divider()
 
