@@ -36,12 +36,12 @@ struct VoiceOrb: View {
         ZStack {
             Circle()
                 .fill(colors[0].opacity(0.14))
-                .frame(width: 190, height: 190)
+                .frame(width: 160, height: 160)
                 .scaleEffect(swell)
             TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion || mood == .off)) { time in
                 blobs(at: time.date.timeIntervalSinceReferenceDate)
             }
-            .frame(width: 140, height: 140)
+            .frame(width: 120, height: 120)
             .clipShape(Circle())
             .overlay { Circle().stroke(.white.opacity(0.25), lineWidth: 1).allowsHitTesting(false) }
             .shadow(color: colors[0].opacity(0.45), radius: 22)
@@ -52,7 +52,7 @@ struct VoiceOrb: View {
                 .shadow(color: .black.opacity(0.3), radius: 3)
                 .contentTransition(.symbolEffect(.replace))
         }
-        .frame(width: 260, height: 260)
+        .frame(width: 160, height: 160)
         .animation(.easeOut(duration: 0.15), value: level)
         .animation(.easeInOut(duration: 0.5), value: mood)
         .contentShape(Circle())
@@ -66,8 +66,8 @@ struct VoiceOrb: View {
                 let angle = turn * (1 + Double(index) * 0.35) + Double(index) * 2.1
                 Circle()
                     .fill(colors[(index + 1) % colors.count])
-                    .frame(width: 100, height: 100)
-                    .offset(x: cos(angle) * 38, y: sin(angle * 0.8) * 38)
+                    .frame(width: 90, height: 90)
+                    .offset(x: cos(angle) * 32, y: sin(angle * 0.8) * 32)
                     .blur(radius: 22)
             }
         }

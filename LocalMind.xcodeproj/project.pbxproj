@@ -445,7 +445,7 @@
 				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "LocalMind needs microphone access to let you dictate your prompts and record meetings you ask it to write up.";
 				INFOPLIST_KEY_NSRemindersFullAccessUsageDescription = "LocalMind puts the to-dos you pick from an answer in Reminders.";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "LocalMind needs speech recognition to transcribe your voice to text.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "LocalMind turns your voice into text on this Mac only. It never sends what you say to Apple or anyone else.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
@@ -503,7 +503,7 @@
 				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "LocalMind needs microphone access to let you dictate your prompts and record meetings you ask it to write up.";
 				INFOPLIST_KEY_NSRemindersFullAccessUsageDescription = "LocalMind puts the to-dos you pick from an answer in Reminders.";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "LocalMind needs speech recognition to transcribe your voice to text.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "LocalMind turns your voice into text on this Mac only. It never sends what you say to Apple or anyone else.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;

@@ -497,11 +497,14 @@ final class VoiceManager: NSObject, SFSpeechRecognizerDelegate, AVSpeechSynthesi
                 if nsError.domain == "kAFAssistantErrorDomain" && nsError.code == 216 {
                     return
                 }
-                let description = error.localizedDescription
+                // "Siri and Dictation are disabled", with no word on where.
+                let description = nsError.domain == "kLSRErrorDomain" && nsError.code == 201
+                    ? "Dictation is turned off on this Mac. Turn it on in System Settings → Keyboard → Dictation, then try again."
+                    : "Voice recognition error: \(error.localizedDescription)"
                 Task { @MainActor [weak self] in
                     guard let self, self.recordingID == recording else { return }
                     if self.transcribedText.isEmpty {
-                        self.errorMessage = "Voice recognition error: \(description)"
+                        self.errorMessage = description
                     }
                     self.isTranscriptionFinal = true
                     self.cleanupAudioEngine()
