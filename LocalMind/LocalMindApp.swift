@@ -757,7 +757,7 @@ struct LocalMindApp: App {
                     Button("Slides…") {
                         NotificationCenter.default.post(name: .showSlides, object: nil)
                     }
-                    .keyboardShortcut("l", modifiers: [.command, .shift])
+                    .keyboardShortcut("p", modifiers: [.command, .option])
                 }
 
                 if MeetingRecorder.isOffered {

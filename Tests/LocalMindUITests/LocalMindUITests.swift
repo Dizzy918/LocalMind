@@ -652,7 +652,7 @@ final class LocalMindUITests: XCTestCase {
         guard reachWelcome(app) else {
             return XCTFail("app did not reach the welcome screen")
         }
-        app.typeKey("l", modifierFlags: [.command, .shift])
+        app.typeKey("p", modifierFlags: [.command, .option])
         let topic = app.textFields["Slides about…"].firstMatch
         XCTAssertTrue(topic.waitForExistence(timeout: 10))
         topic.click()

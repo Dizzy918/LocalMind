@@ -54,10 +54,10 @@ struct RecordingBar: View {
             .padding(.horizontal, AppTheme.Spacing.lg)
             .padding(.vertical, AppTheme.Spacing.sm)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.separator))
+            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.separator).allowsHitTesting(false))
             .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
             .frame(maxWidth: 560)
-            .transition(.move(edge: .top).combined(with: .opacity))
+            .transition(.opacity)
             .confirmationDialog("Discard this recording?", isPresented: $asksToDiscard) {
                 Button("Discard Recording", role: .destructive) { recorder.discard() }
             } message: {
@@ -77,6 +77,7 @@ struct RecordingBar: View {
                     .monospacedDigit()
                 if !isPaused { SoundLevel(level: recorder.level) }
             }
+            .allowsHitTesting(false)
         }
         Divider().frame(height: 16)
         Button(isPaused ? "Resume" : "Pause") { recorder.pauseOrGoOn() }
