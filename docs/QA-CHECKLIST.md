@@ -129,8 +129,13 @@ but running any says Shortcuts couldn't communicate with the app.
       it and the answer cites it. Menus, ads and the site's footer aren't in
       the cited passage. A page that needs a sign-in says so instead.
 - [ ] Drag a message from Mail to the Desktop and add the .eml file. Ask
-      who sent it and what it says: the answer knows, and an attachment's
-      contents aren't in the cited passage.
+      who sent it and what it says: the answer knows, and what an attached
+      document says too.
+- [ ] In Mail, Mailbox → Export Mailbox…, and add the .mbox: "What did …
+      write about …?" is answered from the right person's email.
+- [ ] Download a month from your bank as PDF, and as OFX, QIF or XML if it
+      offers one. "How much did I spend at … in …?" matches the bank's own
+      figures.
 - [ ] Attach a Pages document, a Numbers spreadsheet and a Keynote deck of
       your own, and ask about each: text, tables and speaker notes are read,
       and a question about a slide says which one.
