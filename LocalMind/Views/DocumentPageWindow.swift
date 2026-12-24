@@ -18,6 +18,8 @@ final class DocumentPageWindow: NSObject, NSWindowDelegate {
     private let view = PDFView()
     /// Only in the window; the file isn't changed.
     private var marks: [(PDFPage, PDFAnnotation)] = []
+    /// The file's date when it was opened.
+    private var modified: Date?
 
     /// Shows the page, in the PDF's window when it's already open.
     static func show(_ file: URL, page: Int, passage: String) {
@@ -27,6 +29,7 @@ final class DocumentPageWindow: NSObject, NSWindowDelegate {
             return
         }
         open[file] = shown
+        shown.readAgainIfChanged()
         shown.window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         // Once it has its size: before that it scrolls to somewhere else.
@@ -36,6 +39,7 @@ final class DocumentPageWindow: NSObject, NSWindowDelegate {
     private init?(_ file: URL) {
         guard let document = PDFDocument(url: file), !document.isLocked else { return nil }
         self.file = file
+        modified = DocumentImporter.modified(file.path)
         window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 760, height: min(820, (NSScreen.main?.visibleFrame.height ?? 820) - 60)),
             styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false
@@ -52,6 +56,16 @@ final class DocumentPageWindow: NSObject, NSWindowDelegate {
         window.delegate = self
         window.contentView = view
         window.center()
+    }
+
+    /// Left open, it went on showing the file as it was, where a passage of
+    /// the new version isn't found.
+    private func readAgainIfChanged() {
+        let now = DocumentImporter.modified(file.path)
+        guard now != modified, let document = PDFDocument(url: file), !document.isLocked else { return }
+        marks = []
+        view.document = document
+        modified = now
     }
 
     private func mark(_ passage: String, near page: Int) {
