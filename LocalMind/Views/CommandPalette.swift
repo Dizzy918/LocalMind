@@ -126,7 +126,7 @@ struct CommandPalette: View {
         .frame(width: 600)
         .background(AppTheme.Colors.backgroundPrimary)
         .clipShape(RoundedRectangle(cornerRadius: 14))
-        .overlay { RoundedRectangle(cornerRadius: 14).stroke(AppTheme.Colors.border, lineWidth: 1) }
+        .overlay { RoundedRectangle(cornerRadius: 14).stroke(AppTheme.Colors.border, lineWidth: 1).allowsHitTesting(false) }
         .shadow(color: .black.opacity(0.35), radius: 30, y: 12)
         .modifier(SearchResultKeys(isOn: isFocused && !shown.isEmpty) { step in
             highlighted = min(max(highlighted + step, 0), shown.count - 1)

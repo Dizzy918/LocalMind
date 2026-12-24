@@ -661,12 +661,13 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertTrue(show.waitForExistence(timeout: 20), "the presentation should open once it's written")
         show.click()
         let line = app.staticTexts.matching(NSPredicate(format: "value == 'A third of our food needs them' OR label == 'A third of our food needs them'")).firstMatch
-        let slides = app.windows["Slide Show"].firstMatch
-        XCTAssertTrue(slides.waitForExistence(timeout: 10), "it should fill the screen")
+        // The first slide's own line, on the screen and in the editor's field.
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertFalse(line.exists)
         app.typeKey(.rightArrow, modifierFlags: [])
         XCTAssertTrue(line.waitForExistence(timeout: 5), "the arrow should go to the next slide")
         app.typeKey(.escape, modifierFlags: [])
-        XCTAssertTrue(slides.waitForNonExistence(timeout: 5), "Esc should end the show")
+        XCTAssertTrue(line.waitForNonExistence(timeout: 5), "Esc should end the show")
         XCTAssertTrue(show.exists, "and leave the presentation open")
     }
 
@@ -982,6 +983,15 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(field.waitForNonExistence(timeout: 5), "Esc should close it")
+
+        app.typeKey("k", modifierFlags: .command)
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        app.typeText("library")
+        let row = app.buttons["Your Documents"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.click()
+        XCTAssertTrue(app.sheets.staticTexts["Your Documents"].waitForExistence(timeout: 5), "a click should open it too")
     }
 
     /// The app carries on in the menu bar with every window closed. File →
