@@ -23,7 +23,7 @@ struct BesidePage<Chat: View, Page: View>: View {
     @State private var widened: (from: NSRect, to: NSRect)?
 
     private static var roomy: CGFloat { 900 }
-    private static var least: CGFloat { 760 }
+    private static var least: CGFloat { 700 }
 
     var body: some View {
         let pageWidth = width >= Self.least ? (width / 2).rounded() : width

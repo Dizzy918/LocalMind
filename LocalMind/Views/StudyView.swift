@@ -194,6 +194,7 @@ struct StudyView: View {
                     "Learn it for good", systemImage: "rectangle.on.rectangle.angled",
                     description: Text("Name a topic above, or choose Make Flashcards in an answer's More menu or a document's. Each card comes back just before you'd forget it.")
                 )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: AppTheme.Spacing.md), GridItem(.flexible())], spacing: AppTheme.Spacing.md) {
