@@ -13,27 +13,42 @@ import Foundation
 nonisolated enum CalendarAndContactsText {
     // MARK: - Calendars
 
-    /// Each event and to-do in the order they take place, its times those of
-    /// this Mac's time zone.
-    static func calendar(_ text: String, timeZone: TimeZone = .current) -> String? {
+    /// How a calendar's text begins, for `CalendarQuestions` to know it by.
+    static let opening = "# Calendar:"
+
+    /// Each event and to-do, its times those of this Mac's time zone. What's
+    /// still to come is first: of a file too long to send whole, the end is
+    /// left out, and the end used to be next week.
+    static func calendar(_ text: String, today: Date = Date(), timeZone: TimeZone = .current) -> String? {
         var name: String?
         var entries: [(start: Date, text: String)] = []
-        var undated: [String] = []
-        for item in items(in: text, kinds: ["VEVENT", "VTODO", "VCALENDAR"]) {
+        var past: [(start: Date, text: String)] = []
+        let now = Day(today, in: timeZone)
+        let items = items(in: text, kinds: ["VEVENT", "VTODO", "VCALENDAR"])
+        // One choir practice moved to Wednesday is an event of its own, and
+        // no longer on its Tuesday.
+        let moved = Dictionary(grouping: items.filter { $0["RECURRENCE-ID"] != nil }) { $0["UID"]?.value ?? "" }
+            .mapValues { $0.compactMap { $0["RECURRENCE-ID"] } }
+        for item in items {
             if item.kind == "VCALENDAR" {
                 name = name ?? item["X-WR-CALNAME"]?.plain ?? item["NAME"]?.plain
                 continue
             }
-            guard let entry = entry(for: item, timeZone: timeZone) else { continue }
-            if let start = entry.start { entries.append((start, entry.text)) } else { undated.append(entry.text) }
+            guard let entry = entry(for: item, moved: item["RECURRENCE-ID"] == nil ? moved[item["UID"]?.value ?? ""] ?? [] : [], timeZone: timeZone) else { continue }
+            let isPast = CalendarQuestions.calendar(in: entry.text).events.first.map {
+                $0.last < now && CalendarQuestions.days(of: $0, from: now, to: now + 3_000).isEmpty
+            } ?? false
+            if isPast { past.append((entry.start ?? .distantPast, entry.text)) } else { entries.append((entry.start ?? .distantFuture, entry.text)) }
         }
+        guard !entries.isEmpty || !past.isEmpty else { return nil }
         // In the file's order where two are at the same time.
-        let sorted = entries.enumerated().sorted { ($0.element.start, $0.offset) < ($1.element.start, $1.offset) }.map(\.element.text)
-        guard !sorted.isEmpty || !undated.isEmpty else { return nil }
-        return ((name.map { $0.isEmpty ? [] : ["# Calendar: \($0)"] } ?? []) + sorted + undated).joined(separator: "\n\n")
+        let ahead = entries.enumerated().sorted { ($0.element.start, $0.offset) < ($1.element.start, $1.offset) }.map(\.element.text)
+        let before = past.enumerated().sorted { ($1.element.start, $0.offset) < ($0.element.start, $1.offset) }.map(\.element.text)
+        return ([(opening + " " + (name ?? "")).trimmingCharacters(in: .whitespaces)] + ahead
+            + (before.isEmpty ? [] : ["## Over by \(now.said), the latest first"]) + before).joined(separator: "\n\n")
     }
 
-    private static func entry(for item: Item, timeZone: TimeZone) -> (start: Date?, text: String)? {
+    private static func entry(for item: Item, moved: [Property], timeZone: TimeZone) -> (start: Date?, text: String)? {
         let title = item["SUMMARY"]?.plain ?? ""
         let isToDo = item.kind == "VTODO"
         let start = item["DTSTART"].flatMap { Moment($0, timeZone: timeZone) }
@@ -51,8 +66,9 @@ nonisolated enum CalendarAndContactsText {
         var lines = [first]
         if let place = item["LOCATION"]?.plain.onOneLine, !place.isEmpty { lines.append("Place: \(place)") }
         if let rule = item["RRULE"].flatMap({ repeats($0.value, timeZone: timeZone) }) {
-            let skipped = item.all("EXDATE").flatMap { day in day.value.split(separator: ",").compactMap { Moment(day.with(String($0)), timeZone: timeZone)?.day() } }
-            lines.append("Repeats \(rule)" + (skipped.isEmpty ? "" : ", but not on \(skipped.prefix(10).joined(separator: "; "))"))
+            let skipped = (item.all("EXDATE") + moved).flatMap { day in day.value.split(separator: ",").compactMap { Moment(day.with(String($0)), timeZone: timeZone) } }
+                .sorted { $0.date < $1.date }.suffix(40).map { $0.day() }
+            lines.append("Repeats \(rule)" + (skipped.isEmpty ? "" : ", but not on \(skipped.joined(separator: "; "))"))
         }
         let people = (item.all("ORGANIZER") + item.all("ATTENDEE")).map(\.person)
         let named = people.enumerated().filter { !$0.element.isEmpty && people.firstIndex(of: $0.element) == $0.offset }.map(\.element)
@@ -99,6 +115,8 @@ nonisolated enum CalendarAndContactsText {
         return total
     }
 
+    static let places = ["1": "first", "2": "second", "3": "third", "4": "fourth", "5": "fifth", "-1": "last", "-2": "last but one"]
+
     /// "every 2 weeks on Tuesday and Thursday until 30 June 2027"
     private static func repeats(_ rule: String, timeZone: TimeZone) -> String? {
         var parts: [String: String] = [:]
@@ -111,7 +129,11 @@ nonisolated enum CalendarAndContactsText {
         let step = parts["INTERVAL"].flatMap { Int($0) } ?? 1
         var said = step == 1 ? "every \(unit)" : "every \(step) \(unit)s"
         let days = ["MO": "Monday", "TU": "Tuesday", "WE": "Wednesday", "TH": "Thursday", "FR": "Friday", "SA": "Saturday", "SU": "Sunday"]
-        let places = ["1": "first", "2": "second", "3": "third", "4": "fourth", "5": "fifth", "-1": "last", "-2": "last but one"]
+        // The last working day of a month and the like: as the file has it.
+        if ["BYSETPOS", "BYWEEKNO", "BYYEARDAY", "BYHOUR"].contains(where: { parts[$0] != nil }) || (parts["BYMONTH"] ?? "").contains(",")
+            || (unit != "year" && parts["BYMONTH"] != nil) {
+            return "every \(unit) by the rule \(rule)"
+        }
         let on = (parts["BYDAY"] ?? "").split(separator: ",").compactMap { day -> String? in
             guard let name = days[String(day.suffix(2)).uppercased()] else { return nil }
             let place = String(day.dropLast(2)).replacingOccurrences(of: "+", with: "")

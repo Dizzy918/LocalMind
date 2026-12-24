@@ -17,13 +17,17 @@ nonisolated enum Arithmetic {
     /// Goes with a question that has sums in it, converts units or asks about
     /// days on the calendar or the time somewhere; nil when there is nothing to work out.
     /// `tables` is what `TableQuestions` found for it, `earlier` the
-    /// questions before it, for "And in London?"
-    static func note(for message: String, after earlier: [String] = [], tables: [String] = [], today: Date = Date()) -> String? {
+    /// questions before it, for "And in London?", `plans` what
+    /// `CalendarQuestions` looked up.
+    static func note(
+        for message: String, after earlier: [String] = [], tables: [String] = [], plans: [String] = [], today: Date = Date()
+    ) -> String? {
         let text = ComposerAttachment.split(message).text
         let results = figures(for: message, after: earlier, tables: tables, today: today)
         let clock = WorldClock.results(in: text, after: earlier, now: today)
         let notes = [
             results.isEmpty ? "" : "Worked out exactly by a calculator, for you to answer from: \(results.joined(separator: "; ")).",
+            plans.isEmpty ? "" : "Looked up in the calendar, repeating events included, for you to answer from: \(plans.joined(separator: ". ")).",
             clock.isEmpty ? "" : "From this Mac's clock: \(clock.joined(separator: "; ")).",
         ].filter { !$0.isEmpty }
         return notes.isEmpty ? nil : "\n\n(" + notes.joined(separator: " ") + ")"

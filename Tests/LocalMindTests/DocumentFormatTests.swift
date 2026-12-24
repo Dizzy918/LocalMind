@@ -610,7 +610,9 @@ final class OversizedTextFileTests: XCTestCase {
         let person = folder.appendingPathComponent("Ana.vcf")
         try "BEGIN:VCARD\nFN:Ana\nTEL;TYPE=HOME:123\nEND:VCARD".write(to: person, atomically: true, encoding: .utf8)
         XCTAssertEqual(DocumentImporter.collectSupportedFiles(from: [folder]).count, 2)
-        XCTAssertEqual(DocumentImporter.extractText(from: event), "Thursday, 14 January 2027 (all day): Dentist")
+        let read = try XCTUnwrap(DocumentImporter.extractText(from: event))
+        XCTAssertTrue(read.hasPrefix("# Calendar:\n\n"), read)
+        XCTAssertTrue(read.hasSuffix("\n\nThursday, 14 January 2027 (all day): Dentist"), read)
         XCTAssertEqual(DocumentImporter.extractText(from: person), "Ana\nPhone (home): 123")
     }
 }

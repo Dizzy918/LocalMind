@@ -133,7 +133,8 @@ but running any says Shortcuts couldn't communicate with the app.
       contents aren't in the cited passage.
 - [ ] In Calendar, File → Export → Export…, and drag a few people out of
       Contacts. Add both files: "When is …?" and "What's …'s address?" are
-      answered, with the times Calendar shows.
+      answered, with the times Calendar shows. "What do I have next week?"
+      lists what Calendar has for it, weekly events too.
 - [ ] Add a PDF of several pages and ask about something in the middle: the
       source under the answer names the page. Click it: the passage is there
       to read, and Show in PDF opens that page with the passage marked.

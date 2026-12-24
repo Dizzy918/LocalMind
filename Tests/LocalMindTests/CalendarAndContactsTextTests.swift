@@ -9,7 +9,7 @@ import XCTest
 final class CalendarAndContactsTextTests: XCTestCase {
     private func calendar(_ events: String) throws -> String {
         let sofia = try XCTUnwrap(TimeZone(identifier: "Europe/Sofia"))
-        return CalendarAndContactsText.calendar("BEGIN:VCALENDAR\r\nX-WR-CALNAME:Home\r\n" + events.replacingOccurrences(of: "\n", with: "\r\n") + "\r\nEND:VCALENDAR\r\n", timeZone: sofia) ?? ""
+        return CalendarAndContactsText.calendar("BEGIN:VCALENDAR\r\nX-WR-CALNAME:Home\r\n" + events.replacingOccurrences(of: "\n", with: "\r\n") + "\r\nEND:VCALENDAR\r\n", today: Date(timeIntervalSince1970: 1_798_106_400), timeZone: sofia) ?? ""
     }
 
     func testEventsAreInOrderWithTheirTimesHere() throws {

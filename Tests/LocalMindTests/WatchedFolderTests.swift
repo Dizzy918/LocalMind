@@ -416,6 +416,23 @@ final class WatchedFolderTests: XCTestCase {
         XCTAssertTrue(unasked.isEmpty, "\(unasked.map(\.documentName))")
     }
 
+    /// "What do I have tomorrow?" has no word in common with a calendar.
+    func testAQuestionAboutADayGetsTheCalendar() async throws {
+        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date()
+        let day = tomorrow.formatted(.verbatim("\(year: .defaultDigits)\(month: .twoDigits)\(day: .twoDigits)", timeZone: .current, calendar: Calendar(identifier: .gregorian)))
+        let events = "BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART;VALUE=DATE:\(day)\nSUMMARY:Choir practice\nEND:VEVENT\nEND:VCALENDAR"
+        await store.addDocument(name: "Home.ics", text: try XCTUnwrap(CalendarAndContactsText.calendar(events)))
+        for number in 1...6 { await store.addDocument(name: "Rent \(number)", text: "The tenant of flat \(number) pays the rent on the first day of each month.") }
+        let question = "What do I have tomorrow?"
+        let hits = await store.retrieve(question, onlyIfAbout: question)
+        XCTAssertTrue(hits.contains { $0.documentName == "Home.ics" }, "\(hits.map(\.documentName))")
+        let after = await store.retrieve("And on Friday?", context: question + "\nChoir practice.\nAnd on Friday?", onlyIfAbout: "And on Friday?")
+        XCTAssertTrue(after.contains { $0.documentName == "Home.ics" }, "\(after.map(\.documentName))")
+        let cooking = "What should I cook tomorrow?"
+        let unasked = await store.retrieve(cooking, onlyIfAbout: cooking)
+        XCTAssertFalse(unasked.contains { $0.documentName == "Home.ics" })
+    }
+
     /// The on-device model reads English. A document it can't make sense of
     /// is still added and found by its words.
     func testADocumentInAnotherLanguageIsFoundByItsWords() async throws {

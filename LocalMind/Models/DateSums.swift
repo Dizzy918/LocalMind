@@ -157,6 +157,26 @@ nonisolated enum DateSums {
 
     // MARK: - Finding dates
 
+    /// The days a question names, "14 January", "5 юни" or "3.5.2027", as
+    /// noons in Greenwich.
+    static func days(namedIn text: String, today: Date, timeZone: TimeZone, looksBack: Bool) -> [Date] {
+        guard text.count <= 2_000, text.contains(where: \.isNumber) || !named.matches(in: text).isEmpty else { return [] }
+        var here = Calendar(identifier: .gregorian)
+        here.timeZone = timeZone
+        let now = here.dateComponents([.year, .month, .day], from: today)
+        guard let start = date(now.year ?? 0, now.month ?? 0, now.day ?? 0) else { return [] }
+        let found = dates(in: text, today: start, looksBack: looksBack)
+        guard found.isEmpty else { return found }
+        let folded = MonthNames.folded(text)
+        return dayAndMonth.matches(in: folded).compactMap { match in
+            guard let day = Int(match[1]), let month = MonthNames.elsewhere[match[2]] else { return nil }
+            return Int(match[3]).map { date($0, month, day) } ?? nearest(month, day, to: start, looksBack: looksBack)
+        } + dotted.matches(in: folded).compactMap { match in
+            guard let day = Int(match[1]), let month = Int(match[2]), let year = Int(match[3]) else { return nil }
+            return date(year, month, day)
+        }
+    }
+
     private static let months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
     private static let month =
         #"(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?"#

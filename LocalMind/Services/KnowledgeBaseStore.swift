@@ -1944,16 +1944,16 @@ final class KnowledgeBaseStore {
         // something else: a bank statement says 2026-03, and Lidl on every
         // page. A spreadsheet with the rows it names is what it's about.
         let question = subject ?? query
-        guard TableQuestions.asksForFigures(question) || context.map(TableQuestions.asksForFigures) ?? false else {
-            return await closest(to: query, context: context, topK: topK, threshold: threshold, among: searchable, onlyIfAbout: subject)
-        }
-        let counted = await Task.detached(priority: .userInitiated) {
-            TableQuestions.documents(with: question, in: searchable)
+        let asksForFigures = TableQuestions.asksForFigures(question) || context.map(TableQuestions.asksForFigures) ?? false
+        // No word of "What do I have next week?" is in a calendar.
+        let (counted, planned) = await Task.detached(priority: .userInitiated) {
+            (asksForFigures ? TableQuestions.documents(with: question, in: searchable) : [],
+             CalendarQuestions.documents(with: question, context: context, in: searchable))
         }.value
         var hits = await closest(
             to: query, context: context, topK: topK, threshold: threshold, among: searchable, onlyIfAbout: counted.isEmpty ? subject : nil
         )
-        for id in counted.prefix(2) where !hits.contains(where: { $0.documentID == id }) {
+        for id in counted.prefix(2) + planned.prefix(3) where !hits.contains(where: { $0.documentID == id }) {
             guard let start = searchable.first(where: { $0.documentID == id }), let document = documents.first(where: { $0.id == id }) else { continue }
             hits.append(KnowledgeHit(
                 documentName: document.name, text: start.text, score: 0, webAddress: document.webAddress, documentID: id, page: start.page
