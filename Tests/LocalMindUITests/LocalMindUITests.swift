@@ -885,6 +885,13 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertTrue(condition.waitForExistence(timeout: 20), "how it was understood should be shown")
         condition.click()
         XCTAssertTrue(condition.waitForNonExistence(timeout: 5))
+        // The rent, in the first row, is the largest there is.
+        let rent = window.staticTexts["780.00"].firstMatch
+        XCTAssertTrue(rent.waitForExistence(timeout: 5))
+        let before = rent.frame.minY
+        window.buttons["Amount"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).click()
+        let isSorted = NSPredicate { _, _ in !rent.exists || rent.frame.minY > before + 200 }
+        wait(for: [expectation(for: isSorted, evaluatedWith: nil)], timeout: 10)
     }
 
     /// A text typed in the Translate window is translated by itself.
