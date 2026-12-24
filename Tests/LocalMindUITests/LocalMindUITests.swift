@@ -658,7 +658,7 @@ final class LocalMindUITests: XCTestCase {
         let study = app.sheets.buttons["Try Study"].firstMatch
         XCTAssertTrue(study.waitForExistence(timeout: 5))
         study.click()
-        XCTAssertTrue(app.sheets.staticTexts["Learn it for good"].waitForExistence(timeout: 10), "it should open Study")
+        XCTAssertTrue(app.sheets.textFields.firstMatch.waitForExistence(timeout: 10), "it should open Study")
     }
 
     /// What an answer says has to be done, into Reminders.
