@@ -22,6 +22,7 @@ final class ComparisonDesk {
     private(set) var reading: Set<Side> = []
     var failure: String?
     @ObservationIgnored private var comparing: Task<Void, Never>?
+    @ObservationIgnored private var readings: [Side: Task<Void, Never>] = [:]
 
     enum Block: Identifiable, Sendable {
         case paragraph(DocumentComparison.Paragraph)
@@ -65,12 +66,19 @@ final class ComparisonDesk {
 
     private func open(_ url: URL, as side: Side) {
         failure = nil
+        // Another was dropped while a long scan was being read: the scan took
+        // its place again once it was done.
+        readings[side]?.cancel()
         reading.insert(side)
-        Task {
+        readings[side] = Task {
             let text = await DocumentImporter.extractTextInBackground(from: url)
+            guard !Task.isCancelled else { return }
             reading.remove(side)
             guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                failure = "There’s no text to read in \u{201C}\(url.lastPathComponent)\u{201D}."
+                let name = "\u{201C}\(url.lastPathComponent)\u{201D}"
+                failure = DocumentImporter.isPasswordProtected(url) ? "\(name) needs a password to open. Save a copy without one and choose that."
+                    : DocumentImporter.isTooLargeToRead(url) ? "\(name) is over 50 MB, more than LocalMind reads as text."
+                    : "There’s no text to read in \(name)."
                 return
             }
             set(Version(name: url.lastPathComponent, text: text), as: side)
@@ -134,7 +142,7 @@ struct CompareDocumentsView: View {
             HStack(spacing: AppTheme.Spacing.md) {
                 VersionWell(side: .earlier, title: "Earlier version", desk: desk)
                 HoverIconButton(systemName: "arrow.left.arrow.right", size: 14, helpText: "The other way round") { desk.swap() }
-                    .disabled(desk.earlier == nil && desk.later == nil)
+                    .disabled(desk.earlier == nil && desk.later == nil || !desk.reading.isEmpty)
                 VersionWell(side: .later, title: "Later version", desk: desk)
             }
             .padding(AppTheme.Spacing.lg)
@@ -291,6 +299,7 @@ private struct VersionWell: View {
                         Section("Your Documents") {
                             ForEach(documents.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }.prefix(60)) { document in
                                 Button(document.name) {
+                                    desk.failure = nil
                                     desk.set(.init(name: document.name, text: KnowledgeBaseStore.shared.text(of: document)), as: side)
                                 }
                             }
