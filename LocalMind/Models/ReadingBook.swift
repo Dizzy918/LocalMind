@@ -112,7 +112,9 @@ nonisolated enum BookText {
         // Its older books have no space after the stars.
         if let start = lines.firstIndex(where: { $0.hasPrefix("*** START OF") || $0.hasPrefix("***START OF") }) { lines.removeSubrange(...start) }
         if let end = lines.lastIndex(where: { $0.hasPrefix("*** END OF") || $0.hasPrefix("***END OF") }) { lines.removeSubrange(end...) }
-        lines = joiningWrapped(lines)
+        // A web page's and an EPUB's lines end where they should: those of a
+        // poem were run together.
+        if !lines.contains(where: { $0.hasPrefix("@@h") }) { lines = joiningWrapped(lines) }
 
         let isMarked = lines.contains { level(marked: $0) != nil }
         var tidied = Tidied()

@@ -109,6 +109,12 @@ final class ReadingBookTests: XCTestCase {
         XCTAssertEqual(titles(read.text), ["Day 1", "Day 2"])
     }
 
+    func testAPoemFromAPageKeepsItsLines() {
+        let verse = Array(repeating: "Of all the bees that ever flew, the smallest flew to you.", count: 8).joined(separator: "\n")
+        let book = BookText.tidied("@@h2@@ One\n\(verse)\n\n@@h2@@ Two\n\(verse)")
+        XCTAssertEqual(book.text.split(separator: "\n").count, 18)
+    }
+
     func testProgress() {
         var book = ReadingBook(title: "Garden", length: 1000, words: 23_000)
         XCTAssertEqual(book.minutesLeft, 100)
