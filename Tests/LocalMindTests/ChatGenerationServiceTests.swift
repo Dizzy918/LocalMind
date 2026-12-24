@@ -819,6 +819,20 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertLessThanOrEqual(try XCTUnwrap(apple?.parameters.contextLength), 4096)
     }
 
+    /// The result goes to the model and not into the chat.
+    func testASumInTheQuestionGoesToTheModelWorkedOut() async throws {
+        let conversation = Conversation(messages: [
+            ChatMessage(role: .user, content: "what is 2 + 2"), ChatMessage(role: .assistant, content: "4"),
+            ChatMessage(role: .user, content: "What is 4,837 × 269?")
+        ])
+        let request = await generationService.prepare(conversation, agent: nil, backend: .ollama)
+        let prepared = try XCTUnwrap(request)
+        let asked = try XCTUnwrap(prepared.messages.last).content
+        XCTAssertTrue(asked.hasPrefix("What is 4,837 × 269?"), asked)
+        XCTAssertTrue(asked.contains("4837 * 269 = 1301153"), asked)
+        XCTAssertEqual(prepared.messages.first?.content, "what is 2 + 2")
+    }
+
     func testAFollowUpIsAnsweredFromTheDocumentTheQuestionBeforeItRead() async throws {
         try XCTSkipUnless(EmbeddingService.isAvailable, "no on-device embeddings")
         let store = KnowledgeBaseStore.shared

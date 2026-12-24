@@ -1,0 +1,250 @@
+//
+//  Arithmetic.swift
+//  LocalMind
+//
+//  The sums a message asks for, worked out here. A small language model
+//  answers "4,837 × 269" with a number that looks right and isn't, and says it
+//  as firmly as everything else. The exact result goes along with the
+//  question, whatever model answers and whether or not it can use tools.
+//
+
+import Foundation
+
+nonisolated enum Arithmetic {
+    /// The most worked out for one message.
+    static let limit = 5
+
+    /// Goes with a question that has sums in it; nil when there are none.
+    static func note(for message: String) -> String? {
+        let results = results(in: ComposerAttachment.split(message).text)
+        guard !results.isEmpty else { return nil }
+        return "\n\n(Worked out exactly by a calculator, for you to answer from: \(results.joined(separator: "; ")).)"
+    }
+
+    /// Each sum in the text with its result: "4837 * 269 = 1301153".
+    static func results(in text: String) -> [String] {
+        // Every other part between ``` marks is code.
+        let prose = text.components(separatedBy: "```").enumerated()
+            .filter { $0.offset.isMultiple(of: 2) }.map(\.element).joined(separator: "\n")
+        guard prose.contains(where: \.isNumber), prose.count <= 20_000 else { return [] }
+        var found: [String] = []
+        for result in shares(in: prose) + sums(in: prose) where !found.contains(result) && found.count < limit {
+            found.append(result)
+        }
+        return found
+    }
+
+    // MARK: - Percentages
+
+    private static let amount = #"(\d[\d,]*(?:\.\d+)?)"#
+
+    /// "15% of 80", "a 20% tip on 86.40", "30% off 59.99".
+    private static let share = try? NSRegularExpression(
+        pattern: #"(?<![\w.,])\#(amount)\s?(?:%|percent|per cent)\s+(?:([a-z]+)\s+)?(of|on|off)\s+(?:the\s+|a\s+)?(?:\p{Sc}\s?)?\#(amount)(?![\w%]|[.,]\d)(?!\s?(?:%|percent))"#,
+        options: .caseInsensitive
+    )
+
+    private static func shares(in text: String) -> [String] {
+        (share?.matches(in: text, range: NSRange(text.startIndex..., in: text)) ?? []).compactMap { match in
+            func group(_ index: Int) -> String? { Range(match.range(at: index), in: text).map { String(text[$0]) } }
+            guard let percent = group(1).flatMap(number), let whole = group(4).flatMap(number),
+                  let part = exact(percent * whole / 100) else { return nil }
+            let said = "\(written(percent))% of \(written(whole)) = \(written(part))"
+            switch group(3)?.lowercased() {
+            case "off": return said + ", which taken off leaves \(written(whole - part))"
+            case "on": return said + ", which added on makes \(written(whole + part))"
+            default: return said
+            }
+        }
+    }
+
+    // MARK: - Sums
+
+    private static let sum = try? NSRegularExpression(
+        pattern: #"(?<![\w.,/:%–-])[(\d][\d.,()+*/×÷·^xX\x{2212}\x{00A0} -]*[\d)](?![\w%]|[.,:/–-]\d)"#
+    )
+
+    /// What comes before a sum someone wants done.
+    private static let cue = #"(?i)(?:\bis|what[’']?s|whats|calculate|compute|work out|solve|evaluate|equals?|сметни|пресметни|е|ist|berechne|font|fait|calcula)[:\s]*$"#
+
+    private static func sums(in text: String) -> [String] {
+        (sum?.matches(in: text, range: NSRange(text.startIndex..., in: text)) ?? []).compactMap { match in
+            guard let range = Range(match.range, in: text) else { return nil }
+            let candidate = String(text[range])
+            guard let tokens = tokens(of: candidate), tokens.contains(where: \.isOperator) else { return nil }
+            // "24/7", "10-12", "1920x1080" and "3 / 4 cup" aren't questions:
+            // without spaces and a times or plus, something has to ask.
+            let before = text[..<range.lowerBound]
+            let after = text[range.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
+            let isAsked = before.range(of: cue, options: .regularExpression) != nil
+                || after.hasPrefix("=")
+                || (before.allSatisfy(\.isWhitespace) && after.allSatisfy { "?=.!".contains($0) })
+            let isPlainlyASum = candidate.range(of: #"[\d)] [+*×xX÷^·] [\d(]"#, options: .regularExpression) != nil
+            guard isAsked || isPlainlyASum, !isDate(candidate) else { return nil }
+            var reader = Reader(tokens: tokens)
+            guard let value = reader.result() else { return nil }
+            let sum = tokens.map(\.text).joined(separator: " ")
+                .replacingOccurrences(of: "( ", with: "(").replacingOccurrences(of: " )", with: ")")
+            return "\(sum) \(reader.isRounded ? "≈" : "=") \(written(value))"
+        }
+    }
+
+    private static func isDate(_ text: String) -> Bool {
+        text.range(of: #"^\d{1,4}([-/.])\d{1,2}\1\d{1,4}$"#, options: .regularExpression) != nil
+    }
+
+    private enum Token {
+        case number(Decimal)
+        case mark(Character)
+
+        var isOperator: Bool {
+            if case .mark(let mark) = self { return mark != "(" && mark != ")" }
+            return false
+        }
+
+        var text: String {
+            switch self {
+            case .number(let value): return Arithmetic.written(value)
+            case .mark(let mark): return String(mark)
+            }
+        }
+    }
+
+    private static func tokens(of text: String) -> [Token]? {
+        var tokens: [Token] = []
+        var rest = text[...]
+        while let next = rest.first {
+            if next.isWhitespace { rest.removeFirst(); continue }
+            if next.isNumber {
+                let digits = rest.prefix { $0.isNumber || $0 == "." || $0 == "," }
+                guard let value = number(String(digits)) else { return nil }
+                // Two numbers in a row are a phone number or a list.
+                if case .number = tokens.last { return nil }
+                tokens.append(.number(value))
+                rest = rest[digits.endIndex...]
+                continue
+            }
+            rest.removeFirst()
+            switch next {
+            case "×", "x", "X", "·": tokens.append(.mark("*"))
+            case "*" where rest.first == "*":
+                rest.removeFirst()
+                tokens.append(.mark("^"))
+            case "÷": tokens.append(.mark("/"))
+            case "\u{2212}": tokens.append(.mark("-"))
+            case "+", "-", "*", "/", "^", "(", ")": tokens.append(.mark(next))
+            default: return nil
+            }
+        }
+        return tokens
+    }
+
+    /// "1,234.5" or "2,5"; nil for "1.2.3" and "1,2,3".
+    private static func number(_ text: String) -> Decimal? {
+        var text = text
+        if text.range(of: #"^\d{1,3}(,\d{3})+(\.\d+)?$"#, options: .regularExpression) != nil, !text.hasPrefix("0,") {
+            text.removeAll { $0 == "," }
+        } else if text.range(of: #"^\d+,\d+$"#, options: .regularExpression) != nil {
+            text = text.replacingOccurrences(of: ",", with: ".")
+        }
+        guard text.count <= 30, text.range(of: #"^\d+(\.\d+)?$"#, options: .regularExpression) != nil else { return nil }
+        return Decimal(string: text, locale: Locale(identifier: "en_US_POSIX"))
+    }
+
+    /// Works a sum out in the order everyone learned at school, or not at
+    /// all: nil when it doesn't add up to a sum, or its result has more
+    /// digits than can be held exactly.
+    private struct Reader {
+        let tokens: [Token]
+        var index = 0
+        /// Something didn't come out even, like 1 / 3.
+        var isRounded = false
+
+        init(tokens: [Token]) { self.tokens = tokens }
+
+        mutating func result() -> Decimal? {
+            guard let value = terms(), index == tokens.count else { return nil }
+            return value
+        }
+
+        private mutating func take(_ marks: String) -> Character? {
+            guard index < tokens.count, case .mark(let mark) = tokens[index], marks.contains(mark) else { return nil }
+            index += 1
+            return mark
+        }
+
+        private mutating func terms() -> Decimal? {
+            guard var value = factors() else { return nil }
+            while let mark = take("+-") {
+                guard let next = factors(), let sum = combine(value, next, mark) else { return nil }
+                value = sum
+            }
+            return value
+        }
+
+        private mutating func factors() -> Decimal? {
+            guard var value = signed() else { return nil }
+            while let mark = take("*/") {
+                guard let next = signed(), let product = combine(value, next, mark) else { return nil }
+                value = product
+            }
+            return value
+        }
+
+        private mutating func signed() -> Decimal? {
+            if take("-") != nil { return signed().map { -$0 } }
+            guard let base = single() else { return nil }
+            guard take("^") != nil else { return base }
+            guard let power = signed(), power >= 0, power <= 200,
+                  let times = Int(NSDecimalNumber(decimal: power).stringValue) else { return nil }
+            var value = Decimal(1)
+            for _ in 0..<times {
+                guard let next = combine(value, base, "*") else { return nil }
+                value = next
+            }
+            return value
+        }
+
+        private mutating func single() -> Decimal? {
+            if take("(") != nil {
+                guard let value = terms(), take(")") != nil else { return nil }
+                return value
+            }
+            guard index < tokens.count, case .number(let value) = tokens[index] else { return nil }
+            index += 1
+            return value
+        }
+
+        private mutating func combine(_ first: Decimal, _ second: Decimal, _ mark: Character) -> Decimal? {
+            var first = first, second = second, result = Decimal()
+            let error: Decimal.CalculationError
+            switch mark {
+            case "+": error = NSDecimalAdd(&result, &first, &second, .plain)
+            case "-": error = NSDecimalSubtract(&result, &first, &second, .plain)
+            case "*": error = NSDecimalMultiply(&result, &first, &second, .plain)
+            default:
+                guard second != 0 else { return nil }
+                error = NSDecimalDivide(&result, &first, &second, .plain)
+            }
+            // A Decimal has 38 digits and doesn't always say when it drops
+            // some: past this, those before the point wouldn't all be right.
+            guard error == .noError || error == .lossOfPrecision, abs(result) < Arithmetic.largest else { return nil }
+            if Arithmetic.rounded(result) != result { isRounded = true }
+            return result
+        }
+    }
+
+    fileprivate static let largest = Decimal(sign: .plus, exponent: 28, significand: 1)
+
+    private static func exact(_ value: Decimal) -> Decimal? { value.isNaN || abs(value) >= largest ? nil : value }
+
+    fileprivate static func rounded(_ value: Decimal) -> Decimal {
+        var value = value, result = Decimal()
+        NSDecimalRound(&result, &value, 8, .plain)
+        return result
+    }
+
+    fileprivate static func written(_ value: Decimal) -> String {
+        NSDecimalNumber(decimal: rounded(value)).description(withLocale: Locale(identifier: "en_US_POSIX"))
+    }
+}

@@ -845,7 +845,7 @@ final class ChatGenerationService {
         if let question = recentMessages.lastIndex(where: { $0.role == .user }) {
             recentMessages[question].content = KnowledgeHit.question(
                 recentMessages[question].content, with: hits, memories: recalled
-            )
+            ) + (Arithmetic.note(for: lastUserMessage) ?? "")
         }
 
         // When older turns fell out of the window, stand in for them with the
