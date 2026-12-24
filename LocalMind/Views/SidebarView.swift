@@ -28,7 +28,6 @@ nonisolated enum SidebarSelection: Hashable, Sendable {
     /// A chat that belongs in this list. Born into a project, it takes the
     /// project's agent, collections and context when it's answered; with a
     /// custom tool, the tool's instructions.
-    @MainActor
     func newConversation() -> Conversation {
         switch self {
         case .chat: Conversation(toolType: .chat)
