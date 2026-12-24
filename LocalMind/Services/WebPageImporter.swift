@@ -332,14 +332,16 @@ nonisolated enum WebPageImporter {
             )
         }
         body = body.replacingOccurrences(of: #"(?is)<footer\b[^>]*>.*?</footer\s*>"#, with: " ", options: .regularExpression)
-        return (title, readableText(ofBody: body))
+        return (title, readableText(ofBody: body, addsTotals: true))
     }
 
     /// The words of an HTML body, a line for each paragraph, heading, list
     /// item and table row: a web page's, a book chapter's or an email's.
-    /// `separatesCells` is off for emails, laid out with tables.
-    static func readableText(ofBody html: String, separatesCells: Bool = true) -> String? {
+    /// `separatesCells` is off for emails, laid out with tables. With
+    /// `addsTotals`, tables of figures have their exact totals.
+    static func readableText(ofBody html: String, separatesCells: Bool = true, addsTotals: Bool = false) -> String? {
         var body = joiningWrappedLines(html)
+        if separatesCells { body = WebTables.written(in: body) }
         // A table's cells stay apart, as they do from a spreadsheet: "Basic
         // Free 1 user" didn't say what belonged to what.
         if separatesCells {
@@ -379,7 +381,12 @@ nonisolated enum WebPageImporter {
             with: "\n",
             options: .regularExpression
         )
-        return DocumentImporter.strippingMarkup(body, paragraphBreaks: [])?
+        guard var text = DocumentImporter.strippingMarkup(body, paragraphBreaks: []) else { return nil }
+        if addsTotals { text = SpreadsheetText.addingFigures(toTablesIn: text) }
+        text = text.replacingOccurrences(of: "\n\(WebTables.end)\n\(WebTables.end)", with: "\n")
+            .replacingOccurrences(of: "\n{3,}", with: "\n\n", options: .regularExpression)
+            .trimmingCharacters(in: .newlines)
+        return text.isEmpty ? nil : text
             .replacingOccurrences(of: "\u{E000}", with: " ")
             .replacingOccurrences(of: "\u{E001}", with: "\t")
     }

@@ -228,6 +228,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Tables in web pages are read row by row also where a cell has several lines, spans rows or columns, or has no closing tag, and tables of figures come with exact totals.
 - Tables in .doc and .rtf documents keep their rows. Each cell came out on a line of its own, so nothing said which number belonged to what.
 - Questions about a table (“how much at Lidl?”) are answered exactly also when the file says more after the table.
 - Files saved in an older encoding were read as gibberish, “Äàòà” for “Дата”: a bank's CSV in Bulgarian or Polish, subtitles in Russian or Greek, old texts in Japanese or Hebrew.

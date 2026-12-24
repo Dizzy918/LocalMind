@@ -93,6 +93,21 @@ final class WebPageImporterTests: XCTestCase {
         XCTAssertEqual(WebPageImporter.pageText(html: html).text, "Plan | Price\nBasic | Free")
     }
 
+    func testTablesOfFiguresHaveTheirTotals() throws {
+        let html = """
+        <p>What we paid.</p><table><tr><th>Item</th><th>Cost</th></tr><tr><td>Rent<br>(May)</td><td>900</td></tr>
+        <tr><td>Power</td><td>60.50</td></tr><tr><td>Water</td><td>20</td></tr></table>
+        <table><tr><th>Name</th><th>Role</th></tr><tr><td>Ana</td><td>Owner</td></tr></table><p>That's all.</p>
+        """
+        let text = try XCTUnwrap(WebPageImporter.pageText(html: html).text)
+        XCTAssertTrue(text.hasPrefix("What we paid.\n"), text)
+        XCTAssertTrue(text.contains("Item | Cost\nRent (May) | 900\nPower | 60.5"), text)
+        XCTAssertTrue(text.contains("Cost: total 980.5"), text)
+        XCTAssertTrue(text.contains("Water | 20\n\n"), text)
+        XCTAssertTrue(text.hasSuffix("Name | Role\nAna | Owner\n\nThat's all."), text)
+        XCTAssertFalse(text.contains(WebTables.end), text)
+    }
+
     func testLinesWrappedInTheSourceAreJoinedButCodeKeepsItsLines() {
         let html = "<body><p>One sentence\n    over two lines.</p>\n<pre>let a = 1\nlet b = 2</pre></body>"
         XCTAssertEqual(WebPageImporter.pageText(html: html).text, "One sentence over two lines.\nlet a = 1\nlet b = 2")
