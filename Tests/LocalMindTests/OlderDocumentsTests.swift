@@ -51,6 +51,69 @@ final class OlderDocumentsTests: XCTestCase {
         XCTAssertNil(OlderDocuments.plain("\u{FFFC}\n"))
     }
 
+    func testRichTextWithPicturesIsRead() throws {
+        // A folder, as TextEdit saves it.
+        let package = folder.appendingPathComponent("Trip.rtfd")
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        try file("Day one\nThe harbour", as: .rtf).write(to: package.appendingPathComponent("TXT.rtf"))
+        try Data([1]).write(to: package.appendingPathComponent("harbour.png"))
+        XCTAssertEqual(DocumentImporter.extractText(from: package), "Day one\nThe harbour")
+        XCTAssertEqual(DocumentImporter.collectSupportedFiles(from: [folder]).map(\.lastPathComponent), ["Trip.rtfd"])
+    }
+
+    func testAPageSavedFromChromeIsRead() throws {
+        let saved = """
+        From: <Saved by Blink>
+        Snapshot-Content-Location: https://example.com/hours
+        Subject: Opening hours
+        MIME-Version: 1.0
+        Content-Type: multipart/related; type="text/html"; boundary="----MultipartBoundary--x----"
+
+        ------MultipartBoundary--x----
+        Content-Type: text/html
+        Content-Transfer-Encoding: quoted-printable
+
+        <html><head><title>Opening hours</title></head><body><p>Caf=C3=A9 from ni=
+        ne</p></body></html>
+        ------MultipartBoundary--x----
+        Content-Type: text/css
+        Content-Transfer-Encoding: quoted-printable
+
+        p { color: red }
+        ------MultipartBoundary--x------
+        """
+        XCTAssertEqual(try text(Data(saved.utf8), named: "hours.mhtml"), "Café from nine")
+    }
+
+    func testAFictionBookIsRead() throws {
+        let book = """
+        <?xml version="1.0" encoding="windows-1251"?>
+        <FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0"><description><title-info><genre>prose</genre>
+        <author><first-name>Иван</first-name><last-name>Вазов</last-name></author><book-title>Под игото</book-title><lang>bg</lang></title-info>
+        <document-info><author><nickname>someone</nickname></author><id>123</id></document-info></description>
+        <body><section><title><p>Гост</p></title><p>Тази прохладна <emphasis>майска</emphasis> вечер</p><empty-line/><p>Край</p></section></body>
+        <binary id="cover.jpg" content-type="image/jpeg">AAAA</binary></FictionBook>
+        """
+        let text = try XCTUnwrap(text(XCTUnwrap(book.data(using: .windowsCP1251)), named: "book.fb2"))
+        XCTAssertEqual(
+            text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty },
+            ["Иван Вазов", "Под игото", "Гост", "Тази прохладна майска вечер", "Край"]
+        )
+    }
+
+    func testLinksSavedToTheDesktopStandForTheirPages() throws {
+        func address(_ data: Data, _ name: String) throws -> String? {
+            let url = folder.appendingPathComponent(name)
+            try data.write(to: url)
+            return WebPageImporter.address(inLinkFile: url)?.absoluteString
+        }
+        let link = try PropertyListSerialization.data(fromPropertyList: ["URL": "https://example.com/a?b=1"], format: .binary, options: 0)
+        XCTAssertEqual(try address(link, "A.webloc"), "https://example.com/a?b=1")
+        XCTAssertEqual(try address(Data("[InternetShortcut]\r\nURL=https://example.com/\r\n".utf8), "B.url"), "https://example.com/")
+        XCTAssertNil(try address(Data("[InternetShortcut]\r\nURL=file:///etc/passwd\r\n".utf8), "C.url"))
+        XCTAssertNil(try address(link, "D.txt"))
+    }
+
     func testAPageSavedFromSafariIsRead() throws {
         let archive: [String: Any] = ["WebMainResource": [
             "WebResourceData": Data("<html><head><title>T</title></head><body><p>Caf\u{E9} opening hours</p></body></html>".utf8),

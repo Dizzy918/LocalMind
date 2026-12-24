@@ -231,6 +231,23 @@ nonisolated enum EmailText {
         return text
     }
 
+    /// The page in an .mhtml file, which is how Chrome and Edge save one: as
+    /// an email with the page and its pictures in it.
+    static func savedPage(in data: Data) -> String? {
+        func page(in part: Part, depth: Int) -> String? {
+            let (type, parameters) = part.contentType
+            if type == "text/html" || type == "application/xhtml+xml" {
+                return decodedBody(of: part).map { decodedText($0, charset: parameters["charset"]) }
+            }
+            guard depth < 8, type.hasPrefix("multipart/"), let boundary = parameters["boundary"] else { return nil }
+            for inner in subparts(of: part.body, boundary: boundary) {
+                if let found = page(in: Part(raw: inner), depth: depth + 1) { return found }
+            }
+            return nil
+        }
+        return String(data: data, encoding: .isoLatin1).flatMap { page(in: Part(raw: $0), depth: 0) }
+    }
+
     static func pageText(_ html: String) -> String? {
         WebPageImporter.readableText(
             ofBody: html.replacingOccurrences(of: #"(?is)<(head|style|script)\b[^>]*>.*?</\1\s*>"#, with: " ", options: .regularExpression),

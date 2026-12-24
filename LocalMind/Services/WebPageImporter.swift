@@ -239,6 +239,8 @@ nonisolated enum WebPageImporter {
             "text/vtt": "vtt",
             "application/x-subrip": "srt",
             "message/rfc822": "eml",
+            "multipart/related": "mhtml",
+            "application/x-fictionbook+xml": "fb2",
             "application/vnd.ms-outlook": "msg",
             "application/msword": "doc",
             "application/vnd.ms-excel": "xls",
@@ -283,6 +285,18 @@ nonisolated enum WebPageImporter {
     private static func metaCharset(in data: Data) -> String? {
         let head = String(decoding: data.prefix(4096), as: UTF8.self)
         return firstCapture(#"(?i)<meta[^>]+charset\s*=\s*["']?([A-Za-z0-9_\-:.]+)"#, in: head)
+            ?? firstCapture(#"^\s*<\?xml[^>]+encoding\s*=\s*["']([A-Za-z0-9_\-:.]+)"#, in: head)
+    }
+
+    /// The address in a link saved to the desktop: Safari's .webloc, or the
+    /// .url of Windows.
+    static func address(inLinkFile file: URL) -> URL? {
+        let ext = file.pathExtension.lowercased()
+        guard ["webloc", "url"].contains(ext), let data = try? Data(contentsOf: file), data.count < 100_000 else { return nil }
+        let address = ext == "webloc"
+            ? ((try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any])?["URL"] as? String
+            : firstCapture(#"(?im)^URL=(\S+)"#, in: String(decoding: data, as: UTF8.self))
+        return address.flatMap(URL.init(string:)).flatMap { ["http", "https"].contains($0.scheme?.lowercased()) ? $0 : nil }
     }
 
     /// The readable part of an HTML page and its title. The page's `<main>`

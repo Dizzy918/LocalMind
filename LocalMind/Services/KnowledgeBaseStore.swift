@@ -188,7 +188,8 @@ nonisolated enum DocumentImporter {
         "srt", "vtt",
         // Documents
         "pdf", "rtf", "doc", "docx", "docm", "pptx", "pptm", "odt", "odp", "epub",
-        "ppt", "pps", "ppsx", "ppsm", "pages", "key", "html", "htm", "xhtml", "webarchive", "xml",
+        "ppt", "pps", "ppsx", "ppsm", "pages", "key", "html", "htm", "xhtml", "webarchive", "mhtml", "mht", "xml",
+        "rtfd", "fb2",
         // Jupyter notebooks
         "ipynb",
         // Emails saved from Mail (drag a message to the Finder)
@@ -241,12 +242,13 @@ nonisolated enum DocumentImporter {
         return isThere() ? files : nil
     }
 
-    static let iWorkExtensions: Set<String> = ["pages", "numbers", "key"]
+    /// Documents that can be folders, which the Finder shows as files.
+    static let packageExtensions: Set<String> = ["pages", "numbers", "key", "rtfd"]
 
-    /// Whether to read what's in it, file by file. Pages, Numbers and Keynote
-    /// can save a document as a folder, which is one document all the same.
+    /// Whether to read what's in it, file by file: not a document that is a
+    /// folder.
     static func isFolder(_ url: URL) -> Bool {
-        guard !iWorkExtensions.contains(url.pathExtension.lowercased()) else { return false }
+        guard !packageExtensions.contains(url.pathExtension.lowercased()) else { return false }
         return url.hasDirectoryPath || (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
     }
 
@@ -265,7 +267,7 @@ nonisolated enum DocumentImporter {
         for url in urls {
             var isDir: ObjCBool = false
             guard fm.fileExists(atPath: url.path, isDirectory: &isDir) else { continue }
-            if isDir.boolValue, iWorkExtensions.contains(url.pathExtension.lowercased()) {
+            if isDir.boolValue, packageExtensions.contains(url.pathExtension.lowercased()) {
                 // A document that is a folder, as Pages can save them.
                 result.append(url)
             } else if isDir.boolValue {
@@ -288,7 +290,7 @@ nonisolated enum DocumentImporter {
                         // A private key is a ".key" too.
                         if ext == "key", !isKeynote(file) { continue }
                         if supportedExtensions.contains(ext) {
-                            if iWorkExtensions.contains(ext) { enumerator.skipDescendants() }
+                            if packageExtensions.contains(ext) { enumerator.skipDescendants() }
                             result.append(file)
                         }
                     }
@@ -336,7 +338,7 @@ nonisolated enum DocumentImporter {
         "pdf", "png", "jpg", "jpeg", "heic", "heif", "tiff", "tif", "webp", "bmp", "gif",
         "doc", "docx", "docm", "pptx", "pptm", "odt", "odp", "xlsx", "xlsm", "ods", "epub", "pages", "numbers", "key",
         "xls", "ppt", "pps", "ppsx", "ppsm", "msg", "zip",
-        "ipynb", "eml", "html", "htm", "xhtml", "webarchive", "rtf"
+        "ipynb", "eml", "html", "htm", "xhtml", "webarchive", "mhtml", "mht", "rtf", "rtfd", "fb2"
     ]
 
     /// Whether `url` is read as text and is over the cap, so an import that
@@ -588,6 +590,19 @@ nonisolated enum DocumentImporter {
             guard let data = try? Data(contentsOf: url) else { return nil }
             return WebPageImporter.pageText(html: WebPageImporter.decodedText(data, declaredEncoding: nil)).text
 
+        case "mhtml", "mht":
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            return EmailText.savedPage(in: data).flatMap { WebPageImporter.pageText(html: $0).text }
+
+        case "fb2":
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            return fictionBookText(WebPageImporter.decodedText(data, declaredEncoding: nil))
+
+        case "rtfd":
+            // What TextEdit saves once there's a picture in the text.
+            guard let data = try? Data(contentsOf: url.appendingPathComponent("TXT.rtf")) else { return nil }
+            return OlderDocuments.richText(data, type: .rtf)
+
         case "rtf":
             guard let data = try? Data(contentsOf: url) else { return nil }
             return OlderDocuments.richText(data, type: .rtf)
@@ -727,6 +742,23 @@ nonisolated enum DocumentImporter {
             path.hasPrefix("/xl/") && (path.hasSuffix(".xml") || path == "/xl/_rels/workbook.xml.rels")
         }) else { return nil }
         return SpreadsheetText.xlsx(entries: Dictionary(entries.map { ($0.path, $0.text) }, uniquingKeysWith: { first, _ in first }))
+    }
+
+    /// An e-book in the format Russian and Bulgarian libraries use: XML with
+    /// tags of its own, and its pictures at the end as text.
+    static func fictionBookText(_ xml: String) -> String? {
+        var body = xml
+        for (pattern, kept) in [
+            (#"(?s)<binary\b[^>]*>.*?</binary>|<stylesheet\b[^>]*>.*?</stylesheet>"#, ""),
+            // The book's title and author; the rest is about the file.
+            (#"(?s)<(annotation|document-info|publish-info|src-title-info|custom-info)\b[^>]*>.*?</\1>|<(genre|lang|src-lang|keywords|date|id|coverpage)\b[^>]*>(?:[^<]|<image[^>]*>)*</\2>"#, ""),
+            (#"</?(book-title|author|subtitle|v|text-author|stanza)\b[^>]*>"#, "<br/>"),
+            (#"</(first-name|middle-name|last-name)>"#, " "),
+            (#"</?title\b[^>]*>|<empty-line\s*/>"#, "<br/>"),
+        ] {
+            body = body.replacingOccurrences(of: pattern, with: kept, options: .regularExpression)
+        }
+        return WebPageImporter.readableText(ofBody: body)
     }
 
     /// The files in a zip archive that LocalMind reads, each under its path,

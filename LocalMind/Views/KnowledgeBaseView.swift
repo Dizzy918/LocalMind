@@ -924,8 +924,11 @@ struct KnowledgeBaseView: View {
             }
         }
         group.notify(queue: .main) {
-            if !collected.isEmpty { importURLs(collected) }
-            addWebPages(links)
+            // Links saved to the desktop are added as their pages.
+            let saved = collected.compactMap(WebPageImporter.address(inLinkFile:))
+            let files = collected.filter { WebPageImporter.address(inLinkFile: $0) == nil }
+            if !files.isEmpty { importURLs(files) }
+            addWebPages(links + saved)
         }
         return true
     }
