@@ -199,6 +199,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- A follow-up question about a long attached file is answered from the file. One that filled most of what the model reads at once was left out from the second question on.
+- A file longer than the model reads keeps its beginning, and the model is told the rest is missing. The model server dropped the beginning, which on a news page is the newest.
 - Ungrouping or deleting a collection says which projects and agents use it. They were left with nothing to answer from, and nothing said so.
 - A message being typed in one window is no longer offered as “Not sent yet” in another
 - Your Documents: after renaming or ungrouping a watched folder's collection, its next new file no longer brings the old collection back

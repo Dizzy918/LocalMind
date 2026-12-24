@@ -41,6 +41,22 @@ final class ToolResultFittingTests: XCTestCase {
         XCTAssertEqual(ToolResultFitting.fittingFiles(in: short, promptTokens: 300, window: 4096), short)
     }
 
+    func testAMessageIsCutToASize() {
+        let message = ComposerAttachment.message(text: "What's first?", attachments: [
+            ComposerAttachment(name: "report.txt", fullText: (1...3000).map { "Line \($0) of the report." }.joined(separator: "\n")),
+            ComposerAttachment(name: "recipe.txt", fullText: "Butter, flour, sugar.")
+        ])
+        for size in [1500, 6000] {
+            let cut = ToolResultFitting.fittingFiles(in: message, toTokens: size)
+            XCTAssertLessThanOrEqual(TokenEstimator.estimate(cut), size + 20)
+            XCTAssertGreaterThan(TokenEstimator.estimate(cut), size * 2 / 3)
+            let parts = ComposerAttachment.split(cut)
+            XCTAssertEqual(parts.text, "What's first?")
+            XCTAssertTrue(parts.attachments[0].text.hasPrefix("Line 1 of the report."))
+            XCTAssertEqual(parts.attachments[1].text, "Butter, flour, sugar.")
+        }
+    }
+
     private func tokens(_ messages: [ChatMessage]) -> Int {
         messages.reduce(0) { $0 + TokenEstimator.estimate($1.content) }
     }

@@ -829,7 +829,10 @@ final class ChatGenerationService {
                 - TokenEstimator.estimate(KnowledgeHit.question("", with: hits, memories: recalled)) - toolTokens - 1024
         )
         let selection = Self.startingAtAQuestion(Self.selectSteadyContext(
-            messages: conversation.messages,
+            messages: Self.shorteningFiles(
+                in: conversation.messages, question: tokenBudget,
+                earlier: max(512, (effectiveParameters.contextLength ?? 4096) - 1024) * 6 / 10
+            ),
             summarized: conversation.summarizedMessageCount,
             maxMessages: maxMessages,
             tokenBudget: tokenBudget
@@ -1217,6 +1220,23 @@ final class ChatGenerationService {
             usedTokens += cost
         }
         return (included, messages.count - included.count)
+    }
+
+    /// `messages` with files too long for the model shortened: to `question`
+    /// tokens in the one being answered, to `earlier` in those before. A
+    /// long document was left out whole from the second question on, so the
+    /// model answered a follow-up without it. `earlier` goes by the model's
+    /// window alone, so the chat begins the same each time and isn't read
+    /// all over again.
+    nonisolated static func shorteningFiles(in messages: [ChatMessage], question: Int, earlier: Int) -> [ChatMessage] {
+        let last = messages.lastIndex { $0.role == .user }
+        return messages.enumerated().map { index, message in
+            let limit = index == last ? question : earlier
+            guard message.role == .user, TokenEstimator.estimate(message.content) > limit else { return message }
+            var shorter = message
+            shorter.content = ToolResultFitting.fittingFiles(in: message.content, toTokens: limit)
+            return shorter
+        }
     }
 
     /// How many past messages are sent at most until it's changed in

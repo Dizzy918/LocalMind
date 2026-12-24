@@ -98,6 +98,13 @@ nonisolated enum ToolResultFitting {
         )
     }
 
+    /// `message` with its attached files cut so that it's `tokens` long.
+    static func fittingFiles(in message: String, toTokens tokens: Int) -> String {
+        // The window that has this much left beside the answer.
+        let window = tokens < answerReserve * 3 ? tokens * 4 / 3 : tokens + answerReserve
+        return fittingFiles(in: message, promptTokens: 0, window: window)
+    }
+
     /// The start of `text`, about `tokens` long, with a note that it was cut.
     static func clipped(_ text: String, toTokens tokens: Int, note: String = ToolResultFitting.note) -> String {
         let total = quickEstimate(text)

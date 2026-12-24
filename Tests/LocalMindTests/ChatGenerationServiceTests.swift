@@ -173,6 +173,24 @@ final class ChatGenerationServiceTests: XCTestCase {
         super.tearDown()
     }
 
+    /// The second question about a long file was answered without it.
+    func testALongFileStaysForTheNextQuestion() {
+        let file = ComposerAttachment(name: "report.txt", fullText: String(repeating: "The ferry runs again. ", count: 2000))
+        let messages = [
+            ChatMessage(role: .user, content: ComposerAttachment.message(text: "Sum it up", attachments: [file])),
+            ChatMessage(role: .assistant, content: "It's about a ferry."),
+            ChatMessage(role: .user, content: "When does it run?")
+        ]
+        let sent = ChatGenerationService.shorteningFiles(in: messages, question: 6000, earlier: 4300)
+        let selection = ChatGenerationService.selectSteadyContext(
+            messages: sent, summarized: 0, maxMessages: 20, tokenBudget: 6000
+        )
+        XCTAssertEqual(selection.included.count, 3)
+        XCTAssertTrue(selection.included[0].content.contains("The ferry runs again."))
+        XCTAssertTrue(selection.included[0].content.hasSuffix("Sum it up"))
+        XCTAssertEqual(sent[1...].map(\.content), messages[1...].map(\.content))
+    }
+
     // MARK: Messages sent while an answer is being written
 
     func testAMessageSentDuringAnAnswerGoesWhenItsDone() async {
