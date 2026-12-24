@@ -74,6 +74,7 @@
 			<array>
 				<string>msg</string>
 				<string>mbox</string>
+				<string>enex</string>
 				<string>mhtml</string>
 				<string>mht</string>
 				<string>mobi</string>

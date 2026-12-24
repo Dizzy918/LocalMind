@@ -8,6 +8,9 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Notebooks exported from Evernote (.enex) can be added: every passage says
+  which note it's from, with days, tags, checklists and tasks, and the PDFs
+  and other files attached to the notes are read too.
 - MT940 and MT942 bank statements (.sta, .mt940, .940, or a .txt) are read
   as a table with who, what for and how much, one table for each account
   however many days there are, with exact totals.

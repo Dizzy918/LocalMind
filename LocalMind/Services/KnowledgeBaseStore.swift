@@ -194,6 +194,8 @@ nonisolated enum DocumentImporter {
         "ipynb",
         // Emails saved from Mail (drag a message to the Finder)
         "eml", "msg",
+        // Notebooks exported from Evernote
+        "enex",
         // Calendars and contacts, exported or attached to an invitation
         "ics", "vcf",
         // Spreadsheets
@@ -341,7 +343,7 @@ nonisolated enum DocumentImporter {
     static let formatsWithOwnReader: Set<String> = [
         "pdf", "png", "jpg", "jpeg", "heic", "heif", "tiff", "tif", "webp", "bmp", "gif",
         "doc", "docx", "docm", "pptx", "pptm", "odt", "odp", "xlsx", "xlsm", "ods", "epub", "pages", "numbers", "key",
-        "xls", "ppt", "pps", "ppsx", "ppsm", "msg", "zip", "mbox",
+        "xls", "ppt", "pps", "ppsx", "ppsm", "msg", "zip", "mbox", "enex",
         "ipynb", "eml", "html", "htm", "xhtml", "webarchive", "mhtml", "mht", "rtf", "rtfd", "fb2", "mobi", "azw", "azw3"
     ]
 
@@ -585,6 +587,10 @@ nonisolated enum DocumentImporter {
 
         case "zip":
             return archiveText(url, progress: progress)
+
+        case "enex":
+            guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return nil }
+            return EvernoteText.text(data, readingFiles: attachedFileText, progress: progress)
 
         case "mbox":
             // Not all of it in memory: years of email are gigabytes.

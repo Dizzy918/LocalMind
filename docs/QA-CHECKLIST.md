@@ -131,6 +131,8 @@ but running any says Shortcuts couldn't communicate with the app.
 - [ ] Drag a message from Mail to the Desktop and add the .eml file. Ask
       who sent it and what it says: the answer knows, and what an attached
       document says too.
+- [ ] Export a notebook from Evernote (.enex) with a checklist and a PDF in
+      it, add it, and ask about a note and about the PDF.
 - [ ] In Mail, Mailbox → Export Mailbox…, and add the .mbox: "What did …
       write about …?" is answered from the right person's email.
 - [ ] Export a WhatsApp chat on your phone (without media), AirDrop the zip

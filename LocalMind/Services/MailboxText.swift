@@ -88,9 +88,15 @@ nonisolated enum MailboxText {
         guard isAbout else { return heading + text }
         let again = "── Email \(number), continued ──\n"
             + about.filter { line in ["From: ", "Date: ", "Subject: "].contains { line.hasPrefix($0) } }.joined(separator: "\n")
-        var pieces = [heading + about.joined(separator: "\n")]
-        var room = max(100, pieceLength - pieces[0].count)
-        for part in parts.dropFirst() {
+        return inPieces(Array(parts.dropFirst()), first: heading + about.joined(separator: "\n"), again: again)
+    }
+
+    /// `parts` after `first`, or after `again` where a passage would be too
+    /// long: also for the notes of a notebook.
+    static func inPieces(_ parts: [String], first: String, again: String) -> String {
+        var pieces = [first]
+        var room = max(100, pieceLength - first.count)
+        for part in parts {
             for words in part.count > pieceLength ? EmbeddingService.hardSplit(part, maxChars: pieceLength) : [part] where !words.isEmpty {
                 if words.count > room {
                     pieces.append(again)
