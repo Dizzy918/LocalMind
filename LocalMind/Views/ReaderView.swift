@@ -9,6 +9,7 @@ struct ReaderView: View {
     let dataStore: DataStore
     let aiManager: AIServiceManager
 
+    @AppStorage("activeProfileID") private var profileID = ""
     @State private var desk = ReadingDesk.shared
     @State private var isTargeted = false
 
@@ -38,6 +39,9 @@ struct ReaderView: View {
         .onChange(of: desk.wanted.count) { desk.addWanted(to: dataStore) }
         // What was scrolled to in the last second isn't saved yet.
         .onDisappear { desk.close(in: dataStore) }
+        // Someone else's book stayed on the screen, and went on being read
+        // aloud.
+        .onChange(of: profileID) { desk.close(in: dataStore) }
         // Quitting doesn't close the window first.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in desk.save(in: dataStore) }
     }
