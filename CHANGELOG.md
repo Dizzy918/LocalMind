@@ -218,6 +218,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- What was spent in a month is found in bank statements with dates like 14.03.2026, 3/14/26 or 14 Mar 2026, not only 2026-03-14, and a statement's totals come by month too.
 - With only a document or two in Your Documents, one question in four about them was answered without them, because the word it turned on was in every part. Now it is one in fifty.
 - OpenDocument presentations (.odp) have slide numbers, as PowerPoint files do.
 - A PDF or PowerPoint file read from a web address keeps its page and slide numbers, as one from the Mac does, and a source in it opens at that page in the browser.

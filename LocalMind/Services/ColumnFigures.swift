@@ -93,9 +93,10 @@ nonisolated enum ColumnFigures {
         for column in header.indices where !header[column].isEmpty && numbers[column] == nil && lines.count < 4 {
             let cells = columns[column]
             let filled = cells.filter { !$0.isEmpty }
-            let isDates = !filled.isEmpty && filled.allSatisfy(isDay)
+            let days = days(in: cells)
+            let isDates = days != nil
             if isDates && hasMonths { continue }
-            let kinds = isDates ? cells.map { String($0.prefix(7)) } : cells
+            let kinds = days?.map { String($0.prefix(7)) } ?? cells
             let distinct = Set(kinds.filter { !$0.isEmpty })
             guard distinct.count > 1, distinct.count <= (isDates ? mostMonths : mostGroups),
                   distinct.count * 2 <= filled.count, distinct.allSatisfy({ $0.count <= 40 }) else { continue }
@@ -240,13 +241,15 @@ nonisolated enum ColumnFigures {
         if words.contains(where: labels.contains) || name.hasSuffix("ID") || name.hasSuffix("Id") { return true }
         let values = found.compactMap { $0 }
         if values.allSatisfy({ $0 >= 1900 && $0 <= 2100 && $0.exponent >= 0 }) { return true }
+        // 20260314, as some banks have it.
+        if values.allSatisfy({ $0 >= 19_000_101 && $0 <= 21_001_231 && $0.exponent >= 0 && day(of: text($0)) != nil }) { return true }
         return zip(values, values.dropFirst()).allSatisfy { $1 - $0 == 1 }
     }
 
     private static let labels: Set<String> = [
         "id", "ids", "no", "nr", "#", "number", "year", "month", "day", "zip", "postcode", "postal", "phone", "mobile", "tel", "code",
         "balance", "saldo", "index", "row", "rank", "latitude", "longitude", "lat", "lon", "lng", "isbn", "ean", "sku", "account", "iban",
-        "година", "код", "номер", "телефон", "jahr", "plz", "telefon", "año", "année",
+        "наличност", "салдо", "баланс", "остатък", "остаток", "solde", "kontostand", "balans", "bakiye", "година", "код", "номер", "телефон", "jahr", "plz", "telefon", "año", "année",
     ]
 
     private static func isYear(_ text: String) -> Bool {
@@ -257,6 +260,85 @@ nonisolated enum ColumnFigures {
     static func isDay(_ text: String) -> Bool {
         text.range(of: #"^\d{4}-(0[1-9]|1[0-2])-\d{2}($|[ T])"#, options: .regularExpression) != nil
     }
+
+    /// A column of dates as "2026-03-14", empty where a cell is; nil when
+    /// something else is in it, or when 03/04/2026 could be either month.
+    /// Only spreadsheets' own dates used to count, and hardly a bank writes
+    /// them so: "in March" was given what was spent all year.
+    static func days(in cells: [String]) -> [String]? {
+        var days: [(cell: Int, year: Int, first: Int, second: Int)] = []
+        var result = Array(repeating: "", count: cells.count)
+        var isDayFirst: Bool?
+        var hasAny = false
+        for (index, cell) in cells.enumerated() where !isBlank(cell) {
+            hasAny = true
+            switch day(of: cell) {
+            case .told(let year, let month, let day):
+                result[index] = String(format: "%04d-%02d-%02d", year, month, day)
+            case .either(let year, let first, let second, let isDotted):
+                guard first <= 12 || second <= 12 else { return nil }
+                if first > 12 || second > 12 || isDotted {
+                    let says = isDotted || first > 12
+                    guard isDayFirst == nil || isDayFirst == says, !says || second <= 12 else { return nil }
+                    isDayFirst = says
+                }
+                days.append((index, year, first, second))
+            case nil: return nil
+            }
+        }
+        guard hasAny else { return nil }
+        guard !days.isEmpty else { return result }
+        guard let isDayFirst else { return nil }
+        for (cell, year, first, second) in days {
+            result[cell] = String(format: "%04d-%02d-%02d", year, isDayFirst ? second : first, isDayFirst ? first : second)
+        }
+        return result
+    }
+
+    private enum Day {
+        case told(year: Int, month: Int, day: Int)
+        case either(year: Int, first: Int, second: Int, isDotted: Bool)
+    }
+
+    /// "2026-03-14 10:00", "14.03.2026 г.", "3/14/26", "14 Mar 2026",
+    /// "March 14, 2026" or "20260314".
+    private static func day(of cell: String) -> Day? {
+        guard cell.count <= 40, cell.first?.isNumber == true || cell.first?.isLetter == true, cell.contains(where: \.isNumber) else { return nil }
+        func told(_ year: Int, _ month: Int, _ day: Int) -> Day? {
+            (1900...2100).contains(year) && (1...12).contains(month) && (1...31).contains(day) ? .told(year: year, month: month, day: day) : nil
+        }
+        if isDay(cell) {
+            let parts = cell.prefix(10).split(separator: "-").compactMap { Int($0) }
+            return parts.count == 3 ? told(parts[0], parts[1], parts[2]) : nil
+        }
+        let words = cell.split { !$0.isLetter && !$0.isNumber }
+        if words.count == 1, cell.count == 8, let number = Int(cell) { return told(number / 10_000, number / 100 % 100, number % 100) }
+        guard words.count >= 3, words.dropFirst(3).allSatisfy({ $0.count <= 3 }) else { return nil }
+        let numbers = words.prefix(3).map { Int($0) }
+        switch (numbers[0], numbers[1], numbers[2]) {
+        case (let year?, let month?, let day?) where words[0].count == 4: return told(year, month, day)
+        case (let first?, let second?, let year?):
+            let isDotted = cell.contains(".") && !cell.contains("/")
+            // "1.4.22" is a version as easily as a day.
+            guard words[2].count == 4 || (words[2].count == 2 && (cell.contains("/") || words[0].count + words[1].count == 4)),
+                  (1...31).contains(first), (1...31).contains(second) else { return nil }
+            let full = words[2].count == 4 ? year : 2000 + year
+            guard (1900...2100).contains(full) else { return nil }
+            return .either(year: full, first: first, second: second, isDotted: isDotted)
+        case (let day?, nil, let year?): return month(words[1]).flatMap { told(words[2].count == 2 ? 2000 + year : year, $0, day) }
+        case (nil, let day?, let year?): return month(words[0]).flatMap { told(year, $0, day) }
+        default: return nil
+        }
+    }
+
+    private static func month(_ word: Substring) -> Int? {
+        let word = MonthNames.folded(String(word))
+        return english.firstIndex { $0 == word || $0.prefix(3) == word || (word == "sept" && $0 == "september") }.map { $0 + 1 } ?? MonthNames.elsewhere[word]
+    }
+
+    private static let english = [
+        "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december",
+    ]
 
     // MARK: - Writing numbers
 

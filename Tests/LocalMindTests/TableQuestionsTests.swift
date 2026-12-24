@@ -42,6 +42,30 @@ final class TableQuestionsTests: XCTestCase {
         XCTAssertEqual(result("What did I spend in March 2025?"), [])
     }
 
+    /// Each used to get what was spent all year, and nothing said so.
+    func testMonthsOfABankStatement() throws {
+        let german = try XCTUnwrap(SpreadsheetText.delimited("""
+        Buchungstag;Empfänger;Betrag;Saldo
+        27.02.2026;Lidl;-10,50;1.249,99
+        03.03.2026;Lidl;-20,25;1.229,74
+        05.03.2026;Shell;-60,00;1.169,74
+        09.03.2026;Lidl;-1,75;1.167,99
+        """, named: "Konto", fileExtension: "csv"))
+        XCTAssertEqual(TableQuestions.results(for: "Wie viel habe ich im März bei Lidl ausgegeben?", in: [german]), [
+            "In Konto, 2 rows in March mention “Lidl”: Betrag total -22, average -11",
+            "In Konto, 3 rows mention “Lidl” in any month: Betrag total -32.5, average -10.83",
+        ])
+        // March or April: all it can say is which months it can't tell.
+        let unclear = try XCTUnwrap(SpreadsheetText.delimited("""
+        Date,Shop,Amount
+        03/04/2026,Lidl,10
+        04/04/2026,Shell,20
+        05/06/2026,Lidl,35
+        """, named: "bank", fileExtension: "csv"))
+        XCTAssertEqual(TableQuestions.results(for: "How much at Lidl in March?", in: [unclear]),
+                       ["In bank, 2 rows mention “Lidl” in any month: Amount total 45, average 22.5"])
+    }
+
     func testMonthsInOtherLanguages() {
         for question in [
             "Колко похарчих в Lidl през март?", "Wie viel habe ich im März bei Lidl ausgegeben?", "¿Cuánto gasté en Lidl en marzo de 2026?",

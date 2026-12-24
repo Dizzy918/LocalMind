@@ -7,6 +7,25 @@ import XCTest
 @testable import LocalMind
 
 final class ColumnFiguresTests: XCTestCase {
+    func testDatesAsBanksWriteThem() {
+        let day = "2026-03-14"
+        for cell in ["14.03.2026", "14.3.2026 г.", "14/03/2026", "3/14/26", "14.03.26", "14 Mar 2026", "14-Mar-2026", "March 14, 2026",
+                     "14. März 2026", "14 март 2026", "20260314", "2026/03/14", "2026-03-14 10:20", "14.03.2026 10:20"] {
+            XCTAssertEqual(ColumnFigures.days(in: [cell, ""]), [day, ""], cell)
+        }
+        // One of them says which number the month is, for them all.
+        XCTAssertEqual(ColumnFigures.days(in: ["03/04/2026", "03/25/2026"]), ["2026-03-04", "2026-03-25"])
+        XCTAssertEqual(ColumnFigures.days(in: ["03/04/2026", "25/03/2026"]), ["2026-04-03", "2026-03-25"])
+        for unclear in [["03/04/2026"], ["13/04/2026", "04/13/2026"], ["1.4.22"], ["555-12-3456"], ["14.03.2026", "Total"], ["12"], [""], ["31/31/2026"]] {
+            XCTAssertNil(ColumnFigures.days(in: unclear), "\(unclear)")
+        }
+    }
+
+    func testDaysWithoutMarksAreNotAddedUp() {
+        let rows = [["Datum", "Betrag"], ["20260314", "5"], ["20260401", "7"], ["20260402", "9"]]
+        XCTAssertFalse(ColumnFigures.lines(rows: rows).contains { $0.hasPrefix("Datum") })
+    }
+
     private func lines(_ csv: String, separator: Character = ",") -> [String] {
         ColumnFigures.lines(rows: SpreadsheetText.delimitedRows(csv, separator: separator), commaGroups: separator == ",")
     }

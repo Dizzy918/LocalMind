@@ -26,7 +26,7 @@ nonisolated enum TableQuestions {
 
     /// What the rows a question names add up to: "In Budget, 14 rows mention
     /// Lidl: Amount total 312.4, average 22.31". Empty for a question that
-    /// names none, or nearly all of them.
+    /// names none, or all of them.
     static func results(for question: String, in texts: [String]) -> [String] {
         guard question.count <= 1_000 else { return [] }
         let terms = terms(of: question)
@@ -162,18 +162,16 @@ nonisolated enum TableQuestions {
                 }
             }
         }
-        // A word in most of the rows tells them from nothing.
-        groups = groups.filter { $0.rows.count * 10 <= rows.count * 7 }
+        // A word in every row tells them from nothing. One in most does: left
+        // out, a question about it got the figures of all the others too.
+        groups = groups.filter { $0.rows.count < rows.count }
 
-        let days = header.indices.first { column in
-            let filled = columns[column].filter { !$0.isEmpty }
-            return !filled.isEmpty && filled.allSatisfy(ColumnFigures.isDay)
-        }
+        let days = months.isEmpty ? nil : columns.lazy.compactMap { ColumnFigures.days(in: $0) }.first
         var inMonths: [(name: String, rows: Set<Int>)] = []
         if let days {
             for month in months {
                 let place = Set(rows.indices.filter { row in
-                    let day = columns[days][row]
+                    let day = days[row]
                     return month.count == 7 ? day.hasPrefix(month) : day.dropFirst(4).hasPrefix(month)
                 })
                 if !place.isEmpty { inMonths.append((monthName(month), place)) }
@@ -205,12 +203,14 @@ nonisolated enum TableQuestions {
         }
         if groups.count > 1 {
             let all = groups.dropFirst().reduce(groups[0].rows) { $0.intersection($1.rows) }
-            if !all.isEmpty, let line = said(all, "mention\(all.count == 1 ? "s" : "") " + groups.map { "“\($0.words.joined(separator: " "))”" }.joined(separator: " and ")) {
+            if !all.isEmpty, let line = said(all, "mention\(all.count == 1 ? "s" : "") " + groups.map { "“\($0.words.joined(separator: " "))”" }.joined(separator: " and ") + (months.isEmpty ? "" : " in any month")) {
                 lines.append(line)
             }
         }
+        // Not to be taken for the month's.
+        let always = months.isEmpty ? "" : " in any month"
         for group in groups {
-            if let line = said(group.rows, "mention\(group.rows.count == 1 ? "s" : "") “\(group.words.joined(separator: " "))”") { lines.append(line) }
+            if let line = said(group.rows, "mention\(group.rows.count == 1 ? "s" : "") “\(group.words.joined(separator: " "))”\(always)") { lines.append(line) }
         }
         return Array(lines.prefix(4))
     }
