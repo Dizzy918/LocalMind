@@ -1737,6 +1737,9 @@ final class KnowledgeBaseStore {
         return await apple.probe() ? apple : nil
     }
 
+    /// Whether passages can be prepared for searching at this moment.
+    func isSearchAnswering() async -> Bool { await resolveProvider() != nil }
+
     /// Chunks + embeds off the main actor, then commits the result. Returns the
     /// number of chunks indexed (0 if it couldn't be embedded just now).
     /// `DocumentPages.mark` in `text` starts a new page. With `updating`, it's
