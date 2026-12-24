@@ -1064,6 +1064,7 @@ struct SidebarView: View {
             NotificationCenter.default.post(name: .findInConversation, object: conversation.id)
         }
         withAnimation(AppTheme.Animations.quick) {
+            if hasSearchWords { showList(of: conversation.id) }
             selectedConversationID = conversation.id
         }
     }
@@ -1274,8 +1275,18 @@ struct SidebarView: View {
         undoManager?.removeAllActions(withTarget: dataStore)
         guard let id = dataStore.undoDelete() else { return }
         withAnimation(AppTheme.Animations.quick) {
+            showList(of: id)
             selectedConversationID = id
         }
+    }
+
+    /// The list a chat is in, as wherever else one is opened: found by a
+    /// search in another project, it wasn't among those listed once the search
+    /// was closed, and the next new chat wasn't made in its project.
+    private func showList(of id: UUID) {
+        guard let conversation = dataStore.conversations.first(where: { $0.id == id }) else { return }
+        let list = SidebarSelection(for: conversation)
+        if selectedSelection != list { selectedSelection = list }
     }
 
     /// Puts "Undo Merge" in the Edit menu: both chats come back as they were.
