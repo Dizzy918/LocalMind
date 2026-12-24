@@ -1151,7 +1151,26 @@ final class DataStore {
         DispatchQueue.concurrentPerform(iterations: urls.count) { index in
             results.set(loadConversation(at: urls[index]), at: index)
         }
-        return results.all
+        return eachOnce(results.all, from: urls)
+    }
+
+    /// A long chat's file has another name than a short one's, and the old
+    /// one is removed once the new one is written. With a force-quit in
+    /// between both are there: the one saved last counts. The other goes with
+    /// the chat's next save.
+    private nonisolated static func eachOnce(_ loaded: [Conversation?], from urls: [URL]) -> [Conversation] {
+        func saved(_ index: Int) -> Date {
+            (try? urls[index].resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+        }
+        var places: [UUID: Int] = [:]
+        for (index, chat) in loaded.enumerated() {
+            guard let id = chat?.id else { continue }
+            if let other = places[id], saved(other) >= saved(index) { continue }
+            places[id] = index
+        }
+        return loaded.enumerated().compactMap { index, chat in
+            chat.flatMap { places[$0.id] == index ? $0 : nil }
+        }
     }
 
     private nonisolated static func loadConversation(at url: URL) -> Conversation? {
@@ -1174,10 +1193,10 @@ final class DataStore {
             lock.unlock()
         }
 
-        var all: [Conversation] {
+        var all: [Conversation?] {
             lock.lock()
             defer { lock.unlock() }
-            return slots.compactMap { $0 }
+            return slots
         }
     }
 

@@ -446,6 +446,27 @@ final class DataStoreTests: XCTestCase {
         XCTAssertEqual(loaded.first { $0.id == saved[0] }?.messages.first?.content.count, 72_000)
     }
 
+    /// A long chat is saved under another name than a short one, and the old
+    /// file goes only once the new one is there. Force-quit in between, both
+    /// were left: the chat was listed twice, and the old one could win.
+    func testAChatLeftInTwoFilesIsLoadedOnceAsLastSaved() throws {
+        let folder = testDir.appendingPathComponent("conversations")
+        var chat = Conversation(title: "Old", messages: [ChatMessage(role: .user, content: "Hello")])
+        let long = ChatMessage(role: .assistant, content: String(repeating: "long answer ", count: 6_000))
+        let plain = folder.appendingPathComponent("\(chat.id.uuidString).json")
+        let old = try JSONEncoder().encode(chat)
+        chat.title = "New"
+        chat.messages.append(long)
+        dataStore.saveConversation(chat)
+        DataStore.waitForPendingSaves()
+
+        for (age, title) in [(-60.0, "New"), (60.0, "Old")] {
+            try old.write(to: plain)
+            try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(age)], ofItemAtPath: plain.path)
+            XCTAssertEqual(DataStore.loadConversations(in: folder).map(\.title), [title])
+        }
+    }
+
     func testSearchingAManyChatsFindsTheSameAsOneByOne() {
         let chats = (0..<300).map { index in
             Conversation(title: "Chat \(index)", messages: [
