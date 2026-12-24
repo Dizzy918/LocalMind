@@ -9,7 +9,7 @@ Notable changes to LocalMind. Dates are release dates.
 
 ### Added
 - Percentages, days between dates, units and the time around the world are worked out exactly in some twenty languages, not only in English: “Колко е 15% от 80?”, “Wie viele Tage bis zum 5. Juni?”, “180 cm en pieds”, “¿Qué hora es en Japón?”.
-- Ask about part of a spreadsheet, “How much did I spend at Lidl in March?”, and LocalMind adds up the rows that say so, in files attached to the chat and in your documents. “Last month”, “this year”, “the last 30 days” and “Q3” work too, and so do some twenty languages.
+- Ask about part of a spreadsheet, “How much did I spend at Lidl in March?”, and LocalMind adds up the rows that say so, in files attached to the chat and in your documents. “Last month”, “this year”, “the last 30 days” and “Q3” work too, and so do some twenty languages. “What was my biggest expense in March?” gets the row itself.
 - “What time is it in Tokyo?” is answered from the Mac's clock, with the time where you are and the difference; a model only knew the date.
 - Units are converted exactly too: “72°F in Celsius”, “26.2 miles to km”, “how many grams are in 3 pounds?”.
 - “How many days until 5 June?”, “What day of the week is 14 March 2027?” and “What's the date in 90 days?” are counted on the calendar by LocalMind, not guessed by the model.

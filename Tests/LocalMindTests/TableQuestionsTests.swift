@@ -85,6 +85,15 @@ final class TableQuestionsTests: XCTestCase {
         XCTAssertEqual(AskedPeriod.periods(in: "Wie viel habe ich hier ausgegeben?", today: today), [])
     }
 
+    func testTheBiggestOfThem() {
+        let march = "In bank, 4 rows in March: Amount total 97.25, average 24.31, highest 60 (2026-03-20, Shell, Car), lowest 10 (2026-03-01, Lidl, Food)"
+        for question in ["What was my biggest expense in March?", "Коя е най-голямата ми покупка през март?", "Was war meine größte Ausgabe im März?", "Quelle a été ma plus grosse dépense en mars ?"] {
+            XCTAssertTrue(TableQuestions.asksForFigures(question), question)
+            XCTAssertEqual(result(question), [march], question)
+        }
+        XCTAssertFalse(result("What did I spend in March?").joined().contains("highest"))
+    }
+
     func testMonthsInOtherLanguages() {
         for question in [
             "Колко похарчих в Lidl през март?", "Wie viel habe ich im März bei Lidl ausgegeben?", "¿Cuánto gasté en Lidl en marzo de 2026?",

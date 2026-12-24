@@ -60,12 +60,17 @@ nonisolated enum TableQuestions {
     /// Whether a question is after a number. A poem about a café isn't, even
     /// where a bank statement has one.
     static func asksForFigures(_ question: String) -> Bool {
-        question.range(of: figureWords, options: [.regularExpression, .caseInsensitive]) != nil
+        question.range(of: figureWords + "|" + mostWords, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
     private static let figureWords = #"\b(?:how (?:much|many|often)|totals?|sum|average|mean|spen[dt]|spending|cost|paid|earn(?:ed)?|sold|"#
         + #"wie ?viele?|insgesamt|combien|total[ei]?|cu[aá]nt[oa]s?|quant[oaie]s?|hoeveel|ile|колко|общо|сколько|всего|скільки|"#
         + #"колико|koliko|kolik|πόσ[αοη]|συνολικά|mennyit?|összesen|hur mycket|hvor m[ey]get|hvor mye|kuinka paljon|ne kadar|toplam|c[âa]t|berapa)\b"#
+
+    /// "What was my biggest expense last month?" is after a row.
+    private static let mostWords = #"\b(?:biggest|largest|highest|most expensive|smallest|lowest|cheapest|най-?\s?(?:голям|висок|скъп|малк|ниск|евтин)\p{L}*|"#
+        + #"größte[rsn]?|höchste[rsn]?|teuerste[rsn]?|kleinste[rsn]?|billigste[rsn]?|plus (?:grande?|grosse?|gros|chère|cher|élevée?|petite?)|más (?:grande|car[oa]|alt[oa]|barat[oa])|"#
+        + #"mayor|più (?:grande|car[oa]|alt[oa])|maior|mais car[oa]|grootste|duurste|największ\p{L}*|najdroższ\p{L}*|сам\p{L}+ (?:больш|дорог|крупн|высок|дешев|маленьк)\p{L}*|найбільш\p{L}*|найдорожч\p{L}*)\b"#
 
     // MARK: - Tables
 
@@ -174,13 +179,26 @@ nonisolated enum TableQuestions {
             }
         }
 
+        let asksForMost = question.range(of: mostWords, options: [.regularExpression, .caseInsensitive]) != nil
         func said(_ place: Set<Int>, _ what: String) -> String? {
             let figures = numbers.keys.sorted().compactMap { column -> String? in
                 let values = place.compactMap { numbers[column]?[$0] }
                 guard !values.isEmpty else { return nil }
                 let total = values.reduce(Decimal(0), +)
+                var ends = ""
+                if asksForMost, values.count > 1, let least = values.min(), let most = values.max(), least != most {
+                    // Which of them is the biggest expense depends on whether
+                    // the table has it as 60 or as -60, so both ends go along.
+                    func end(_ value: Decimal) -> String {
+                        let at = place.filter { numbers[column]?[$0] == value }.sorted()
+                        let row = at.first.map { rows[$0].enumerated().filter { $0.offset != column && !$0.element.isEmpty }.map(\.element).joined(separator: ", ") } ?? ""
+                        return "\(ColumnFigures.text(value))" + (row.isEmpty ? "" : " (\(row.prefix(100))\(at.count > 1 ? ", and \(at.count - 1) more" : ""))")
+                    }
+                    ends = ", highest \(end(most)), lowest \(end(least))"
+                }
                 return "\(header[column]) total \(ColumnFigures.text(total))"
                     + (values.count == 1 ? "" : ", average \(ColumnFigures.text(ColumnFigures.rounded(total / Decimal(values.count), to: 2)))")
+                    + ends
             }
             guard !figures.isEmpty else { return nil }
             return "In \(table.name), \(place.count) row\(place.count == 1 ? "" : "s") \(what): " + figures.joined(separator: "; ")
@@ -248,7 +266,7 @@ nonisolated enum TableQuestions {
         "its", "least", "list", "lowest", "made", "make", "many", "mean", "median", "month", "more", "most", "much", "not", "number", "our",
         "out", "over", "paid", "pay", "per", "please", "price", "row", "sale", "sheet", "show", "sold", "some", "spend", "spent", "spreadsheet", "sum",
         "table", "tell", "than", "that", "the", "their", "them", "there", "thi", "this", "time", "total", "wa", "was", "were", "what", "when", "where",
-        "which", "who", "why", "will", "with", "year", "you", "your", "last", "past", "previou", "yesterday", "today", "quarter", "january", "february", "march", "april", "may", "june", "july",
+        "which", "who", "why", "will", "with", "year", "you", "your", "last", "past", "previou", "biggest", "largest", "smallest", "cheapest", "expensive", "yesterday", "today", "quarter", "january", "february", "march", "april", "may", "june", "july",
         "august", "september", "october", "november", "december", "money", "altogether", "amount", "value", "day", "week", "only", "just",
     ]
 }

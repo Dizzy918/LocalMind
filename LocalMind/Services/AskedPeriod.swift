@@ -129,7 +129,7 @@ nonisolated struct AskedPeriod: Equatable {
         return found
     }
 
-    private static let english: Set<String> = ["how", "what", "the", "did", "much", "many", "which", "show", "my", "was", "were", "is", "all", "from"]
+    private static let english: Set<String> = ["how", "what", "the", "did", "much", "many", "which", "show", "my", "were", "from"]
 
     // MARK: - Words
 
