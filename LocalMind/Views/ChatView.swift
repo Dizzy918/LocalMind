@@ -2004,10 +2004,12 @@ struct ChatView: View {
         if isStreaming { stopStreaming() }
 
         var carryVariants: [AnswerVersion]?
+        var isBookmarked = false
         if index == conversation.messages.count - 1 {
             // Re-rolling the latest answer: keep the existing answer(s) as
             // switchable variants of this turn (the ‹ i/n › navigator).
             carryVariants = message.versionsToKeep
+            isBookmarked = conversation.messages[index].isBookmarked == true
         }
         change { chat in
             // Mid-conversation: the tail below would be invalidated, so snapshot
@@ -2018,7 +2020,9 @@ struct ChatView: View {
             chat.messages = Array(chat.messages[..<index])
         }
 
-        generationService.start(conversationID: conversation.id, carryVariants: carryVariants, wish: wish)
+        generationService.start(
+            conversationID: conversation.id, carryVariants: carryVariants, wish: wish, isBookmarked: isBookmarked
+        )
     }
 
     /// ⌘R: another try at the answer the chat ends with.

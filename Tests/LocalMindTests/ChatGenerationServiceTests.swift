@@ -1837,6 +1837,33 @@ extension ChatGenerationServiceTests {
         XCTAssertEqual(storedConversation(conversation.id)?.messages.count, 2)
     }
 
+    func testABookmarkStaysWhenTheAnswerIsWrittenAgain() async {
+        func isBookmarked(_ chat: Conversation) -> Bool? { storedConversation(chat.id)?.messages.last?.isBookmarked }
+        let earlier = [AnswerVersion(content: "old answer")]
+
+        let answered = makeConversation()
+        generationService.start(conversationID: answered.id, carryVariants: earlier, isBookmarked: true)
+        await waitForFinish(answered.id)
+        XCTAssertEqual(isBookmarked(answered), true)
+
+        let stopped = makeConversation()
+        generationService.start(conversationID: stopped.id, carryVariants: earlier, isBookmarked: true)
+        generationService.stop(conversationID: stopped.id)
+        XCTAssertEqual(isBookmarked(stopped), true)
+
+        mock.errorToThrow = AIServiceError.serverError("boom")
+        let failed = makeConversation()
+        generationService.start(conversationID: failed.id, carryVariants: earlier, isBookmarked: true)
+        await waitForFinish(failed.id)
+        XCTAssertEqual(isBookmarked(failed), true)
+
+        // Not the next answer's.
+        mock.errorToThrow = nil
+        generationService.start(conversationID: answered.id)
+        await waitForFinish(answered.id)
+        XCTAssertNil(isBookmarked(answered))
+    }
+
     func testStoppingAFreshAnswerBeforeItWritesAddsNothing() async {
         mock.chunks = Array(repeating: "late ", count: 50)
         mock.chunkDelayNanos = 200_000_000
