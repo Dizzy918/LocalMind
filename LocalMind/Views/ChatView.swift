@@ -29,6 +29,7 @@ struct ChatView: View {
     @State private var lastSpot = LastScrollSpot()
     @State private var rowPlaces = ChatRowPlaces()
     @State private var part = ChatPart()
+    @State private var current = CurrentChatView()
 
     /// Streaming state lives in the generation service (keyed by conversation
     /// ID) so an in-flight answer survives switching conversations.
@@ -246,6 +247,8 @@ struct ChatView: View {
             }
         }
         .onDisappear {
+            // It holds this view, which holds it.
+            current.view = nil
             if let mcp = aiManager.mcpService {
                 mcp.approvalPresenters = max(0, mcp.approvalPresenters - 1)
             }
@@ -1145,7 +1148,46 @@ struct ChatView: View {
             }
     }
 
+    /// The chat as it was last drawn. A message that hasn't changed isn't
+    /// drawn again, and keeps the actions it had: those worked on the chat as
+    /// it was back then, and an edited question brought its old title back.
+    private var now: ChatView { current.view ?? self }
+
+    private func bubble(for message: ChatMessage) -> MessageBubble {
+        let isAnswer = message.role == .assistant
+        var onEdit: ((String) -> Void)?, onRegenerate: ((AnswerWish?) -> Void)?
+        var onContinue: (() -> Void)?, onRetry: (() -> Void)?, onQuote: (() -> Void)?
+        var onNewChat: (() -> Void)?, onAutomate: (() -> Void)?
+        if editAction(for: message) != nil { onEdit = { now.editAction(for: message)?($0) } }
+        if regenerateAction(for: message) != nil { onRegenerate = { now.regenerateAction(for: message)?($0) } }
+        if continueAction(for: message) != nil { onContinue = { now.continueAction(for: message)?() } }
+        if retryAction(for: message) != nil { onRetry = { now.retryAction(for: message)?() } }
+        if quoteAction(for: message) != nil { onQuote = { now.quoteAction(for: message)?() } }
+        if newChatAction(for: message) != nil { onNewChat = { now.newChatAction(for: message)?() } }
+        if automateAction(for: message) != nil { onAutomate = { now.automateAction(for: message)?() } }
+        return MessageBubble(
+            message: message,
+            onPlay: { now.voiceManager.speak(text: message.forModel.content) },
+            onDelete: { now.deleteMessage(message) },
+            onEdit: onEdit,
+            onRegenerate: onRegenerate,
+            otherModels: aiManager.allAvailableModelIDs,
+            onCompare: isAnswer ? { now.startComparison(for: message) } : nil,
+            onSelectVariant: isAnswer ? { now.selectVariant(for: message, index: $0) } : nil,
+            onContinue: onContinue,
+            onRetry: onRetry,
+            onQuote: onQuote,
+            onNewChatFromHere: onNewChat,
+            onAutomate: onAutomate
+        )
+    }
+
     private var messagesList: some View {
+        current.view = self
+        return messagesScroll
+    }
+
+    private var messagesScroll: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 // Not lazy: see ChatPart.
@@ -1163,22 +1205,7 @@ struct ChatView: View {
                                 .frame(maxWidth: .infinity)
                                 .accessibilityAddTraits(.isHeader)
                         }
-                        MessageBubble(
-                            message: message,
-                            isStreaming: false,
-                            onPlay: { voiceManager.speak(text: message.forModel.content) },
-                            onDelete: { deleteMessage(message) },
-                            onEdit: editAction(for: message),
-                            onRegenerate: regenerateAction(for: message),
-                            otherModels: aiManager.allAvailableModelIDs,
-                            onCompare: message.role == .assistant ? { startComparison(for: message) } : nil,
-                            onSelectVariant: message.role == .assistant ? { index in selectVariant(for: message, index: index) } : nil,
-                            onContinue: continueAction(for: message),
-                            onRetry: retryAction(for: message),
-                            onQuote: quoteAction(for: message),
-                            onNewChatFromHere: newChatAction(for: message),
-                            onAutomate: automateAction(for: message)
-                        )
+                        bubble(for: message)
                         .equatable()
                         .id(message.id)
                         .environment(\.revealedText, revealedText(in: message.id, spotlightID: spotlightID))
@@ -3226,6 +3253,10 @@ enum PendingChatFind {
     static var queries: [UUID: String] = [:]
     /// Or the message it opens at, for a bookmark.
     static var messages: [UUID: UUID] = [:]
+}
+
+private final class CurrentChatView {
+    var view: ChatView?
 }
 
 /// The chat's newest `ChatScrollSpot`, kept without redrawing the chat for it.
