@@ -94,6 +94,8 @@ final class BankFileTextTests: XCTestCase {
     }
 
     func testOtherFilesAreLeftAlone() {
+        // Some leave out which version it is.
+        XCTAssertNotNil(BankFileText.text("<Document><BkToCstmrStmt><Stmt><Ntry><Amt Ccy=\"EUR\">5.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><BookgDt><Dt>2026-03-01</Dt></BookgDt></Ntry></Stmt></BkToCstmrStmt></Document>", named: "x"))
         for raw in ["", "<a>1</a>", "!Type", "Type:Bank", "!Type:Cat\nNFood\n^\n", "<STMTTRN>", "<Document xmlns=\"x:camt.053\">"] {
             XCTAssertNil(BankFileText.text(raw, named: "x"), raw)
         }

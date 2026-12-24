@@ -233,6 +233,10 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Fixed
+- Bank exports whose lines about the account are as wide as the table
+  below them are read right, the balance under the table is no longer
+  counted as money in, and camt files that leave out their version are
+  read.
 - Bank exports without a row of column names, or with a few lines about the account above it, are read right. The first entry was taken for the names and left out of the totals.
 - “How much did I spend in March?” is no longer answered with the month’s salary taken off: where a column has amounts above and below zero, or a column that says debit or credit, each is added up by itself.
 - Outlook emails, zip archives, saved pages, subtitles and notebooks have LocalMind under Open With in the Finder, like the other files it reads.

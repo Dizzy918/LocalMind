@@ -24,7 +24,7 @@ nonisolated enum BankFileText {
         let accounts: [Account]
         if raw.range(of: "<STMTTRN>", options: .caseInsensitive) != nil {
             accounts = ofx(raw)
-        } else if raw.contains(":camt.05") {
+        } else if raw.contains(":camt.05") || raw.range(of: #"<([A-Za-z0-9]+:)?BkToCstmr(Stmt|AcctRpt|DbtCdtNtfctn)[ >]"#, options: .regularExpression) != nil {
             accounts = camt(raw)
         } else if raw.range(of: #"(?mi)^!Type:"#, options: .regularExpression) != nil {
             accounts = qif(raw)

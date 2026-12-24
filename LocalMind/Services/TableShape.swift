@@ -9,7 +9,15 @@ nonisolated enum TableShape {
         let filled = rows.prefix(60).map { row in row.lazy.filter { !isBlank($0) }.count }
         guard let widest = filled.max(), widest >= 2 else { return ([], rows) }
         var top = 0
-        if widest >= 3, let found = filled.prefix(20).firstIndex(where: { $0 >= 3 && $0 * 10 >= widest * 6 }),
+        // The account's lines can be as wide as the table; nothing in them
+        // is a day, and the names are right above the first one.
+        let dated = rows.prefix(20).firstIndex { row in row.contains { ColumnFigures.isDate($0.trimmingCharacters(in: .whitespaces)) } }
+        if let dated, dated > 1, filled[dated - 1] >= 3, filled[dated - 1] * 10 >= widest * 6,
+           !rows[dated - 1].contains(where: { $0.contains(where: \.isNumber) }),
+           rows[..<(dated - 1)].contains(where: { $0.contains { $0.contains(where: \.isNumber) } }),
+           rows.dropFirst(dated).prefix(20).filter({ row in row.contains { ColumnFigures.isDate($0.trimmingCharacters(in: .whitespaces)) } }).count >= 2 {
+            top = dated - 1
+        } else if widest >= 3, let found = filled.prefix(20).firstIndex(where: { $0 >= 3 && $0 * 10 >= widest * 6 }),
            filled[..<found].allSatisfy({ $0 <= 2 }),
            // Names, where the row above them may lack one of its own.
            !rows[found].contains(where: { $0.contains(where: \.isNumber) && ($0.first?.isNumber == true || ColumnFigures.isDate($0)) }) {

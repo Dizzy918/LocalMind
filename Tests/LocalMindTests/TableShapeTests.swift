@@ -35,6 +35,24 @@ final class TableShapeTests: XCTestCase {
         XCTAssertTrue(TableQuestions.results(for: "How much did I spend at Uber?", in: [text]).first?.hasSuffix("Withdrawals total 6.66") == true)
     }
 
+    func testLinesAsWideAsTheTableAreAboveIt() {
+        let text = SpreadsheetText.delimited("""
+        Bank code : 1001010101;Agency Code : 10000;Download start date : 01/04/2020;Download end date : 02/04/2020;;
+        Account Number : 08088804068;Account Name : Owner;: EUR;;;
+        Balance at end of period;;;;+31070,11;
+        Date;Operation Number;Label;Debit;Credit;Detail
+        01/04/20;OP 1;LABEL 1;-50,00;;DETAILS 1
+        01/04/20;OP 2;LABEL 2;-100,00;;CLIENTS X
+        02/04/20;OP 3;LABEL 3;-80,68;;DETAILS 2
+        02/04/20;OP 4;LABEL 4;;1300,00;DETAILS 3
+        Balance at start of period;;;;+30000,77;
+        """, named: "april", fileExtension: "csv") ?? ""
+        XCTAssertTrue(text.contains("Debit: total -230.68"), text)
+        XCTAssertTrue(text.contains("all 4 rows"), text)
+        XCTAssertTrue(text.contains("## Table: april\nDate | Operation Number"), text)
+        XCTAssertFalse(text.contains("31300.77"), text)
+    }
+
     func testOrdinaryTablesStayAsTheyAre() {
         for rows in [
             [["Item", "Cost"], ["Rent", "900.00"], ["Power", "60.50"]],

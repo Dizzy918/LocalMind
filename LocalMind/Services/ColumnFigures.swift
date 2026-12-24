@@ -269,8 +269,15 @@ nonisolated enum ColumnFigures {
         guard let first = row.first(where: { !$0.isEmpty }) else { return false }
         let words = first.lowercased().split { !$0.isLetter }.map(String.init)
         guard let start = words.first, let end = words.last else { return false }
-        return totals.contains(start) || totals.contains(end)
+        if totals.contains(start) || totals.contains(end) { return true }
+        // "Balance at start of period" and nothing else but its amount,
+        // in the column of the money that came in.
+        return row.count >= 4 && row.lazy.filter { !isBlank($0) }.count <= 2 && words.contains(where: balances.contains)
     }
+
+    private static let balances: Set<String> = [
+        "balance", "saldo", "solde", "kontostand", "sald", "zůstatek", "zostatok", "egyenleg", "bakiye", "салдо", "баланс", "остаток", "υπόλοιπο", "残高", "余额",
+    ]
 
     private static let totals: Set<String> = [
         "total", "totals", "subtotal", "sum", "totale", "totaal", "gesamt", "gesamtsumme", "summe", "zwischensumme",
