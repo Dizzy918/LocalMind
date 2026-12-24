@@ -25,16 +25,84 @@ nonisolated enum MailboxText {
             let kept = Set(dated.sorted { ($0.date, $0.index) > ($1.date, $1.index) }.prefix(most).map(\.index))
             places = places.enumerated().filter { kept.contains($0.offset) }.map(\.element)
         }
-        var parts: [String] = []
+        var texts: [String] = []
         for (index, place) in places.enumerated() {
             if Task.isCancelled { return nil }
-            if let text = EmailText.text(from: unquoted(data[place])) { parts.append("── Email \(parts.count + 1) ──\n\(text)") }
+            if let text = EmailText.text(from: unquoted(data[place])) { texts.append(text) }
             if index % 50 == 49 { progress?(Double(index + 1) / Double(places.count)) }
         }
-        guard !parts.isEmpty else { return nil }
+        guard !texts.isEmpty else { return nil }
+        let written = lines(writtenIn: texts)
+        var parts = texts.enumerated().map { index, text in
+            inPieces(leavingOutQuotes(of: written, in: text), number: index + 1)
+        }
         if leftOut > 0 { parts.append("[… and \(leftOut) older, not included]") }
         return parts.joined(separator: "\n\n")
     }
+
+    /// The lines that someone wrote, not the ones quoted from another email.
+    private static func lines(writtenIn texts: [String]) -> Set<String> {
+        var result: Set<String> = []
+        for text in texts {
+            for line in text.split(separator: "\n") where !line.hasPrefix(">") {
+                let line = line.trimmingCharacters(in: .whitespaces)
+                if line.count > 3 { result.insert(line) }
+            }
+        }
+        return result
+    }
+
+    /// The tenth answer quotes the nine before it, which are here themselves:
+    /// a search found the same words ten times over, and nothing else.
+    private static func leavingOutQuotes(of written: Set<String>, in text: String) -> String {
+        guard text.contains("\n>") else { return text }
+        var result: [Substring] = []
+        var isLeavingOut = false
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            if line.hasPrefix(">") {
+                let words = line.drop { $0 == ">" || $0 == " " }.trimmingCharacters(in: .whitespaces)
+                // A short one goes with the line above it.
+                if words.count > 3 { isLeavingOut = written.contains(words) }
+                if isLeavingOut { continue }
+            } else {
+                isLeavingOut = false
+            }
+            result.append(line)
+        }
+        return result.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// A long email in pieces that each say whose it is, when, and about
+    /// what. A passage from the middle of one said "I'll pay the deposit",
+    /// and not who will.
+    private static func inPieces(_ text: String, number: Int) -> String {
+        let heading = "── Email \(number) ──\n"
+        guard text.count > pieceLength else { return heading + text }
+        let parts = text.components(separatedBy: "\n\n")
+        // A letter to two hundred people is not about them.
+        let about = parts[0].split(separator: "\n").map { $0.count > 200 ? $0.prefix(200) + "…" : String($0) }
+        let isAbout = ["From: ", "Date: ", "Subject: "].contains { name in about.contains { $0.hasPrefix(name) } }
+        guard isAbout else { return heading + text }
+        let again = "── Email \(number), continued ──\n"
+            + about.filter { line in ["From: ", "Date: ", "Subject: "].contains { line.hasPrefix($0) } }.joined(separator: "\n")
+        var pieces = [heading + about.joined(separator: "\n")]
+        var room = max(100, pieceLength - pieces[0].count)
+        for part in parts.dropFirst() {
+            for words in part.count > pieceLength ? EmbeddingService.hardSplit(part, maxChars: pieceLength) : [part] where !words.isEmpty {
+                if words.count > room {
+                    pieces.append(again)
+                    room = pieceLength
+                }
+                // One line break: at a blank line it could be cut off.
+                pieces[pieces.count - 1] += "\n" + words
+                room -= words.count
+            }
+        }
+        return pieces.joined(separator: "\n\n")
+    }
+
+    /// With what it's about, less than `EmbeddingService.chunk` cuts at.
+    private static let pieceLength = 450
 
     /// Where each message is, without its "From " line.
     static func messages(in data: Data) -> [Range<Int>] {
