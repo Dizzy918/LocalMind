@@ -156,7 +156,6 @@ final class HistoryScaleTests: XCTestCase {
     func testLegacySearchIndexMemoryCost() throws {
         let conversations = makeConversations(count: conversationCount)
 
-        let before = residentBytes()
         // Exactly what the removed index held: conversation id → lowercased
         // title plus every message, concatenated.
         var legacyIndex: [UUID: String] = [:]
@@ -165,9 +164,10 @@ final class HistoryScaleTests: XCTestCase {
                 .joined(separator: " ")
                 .lowercased()
         }
-        let after = residentBytes()
 
-        let indexCost = max(0, after - before)
+        // Its own bytes. The process's resident size was read before and
+        // after, and came out smaller when the system took pages back.
+        let indexCost = legacyIndex.values.reduce(0) { $0 + $1.utf8.count }
         let corpusChars = conversations.reduce(0) { $0 + $1.messages.reduce(0) { $0 + $1.content.count } }
 
         print("""
