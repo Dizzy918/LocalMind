@@ -130,12 +130,24 @@ final class DocumentFormatTests: XCTestCase {
         XCTAssertEqual(DocumentImporter.collectSupportedFiles(from: [bundle]), [bundle])
         XCTAssertEqual(DocumentImporter.collectSupportedFiles(from: [workDir]).filter { $0.pathExtension == "zip" }, [])
 
+        // What Google sends of someone's Gmail.
+        let gmail = workDir.appendingPathComponent("takeout.zip")
+        let mail = "From 1@xxx Tue Jan 06 09:00:00 +0000 2026\nFrom: Ana\nSubject: Lunch\n\nAt noon.\n"
+        try zip(["Takeout/Mail/All mail.mbox": Data(mail.utf8)], into: gmail)
+        XCTAssertEqual(
+            DocumentImporter.extractText(from: gmail),
+            "── Takeout/Mail/All mail.mbox ──\n── Email 1 ──\nFrom: Ana\nSubject: Lunch\n\nAt noon."
+        )
+
         // A link to a file outside isn't followed.
         let outside = workDir.appendingPathComponent("secret.txt")
         try Data("Private".utf8).write(to: outside)
         let source = workDir.appendingPathComponent("linked")
         try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
         try FileManager.default.createSymbolicLink(at: source.appendingPathComponent("link.txt"), withDestinationURL: outside)
+        let package = source.appendingPathComponent("Mail.mbox")
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: package.appendingPathComponent("mbox"), withDestinationURL: outside)
         let linked = workDir.appendingPathComponent("Linked.zip")
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/zip")

@@ -261,7 +261,9 @@ nonisolated enum DocumentImporter {
         return start == Data("PK".utf8)
     }
 
-    static func collectSupportedFiles(from urls: [URL]) -> [URL] {
+    /// `takingMailboxes` also takes those in folders, for the zip Google hands
+    /// over with someone's Gmail.
+    static func collectSupportedFiles(from urls: [URL], takingMailboxes: Bool = false) -> [URL] {
         let fm = FileManager.default
         var result: [URL] = []
         for url in urls {
@@ -289,7 +291,7 @@ nonisolated enum DocumentImporter {
                         let ext = file.pathExtension.lowercased()
                         // A private key is a ".key" too.
                         if ext == "key", !isKeynote(file) { continue }
-                        if supportedExtensions.contains(ext) {
+                        if supportedExtensions.contains(ext) || takingMailboxes && ext == "mbox" {
                             if packageExtensions.contains(ext) { enumerator.skipDescendants() }
                             result.append(file)
                         }
@@ -808,9 +810,18 @@ nonisolated enum DocumentImporter {
         // It says it failed over one file with a name it can't write, with
         // the others there.
         _ = unzip(url, entries: [], into: folder)
-        let found = collectSupportedFiles(from: [folder]).filter { file in
-            // A link could lead anywhere on this Mac.
-            (try? file.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink != true
+        // A link could lead anywhere on this Mac, also in a document that is
+        // a folder.
+        func isLink(_ url: URL) -> Bool {
+            (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true
+        }
+        func holdsLinks(_ url: URL) -> Bool {
+            guard packageExtensions.contains(url.pathExtension.lowercased()),
+                  let inside = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.isSymbolicLinkKey]) else { return false }
+            return inside.contains { ($0 as? URL).map(isLink) == true }
+        }
+        let found = collectSupportedFiles(from: [folder], takingMailboxes: true).filter { file in
+            !isLink(file) && !holdsLinks(file)
                 && file.resolvingSymlinksInPath().path.hasPrefix(folder.path + "/")
                 && UTType(filenameExtension: file.pathExtension)?.conforms(to: .image) != true
                 && !file.pathComponents.contains("__MACOSX")
