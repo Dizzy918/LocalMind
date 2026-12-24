@@ -766,6 +766,8 @@ struct LocalMindApp: App {
                         NotificationCenter.default.post(name: .writeReport, object: nil)
                     }
                     .keyboardShortcut("e", modifiers: [.command, .option])
+
+                    TranslateButton()
                 }
 
                 if MeetingRecorder.isOffered {
@@ -893,6 +895,15 @@ struct LocalMindApp: App {
             }
         }
         
+        Window("Translate", id: TranslateView.windowID) {
+            TranslateView(aiManager: sharedAIManager)
+                .frame(minWidth: 680, minHeight: 360)
+                .preferredColorScheme(appearance.colorScheme)
+                .tint(AppTheme.Colors.controlTint)
+        }
+        .defaultSize(width: 920, height: 560)
+        .commandsRemoved()
+
         // Its own window, so a session can run beside the chats. The session
         // lives in FocusTimerModel, so closing the window doesn't stop it.
         Window("Focus Timer", id: "focus-timer") {

@@ -22,7 +22,7 @@ struct ReportCommandReceiver: ViewModifier {
     }
 
     private func write(_ report: ReportRequest, on topic: String) {
-        var chat = dataStore.newChat(asking: ReportWriting.question(about: topic), title: Conversation.provisionalTitle(from: topic))
+        var chat = dataStore.newChat(asking: ReportWriting.question(about: topic), title: Conversation.provisionalTitle(from: topic.prefix(1).uppercased() + topic.dropFirst()))
         chat.messages[0].report = report
         isShown = false
         NotificationCenter.default.post(name: .askInNewChat, object: chat)

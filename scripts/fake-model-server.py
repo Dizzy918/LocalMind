@@ -290,6 +290,8 @@ class Handler(BaseHTTPRequestHandler):
             reply = "1. **Q:** What do bees make?\n**A:** Honey\n\n2. **Q:** Who leads a hive?\n**A:** The queen\n\n3. **Q:** What is wax used for?\n**A:** Building the comb"
         if "Write a presentation of" in str(last.get("content")):
             reply = "# Why bees matter\nA short talk\n\n## They feed us\n- A third of our food needs them\n- Apples, almonds and coffee among it\nNotes: Start with breakfast.\n\n## What to do\n- Plant flowers that bloom at different times\n- Leave the sprays in the shed\nNotes: End with something to do today."
+        if "Translate into " in str(last.get("content")) and "<text>" in str(last.get("content")):
+            reply = "Здравей, скъпи приятелю."
         if "Plan a report on this" in str(last.get("content")):
             reply = "# Bees in the city\n## Why they come: flowers and warm roofs\n## What they need: water and nesting places\n## What it comes to: what to do now"
         if "Write the section" in str(last.get("content")):

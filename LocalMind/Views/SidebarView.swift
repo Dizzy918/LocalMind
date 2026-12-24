@@ -1581,6 +1581,7 @@ struct SidebarView: View {
                     shortcutRow("⇧⌘Y", "Study: flashcards and quizzes")
                     shortcutRow("⌥⌘P", "Slides: make and show a presentation")
                     shortcutRow("⌥⌘E", "Write a report from your documents")
+                    shortcutRow("⌥⌘L", "Translate a text or a file")
                     shortcutRow("⌥⌘R", "Record a meeting")
                     if layout == .tabbed {
                         shortcutRow("⌘W", "Close tab")

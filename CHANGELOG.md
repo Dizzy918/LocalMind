@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Translate: File → Translate… (⌥⌘L) opens a window with a text on one side and its translation on the other. Short texts are translated as you pause, files and long texts part by part to the end, and the language is recognized by itself. Also in an answer’s More menu and a document’s.
 - Reports: File → Write a Report… (⌥⌘E) plans a report on a subject and writes it section by section, each with passages looked up for it in Your Documents and its sources, or from what the model knows.
 - **What LocalMind Can Do**, in the Help menu and on a new chat, shows what’s here on one page, with a button to try it.
 - **Add to Reminders…** in an answer’s More menu puts the to-dos in it, with the dates they name, in the Reminders app. You pick which, and can change the wording first.

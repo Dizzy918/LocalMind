@@ -718,6 +718,23 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertTrue(show.exists, "and leave the presentation open")
     }
 
+    /// A text typed in the Translate window is translated by itself.
+    @MainActor
+    func testATextIsTranslated() throws {
+        let app = launchApp(settings: ["-preferredBackend", "OpenAI Compatible", "-openAIServerURL", "http://localhost:1234", "-translationTargets", "(bg)"])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        app.typeKey("l", modifierFlags: [.command, .option])
+        let source = app.textViews["Text to translate"].firstMatch
+        XCTAssertTrue(source.waitForExistence(timeout: 10))
+        source.click()
+        source.typeText("Hello, my dear old friend.")
+        let translation = app.textViews["Translation"].firstMatch
+        let done = NSPredicate { _, _ in (translation.value as? String) == "Здравей, скъпи приятелю." }
+        wait(for: [expectation(for: done, evaluatedWith: nil)], timeout: 20)
+    }
+
     /// A report planned, written section by section, and one answer in the end.
     @MainActor
     func testAReportIsWritten() throws {

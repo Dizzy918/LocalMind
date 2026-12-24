@@ -730,6 +730,7 @@ struct KnowledgeBaseView: View {
             }
         }
         .disabled(SlideMaker.shared.making != nil) }
+        TranslateTextButton(text: { store.text(of: document) }, then: onClose).labelStyle(.titleOnly)
         collectionMenu(for: [document])
         #if os(macOS)
         if let address = document.webAddress, let url = URL(string: address) {

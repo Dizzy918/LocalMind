@@ -188,6 +188,7 @@ struct CommandPalette: View {
             command("study", "Study", "rectangle.on.rectangle.angled", "⇧⌘Y", words: "flashcards quiz learn cards decks exam"),
             command("slides", "Slides", "rectangle.on.rectangle", "⌥⌘P", words: "presentation powerpoint keynote pptx talk deck"),
             command("report", "Write a Report", "doc.richtext", "⌥⌘E", words: "essay paper long document research write article"),
+            command("translate", "Translate", "translate", "⌥⌘L", words: "translation language translator text file"),
             command("search", "Search All Chats", "text.magnifyingglass", "⌥⌘F", words: "find messages history"),
             command("focus", "Focus Timer", "timer", "⇧⌘F", words: "pomodoro concentrate"),
             command("appearance", colorScheme == .dark ? "Switch to Light" : "Switch to Dark",
@@ -294,6 +295,7 @@ struct CommandPalette: View {
         case "features": post(.showFeatures)
         case "record": post(.recordMeeting)
         case "search": post(.searchChats)
+        case "translate": openWindow(id: TranslateView.windowID)
         case "focus": openWindow(id: "focus-timer")
         case "sidebar": post(.toggleAppSidebar)
         case "settings": openSettings()

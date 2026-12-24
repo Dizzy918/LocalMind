@@ -371,6 +371,10 @@ struct MessageBubble: View {
             }
         }
 
+        if !isStreaming, !message.isFailureNotice {
+            TranslateTextButton { ConversationExport.visibleText(of: message) }
+        }
+
         if let onRegenerate, !message.isFailureNotice {
             RegenerateAsMenu(models: otherModels.filter { $0 != message.modelUsed }, regenerate: onRegenerate)
         }

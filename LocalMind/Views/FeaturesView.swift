@@ -11,6 +11,7 @@ struct FeaturesReceiver: ViewModifier {
     @State private var chosen: Feature?
     @Environment(\.controlActiveState) private var controlActiveState
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
 
     init() {}
 
@@ -38,6 +39,7 @@ struct FeaturesReceiver: ViewModifier {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                 NotificationCenter.default.post(name: name, object: nil)
             }
+        case .window(let id): openWindow(id: id)
         case .settings(let tab):
             UserDefaults.standard.set(tab.rawValue, forKey: SettingsView.deepLinkTabKey)
             openSettings()
@@ -46,7 +48,7 @@ struct FeaturesReceiver: ViewModifier {
 }
 
 struct Feature: Identifiable {
-    enum Start { case none, post(Notification.Name), settings(SettingsView.SettingsTab) }
+    enum Start { case none, post(Notification.Name), settings(SettingsView.SettingsTab), window(String) }
 
     let symbol: String
     let title: String
@@ -61,6 +63,8 @@ struct Feature: Identifiable {
                     text: "A presentation from a topic, an answer or a document. Show it, or save it for PowerPoint.", shortcut: "⌥⌘P", start: .post(.showSlides)),
             Feature(symbol: "doc.richtext", title: "Reports",
                     text: "Several pages on a subject, looked up in your documents part by part, with the sources.", shortcut: "⌥⌘E", start: .post(.writeReport)),
+            Feature(symbol: "translate", title: "Translate",
+                    text: "Any text or file into 40 languages, beside the original. Long ones are done part by part.", shortcut: "⌥⌘L", start: .window(TranslateView.windowID)),
             Feature(symbol: "rectangle.on.rectangle.angled", title: "Study",
                     text: "Flashcards and quizzes from anything you want to learn, asked again before you forget.", shortcut: "⇧⌘Y", start: .post(.showStudy)),
             Feature(symbol: "books.vertical", title: "Your Documents",
