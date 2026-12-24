@@ -248,6 +248,7 @@ LocalMind/
 │   ├── Arithmetic.swift        # Sums in a message, worked out for the model
 │   ├── DateSums.swift          # Days until, between and after dates
 │   ├── UnitSums.swift          # Miles in km, °F in °C and other units
+│   ├── WorldClock.swift        # The time here and elsewhere, for questions about it
 │   ├── AIParameters.swift      # Temperature, top-p, context settings
 │   ├── Agent.swift             # AI personas (prompt + backend/model + capabilities)
 │   ├── Project.swift           # Workspaces with inherited defaults

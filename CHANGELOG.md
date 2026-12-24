@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- “What time is it in Tokyo?” is answered from the Mac's clock, with the time where you are and the difference; a model only knew the date.
 - Units are converted exactly too: “72°F in Celsius”, “26.2 miles to km”, “how many grams are in 3 pounds?”.
 - “How many days until 5 June?”, “What day of the week is 14 March 2027?” and “What's the date in 90 days?” are counted on the calendar by LocalMind, not guessed by the model.
 - Sums in a message, like “4,837 × 269” or “20% off 59.99”, are worked out by LocalMind and given to the model with your question, so the number in the answer is right whichever model you use.

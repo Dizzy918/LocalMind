@@ -15,12 +15,16 @@ nonisolated enum Arithmetic {
     static let limit = 5
 
     /// Goes with a question that has sums in it, converts units or asks about
-    /// days on the calendar; nil when there is nothing to work out.
+    /// days on the calendar or the time somewhere; nil when there is nothing to work out.
     static func note(for message: String, today: Date = Date()) -> String? {
         let text = ComposerAttachment.split(message).text
         let results = results(in: text) + UnitSums.results(in: text) + DateSums.results(in: text, today: today)
-        guard !results.isEmpty else { return nil }
-        return "\n\n(Worked out exactly by a calculator, for you to answer from: \(results.joined(separator: "; ")).)"
+        let clock = WorldClock.results(in: text, now: today)
+        let notes = [
+            results.isEmpty ? "" : "Worked out exactly by a calculator, for you to answer from: \(results.joined(separator: "; ")).",
+            clock.isEmpty ? "" : "From this Mac's clock: \(clock.joined(separator: "; ")).",
+        ].filter { !$0.isEmpty }
+        return notes.isEmpty ? nil : "\n\n(" + notes.joined(separator: " ") + ")"
     }
 
     /// Each sum in the text with its result: "4837 * 269 = 1301153".
