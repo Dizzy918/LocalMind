@@ -702,6 +702,17 @@ struct KnowledgeBaseView: View {
     @ViewBuilder
     private func actions(for document: KnowledgeDocument) -> some View {
         Button("Show Text") { show(document) }
+        if let dataStore {
+            Button("Summarize All of It") {
+                var chat = dataStore.newChat(
+                    asking: "Summarize \u{201C}\(document.name)\u{201D}: what it is, its main points in order, and anything that has to be done or decided.",
+                    title: document.name
+                )
+                chat.messages[0].wholeReading = WholeReading(documentIDs: [document.id])
+                onClose()
+                NotificationCenter.default.post(name: .askInNewChat, object: chat)
+            }
+        }
         if let dataStore, let aiManager { Button("Make Flashcards") {
             StudyMaker.shared.make(document.name, from: store.text(of: document), dataStore: dataStore, aiManager: aiManager)
             onClose()

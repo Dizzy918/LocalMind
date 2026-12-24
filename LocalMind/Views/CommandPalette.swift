@@ -5,6 +5,8 @@ extension Notification.Name {
     static let showPalette = Notification.Name("LocalMind.showPalette")
     /// Shows an unsent `Conversation`, the note's object, in the front window.
     static let beginChat = Notification.Name("LocalMind.beginChat")
+    /// Saves an unsent `Conversation`, the note's object, and has it answered.
+    static let askInNewChat = Notification.Name("LocalMind.askInNewChat")
 }
 
 /// ⌘K: everything in the app by name. Going to another chat, a project, a
@@ -35,11 +37,22 @@ struct CommandPaletteHost: ViewModifier {
                     .transition(.opacity)
                 }
             }
+            .onReceive(NotificationCenter.default.publisher(for: .askInNewChat)) { note in
+                if let chat = note.object as? Conversation { ask(in: chat) }
+            }
             .onReceive(NotificationCenter.default.publisher(for: .showPalette)) { _ in
                 // Not key: another window is in front, or a sheet over this one.
                 guard controlActiveState == .key else { return }
                 if isShown { close() } else { withAnimation(AppTheme.Animations.quick) { isShown = true } }
             }
+    }
+
+    private func ask(in chat: Conversation) {
+        // Every window hears of it.
+        guard !dataStore.conversations.contains(where: { $0.id == chat.id }) else { return }
+        dataStore.saveConversation(chat)
+        NotificationCenter.default.post(name: .openConversation, object: chat.id)
+        generationService.start(conversationID: chat.id)
     }
 
     private func close() {
@@ -154,7 +167,7 @@ struct CommandPalette: View {
 
     private static let askID = "ask"
 
-    private static func item(for chat: Conversation) -> PaletteItem {
+    private nonisolated static func item(for chat: Conversation) -> PaletteItem {
         PaletteItem(id: "chat." + chat.id.uuidString, kind: .chat, title: chat.title, emoji: chat.displayEmoji)
     }
 

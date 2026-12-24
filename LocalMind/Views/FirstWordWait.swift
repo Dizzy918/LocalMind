@@ -51,7 +51,14 @@ struct FirstWordWait: View {
     var body: some View {
         HStack(spacing: AppTheme.Spacing.sm) {
             TypingIndicator()
-            if let stage {
+            if let place = generationService.live[conversationID]?.reading {
+                HStack(spacing: AppTheme.Spacing.sm) {
+                    ProgressView(value: Double(place.part - 1), total: Double(place.count)).frame(width: 90)
+                    Text("Reading part \(place.part) of \(place.count)…").monospacedDigit()
+                }
+                .font(AppTheme.Typography.caption)
+                .foregroundStyle(.secondary)
+            } else if let stage {
                 TimelineView(.periodic(from: started, by: 1)) { context in
                     Text(stage.text(
                         model: generationService.live[conversationID]?.details.modelUsed,

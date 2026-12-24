@@ -645,6 +645,38 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertTrue(page.waitForNonExistence(timeout: 5))
     }
 
+    /// A document too long for the model, read part by part and answered from
+    /// the notes.
+    @MainActor
+    func testAWholeDocumentIsSummarized() throws {
+        let app = launchApp(settings: ["-preferredBackend", "OpenAI Compatible", "-openAIServerURL", "http://localhost:1234"])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        let text = (1...900).map { "Clause \($0). The parties agree on matter \($0) in writing, until they say otherwise." }.joined(separator: "\n\n")
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        let field = app.textFields["Message LocalMind..."].firstMatch
+        field.click()
+        app.typeKey("v", modifierFlags: .command)
+        // The server doesn't say how much its model reads, so nothing is
+        // said about the length: it's asked from the file's own menu.
+        let chip = app.staticTexts["Pasted text"].firstMatch
+        XCTAssertTrue(chip.waitForExistence(timeout: 10), "a long paste should wait as a file")
+        chip.rightClick()
+        app.menuItems["Read All of It"].firstMatch.click()
+        field.click()
+        field.typeText("What is agreed?")
+        let send = app.buttons["Send"].firstMatch
+        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: send)
+        waitForExpectations(timeout: 20)
+        send.click()
+        let reading = app.staticTexts.matching(NSPredicate(format: "value BEGINSWITH 'Reading part' OR label BEGINSWITH 'Reading part'")).firstMatch
+        XCTAssertTrue(reading.waitForExistence(timeout: 10), "it should say how far it has read")
+        let answer = app.staticTexts.matching(NSPredicate(format: "value == 'I read all of it.' OR label == 'I read all of it.'")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 60), "the answer should come from the notes")
+    }
+
     /// Cards about a topic, gone through once, and a quiz of them.
     @MainActor
     func testFlashcardsAreMadeAndStudied() throws {

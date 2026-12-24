@@ -92,6 +92,13 @@ final class ChatGenerationService {
         /// The server asked and what it was asked with; nil while the
         /// question is still being put together.
         var asked: Asked?
+        /// Which part of a long text is being read, of how many.
+        var reading: ReadingPlace?
+    }
+
+    struct ReadingPlace: Equatable {
+        var part: Int
+        var count: Int
     }
 
     struct Asked {
@@ -138,6 +145,7 @@ final class ChatGenerationService {
     /// Earlier answers to carry into the next generation as per-turn variants
     /// (set when the user re-rolls the latest answer).
     private var pendingVariants: [UUID: [AnswerVersion]] = [:]
+    @ObservationIgnored private var partNotes: [UUID: PartNotes] = [:]
     /// Conversations with a rolling-summary refresh in flight.
     private var summaryTasks: Set<UUID> = []
 
@@ -390,6 +398,7 @@ final class ChatGenerationService {
         var both = ChatMessage(role: .user, content: ComposerAttachment.message(
             text: typed.joined(separator: "\n\n"), attachments: parts.flatMap(\.attachments)
         ))
+        both.wholeReading = first.wholeReading ?? second.wholeReading
         both.images = Array((first.images + second.images).prefix(ChatMessage.maximumImages))
         return both
     }
@@ -764,7 +773,13 @@ final class ChatGenerationService {
         _ conversation: Conversation, agent: Agent?, backend: AIBackend, assistant: String? = nil, toolTokens: Int = 0,
         serverWindow: Int? = nil
     ) async -> PreparedRequest? {
-        let lastUserMessage = conversation.messages.last(where: { $0.role == .user })?.content ?? ""
+        let original = conversation
+        var conversation = conversation
+        let isReadWhole = conversation.messages.last { $0.role == .user }?.wholeReading?.notes != nil
+        // The notes stand in for the text, in this question and in those
+        // before it.
+        for index in conversation.messages.indices { conversation.messages[index] = withNotes(conversation.messages[index]) }
+        let lastUserMessage = original.messages.last(where: { $0.role == .user })?.content ?? ""
         var systemPrompt = resolvedSystemPrompt(for: conversation, agent: agent, assistant: assistant)
 
         // Retrieval-augmented generation, enabled globally or by the agent.
@@ -777,7 +792,8 @@ final class ChatGenerationService {
         let project = dataStore.project(withID: conversation.projectID)
         let isMadeForDocuments = (agent?.useKnowledgeBase ?? false) || project?.knowledgeCollections?.isEmpty == false
         let knowledgeEnabled = UserDefaults.standard.bool(forKey: "useKnowledgeBase") || isMadeForDocuments
-        let searchQuery = SmallTalk.isAll(of: lastUserMessage) ? "" : Self.retrievalQuery(from: lastUserMessage)
+        // Notes on the whole of it need no passages beside them.
+        let searchQuery = isReadWhole ? "" : SmallTalk.isAll(of: lastUserMessage) ? "" : Self.retrievalQuery(from: lastUserMessage)
         if knowledgeEnabled, !searchQuery.isEmpty {
             let collections = agent?.knowledgeCollections ?? project?.knowledgeCollections
             hits = await KnowledgeBaseStore.shared.retrieve(
@@ -787,8 +803,8 @@ final class ChatGenerationService {
         }
         if Task.isCancelled { return nil }
 
-        let earlier = Self.earlierQuestions(in: conversation)
-        let (figures, plans, emails) = await figuresAndPlans(for: lastUserMessage, after: earlier, in: conversation, hits: hits)
+        let earlier = Self.earlierQuestions(in: original)
+        let (figures, plans, emails) = await figuresAndPlans(for: lastUserMessage, after: earlier, in: original, hits: hits)
         if Task.isCancelled { return nil }
 
         var recalled = ""
@@ -989,6 +1005,12 @@ final class ChatGenerationService {
         if let tools, service.backend != .openAICompatible || serverWindow != nil, await service.offersTools(to: effectiveModel) {
             toolTokens = ToolResultFitting.cost(of: tools)
         }
+        do {
+            guard try await readWhole(&conversation, service: service, model: effectiveModel, serverWindow: serverWindow) else { return }
+        } catch {
+            if !Task.isCancelled { appendFailure(Self.notice(for: error)) }
+            return
+        }
         guard var request = await prepare(
             conversation, agent: agent, backend: service.backend, assistant: assistant, toolTokens: toolTokens,
             serverWindow: serverWindow
@@ -1123,15 +1145,7 @@ final class ChatGenerationService {
             }
         } catch {
             if !Task.isCancelled {
-                var description: String
-                if let serviceError = error as? AIServiceError {
-                    description = "⚠️ \(serviceError.localizedDescription)\n\n💡 \(serviceError.recoverySuggestion ?? "")"
-                } else if (error as NSError).code == NSURLErrorTimedOut {
-                    let timeout = AIServiceError.timeout
-                    description = "⚠️ \(timeout.localizedDescription)\n\n💡 \(timeout.recoverySuggestion ?? "")"
-                } else {
-                    description = "⚠️ Error: \(error.localizedDescription)"
-                }
+                var description = Self.notice(for: error)
                 if let fresh = dataStore.conversations.first(where: { $0.id == conversationID }) {
                     conversation = fresh
                 }
@@ -1154,6 +1168,122 @@ final class ChatGenerationService {
                 appendFailure(description, toolRuns: details.toolRuns ?? [])
             }
         }
+    }
+
+    private nonisolated static func notice(for error: Error) -> String {
+        if let error = error as? AIServiceError {
+            return "⚠️ \(error.localizedDescription)\n\n💡 \(error.recoverySuggestion ?? "")"
+        }
+        if (error as NSError).code == NSURLErrorTimedOut {
+            let timeout = AIServiceError.timeout
+            return "⚠️ \(timeout.localizedDescription)\n\n💡 \(timeout.recoverySuggestion ?? "")"
+        }
+        return "⚠️ Error: \(error.localizedDescription)"
+    }
+
+    // MARK: - Reading a long text to its end
+
+    /// The files and documents a question is to be answered from in full.
+    private func texts(for message: ChatMessage) -> [(name: String, text: String)] {
+        let documents = (message.wholeReading?.documentIDs ?? []).compactMap { id in
+            KnowledgeBaseStore.shared.documents.first { $0.id == id }
+        }
+        return ComposerAttachment.split(message.content).attachments.map { ($0.name, $0.text) }
+            + documents.map { ($0.name, KnowledgeBaseStore.shared.text(of: $0)) }
+    }
+
+    /// `message` as the model gets it: notes in place of the text they're on.
+    private func withNotes(_ message: ChatMessage) -> ChatMessage {
+        guard let reading = message.wholeReading, let notes = reading.notes else { return message }
+        let parts = ComposerAttachment.split(message.content)
+        var message = message
+        let documents = KnowledgeBaseStore.shared.documents.filter { reading.documentIDs.contains($0.id) }.map(\.name)
+        message.content = WholeReading.question(parts.text, notes: notes, on: parts.attachments.map(\.name) + documents)
+        return message
+    }
+
+    /// Reads what the last question is about to its end, if that was asked
+    /// for, and keeps the notes with the question. False when stopped.
+    private func readWhole(
+        _ conversation: inout Conversation, service: any AIServiceProtocol, model: String?, serverWindow: Int?
+    ) async throws -> Bool {
+        guard let index = conversation.messages.lastIndex(where: { $0.role == .user }) else { return true }
+        let message = conversation.messages[index]
+        guard message.wholeReading != nil, message.wholeReading?.notes == nil else { return true }
+
+        let window = serverWindow ?? (service.backend == .openAICompatible
+            ? aiManager.windowOfAnUnknownServer : aiManager.knownWindow(of: service.backend, model: model) ?? 4096)
+        let texts = texts(for: message)
+        guard !texts.isEmpty else {
+            conversation.messages[index].wholeReading = nil
+            return true
+        }
+        let whole = texts.count == 1 ? texts[0].text : texts.map { "── \($0.name) ──\n\($0.text)" }.joined(separator: "\n\n")
+        let question = ComposerAttachment.split(message.content).text
+        let size = WholeReading.partTokens(window: window), room = WholeReading.notesTokens(window: window)
+        let id = conversation.id
+        aiManager.beginRequest()
+        defer { aiManager.endRequest() }
+
+        func ask(_ prompt: String) async throws -> String {
+            var parameters = aiManager.parameters(temperature: 0.2)
+            parameters.contextLength = window
+            return try await service.generateOnce(
+                prompt: prompt, systemPrompt: WholeReading.instructions, modelOverride: model, parameters: parameters, tools: nil
+            )
+        }
+
+        let (parts, fits) = await Task.detached(priority: .userInitiated) { () -> ([String], Bool) in
+            // It may fit after all, with another model than it was sent to.
+            TokenEstimator.estimate(whole) <= room ? ([], true)
+                : (WholeReading.parts(of: whole, tokens: size, estimate: TokenEstimator.estimate), false)
+        }.value
+        var notes = whole
+        if !fits {
+            let model = model ?? ""
+            // Where it was stopped or failed, it goes on.
+            var noted = partNotes[message.id].flatMap { $0.model == model && $0.count == parts.count ? $0.notes : nil } ?? []
+            for (number, part) in parts.enumerated().dropFirst(noted.count) {
+                live[id]?.reading = ReadingPlace(part: number + 1, count: parts.count)
+                let reply = try await ask(WholeReading.prompt(part: part, number: number + 1, of: parts.count, question: question))
+                if Task.isCancelled { return false }
+                noted.append(WholeReading.read(reply))
+                partNotes[message.id] = PartNotes(model: model, count: parts.count, notes: noted)
+            }
+            notes = WholeReading.joined(noted)
+            // Notes on a whole book can be too long themselves.
+            for _ in 0..<4 where TokenEstimator.estimate(notes) > room {
+                var shorter: [String] = []
+                let pieces = WholeReading.parts(of: notes, tokens: size, estimate: TokenEstimator.estimate)
+                for (number, piece) in pieces.enumerated() {
+                    live[id]?.reading = ReadingPlace(part: number + 1, count: pieces.count)
+                    let reply = try await ask(WholeReading.shorteningPrompt(notes: piece, question: question))
+                    if Task.isCancelled { return false }
+                    shorter.append(WholeReading.read(reply) ?? "")
+                }
+                let joined = shorter.filter { !$0.isEmpty }.joined(separator: "\n\n")
+                guard !joined.isEmpty, joined.count < notes.count else { break }
+                notes = joined
+            }
+            notes = ToolResultFitting.clipped(notes, toTokens: room)
+        }
+        if Task.isCancelled { return false }
+        live[id]?.reading = nil
+        partNotes[message.id] = nil
+        // Renamed or changed while it was read.
+        guard var fresh = dataStore.conversations.first(where: { $0.id == id }),
+              let place = fresh.messages.firstIndex(where: { $0.id == message.id }) else { return false }
+        fresh.messages[place].wholeReading?.notes = notes
+        dataStore.saveConversation(fresh)
+        conversation = fresh
+        return true
+    }
+
+    /// What has been noted of texts not read to their end yet, by question.
+    private struct PartNotes {
+        let model: String
+        let count: Int
+        let notes: [String?]
     }
 
     /// The streamed text without the "🔧 name" lines that mark a tool running.

@@ -39,6 +39,8 @@ struct ChatView: View {
     
     // Vision / Drop states
     @State private var attachedImages: [Data] = []
+    /// Files longer than the model reads at once are read part by part.
+    @State private var readsAll = false
     /// Whether the attached picture took another's place in this message.
     @State private var hasTooManyPictures = false
     /// Which of the prompts offered for a "/" Return takes.
@@ -1714,6 +1716,7 @@ struct ChatView: View {
         let typed = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
         inputText = [parts.text, typed].filter { !$0.isEmpty }.joined(separator: "\n\n")
         pendingAttachments = parts.attachments + pendingAttachments
+        readsAll = readsAll || message.wholeReading != nil
         attachedImages = Array((message.images + attachedImages).prefix(ChatMessage.maximumImages))
         isInputFocused = true
     }
@@ -1738,6 +1741,8 @@ struct ChatView: View {
         
         var userMessage = ChatMessage(role: .user, content: finalContent)
         userMessage.images = attachedImages
+        if readsAll, !pendingAttachments.isEmpty { userMessage.wholeReading = WholeReading() }
+        readsAll = false
         let goesNext = isStreaming
         if goesNext {
             generationService.sendNext(userMessage, in: conversation.id)
@@ -1898,6 +1903,7 @@ struct ChatView: View {
             // Truncate to and including the edited message, with updated content
             chat.messages = Array(chat.messages[...index])
             chat.messages[index].content = newContent
+            chat.messages[index].wholeReading?.notes = nil
         }
 
         generationService.start(conversationID: conversation.id)
@@ -2373,6 +2379,7 @@ struct ChatView: View {
                     .accessibilityLabel("Remove \(attachment.name)")
                 }
                 .contextMenu {
+                    Button(readsAll ? "Read Only What Fits" : "Read All of It") { readsAll.toggle() }
                     if attachment.source != nil {
                         Button("Add to Your Documents Instead") { addToKnowledgeBase(attachment) }
                     }
@@ -2382,28 +2389,27 @@ struct ChatView: View {
                     }
                 }
             }
-            if let warning = ComposerAttachment.contextWarning(
+            let warning = ComposerAttachment.contextWarning(
                 attachmentTokens: pendingAttachments.reduce(0) { $0 + $1.tokenEstimate },
                 contextLength: aiManager.contextWindow(of: chatModel),
                 backend: aiManager.currentBackend,
                 serverWindow: aiManager.currentBackend == .openAICompatible ? aiManager.knownWindow(of: nil, model: chatModel) : nil,
                 isModelsLimit: aiManager.isAtModelsLimit(chatModel)
-            ) {
-                VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
-                    Label(warning, systemImage: "exclamationmark.triangle")
-                        .font(AppTheme.Typography.captionSecondary)
-                        .foregroundStyle(AppTheme.Colors.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if pendingAttachments.contains(where: { $0.source != nil }) {
-                        Button("Add to Your Documents Instead") {
-                            for attachment in pendingAttachments where attachment.source != nil {
-                                addToKnowledgeBase(attachment)
-                            }
+            )
+            if warning != nil || readsAll {
+                LongFilesNote(
+                    warning: warning ?? "",
+                    parts: WholeReading.partCount(
+                        tokens: pendingAttachments.reduce(0) { $0 + $1.tokenEstimate },
+                        window: aiManager.contextWindow(of: chatModel)
+                    ),
+                    readsAll: $readsAll,
+                    addToDocuments: pendingAttachments.contains(where: { $0.source != nil }) ? {
+                        for attachment in pendingAttachments where attachment.source != nil {
+                            addToKnowledgeBase(attachment)
                         }
-                        .buttonStyle(.link)
-                        .font(AppTheme.Typography.captionSecondary)
-                    }
-                }
+                    } : nil
+                )
             }
         }
         .padding(.horizontal, AppTheme.Spacing.md)

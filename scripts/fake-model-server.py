@@ -277,6 +277,11 @@ class Handler(BaseHTTPRequestHandler):
                                 "function": {"name": tool, "arguments": "{}"}}]}, "finish_reason": "tool_calls"}]}))
             return event("[DONE]")
         reply = REPLY
+        if "of a long text:" in str(last.get("content")):
+            time.sleep(1)
+            reply = "- A note on this part." if "part 2 of" in str(last.get("content")) else "NOTHING"
+        if "These are complete notes on all of" in str(last.get("content")):
+            reply = "I read all of it." if "A note on this part" in str(last.get("content")) else "The notes were missing."
         if "most likely ask next" in str(last.get("content")):
             reply = "1. What changed in 2023?\n2. Which country grew fastest?"
         if last.get("content") == "Make me a page":

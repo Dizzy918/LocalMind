@@ -163,6 +163,8 @@ nonisolated struct ChatMessage: Identifiable, Codable, Sendable {
     var toolCallID: String?
     /// Kept in File → Bookmarks; nil when it isn't.
     var isBookmarked: Bool?
+    /// Set on a question whose files or documents are read to the end.
+    var wholeReading: WholeReading?
 
     // Performance stats for assistant messages.
     var generationSeconds: Double?
