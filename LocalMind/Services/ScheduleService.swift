@@ -100,6 +100,18 @@ nonisolated struct ScheduledRun: Identifiable, Codable, Sendable, Hashable {
         self.profileID = profileID
     }
 
+    /// One that asks what `message` asked in `chat`, as that chat would; nil
+    /// when there are no words in it. Files aren't taken along: the prompt is
+    /// all an automation has.
+    init?(asking message: String, in chat: Conversation) {
+        let prompt = ComposerAttachment.split(message).text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !prompt.isEmpty else { return nil }
+        self.init(name: "", prompt: prompt, agentID: chat.agentID)
+        projectID = chat.projectID
+        readsPages = true
+        archivesRead = true
+    }
+
     /// Some to begin with, to change before they're saved. They show what an
     /// automation is good for, which "a prompt on a schedule" doesn't.
     static let starters: [ScheduledRun] = {

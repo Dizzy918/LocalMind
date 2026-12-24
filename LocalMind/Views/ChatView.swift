@@ -1118,7 +1118,8 @@ struct ChatView: View {
                             onContinue: continueAction(for: message),
                             onRetry: retryAction(for: message),
                             onQuote: quoteAction(for: message),
-                            onNewChatFromHere: newChatAction(for: message)
+                            onNewChatFromHere: newChatAction(for: message),
+                            onAutomate: automateAction(for: message)
                         )
                         .id(message.id)
                         .environment(\.revealedText, revealedText(in: message.id, spotlightID: spotlightID))
@@ -2037,6 +2038,19 @@ struct ChatView: View {
                 guard isFollowingLatest, !isStreaming, !isChatSearching else { return }
                 if (lastSpot.value?.fromBottom ?? 0) >= ChatScrollSpot.nearBottom { scrollToBottom(proxy: proxy) }
             }
+        }
+    }
+
+    /// A question worth asking every morning, as an automation to look over.
+    /// Making one meant finding them in Settings and typing it again.
+    private func automateAction(for message: ChatMessage) -> (() -> Void)? {
+        guard message.role == .user, !conversation.isTemporary,
+              let run = ScheduledRun(asking: message.content, in: conversation) else { return nil }
+        return {
+            AutomationDraft.shared.run = run
+            UserDefaults.standard.set(SettingsView.SettingsTab.automations.rawValue, forKey: SettingsView.deepLinkTabKey)
+            openSettingsAction()
+            NSApp.activate()
         }
     }
 

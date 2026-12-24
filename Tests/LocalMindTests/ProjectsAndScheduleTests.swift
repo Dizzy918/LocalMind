@@ -234,6 +234,18 @@ final class PipelinePersistenceTests: XCTestCase {
         XCTAssertLessThanOrEqual(long.count, 2_000)
     }
 
+    func testAChatsQuestionBecomesAnAutomation() throws {
+        let project = UUID(), agent = UUID()
+        var chat = Conversation(title: "News", messages: [], projectID: project)
+        chat.agentID = agent
+        let run = try XCTUnwrap(ScheduledRun(asking: " What's new at https://swift.org/atom.xml? \n", in: chat))
+        XCTAssertEqual(run.prompt, "What's new at https://swift.org/atom.xml?")
+        XCTAssertEqual(run.projectID, project)
+        XCTAssertEqual(run.agentID, agent)
+        XCTAssertEqual(run.pagesToRead.map(\.host), ["swift.org"])
+        XCTAssertNil(ScheduledRun(asking: "\n ", in: chat))
+    }
+
     func testStarterPipelinesUseTheAgentsThatAreThere() {
         let agents = Agent.starterTemplates()
         let starters = AgentPipeline.starters(agents: agents)

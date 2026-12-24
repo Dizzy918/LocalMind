@@ -7,6 +7,14 @@
 
 import SwiftUI
 
+/// An automation made from a chat's message, on its way to the editor in
+/// Settings.
+@Observable
+final class AutomationDraft {
+    static let shared = AutomationDraft()
+    var run: ScheduledRun?
+}
+
 /// Settings tab for scheduled runs — prompts that fire on a timetable and
 /// deliver their answer as an unread conversation.
 struct AutomationsSettingsView: View {
@@ -78,6 +86,11 @@ struct AutomationsSettingsView: View {
         }
         .sheet(isPresented: $isCreating) {
             editorForNew(from: nil) { isCreating = false }
+        }
+        .onChange(of: AutomationDraft.shared.run?.id, initial: true) {
+            guard let draft = AutomationDraft.shared.run else { return }
+            AutomationDraft.shared.run = nil
+            starter = draft
         }
         .sheet(item: $starter) { starter in
             editorForNew(from: starter) { self.starter = nil }

@@ -271,6 +271,16 @@ struct BubbleView: View {
                 }
                 .background(AppTheme.Colors.backgroundPrimary.opacity(0.8))
 
+                if let asked = activeConversation?.messages.last(where: { $0.role == .user }),
+                   RememberedFact.asked(in: asked.content) != nil {
+                    RememberRow(message: asked)
+                        .environment(profileStore)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, AppTheme.Spacing.md)
+                        .padding(.vertical, AppTheme.Spacing.sm)
+                        .background(AppTheme.Colors.backgroundPrimary.opacity(0.8))
+                }
+
                 Divider().overlay(AppTheme.Colors.divider)
             }
 

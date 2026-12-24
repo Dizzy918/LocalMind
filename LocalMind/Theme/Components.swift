@@ -231,6 +231,8 @@ struct MessageBubble: View {
     var onQuote: (() -> Void)? = nil
     /// Opens a new chat holding the conversation up to this answer.
     var onNewChatFromHere: (() -> Void)? = nil
+    /// Opens a new automation that asks this again.
+    var onAutomate: (() -> Void)? = nil
 
     init(
         message: ChatMessage,
@@ -245,7 +247,8 @@ struct MessageBubble: View {
         onContinue: (() -> Void)? = nil,
         onRetry: (() -> Void)? = nil,
         onQuote: (() -> Void)? = nil,
-        onNewChatFromHere: (() -> Void)? = nil
+        onNewChatFromHere: (() -> Void)? = nil,
+        onAutomate: (() -> Void)? = nil
     ) {
         self.message = message
         self.isStreaming = isStreaming
@@ -260,6 +263,7 @@ struct MessageBubble: View {
         self.onRetry = onRetry
         self.onQuote = onQuote
         self.onNewChatFromHere = onNewChatFromHere
+        self.onAutomate = onAutomate
     }
 
     private var isUser: Bool { message.role == .user }
@@ -636,6 +640,11 @@ struct MessageBubble: View {
                     }
                 }
                 RememberMenuItem(message: message)
+                if let onAutomate {
+                    Button(action: onAutomate) {
+                        Label("Run on a Schedule…", systemImage: "clock.badge")
+                    }
+                }
             }
 
             if onEdit != nil {
