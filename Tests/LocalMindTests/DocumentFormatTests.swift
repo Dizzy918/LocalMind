@@ -158,6 +158,19 @@ final class DocumentFormatTests: XCTestCase {
         XCTAssertNil(DocumentImporter.extractText(from: linked))
     }
 
+    func testABanksFilesAreReadAsATable() throws {
+        let file = workDir.appendingPathComponent("march.qif")
+        try Data("!Type:Bank\nD3/20'26\nT-20.50\nPLidl\n^\n".utf8).write(to: file)
+        XCTAssertTrue(DocumentImporter.supportedExtensions.isSuperset(of: ["ofx", "qfx", "qif"]))
+        XCTAssertEqual(
+            DocumentImporter.extractText(from: file),
+            "## Table: march\nDate | Description | Money out | Money in\n2026-03-20 | Lidl | 20.5"
+        )
+        let other = workDir.appendingPathComponent("other.xml")
+        try Data("<a>1</a>".utf8).write(to: other)
+        XCTAssertEqual(DocumentImporter.extractText(from: other), "<a>1</a>")
+    }
+
     func testAFoldersDecksAreFoundAndItsPrivateKeysLeftAlone() throws {
         let folder = workDir.appendingPathComponent("Work")
         let deck = folder.appendingPathComponent("Year.key")

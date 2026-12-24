@@ -198,6 +198,8 @@ nonisolated enum DocumentImporter {
         "ics", "vcf",
         // Spreadsheets
         "xls", "xlsx", "xlsm", "ods", "numbers",
+        // What banks give for money apps
+        "ofx", "qfx", "qif",
         // Images (indexed via on-device OCR)
         "png", "jpg", "jpeg", "heic", "heif", "tiff", "tif", "webp", "bmp", "gif",
         // Source code
@@ -582,6 +584,11 @@ nonisolated enum DocumentImporter {
             // Not all of it in memory: years of email are gigabytes.
             guard let data = try? Data(contentsOf: MailboxText.file(at: url), options: .mappedIfSafe) else { return nil }
             return MailboxText.text(data, progress: progress)
+
+        case "ofx", "qfx", "qif", "xml":
+            // A European bank's statement is an .xml.
+            guard let raw = readText(at: url) else { return nil }
+            return BankFileText.text(raw, named: url.deletingPathExtension().lastPathComponent) ?? raw
 
         case "ics":
             guard let raw = readText(at: url) else { return nil }
