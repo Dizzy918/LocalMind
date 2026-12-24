@@ -166,7 +166,7 @@ struct ChatTabBar: View {
         }
         .padding(.trailing, AppTheme.Spacing.sm)
         .padding(.leading, isFullScreen ? AppTheme.Spacing.sm : 80)
-        .frame(height: 42)
+        .frame(height: 36)
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { _ in isFullScreen = true }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { _ in isFullScreen = false }
         .background {
