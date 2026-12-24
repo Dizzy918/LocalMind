@@ -282,8 +282,17 @@ struct NotesReceiver: ViewModifier {
                 NotesDesk.shared.wanted = id
                 openWindow(id: NotesView.windowID)
             }
-            .task { NotesDesk.shared.catchUp(dataStore) }
+            .task {
+                AppWindows.open = { openWindow(id: $0) }
+                NotesDesk.shared.catchUp(dataStore)
+            }
     }
+}
+
+/// Opens a window from where there's no view to do it, such as the Services
+/// menu, also once the last chat window is closed.
+enum AppWindows {
+    static var open: (String) -> Void = { _ in }
 }
 
 /// File → Notes…

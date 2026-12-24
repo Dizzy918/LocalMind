@@ -233,6 +233,8 @@ struct FocusTimerCommand: Commands {
 final class ServicesProvider: NSObject {
     var onAsk: ((String) -> Void)?
     var onSaveNote: ((String) -> Void)?
+    var onReply: ((String) -> Void)?
+    var onProofread: ((String) -> Void)?
     var onSummarize: ((String) -> Void)?
     var onSummarizeFiles: (([URL]) -> Void)?
     var onRewrite: ((String, TextRewrite) async throws -> String)?
@@ -246,6 +248,17 @@ final class ServicesProvider: NSObject {
     @objc func saveToLocalMindNotes(_ pasteboard: NSPasteboard, userData: String, error: AutoreleasingUnsafeMutablePointer<NSString>) {
         guard let text = Self.selectedText(on: pasteboard) else { return }
         onSaveNote?(text)
+    }
+
+    /// The message to answer, in the Write window.
+    @objc func replyWithLocalMind(_ pasteboard: NSPasteboard, userData: String, error: AutoreleasingUnsafeMutablePointer<NSString>) {
+        guard let text = Self.selectedText(on: pasteboard) else { return }
+        onReply?(text)
+    }
+
+    @objc func proofreadInLocalMind(_ pasteboard: NSPasteboard, userData: String, error: AutoreleasingUnsafeMutablePointer<NSString>) {
+        guard let text = Self.selectedText(on: pasteboard) else { return }
+        onProofread?(text)
     }
 
     /// "Summarize with LocalMind": the selection goes in as a file, folded,
@@ -612,6 +625,22 @@ struct LocalMindApp: App {
                         sharedDataStore.saveNote(note)
                         NSApp.activate(ignoringOtherApps: true)
                         NotificationCenter.default.post(name: .openNote, object: note.id)
+                    }
+                    servicesProvider.onReply = { text in
+                        guard sharedProfileStore.isSignedIn else { return }
+                        LetterDesk.shared.reply(to: text)
+                        NSApp.activate(ignoringOtherApps: true)
+                        AppWindows.open(LetterView.windowID)
+                    }
+                    servicesProvider.onProofread = { [sharedAIManager] text in
+                        guard sharedProfileStore.isSignedIn else { return }
+                        ProofreadDesk.shared.begin(with: text)
+                        NSApp.activate(ignoringOtherApps: true)
+                        AppWindows.open(ProofreadView.windowID)
+                        Task {
+                            await AppServices.waitUntilReady(needsBackend: true)
+                            ProofreadDesk.shared.check(with: sharedAIManager)
+                        }
                     }
                     servicesProvider.onSummarize = { text in
                         guard sharedProfileStore.isSignedIn else { return }

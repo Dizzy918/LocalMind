@@ -30,6 +30,12 @@ final class LetterDesk {
         begin(change.instructions(isEmpty: false) + " Write no Markdown.", change.prompt(for: draft.whole), with: aiManager)
     }
 
+    func reply(to message: String) {
+        clear()
+        letter.kind = .reply
+        letter.received = message
+    }
+
     func stop() {
         task?.cancel()
         task = nil
