@@ -116,7 +116,13 @@ nonisolated enum TableQuestions {
         var expected: Int?
         var isInRows = false
         var expectsHeader = false
-        for line in text.split(separator: "\n") {
+        var isAfterGap = false
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            if line.isEmpty {
+                isAfterGap = true
+                continue
+            }
+            defer { isAfterGap = false }
             if line.hasPrefix("## Totals of ") {
                 counted = []
                 expected = nil
@@ -137,6 +143,10 @@ nonisolated enum TableQuestions {
                 if line.hasPrefix(ColumnFigures.opening) { expected = Int(line.dropFirst(ColumnFigures.opening.count).prefix { $0.isNumber }) }
                 // "Amount: total 12, average 3"
                 if let end = line.range(of: ": total ")?.lowerBound { counted?.insert(String(line[..<end])) }
+            } else if isAfterGap {
+                // What a letter says after its table, or the next file of
+                // several, was taken for more rows of it.
+                isInRows = false
             } else if let last = tables.indices.last {
                 let cells = line.components(separatedBy: " | ")
                 if expectsHeader {

@@ -145,6 +145,16 @@ final class TableQuestionsTests: XCTestCase {
     }
 
     /// A long table is written in blocks that repeat its name and header.
+    /// A Pages letter goes on after its table, and an email or a zip archive
+    /// has files after the spreadsheet.
+    func testWhatComesAfterATableIsNotARowOfIt() {
+        let letter = "Dear Ana,\n\n" + bank + "\n\nLidl was cheaper last year.\nBoris\n\n── notes.txt ──\nLidl | Amount\n9 | 9"
+        XCTAssertEqual(
+            TableQuestions.results(for: "How much did I spend at Lidl?", in: [letter]),
+            ["In bank, 3 rows mention “Lidl”: Amount total 45.75, average 15.25"]
+        )
+    }
+
     func testEveryBlockOfALongTableCounts() {
         let rows = [["Who", "Paid"]] + (1...300).map { [$0.isMultiple(of: 3) ? "Maria" : "Person \($0)", "\($0 % 7 + 1).5"] }
         let text = SpreadsheetText.delimited(rows.map { $0.joined(separator: ",") }.joined(separator: "\n"), named: "dues", fileExtension: "csv") ?? ""
