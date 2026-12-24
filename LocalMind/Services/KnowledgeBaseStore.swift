@@ -189,7 +189,7 @@ nonisolated enum DocumentImporter {
         // Documents
         "pdf", "rtf", "doc", "docx", "docm", "pptx", "pptm", "odt", "odp", "epub",
         "ppt", "pps", "ppsx", "ppsm", "pages", "key", "html", "htm", "xhtml", "webarchive", "mhtml", "mht", "xml",
-        "rtfd", "fb2",
+        "rtfd", "fb2", "mobi", "azw", "azw3",
         // Jupyter notebooks
         "ipynb",
         // Emails saved from Mail (drag a message to the Finder)
@@ -342,7 +342,7 @@ nonisolated enum DocumentImporter {
         "pdf", "png", "jpg", "jpeg", "heic", "heif", "tiff", "tif", "webp", "bmp", "gif",
         "doc", "docx", "docm", "pptx", "pptm", "odt", "odp", "xlsx", "xlsm", "ods", "epub", "pages", "numbers", "key",
         "xls", "ppt", "pps", "ppsx", "ppsm", "msg", "zip", "mbox",
-        "ipynb", "eml", "html", "htm", "xhtml", "webarchive", "mhtml", "mht", "rtf", "rtfd", "fb2"
+        "ipynb", "eml", "html", "htm", "xhtml", "webarchive", "mhtml", "mht", "rtf", "rtfd", "fb2", "mobi", "azw", "azw3"
     ]
 
     /// Whether `url` is read as text and is over the cap, so an import that
@@ -351,6 +351,12 @@ nonisolated enum DocumentImporter {
         guard !formatsWithOwnReader.contains(url.pathExtension.lowercased()),
               let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize else { return false }
         return size > maxTextFileBytes
+    }
+
+    /// Whether `url` is a book that only a Kindle opens.
+    static func isLockedBook(_ url: URL) -> Bool {
+        ["mobi", "azw", "azw3"].contains(url.pathExtension.lowercased())
+            && (try? Data(contentsOf: url)).map(KindleText.isLocked) == true
     }
 
     /// Whether `url` is a PDF or Office file that needs a password to open,
@@ -618,6 +624,12 @@ nonisolated enum DocumentImporter {
         case "fb2":
             guard let data = try? Data(contentsOf: url) else { return nil }
             return fictionBookText(WebPageImporter.decodedText(data, declaredEncoding: nil))
+
+        case "mobi", "azw", "azw3":
+            guard let page = (try? Data(contentsOf: url)).flatMap(KindleText.page) else { return nil }
+            return WebPageImporter.readableText(
+                ofBody: page.replacingOccurrences(of: #"(?is)<(head|style)\b[^>]*>.*?</\1\s*>"#, with: " ", options: .regularExpression)
+            )
 
         case "rtfd":
             // What TextEdit saves once there's a picture in the text.

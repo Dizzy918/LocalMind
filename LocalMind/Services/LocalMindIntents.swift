@@ -264,6 +264,7 @@ enum IntentFileReader {
         guard let text, case let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
             throw AutomationIntentError.couldNotRead(
                 name, DocumentImporter.isPasswordProtected(url) ? "It needs a password to open."
+                    : DocumentImporter.isLockedBook(url) ? "It’s locked by the shop it’s from."
                     : RecordingText.isRecording(url) ? RecordingText.failureReason
                     : "LocalMind couldn’t find any text in it."
             )

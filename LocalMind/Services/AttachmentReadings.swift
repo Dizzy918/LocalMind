@@ -178,6 +178,8 @@ extension AttachmentReadings {
                         ? "It’s over 50 MB, more than LocalMind reads as text. Attach part of it instead."
                         : DocumentImporter.isPasswordProtected(url)
                             ? "It needs a password to open. Save a copy without one and attach that."
+                            : DocumentImporter.isLockedBook(url)
+                            ? "It’s locked by the shop it’s from, and only a Kindle or the Kindle app opens it."
                             : RecordingText.isRecording(url) ? RecordingText.failureReason : nil
                 )
                 return false

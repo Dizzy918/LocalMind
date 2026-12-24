@@ -178,7 +178,8 @@ final class DocumentImport {
                   !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                   await store.addDocument(name: name, text: text, collection: batch.collection, fileModifiedAt: modified, addedFrom: url.path) > 0 else {
                 failures.append(DocumentImporter.isTooLargeToRead(url) ? "\(name) (over 50 MB)"
-                    : DocumentImporter.isPasswordProtected(url) ? "\(name) (needs a password)" : name)
+                    : DocumentImporter.isPasswordProtected(url) ? "\(name) (needs a password)"
+                    : DocumentImporter.isLockedBook(url) ? "\(name) (locked by its shop)" : name)
                 // Not one that was read but couldn't be indexed just now.
                 if text?.contains(where: { !$0.isWhitespace }) != true { unread[url.path] = modified }
                 continue
