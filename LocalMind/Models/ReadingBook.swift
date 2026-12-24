@@ -253,11 +253,23 @@ nonisolated enum BookText {
         var start = chapter.range.location
         while start < chapter.end {
             var end = min(start + longest, chapter.end)
-            if end < chapter.end { end = NSMaxRange(text.lineRange(for: NSRange(location: end, length: 0))) }
+            if end < chapter.end {
+                let line = NSMaxRange(text.lineRange(for: NSRange(location: end, length: 0)))
+                // A text all on one line would be one endless page.
+                end = line - start <= longest * 3 / 2 ? line : wordEnd(before: end, in: text)
+            }
             parts.append(Chapter(title: parts.isEmpty ? chapter.title : "\(chapter.title) (\(parts.count + 1))", range: NSRange(location: start, length: end - start)))
             start = end
         }
         return parts
+    }
+
+    /// The last place before `end` between two words, or two letters where
+    /// there are no spaces.
+    private static func wordEnd(before end: Int, in text: NSString) -> Int {
+        let near = NSRange(location: max(0, end - 200), length: min(200, end))
+        let space = text.rangeOfCharacter(from: .whitespacesAndNewlines, options: .backwards, range: near)
+        return space.location == NSNotFound ? text.rangeOfComposedCharacterSequence(at: end).location : NSMaxRange(space)
     }
 
     static func wordCount(_ text: String) -> Int {
@@ -334,6 +346,19 @@ nonisolated enum BookQuestion {
         """
     }
 
+    /// A long paragraph in pieces: whole, it had no room among the excerpts,
+    /// and what it says was never found.
+    private static func shorter(_ line: Substring) -> [Substring] {
+        var pieces: [Substring] = []
+        var rest = line
+        while let limit = rest.index(rest.startIndex, offsetBy: 1_000, limitedBy: rest.endIndex), limit < rest.endIndex {
+            let end = rest[..<limit].lastIndex(of: " ").map { rest.index(after: $0) } ?? limit
+            pieces.append(rest[..<end])
+            rest = rest[end...]
+        }
+        return pieces + [rest]
+    }
+
     /// The parts of what's been read that a question is about, and the last
     /// of it, in the order they're read.
     static func excerpts(for question: String, in text: String, limit: Int) -> String {
@@ -341,7 +366,7 @@ nonisolated enum BookQuestion {
         let last = String(text.suffix(limit / 3))
         var pieces: [(id: UUID, text: String)] = []
         var piece = ""
-        for line in text.dropLast(last.count).split(separator: "\n") {
+        for line in text.dropLast(last.count).split(separator: "\n").flatMap(shorter) {
             piece += (piece.isEmpty ? "" : "\n") + line
             guard piece.count >= 700 else { continue }
             pieces.append((UUID(), piece))

@@ -86,6 +86,19 @@ final class ReadingBookTests: XCTestCase {
         XCTAssertEqual(titles("***START OF THE PROJECT\n\n# Trip\n\(part)\n## Day 1\n\(part)\n## Day 2\n\(part)\n***END OF THE PROJECT"), ["Trip", "Day 1", "Day 2"])
     }
 
+    func testATextOnOneLine() {
+        for text in [String(repeating: "word ", count: 40_000), String(repeating: "🐝", count: 70_000)] {
+            let chapters = BookText.chapters(of: text, headings: [], title: "x")
+            XCTAssertGreaterThan(chapters.count, 1)
+            XCTAssertLessThanOrEqual(chapters.map(\.range.length).max() ?? 0, BookText.longest * 3 / 2)
+            XCTAssertEqual(chapters.map { (text as NSString).substring(with: $0.range) }.joined(), text)
+        }
+        let bees = String(repeating: "The bees flew over the wall and back again. ", count: 200)
+        let found = BookQuestion.excerpts(for: "Who forged the silver key?", in: bees + "The blacksmith Orlin forged a silver key. " + bees, limit: 6_000)
+        XCTAssertTrue(found.contains("Orlin"))
+        XCTAssertLessThan(found.count, 6_200)
+    }
+
     func testProgress() {
         var book = ReadingBook(title: "Garden", length: 1000, words: 23_000)
         XCTAssertEqual(book.minutesLeft, 100)
