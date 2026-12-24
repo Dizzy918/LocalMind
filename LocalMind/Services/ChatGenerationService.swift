@@ -563,6 +563,7 @@ final class ChatGenerationService {
     /// - Parameter attachments: files' text, and `images`, that go with it.
     /// - Parameter existingID: a chat to ask in, instead of a new one.
     /// - Parameter projectID: where a new one is made.
+    /// - Parameter toolID: the custom tool a new one is made with.
     func generateForAutomation(
         prompt: String,
         attachments: [ComposerAttachment] = [],
@@ -571,6 +572,7 @@ final class ChatGenerationService {
         keepInHistory: Bool = true,
         continuing existingID: UUID? = nil,
         projectID: UUID? = nil,
+        toolID: String? = nil,
         timeout: TimeInterval = 180
     ) async throws -> String {
         // A Shortcut that launches LocalMind cold runs before backend
@@ -604,6 +606,7 @@ final class ChatGenerationService {
         var conversation = Conversation(
             title: Conversation.provisionalTitle(from: prompt) ?? "New Conversation",
             messages: [question],
+            customToolID: toolID,
             projectID: projectID
         )
         let requestedAgent = agentName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

@@ -70,6 +70,12 @@ struct AskLocalMindIntent: AppIntent {
     var project: ProjectEntity?
 
     @Parameter(
+        title: "Tool",
+        description: "Answer as this custom tool, such as a translator, does. A chat picked above keeps its own."
+    )
+    var tool: ToolEntity?
+
+    @Parameter(
         title: "Files",
         description: "Documents, pictures or recordings to ask about, such as the files a Quick Action was run on."
     )
@@ -80,6 +86,7 @@ struct AskLocalMindIntent: AppIntent {
             \.$files
             \.$conversation
             \.$project
+            \.$tool
             \.$agentName
             \.$keepInHistory
             \.$plainText
@@ -108,7 +115,8 @@ struct AskLocalMindIntent: AppIntent {
             agentName: agentName,
             keepInHistory: keepInHistory,
             continuing: conversation?.id,
-            projectID: try project?.current().id
+            projectID: try project?.current().id,
+            toolID: try tool?.current().id
         )
         // What Siri shows or reads out is always plain: it would say the
         // asterisks.
@@ -392,6 +400,88 @@ nonisolated struct ProjectEntityQuery: EntityStringQuery {
     }
 }
 
+// MARK: - Custom tools
+
+/// A custom tool, as Shortcuts lists and searches them.
+nonisolated struct ToolEntity: AppEntity, Sendable {
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Custom Tool"
+    static let defaultQuery = ToolEntityQuery()
+
+    /// Its name, which is what a tool goes by.
+    let id: String
+
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(id)") }
+
+    /// The tool as it is now; it may be gone, or have another name.
+    @MainActor
+    func current() throws -> CustomTool {
+        guard let tool = AppServices.dataStore?.customTools.first(where: { $0.id == id }) else {
+            throw AutomationIntentError.noSuchTool(id)
+        }
+        return tool
+    }
+}
+
+nonisolated struct ToolEntityQuery: EntityStringQuery {
+    func entities(for identifiers: [String]) async throws -> [ToolEntity] {
+        await Self.tools().filter { identifiers.contains($0.id) }
+    }
+
+    func entities(matching string: String) async throws -> [ToolEntity] {
+        await Self.tools().filter { $0.id.localizedStandardContains(string) }
+    }
+
+    func suggestedEntities() async throws -> [ToolEntity] { await Self.tools() }
+
+    private static func tools() async -> [ToolEntity] {
+        await AppServices.waitUntilReady(needsBackend: false, timeout: .seconds(5))
+        return await MainActor.run {
+            guard AppServices.isReadyForAutomation else { return [] }
+            return (AppServices.dataStore?.customTools ?? []).map { ToolEntity(id: $0.id) }
+        }
+    }
+}
+
+// MARK: - Focus
+
+struct StartFocusIntent: AppIntent {
+    static var title: LocalizedStringResource = "Start Focus Session in LocalMind"
+    static var description = IntentDescription(
+        "Start the Focus Timer. The menu bar shows the minutes left, and a notification says when it's over.",
+        categoryName: "Focus"
+    )
+
+    /// Not brought to the front: the point is to get on with something else.
+    static var openAppWhenRun: Bool = false
+
+    @Parameter(title: "Minutes", default: 25, inclusiveRange: (1, 180))
+    var minutes: Int
+
+    @Parameter(title: "Goal", description: "What you'll work on. It's kept with the session.")
+    var goal: String?
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Focus for \(\.$minutes) minutes") {
+            \.$goal
+        }
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        await AppServices.waitUntilReady(needsBackend: false)
+        guard AppServices.isReadyForAutomation, let dataStore = AppServices.dataStore else {
+            throw AutomationIntentError.notReady
+        }
+        let focus = FocusTimerModel.shared
+        // One already going is kept as far as it got, as Stop keeps it.
+        focus.finish(completed: false)
+        focus.start(
+            minutes: minutes, goal: (goal ?? "").trimmingCharacters(in: .whitespacesAndNewlines), dataStore: dataStore
+        )
+        return .result(dialog: "\(minutes) minutes, starting now.")
+    }
+}
+
 // MARK: - Open a chat
 
 /// A chat, as Shortcuts lists and searches them: the signed-in profile's.
@@ -508,6 +598,7 @@ enum AutomationIntentError: Error, CustomLocalizedStringResourceConvertible {
     case tooManyPictures
     case noSuchChat
     case noSuchProject
+    case noSuchTool(String)
 
     var localizedStringResource: LocalizedStringResource {
         switch self {
@@ -527,6 +618,8 @@ enum AutomationIntentError: Error, CustomLocalizedStringResourceConvertible {
             return "That chat isn't in LocalMind any more, or belongs to another profile."
         case .noSuchProject:
             return "That project isn't in LocalMind any more, or belongs to another profile."
+        case .noSuchTool(let name):
+            return "There's no custom tool named “\(name)” in LocalMind any more."
         }
     }
 }
@@ -592,6 +685,15 @@ struct LocalMindShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Open Chat",
             systemImageName: "bubble.left.and.bubble.right"
+        )
+        AppShortcut(
+            intent: StartFocusIntent(),
+            phrases: [
+                "Start a focus session in \(.applicationName)",
+                "Focus with \(.applicationName)"
+            ],
+            shortTitle: "Start Focus Session",
+            systemImageName: "timer"
         )
     }
 }

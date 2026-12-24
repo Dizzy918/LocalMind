@@ -383,13 +383,14 @@ All settings are available in the app's Settings panel (`Cmd + ,`):
 
 ### Automation & integration
 
-- **Shortcuts** — six actions; Ask and Search, unlike the URL scheme, hand the result *back* to your shortcut:
-  - **Ask LocalMind** — prompt (plus an optional project, chat, agent or files) in, the answer out, so it can feed the next step. Runs through the normal pipeline, so it gets the agent's persona, your knowledge base, memory, and tools. "Save to History" is on by default; turn it off for shortcuts that run on a loop.
+- **Shortcuts** — seven actions; Ask and Search, unlike the URL scheme, hand the result *back* to your shortcut:
+  - **Ask LocalMind** — prompt (plus an optional project, custom tool, chat, agent or files) in, the answer out, so it can feed the next step. Runs through the normal pipeline, so it gets the agent's persona, your knowledge base, memory, and tools. "Save to History" is on by default; turn it off for shortcuts that run on a loop.
   - **Search LocalMind Documents** — returns the passages that match, without generating an answer; pick a project to search only its files
   - **Add Files to LocalMind** — adds files to your documents, a collection or a project
   - **Add Web Page to LocalMind** — downloads a page once and adds its text to your documents, optionally into a collection
   - **Open LocalMind Chat** — opens one of your chats, picked by name
   - **New LocalMind Chat** — opens a fresh conversation
+  - **Start Focus Session in LocalMind** — starts the Focus Timer without bringing the app to the front
 - **URL scheme** — `localmind://ask?prompt=Summarize%20this&agent=Coder` (or `localmind://new`) from scripts or other apps; `localmind://open?id=…`, from a chat's **Copy Link**, opens that chat. Fire-and-forget: it starts the ask but returns nothing, so prefer the Shortcuts actions when you need the answer.
 - **Services menu** — select text in any app → right-click → Services → "Ask LocalMind", or "Summarize with LocalMind" for a summary of it, or of files selected in the Finder; "Correct Spelling and Grammar with LocalMind" and "Rewrite More Clearly with LocalMind" change the selected text in place
 - See [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md) for building signed releases and publishing a Homebrew cask

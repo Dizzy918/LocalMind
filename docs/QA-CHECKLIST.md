@@ -56,9 +56,10 @@ whole loop only exists as of recent work, so it gets checked first and hardest.
 
 ## 2. Shortcuts / App Intents (5 min)
 
-- [ ] Open **Shortcuts.app** → search "LocalMind". Six actions appear: Ask
+- [ ] Open **Shortcuts.app** → search "LocalMind". Seven actions appear: Ask
       LocalMind, Search LocalMind Documents, Add Web Page to LocalMind, Add
-      Files to LocalMind, New LocalMind Chat, Open LocalMind Chat.
+      Files to LocalMind, New LocalMind Chat, Open LocalMind Chat, Start
+      Focus Session in LocalMind.
 - [ ] Make a shortcut that gets files from Quick Actions and passes them to
       **Ask LocalMind**'s Files with "Summarize this". Right-click a PDF in the
       Finder → Quick Actions → the shortcut: the summary comes back.

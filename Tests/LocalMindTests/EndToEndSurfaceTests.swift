@@ -135,6 +135,28 @@ final class AppIntentExecutionTests: XCTestCase {
         XCTAssertEqual(stored?.messages.last?.agentName, "Pirate")
     }
 
+    func testTheFocusIntentStartsAndReplacesASession() async throws {
+        let focus = FocusTimerModel.shared
+        let alerts = focus.alerts
+        focus.alerts = .init(schedule: { _, _ in }, cancel: { _ in })
+        defer {
+            focus.finish(completed: false)
+            focus.alerts = alerts
+        }
+        let intent = StartFocusIntent()
+        intent.minutes = 40
+        intent.goal = " Write the report "
+        _ = try await intent.perform()
+        XCTAssertEqual(focus.session?.durationMinutes, 40)
+        XCTAssertEqual(focus.session?.aiGeneratedGoal, "Write the report")
+
+        let next = StartFocusIntent()
+        next.minutes = 10
+        _ = try await next.perform()
+        XCTAssertEqual(focus.session?.durationMinutes, 10)
+        XCTAssertEqual(dataStore.focusSessions.map(\.durationMinutes), [40], "the first is kept as stopped early")
+    }
+
     func testAskIntentRejectsAnEmptyPrompt() async throws {
         let intent = AskLocalMindIntent()
         intent.prompt = "   \n "

@@ -1235,6 +1235,14 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertTrue(sent.contains("You edit prose."))
     }
 
+    func testAutomationCanAskACustomTool() async throws {
+        dataStore.saveCustomTool(CustomTool(name: "Cook", icon: "leaf", systemPrompt: "Suggest three dishes."))
+        mock.chunks = ["Soup."]
+        _ = try await generationService.generateForAutomation(prompt: "Leeks", toolID: "Cook")
+        XCTAssertEqual(dataStore.conversationsForSelection(.customTool("Cook")).count, 1)
+        XCTAssertTrue(try XCTUnwrap(mock.streamCalls.first?.systemPrompt).contains("Suggest three dishes."))
+    }
+
     func testAskingInAChatThatsGoneFails() async {
         mock.chunks = ["unused"]
         do {
