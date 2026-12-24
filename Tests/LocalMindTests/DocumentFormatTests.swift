@@ -113,6 +113,19 @@ final class DocumentFormatTests: XCTestCase {
         """), "Title\nAround\nInside\nSee formula and 4")
     }
 
+    func testOpenDocumentSlidesKeepTheirNumbers() {
+        let xml = """
+        <office:body><office:presentation><presentation:footer-decl presentation:name="f">Footer</presentation:footer-decl>\
+        <draw:page draw:name="page1"><text:p>Welcome</text:p><presentation:notes><draw:page-thumbnail/><text:p>Say hello</text:p></presentation:notes></draw:page>\
+        <draw:page draw:name="page2"/><draw:page draw:name="page3"><text:p>Costs</text:p></draw:page></office:presentation></office:body>
+        """
+        XCTAssertEqual(
+            DocumentPages.labelled(DocumentImporter.openDocumentSlides(xml) ?? "", name: "Talk.odp"),
+            "[Slide 1]\nWelcome\nSay hello\n\n[Slide 3]\nCosts"
+        )
+        XCTAssertEqual(DocumentImporter.openDocumentSlides("<office:body><text:p>No slides</text:p></office:body>"), "No slides")
+    }
+
     /// The styles at the top once made this take longer than anyone waits.
     func testAnOpenDocumentFullOfStylesIsReadQuickly() {
         let styles = String(repeating: "<style:style style:name=\"P1\"><style:text-properties/></style:style>", count: 20_000)

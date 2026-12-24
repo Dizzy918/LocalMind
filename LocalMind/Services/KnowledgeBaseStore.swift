@@ -392,7 +392,7 @@ nonisolated enum DocumentImporter {
     ) -> String? {
         let ext = url.pathExtension.lowercased()
         // Some source code has form feeds of its own, between its parts.
-        if keepingPages, !["pdf", "pptx", "pptm"].contains(ext) {
+        if keepingPages, !["pdf", "pptx", "pptm", "odp"].contains(ext) {
             return extractText(from: url, progress: progress)?.replacingOccurrences(of: DocumentPages.mark, with: "\n")
         }
         #if os(macOS)
@@ -455,7 +455,7 @@ nonisolated enum DocumentImporter {
             // text is in content.xml. Only the root one: embedded charts and
             // objects carry their own.
             guard let xml = unzippedContents(of: url, matching: { $0 == "/content.xml" })?.first else { return nil }
-            return openDocumentText(xml)
+            return ext == "odp" && keepingPages ? openDocumentSlides(xml) : openDocumentText(xml)
 
         case "xlsx", "xlsm":
             // The workbook (sheet names and order), shared strings, styles
@@ -1015,6 +1015,16 @@ nonisolated enum DocumentImporter {
             end = match.range.location + match.range.length
         }
         return result + source.substring(from: end)
+    }
+
+    /// A deck's text with `DocumentPages.mark` between its slides, the empty
+    /// ones too, so that they keep their numbers.
+    static func openDocumentSlides(_ xml: String) -> String? {
+        let slides = matches(of: #"(?s)<draw:page\s[^>]*?(?:/>|>.*?</draw:page>)"#, in: xml)
+            .map { openDocumentText(String($0)) ?? "" }
+        // Something else under that name.
+        guard slides.contains(where: { !$0.isEmpty }) else { return openDocumentText(xml) }
+        return slides.joined(separator: "\n\n" + DocumentPages.mark)
     }
 
     /// The text of an OpenDocument content.xml: spans join, spacing elements

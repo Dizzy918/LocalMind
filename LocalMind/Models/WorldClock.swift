@@ -16,7 +16,7 @@ nonisolated enum WorldClock {
         guard text.count <= 400, matches(asksForTime, text) else { return [] }
         let places = places(in: text)
         guard !places.isEmpty || matches(asksForTimeNow, text) else { return [] }
-        return ["It is now \(time(now, in: here)) where the user is"]
+        return ["It is now \(time(now, in: here)) where I am"]
             + places.prefix(4).map { "\(time(now, in: $0.zone)) in \($0.name)" }
     }
 

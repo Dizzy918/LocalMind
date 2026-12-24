@@ -12,7 +12,7 @@ final class WorldClockTests: XCTestCase {
         WorldClock.results(in: text, now: Date(timeIntervalSince1970: 1_798_088_700), here: TimeZone(identifier: "Europe/Sofia")!)
     }
 
-    private let here = "It is now 07:05 on Thursday, 24 December (UTC+2) where the user is"
+    private let here = "It is now 07:05 on Thursday, 24 December (UTC+2) where I am"
 
     func testTheTimeHereAndElsewhere() {
         XCTAssertEqual(result("What time is it?"), [here])

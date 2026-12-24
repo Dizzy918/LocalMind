@@ -17,7 +17,7 @@ nonisolated enum DocumentPages {
     static func word(for name: String) -> String {
         // From the web, a file is named "Talk.pptx — example.com".
         let file = name.components(separatedBy: " — ").first ?? name
-        return ["pptx", "pptm"].contains((file as NSString).pathExtension.lowercased()) ? "slide" : "page"
+        return ["pptx", "pptm", "odp"].contains((file as NSString).pathExtension.lowercased()) ? "slide" : "page"
     }
 
     /// `text` with "[Page 3]" where each starts, for a file attached to a
