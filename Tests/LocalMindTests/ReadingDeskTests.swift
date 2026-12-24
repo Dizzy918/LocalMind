@@ -33,4 +33,18 @@ final class ReadingDeskTests: XCTestCase {
         XCTAssertEqual(desk.book?.title, "Bees")
         XCTAssertTrue(desk.failure?.contains("Blank") == true)
     }
+
+    func testOpeningTheOpenBookLeavesItAlone() async throws {
+        let store = DataStore(baseDirectoryOverride: folder)
+        let desk = try await added([.text(title: "Garden", text: "Roses.", source: nil)], to: store)
+        let book = try XCTUnwrap(desk.book)
+        let jump = desk.jump?.id
+        desk.open(book, in: store)
+        XCTAssertNotNil(jump)
+        XCTAssertEqual(desk.jump?.id, jump)
+        desk.close(in: store)
+        desk.open(book, in: store)
+        XCTAssertEqual(desk.book?.id, book.id)
+        XCTAssertNotEqual(desk.jump?.id, jump)
+    }
 }

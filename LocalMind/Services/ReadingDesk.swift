@@ -121,6 +121,9 @@ final class ReadingDesk {
     // MARK: - Reading
 
     func open(_ wanted: ReadingBook, in dataStore: DataStore) {
+        // Asked for from a new chat while it's open: an answer on its way
+        // and the reading aloud were stopped.
+        guard book?.id != wanted.id else { return }
         close(in: dataStore)
         guard var book = dataStore.readingBooks.first(where: { $0.id == wanted.id }) else { return }
         guard let text = dataStore.readingText(of: book) else {
