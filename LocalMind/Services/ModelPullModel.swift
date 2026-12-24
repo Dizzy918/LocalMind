@@ -24,10 +24,32 @@ final class ModelPullModel {
     /// new was over in a blink, as if the button did nothing.
     private(set) var finishedNote: String?
 
-    private let keepAwake: KeepAwake
+    /// Set while what's still to come is more than the disk has room for. It
+    /// was found out when Ollama gave up, gigabytes later.
+    private(set) var spaceWarning: String?
 
-    init(keepAwake: KeepAwake? = nil) {
+    private let keepAwake: KeepAwake
+    private let freeSpace: @MainActor () -> Int64?
+
+    init(keepAwake: KeepAwake? = nil, freeSpace: @escaping @MainActor () -> Int64? = { ModelPullModel.freeSpaceForModels() }) {
         self.keepAwake = keepAwake ?? .shared
+        self.freeSpace = freeSpace
+    }
+
+    /// The room on the disk Ollama keeps models on; nil when it runs on
+    /// another machine, whose disk can't be asked.
+    static func freeSpaceForModels() -> Int64? {
+        guard ["localhost", "127.0.0.1", "::1"].contains(OllamaAddress.current.host() ?? "") else { return nil }
+        return try? FileManager.default.homeDirectoryForCurrentUser
+            .resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage
+    }
+
+    /// Says when `needed` bytes don't fit in `free`. Only a warning: models
+    /// can be kept on another disk, which this can't see.
+    nonisolated static func warning(needed: Int64, free: Int64?) -> String? {
+        // Zero is what macOS says when it can't tell.
+        guard let free, free > 0, needed > free else { return nil }
+        return "\(OllamaModel.sizeText(needed)) to download, but this Mac has \(OllamaModel.sizeText(free)) free. Make room, or cancel and pick a smaller model."
     }
 
     private var task: Task<Void, Never>?
@@ -57,6 +79,7 @@ final class ModelPullModel {
         finishedNote = nil
         status = ""
         fraction = nil
+        spaceWarning = nil
         let id = UUID()
         pullID = id
         // A download takes long enough for the Mac to fall asleep over it.
@@ -68,9 +91,11 @@ final class ModelPullModel {
                 if pullID == id {
                     isPulling = false
                     pullID = nil
+                    spaceWarning = nil
                 }
             }
             var pace = DownloadPace()
+            var spaceChecked = Date.distantPast
             do {
                 for try await progress in pull(name) {
                     if Task.isCancelled { break }
@@ -81,6 +106,11 @@ final class ModelPullModel {
                             status += " — \(OllamaModel.sizeText(done)) of \(OllamaModel.sizeText(total))"
                             if let left = pace.timeLeft(done: done, total: total, at: Date()) {
                                 status += ", \(left)"
+                            }
+                            // Progress comes several times a second.
+                            if Date().timeIntervalSince(spaceChecked) > 5 {
+                                spaceChecked = Date()
+                                spaceWarning = Self.warning(needed: total - done, free: freeSpace())
                             }
                         }
                     }
@@ -107,6 +137,7 @@ final class ModelPullModel {
         pullID = nil
         isPulling = false
         status = ""
+        spaceWarning = nil
     }
 
     /// Ollama's own progress lines in plain words. They were shown as sent:

@@ -25,6 +25,7 @@ struct OnboardingView: View {
     }
 
     @State private var step: Step = .welcome
+    @AppStorage("enableGlobalShortcut") private var enableGlobalShortcut = false
 
     /// The model download (Ollama path). Shared with Settings and kept
     /// outside this view, so finishing or skipping onboarding mid-download
@@ -243,10 +244,21 @@ struct OnboardingView: View {
                         ProgressView()
                             .controlSize(.small)
                     }
-                    Text(pull.status.isEmpty ? "Starting download…" : pull.status)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    HStack {
+                        Text(pull.status.isEmpty ? "Starting download…" : pull.status)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        Spacer()
+                        Button("Cancel") { pull.cancel() }
+                            .controlSize(.small)
+                    }
+                    if let warning = pull.spaceWarning {
+                        Text(warning)
+                            .font(.system(size: 11))
+                            .foregroundStyle(AppTheme.Colors.accentOrange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             } else {
                 HStack(spacing: AppTheme.Spacing.sm) {
@@ -315,7 +327,12 @@ struct OnboardingView: View {
                            detail: "A hands-free spoken conversation — speak, pause, hear the answer.")
                 featureRow(icon: "keyboard",
                            title: "Ask from anywhere",
-                           detail: "A shortcut opens a bubble over any app (enable in Settings). Right-click selected text → Services to have it corrected.")
+                           detail: "A shortcut opens a bubble over any app. Right-click selected text → Services to have it corrected.")
+                // Off until asked for, as another app may use the same keys.
+                // It said to find the switch in Settings.
+                Toggle("Open the bubble with \(HotkeyManager.shared.currentShortcutDescription())", isOn: $enableGlobalShortcut)
+                    .font(.system(size: 12))
+                    .padding(.leading, 24 + AppTheme.Spacing.md)
             }
 
             Spacer()

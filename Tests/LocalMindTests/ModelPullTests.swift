@@ -73,6 +73,23 @@ final class ModelPullTests: XCTestCase {
         XCTAssertNil(DownloadPace.text(seconds: 1_000_000))
     }
 
+    func testAModelTooBigForTheDiskIsWarnedAbout() async {
+        XCTAssertEqual(ModelPullModel.warning(needed: 23_000_000_000, free: 8_000_000_000),
+                       "23.0 GB to download, but this Mac has 8.0 GB free. Make room, or cancel and pick a smaller model.")
+        XCTAssertNil(ModelPullModel.warning(needed: 4_000_000_000, free: 8_000_000_000))
+        XCTAssertNil(ModelPullModel.warning(needed: 4_000_000_000, free: nil))
+
+        let model = ModelPullModel(freeSpace: { 1_000_000_000 })
+        let (stream, feed) = Progress.makeStream()
+        model.start("big", pull: { _ in stream }, refresh: {}, onFinished: {})
+        feed.yield(OllamaPullProgress(status: "pulling", completed: 0, total: 5_000_000_000))
+        await waitUntil { model.spaceWarning != nil }
+        XCTAssertNotNil(model.spaceWarning)
+        feed.finish()
+        await waitUntil { !model.isPulling }
+        XCTAssertNil(model.spaceWarning, "it goes with the download")
+    }
+
     func testAFailedPullSaysWhy() async {
         let model = ModelPullModel()
         let (stream, feed) = Progress.makeStream()

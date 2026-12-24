@@ -171,6 +171,12 @@ struct ModelManagerView: View {
                     Text("\(pull.modelName): \(pull.status.isEmpty ? "starting download…" : pull.status)")
                         .font(AppTheme.Typography.captionSecondary)
                         .foregroundStyle(.secondary)
+                    if let warning = pull.spaceWarning {
+                        Label(warning, systemImage: "externaldrive.badge.exclamationmark")
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.Colors.accentOrange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
 
