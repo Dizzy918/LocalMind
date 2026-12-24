@@ -394,7 +394,8 @@ struct LocalMindApp: App {
     /// Handles localmind:// URLs — the app's automation surface (Shortcuts,
     /// scripts, other apps). Supported:
     ///   localmind://new                          — start a blank conversation
-    ///   localmind://ask?prompt=…&agent=Coder     — ask (optionally via an agent)
+    ///   localmind://ask?prompt=…&agent=Coder     — ask, optionally via an agent,
+    ///                                              a custom tool or in a project
     ///   localmind://open?id=…                    — show a chat (Copy Link)
     private func handleIncomingURL(_ url: URL) {
         if url.isFileURL {
@@ -444,7 +445,9 @@ struct LocalMindApp: App {
                askInExistingChat(id, prompt: prompt) {
                 return
             }
-            startQuickAsk(prompt: prompt, agentName: value("agent"))
+            startQuickAsk(sharedDataStore.newChat(
+                asking: prompt, agent: value("agent"), tool: value("tool"), project: value("project")
+            ))
 
         default:
             break
@@ -496,19 +499,8 @@ struct LocalMindApp: App {
     }
 
     /// Shared entry point for external asks (URL scheme, Services menu):
-    /// creates a conversation, opens it, and starts generating.
-    private func startQuickAsk(prompt: String, agentName: String?, title: String? = nil, opensWindow: Bool = false) {
-        var conversation = Conversation(
-            title: title ?? Conversation.provisionalTitle(from: prompt) ?? "New Conversation",
-            messages: [ChatMessage(role: .user, content: prompt)]
-        )
-        if let agentName,
-           let agent = sharedDataStore.agents.first(where: {
-               $0.name.caseInsensitiveCompare(agentName) == .orderedSame
-           }) {
-            conversation.agentID = agent.id
-            conversation.emoji = agent.emoji
-        }
+    /// saves the conversation, opens it, and starts generating.
+    private func startQuickAsk(_ conversation: Conversation, opensWindow: Bool = false) {
         sharedDataStore.saveConversation(conversation)
         if opensWindow {
             FrontWindow.show(conversation.id)
@@ -591,13 +583,13 @@ struct LocalMindApp: App {
                     servicesProvider.onAsk = { text in
                         guard sharedProfileStore.isSignedIn else { return }
                         NSApp.activate(ignoringOtherApps: true)
-                        startQuickAsk(prompt: text, agentName: nil, opensWindow: true)
+                        startQuickAsk(sharedDataStore.newChat(asking: text), opensWindow: true)
                     }
                     servicesProvider.onSummarize = { text in
                         guard sharedProfileStore.isSignedIn else { return }
                         NSApp.activate(ignoringOtherApps: true)
                         let request = ServicesProvider.summaryRequest(for: text)
-                        startQuickAsk(prompt: request.prompt, agentName: nil, title: request.title, opensWindow: true)
+                        startQuickAsk(sharedDataStore.newChat(asking: request.prompt, title: request.title), opensWindow: true)
                     }
                     servicesProvider.onSummarizeFiles = { files in
                         guard sharedProfileStore.isSignedIn else { return }

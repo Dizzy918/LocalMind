@@ -1243,6 +1243,26 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(mock.streamCalls.first?.systemPrompt).contains("Suggest three dishes."))
     }
 
+    func testALinkAsksByTheNamesOfAgentsToolsAndProjects() {
+        let agent = Agent(name: "Coder", emoji: "🤖", systemPrompt: "Code.")
+        dataStore.saveAgent(agent)
+        dataStore.saveCustomTool(CustomTool(name: "Cook", icon: "leaf", systemPrompt: "Suggest three dishes."))
+        let project = Project(name: "Book")
+        dataStore.saveProject(project)
+
+        let cooked = dataStore.newChat(asking: "Leeks", tool: "cook")
+        XCTAssertEqual(cooked.customToolID, "Cook")
+        XCTAssertEqual(cooked.messages.map(\.content), ["Leeks"])
+        let written = dataStore.newChat(asking: "Chapter two", agent: "CODER", project: " book ")
+        XCTAssertEqual(written.projectID, project.id)
+        XCTAssertEqual(written.agentID, agent.id)
+        XCTAssertEqual(written.emoji, "🤖")
+        let plain = dataStore.newChat(asking: "Hi", agent: "Nobody", tool: "Nothing", project: "")
+        XCTAssertNil(plain.agentID)
+        XCTAssertNil(plain.customToolID)
+        XCTAssertNil(plain.projectID)
+    }
+
     func testAskingInAChatThatsGoneFails() async {
         mock.chunks = ["unused"]
         do {

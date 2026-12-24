@@ -1407,6 +1407,31 @@ final class DataStore {
         saveConversation(moved)
     }
 
+    /// A chat, not saved yet, that asks `prompt` for a link or another app.
+    /// They know agents, tools and projects by name, in any case; a name
+    /// nothing has is left out, and the question is asked all the same.
+    func newChat(
+        asking prompt: String, title: String? = nil,
+        agent: String? = nil, tool: String? = nil, project: String? = nil
+    ) -> Conversation {
+        func named<Item>(_ name: String?, in items: [Item], by itsName: (Item) -> String) -> Item? {
+            guard let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return nil }
+            return items.first { itsName($0) == name }
+                ?? items.first { itsName($0).caseInsensitiveCompare(name) == .orderedSame }
+        }
+        var chat = Conversation(
+            title: title ?? Conversation.provisionalTitle(from: prompt) ?? "New Conversation",
+            messages: [ChatMessage(role: .user, content: prompt)],
+            customToolID: named(tool, in: customTools, by: { $0.name })?.id,
+            projectID: named(project, in: projectsForActiveProfile, by: { $0.name })?.id
+        )
+        if let agent = named(agent, in: agents, by: { $0.name }) {
+            chat.agentID = agent.id
+            chat.emoji = agent.emoji
+        }
+        return chat
+    }
+
     /// Has a project or an agent answer from `collection`, which holds the
     /// files just added for it.
     func keep(_ collection: String, forOwner id: UUID) {

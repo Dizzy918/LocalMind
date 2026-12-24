@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- `localmind://ask` links take `tool=` and `project=`, so a script or a launcher can ask your translator or ask in a project.
 - Shortcuts: Ask LocalMind can answer as a custom tool, and a new action starts a focus session.
 - The floating bubble can start a chat with a custom tool, so a translator is one shortcut away in any app. ⌘N there starts the next chat of the same kind.
 - Chats can be moved to a custom tool, by dragging or with Move to, and follow its instructions from then on.
