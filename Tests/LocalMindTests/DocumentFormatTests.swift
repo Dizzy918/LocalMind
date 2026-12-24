@@ -615,4 +615,13 @@ final class OversizedTextFileTests: XCTestCase {
         XCTAssertTrue(read.hasSuffix("\n\nThursday, 14 January 2027 (all day): Dentist"), read)
         XCTAssertEqual(DocumentImporter.extractText(from: person), "Ana\nPhone (home): 123")
     }
+
+    /// The other encodings are in `TextEncodingGuessTests`.
+    func testOldJapaneseAndRussianTextsAreReadInTheirEncoding() throws {
+        let text = "すべての人間は、生まれながらにして自由であり、かつ、尊厳と権利とについて平等である。"
+        XCTAssertEqual(DocumentImporter.decodeText(try XCTUnwrap(text.data(using: .japaneseEUC))), text)
+        let russian = "Все люди рождаются свободными и равными в своем достоинстве и правах."
+        let dos = try XCTUnwrap(DocumentImporter.encoding(named: "cp866"))
+        XCTAssertEqual(DocumentImporter.decodeText(try XCTUnwrap(russian.data(using: dos))), russian)
+    }
 }

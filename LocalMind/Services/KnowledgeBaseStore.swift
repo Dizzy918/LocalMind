@@ -384,6 +384,11 @@ nonisolated enum DocumentImporter {
         }
         // NUL bytes mean binary data with a text extension: not text.
         guard !data.contains(0) else { return nil }
+        // A bank statement from Bulgaria or old subtitles in Polish.
+        if let name = TextEncodingGuess.name(for: data, encoding: encoding(named:)), let encoding = encoding(named: name),
+           let text = String(data: data, encoding: encoding) {
+            return text
+        }
         // Otherwise assume the usual 8-bit Western encoding; its superset,
         // Latin-1, gives every byte a character, so this always reads.
         return String(data: data, encoding: .windowsCP1252) ?? String(data: data, encoding: .isoLatin1)
