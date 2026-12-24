@@ -345,9 +345,9 @@ class Handler(BaseHTTPRequestHandler):
             if "slowly" in text:
                 time.sleep(6)
             reply = "Here is the corrected text:\n\n" + text.replace("teh", "the").replace("<text>\n", "").replace("\n</text>", "")
-        if "I has two apple" in str(last.get("content")):
+        if str(last.get("content")).startswith("<text>") and "I has two apple" in str(last.get("content")):
             reply = "Every garden needs bees. I have two apples and a pear."
-        if "We was very happy too hear" in str(last.get("content")):
+        if str(last.get("content")).startswith("<text>") and "We was very happy too hear" in str(last.get("content")):
             reply = (
                 "Dear Mrs Novak,\n\nThank you for your letter from last week. We were very happy to hear that the new windows arrived in good condition, "
                 "and that your neighbours have asked about them.\n\nUnfortunately our colleague who usually handles orders is on holiday until Monday. "

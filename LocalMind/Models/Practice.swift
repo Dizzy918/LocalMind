@@ -25,7 +25,7 @@ nonisolated struct Practice: Equatable, Sendable {
             case .interview: "briefcase"
             case .language: "character.bubble"
             case .talk: "person.2.wave.2"
-            case .negotiation: "scale.3d"
+            case .negotiation: "scalemass"
             case .exam: "graduationcap"
             case .own: "theatermasks"
             }

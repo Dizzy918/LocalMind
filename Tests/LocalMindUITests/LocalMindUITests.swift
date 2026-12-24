@@ -946,7 +946,11 @@ final class LocalMindUITests: XCTestCase {
         text.click()
         app.typeKey("z", modifierFlags: .command)
         XCTAssertEqual(text.value as? String, "Every garden needs bees. I has two apple and a pear.")
-        window.buttons["Dismiss"].firstMatch.click()
+        XCTAssertTrue(window.staticTexts["2 suggestions"].waitForExistence(timeout: 5), "what's taken back can be chosen again")
+        window.links["Why?"].firstMatch.click()
+        XCTAssertTrue(window.staticTexts["After I, it is have."].waitForExistence(timeout: 20))
+        window.buttons["Apply All"].firstMatch.click()
+        XCTAssertEqual(text.value as? String, "Every garden needs bees. I have two apples and a pear.")
         XCTAssertTrue(window.staticTexts["All done"].waitForExistence(timeout: 5))
     }
 

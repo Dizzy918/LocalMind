@@ -9,7 +9,13 @@ final class ProofreadDesk {
         didSet {
             guard text != oldValue else { return }
             failure = nil
-            if !isApplying { edits = Proofreading.moved(edits, from: oldValue, to: text) }
+            if let before = isApplying ? nil : history.lastIndex(where: { $0.text == text }) {
+                // Taken back with ⌘Z: they can be chosen again.
+                edits = history[before].edits
+                history.removeSubrange(before...)
+            } else if !isApplying {
+                edits = Proofreading.moved(edits, from: oldValue, to: text)
+            }
             if text.isEmpty { checked = nil }
             if !edits.contains(where: { $0.id == selected }) { selected = nil }
         }
@@ -32,6 +38,8 @@ final class ProofreadDesk {
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var readingTask: Task<Void, Never>?
     @ObservationIgnored private var isApplying = false
+    /// The text and its changes before each one that was applied.
+    @ObservationIgnored private var history: [(text: String, edits: [Proofreading.Edit])] = []
     private static let modeKey = "proofreadMode"
 
     private init() {
@@ -43,6 +51,7 @@ final class ProofreadDesk {
     func begin(with text: String) {
         stop()
         edits = []
+        history = []
         checked = nil
         self.text = text
     }
@@ -54,6 +63,7 @@ final class ProofreadDesk {
         stop()
         failure = nil
         edits = []
+        history = []
         reasons = [:]
         selected = nil
         checked = nil
@@ -113,6 +123,7 @@ final class ProofreadDesk {
     func apply(_ edit: Proofreading.Edit) {
         guard !isChecking, let edit = edits.first(where: { $0.id == edit.id }) else { return }
         let next = edits.first { $0.range.location > edit.range.location }?.id
+        history.append((text, edits))
         isApplying = true
         edits = Proofreading.remaining(edits, after: edit)
         text = Proofreading.applying(edit, to: text)
@@ -124,6 +135,7 @@ final class ProofreadDesk {
         guard !isChecking else { return }
         var text = text
         for edit in edits.reversed() { text = Proofreading.applying(edit, to: text) }
+        history.append((self.text, edits))
         isApplying = true
         edits = []
         self.text = text
