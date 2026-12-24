@@ -1925,11 +1925,18 @@ struct ChatView: View {
     }
 
     private func askFollowUp(_ question: String) {
-        // What was being written stays in the box, for after.
-        let typed = inputText, files = pendingAttachments, pictures = attachedImages
-        (inputText, pendingAttachments, attachedImages) = (question, [], [])
-        sendMessage()
-        (inputText, pendingAttachments, attachedImages) = (typed, files, pictures)
+        guard !isStreaming, aiManager.currentService != nil else { return }
+        voiceManager.stopSpeaking()
+        // Past the message box: what's being written there stays, for after.
+        // Sent through it, the question waited for a file still being read,
+        // and the files kept for the next message were gone after a switch
+        // of chats.
+        change {
+            $0.messages.append(ChatMessage(role: .user, content: question))
+            $0.isArchived = false
+        }
+        generationService.start(conversationID: conversation.id)
+        generationService.nameWhenAnswered(conversation.id)
     }
 
     /// Delete a single message from the conversation.
