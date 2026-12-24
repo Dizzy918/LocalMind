@@ -94,6 +94,22 @@ final class TableQuestionsTests: XCTestCase {
         XCTAssertFalse(result("What did I spend in March?").joined().contains("highest"))
     }
 
+    func testAFollowUpIsAboutWhatWasAskedBefore() {
+        let first = "How much did I spend at Lidl in March?"
+        func result(_ question: String, _ earlier: [String]) -> String {
+            TableQuestions.results(for: question, after: earlier, in: [bank]).first ?? ""
+        }
+        XCTAssertEqual(result("And in February?", [first]), "In bank, 1 row in February mentions “Lidl”: Amount total 20.5")
+        XCTAssertEqual(result("А през февруари?", ["Колко похарчих в Lidl през март?"]), "In bank, 1 row in February mentions “Lidl”: Amount total 20.5")
+        XCTAssertEqual(result("And at Shell?", [first]), "In bank, 1 row in March mentions “Shell”: Amount total 60")
+        XCTAssertEqual(result("And in February?", [first, "And at Shell?"]), "In bank, no rows in February mention “Shell”")
+        XCTAssertEqual(result("And in February?", [first, "Thanks!"]), "In bank, 1 row in February mentions “Lidl”: Amount total 20.5")
+        // A question of its own.
+        XCTAssertEqual(result("What did I spend in February?", [first]), "In bank, 2 rows in February: Amount total 51.5, average 25.75")
+        for other in ["Thanks!", "Why is that?", "Say it in German"] { XCTAssertEqual(result(other, [first]), "", other) }
+        XCTAssertEqual(result("And in March?", ["Write a poem about Lidl"]), "In bank, 4 rows in March: Amount total 97.25, average 24.31")
+    }
+
     func testMonthsInOtherLanguages() {
         for question in [
             "Колко похарчих в Lidl през март?", "Wie viel habe ich im März bei Lidl ausgegeben?", "¿Cuánto gasté en Lidl en marzo de 2026?",

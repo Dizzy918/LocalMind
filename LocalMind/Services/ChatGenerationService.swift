@@ -882,9 +882,11 @@ final class ChatGenerationService {
         let passages = KnowledgeBaseStore.shared.passages(ofDocuments: Set(hits.compactMap(\.documentID)))
         return await Task.detached(priority: .userInitiated) {
             let typed = ComposerAttachment.split(question).text
+            // Newest first, and this one before them all.
+            let earlier = attached.dropFirst().prefix(4).reversed().map { ComposerAttachment.split($0).text }
             let files = attached.filter { TableQuestions.hasTables($0) }
                 .flatMap { ComposerAttachment.split($0).attachments.map(\.text) }
-            return TableQuestions.results(for: typed, in: files + passages.map { KnowledgeBaseStore.stitch($0) })
+            return TableQuestions.results(for: typed, after: earlier, in: files + passages.map { KnowledgeBaseStore.stitch($0) })
         }.value
     }
 

@@ -26,20 +26,54 @@ nonisolated enum TableQuestions {
 
     /// What the rows a question names add up to: "In Budget, 14 rows mention
     /// Lidl: Amount total 312.4, average 22.31". Empty for a question that
-    /// names none, or all of them.
-    static func results(for question: String, in texts: [String], today: Date = Date()) -> [String] {
+    /// names none, or all of them. `earlier` are the questions before it,
+    /// for "And in April?"
+    static func results(for question: String, after earlier: [String] = [], in texts: [String], today: Date = Date()) -> [String] {
         guard question.count <= 1_000 else { return [] }
-        let terms = terms(of: question)
-        let periods = AskedPeriod.periods(in: question, today: today)
-        guard !terms.isEmpty || !periods.isEmpty else { return [] }
+        let asked = asked(question, after: earlier.suffix(4), today: today)
+        guard asked.terms.contains(where: { !$0.isEmpty }) || !asked.periods.isEmpty else { return [] }
         var found: [String] = []
         for text in texts where hasTables(text) {
             for table in tables(in: text) {
-                found += results(for: question, terms: terms, periods: periods, in: table)
+                found += results(for: asked, in: table)
                 if found.count >= 6 { return Array(found.prefix(6)) }
             }
         }
         return found
+    }
+
+    private struct Asked {
+        /// The words that may name rows, and after them those of the
+        /// questions it follows, for when its own name none.
+        var terms: [[Term]]
+        var periods: [AskedPeriod]
+        /// The columns it may name.
+        var words: Set<String>
+        var isForMost: Bool
+        var hasToNameRows = false
+    }
+
+    /// "How much did I spend at Lidl in March?" "And in April?" was given
+    /// April's total for every shop. A few words that don't say what they
+    /// ask for are about what the question before them was.
+    private static func asked(_ question: String, after earlier: ArraySlice<String>, today: Date) -> Asked {
+        var asked = Asked(
+            terms: [terms(of: question)], periods: AskedPeriod.periods(in: question, today: today), words: Set(words(of: question)),
+            isForMost: question.range(of: mostWords, options: [.regularExpression, .caseInsensitive]) != nil
+        )
+        guard let previous = earlier.last, previous.count <= 1_000, !asksForFigures(question),
+              question.split(whereSeparator: \.isWhitespace).count <= 7 else { return asked }
+        let before = self.asked(previous, after: earlier.dropLast(), today: today)
+        guard asksForFigures(previous) || before.terms.count > 1 else { return asked }
+        if asked.periods.isEmpty {
+            // "And at Billa?" names rows of its own, "Thanks!" doesn't.
+            asked.periods = before.periods
+            asked.hasToNameRows = true
+        }
+        asked.terms += before.terms
+        asked.words.formUnion(before.words)
+        asked.isForMost = before.isForMost
+        return asked
     }
 
     /// The documents with a table that has rows a question names. None for a
@@ -117,7 +151,7 @@ nonisolated enum TableQuestions {
         return tables
     }
 
-    private static func results(for question: String, terms: [Term], periods: [AskedPeriod], in table: Table) -> [String] {
+    private static func results(for asked: Asked, in table: Table) -> [String] {
         var header = table.header
         var rows = table.rows
         // A title above the columns' names was taken for them.
@@ -130,8 +164,7 @@ nonisolated enum TableQuestions {
         let columns = header.indices.map { column in rows.map { $0.indices.contains(column) ? $0[column] : "" } }
         var numbers: [Int: [Decimal?]] = [:]
         // The columns it names first: "the average fare", sixth in the table.
-        let asked = Set(words(of: question))
-        let order = header.indices.filter { !asked.isDisjoint(with: words(of: header[$0])) }
+        let order = header.indices.filter { !asked.words.isDisjoint(with: words(of: header[$0])) }
         for column in order + header.indices.filter({ !order.contains($0) }) where !header[column].isEmpty {
             // Whether 1,200 is a thousand was known when the file was read.
             if let counted = table.counted, !counted.contains(header[column]) { continue }
@@ -150,14 +183,15 @@ nonisolated enum TableQuestions {
         let known = Set(header.flatMap { words(of: $0) })
         var groups: [(words: [String], rows: Set<Int>)] = []
         if !texts.isEmpty {
-            let wanted = Set(terms.map(\.stem)).subtracting(known)
+            let wanted = Set(asked.terms.joined().map(\.stem)).subtracting(known)
             var places: [String: Set<Int>] = [:]
             for row in rows.indices {
                 for column in texts {
                     for word in words(of: columns[column][row]) where wanted.contains(word) { places[word, default: []].insert(row) }
                 }
             }
-            for term in terms {
+            let naming = asked.terms.prefix(asked.hasToNameRows ? 1 : asked.terms.count).first { $0.contains { places[$0.stem].map { $0.count < rows.count } ?? false } } ?? []
+            for term in naming {
                 guard let place = places.removeValue(forKey: term.stem) else { continue }
                 // "Whole Foods" is one shop.
                 if let same = groups.firstIndex(where: { $0.rows == place }) {
@@ -170,23 +204,24 @@ nonisolated enum TableQuestions {
         // A word in every row tells them from nothing. One in most does: left
         // out, a question about it got the figures of all the others too.
         groups = groups.filter { $0.rows.count < rows.count }
+        guard !asked.hasToNameRows || !groups.isEmpty else { return [] }
 
-        let days = periods.isEmpty ? nil : columns.lazy.compactMap { ColumnFigures.days(in: $0) }.first
+        let days = asked.periods.isEmpty ? nil : columns.lazy.compactMap { ColumnFigures.days(in: $0) }.first
         var inPeriods: [(name: String, rows: Set<Int>)] = []
         if let days {
-            for period in periods {
+            for period in asked.periods {
                 inPeriods.append((period.name, Set(rows.indices.filter { period.contains(days[$0]) })))
             }
         }
 
-        let asksForMost = question.range(of: mostWords, options: [.regularExpression, .caseInsensitive]) != nil
+        let periods = asked.periods
         func said(_ place: Set<Int>, _ what: String) -> String? {
             let figures = numbers.keys.sorted().compactMap { column -> String? in
                 let values = place.compactMap { numbers[column]?[$0] }
                 guard !values.isEmpty else { return nil }
                 let total = values.reduce(Decimal(0), +)
                 var ends = ""
-                if asksForMost, values.count > 1, let least = values.min(), let most = values.max(), least != most {
+                if asked.isForMost, values.count > 1, let least = values.min(), let most = values.max(), least != most {
                     // Which of them is the biggest expense depends on whether
                     // the table has it as 60 or as -60, so both ends go along.
                     func end(_ value: Decimal) -> String {
