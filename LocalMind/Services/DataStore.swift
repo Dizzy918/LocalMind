@@ -48,6 +48,8 @@ final class DataStore {
     private(set) var notes: [Note] = []
     /// New chats typed in and never sent, the latest last; see `noteUnsent`.
     private(set) var unsentChats: [Conversation] = []
+    /// Chats deleted since launch, and not brought back; see `noteUnsent`.
+    @ObservationIgnored private(set) var deletedChatIDs: Set<UUID> = []
     /// The chats each window has open: on screen, or in a tab.
     var openChatIDs: [UUID: Set<UUID>] = [:]
     /// The chat last deleted from the sidebar, kept so Undo can bring it back.
@@ -355,6 +357,7 @@ final class DataStore {
             conversations[index] = stamped
         } else {
             conversations.insert(stamped, at: 0)
+            deletedChatIDs.remove(stamped.id)
             forgetUnsent([stamped.id])
         }
 
@@ -450,6 +453,7 @@ final class DataStore {
             recentlyDeleted = nil
         }
         conversations.removeAll { ids.contains($0.id) }
+        deletedChatIDs.formUnion(ids)
         for id in ids {
             // Unsent text typed into a deleted chat shouldn't outlive it.
             removeDraft(of: id)
@@ -559,6 +563,7 @@ final class DataStore {
             }
         }
         conversations.insert(contentsOf: new.reversed(), at: 0)
+        deletedChatIDs.subtract(new.map(\.id))
         new.forEach(enqueueWrite)
         return added
     }
@@ -567,6 +572,7 @@ final class DataStore {
         recentlyDeleted = nil
         let deletedIDs = conversations.map(\.id)
         conversations.removeAll()
+        deletedChatIDs.formUnion(deletedIDs)
         setUnsentChats([])
         for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("draft_") {
             defaults.removeObject(forKey: key)

@@ -28,6 +28,9 @@ extension DataStore {
     /// Called whenever a chat's draft is saved: a new chat is remembered
     /// while it has one. A temporary chat never is.
     func noteUnsent(_ chat: Conversation) {
+        // Deleted while it was open: its view saves what was typed once more
+        // as it goes, and the new chat after it offered that as unsent.
+        guard !deletedChatIDs.contains(chat.id) else { return discardUnsent(chat.id) }
         guard !chat.isTemporary, chat.messages.isEmpty, hasDraft(chat.id),
               !conversations.contains(where: { $0.id == chat.id }) else {
             forgetUnsent([chat.id])

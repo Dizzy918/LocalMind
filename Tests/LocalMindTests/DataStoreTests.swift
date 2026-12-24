@@ -263,6 +263,21 @@ final class DataStoreTests: XCTestCase {
         XCTAssertNil(defaults.string(forKey: DataStore.draftKey(for: first.id)))
     }
 
+    /// Its view saves what was typed once more as it goes.
+    func testWhatWasTypedInADeletedChatIsNotOfferedAsUnsent() {
+        let chat = Conversation(title: "Gone", messages: [ChatMessage(role: .user, content: "Hello")])
+        let key = DataStore.draftKey(for: chat.id)
+        dataStore.saveConversation(chat)
+        dataStore.deleteConversation(chat, undoable: true)
+
+        dataStore.defaults.set("half a thought", forKey: key)
+        dataStore.noteUnsent(Conversation(id: chat.id))
+        XCTAssertTrue(dataStore.unsentChatsToOffer.isEmpty)
+        XCTAssertNil(dataStore.defaults.string(forKey: key))
+        XCTAssertEqual(dataStore.undoDelete(), chat.id)
+        XCTAssertEqual(dataStore.conversations.map(\.title), ["Gone"])
+    }
+
     /// Only so many are kept, and the text of the oldest goes with them.
     func testOnlyTheLatestUnsentChatsAreKept() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
