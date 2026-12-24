@@ -44,6 +44,7 @@ final class DataStore {
     private(set) var presentations: [Presentation] = []
     private(set) var podcasts: [Podcast] = []
     private(set) var mindMaps: [MindMap] = []
+    private(set) var plans: [Plan] = []
     private(set) var readingBooks: [ReadingBook] = []
     private(set) var notes: [Note] = []
     /// New chats typed in and never sent, the latest last; see `noteUnsent`.
@@ -170,6 +171,7 @@ final class DataStore {
                 self?.deletePresentations(ownedBy: id)
                 self?.deletePodcasts(ownedBy: id)
                 self?.deleteMindMaps(ownedBy: id)
+                self?.deletePlans(ownedBy: id)
                 self?.deleteReadingBooks(ownedBy: id)
                 self?.deleteNotes(ownedBy: id)
                 self?.deleteUnsentChats(ownedBy: id)
@@ -193,7 +195,7 @@ final class DataStore {
     // MARK: - Directory Management
 
     private func ensureDirectories() {
-        let dirs = ["conversations", "focus_sessions", "custom_tools", "agents", "prompt_snippets", "projects", "pipelines", "study_decks", "presentations", "podcasts", "mind_maps", "notes", "reading"]
+        let dirs = ["conversations", "focus_sessions", "custom_tools", "agents", "prompt_snippets", "projects", "pipelines", "study_decks", "presentations", "podcasts", "mind_maps", "plans", "notes", "reading"]
         for dir in dirs {
             let path = baseDirectory.appendingPathComponent(dir, isDirectory: true)
             try? fileManager.createDirectory(at: path, withIntermediateDirectories: true)
@@ -1107,6 +1109,8 @@ final class DataStore {
         readingBooks = loadItems(from: "reading")
         mindMaps = loadItems(from: "mind_maps")
         mindMaps.sort { $0.createdAt > $1.createdAt }
+        plans = loadItems(from: "plans")
+        plans.sort { $0.createdAt > $1.createdAt }
         notes = loadItems(from: "notes")
         unsentChats = savedUnsentChats()
         forgetOrphanedDrafts()
@@ -1490,6 +1494,39 @@ final class DataStore {
 
     private func mindMapURL(for id: UUID) -> URL {
         baseDirectory.appendingPathComponent("mind_maps").appendingPathComponent("\(id.uuidString).json")
+    }
+
+    // MARK: - Plans
+
+    /// What's done comes last.
+    var plansForActiveProfile: [Plan] {
+        let profile = activeProfileID()
+        let own = plans.filter { $0.profileID == profile }
+        return own.filter { $0.next != nil } + own.filter { $0.next == nil }
+    }
+
+    func savePlan(_ plan: Plan) {
+        var plan = plan
+        if let index = plans.firstIndex(where: { $0.id == plan.id }) {
+            plans[index] = plan
+        } else {
+            plan.profileID = activeProfileID()
+            plans.insert(plan, at: 0)
+        }
+        if let data = try? JSONEncoder().encode(plan) { writeOrLog(data, to: planURL(for: plan.id)) }
+    }
+
+    func deletePlan(_ plan: Plan) {
+        plans.removeAll { $0.id == plan.id }
+        try? fileManager.removeItem(at: planURL(for: plan.id))
+    }
+
+    func deletePlans(ownedBy profileID: UUID) {
+        for plan in plans where plan.profileID == profileID { deletePlan(plan) }
+    }
+
+    private func planURL(for id: UUID) -> URL {
+        baseDirectory.appendingPathComponent("plans").appendingPathComponent("\(id.uuidString).json")
     }
 
     // MARK: - Reader

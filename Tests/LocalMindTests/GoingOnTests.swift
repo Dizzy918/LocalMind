@@ -50,6 +50,21 @@ final class GoingOnTests: XCTestCase {
         XCTAssertEqual(GoingOn.found(in: store).map(\.title), ["Seeds to buy"])
     }
 
+    func testTheNextStepOfAPlanIsOffered() {
+        let store = DataStore(baseDirectoryOverride: folder)
+        var plan = Plan(goal: "Move", steps: [.init(title: "Call Ana", days: 1), .init(title: "Pack", days: 20)])
+        plan.schedule()
+        store.savePlan(plan)
+        XCTAssertEqual(GoingOn.found(in: store).map(\.title), ["Call Ana"])
+        plan.setDone(true, step: plan.steps[0].id)
+        store.savePlan(plan)
+        XCTAssertTrue(GoingOn.found(in: store).isEmpty, "the next is weeks away")
+        let reloaded = DataStore(baseDirectoryOverride: folder, defaults: store.defaults)
+        XCTAssertEqual(reloaded.plans.first?.doneCount, 1)
+        reloaded.deletePlan(plan)
+        XCTAssertTrue(DataStore(baseDirectoryOverride: folder, defaults: store.defaults).plans.isEmpty)
+    }
+
     func testParagraphsToSpeak() {
         let text = "One two.\nThree.\n" as NSString
         XCTAssertEqual(BookSpeaker.paragraph(at: 4, in: text), NSRange(location: 4, length: 5))

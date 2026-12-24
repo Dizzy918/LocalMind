@@ -308,6 +308,10 @@ class Handler(BaseHTTPRequestHandler):
             reply = "Subject: Our meeting on Friday\n\nDear Ana,\n\nI'm sorry, but I can't come on Friday. Could we meet next week instead?\n\nBest regards"
         if "Make the text about half as long" in str(last.get("content")) and "Our meeting on Friday" in str(last.get("content")):
             reply = "Subject: Our meeting on Friday\n\nAna, I can't make Friday. Next week?"
+        if "Make a plan for this goal" in str(last.get("content")):
+            reply = "Compare three movers | 2\nTell the landlord | 1\nPack the kitchen | 3\nMove | 1"
+        if "Break this one step down" in str(last.get("content")):
+            reply = "Find their numbers\nCall each one\nWrite the prices down"
         if "I'm picking it up again" in str(last.get("content")):
             reply = "Tomas climbed the hill and met Wren, who mends a net for falling stars."
         if "What do they come to?" in str(last.get("content")):

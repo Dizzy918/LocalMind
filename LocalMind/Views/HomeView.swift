@@ -52,7 +52,7 @@ struct RecentChatCards: View {
                 }
                 if !goingOn.isEmpty {
                     HStack(spacing: AppTheme.Spacing.sm) {
-                        ForEach(goingOn) { GoingOnButton(item: $0, dataStore: dataStore) }
+                        ForEach(goingOn.prefix(3)) { GoingOnButton(item: $0, dataStore: dataStore) }
                     }
                 }
             }
@@ -65,7 +65,7 @@ struct RecentChatCards: View {
 /// A book half read, cards to go over today, a note from yesterday: outside
 /// the chats, what was begun was out of sight.
 struct GoingOn: Identifiable {
-    enum Kind { case book(ReadingBook), cards, note(UUID) }
+    enum Kind { case plan(UUID), book(ReadingBook), cards, note(UUID) }
 
     let kind: Kind
     let symbol: String
@@ -77,6 +77,11 @@ struct GoingOn: Identifiable {
     static func found(in dataStore: DataStore, now: Date = Date()) -> [GoingOn] {
         func isRecent(_ date: Date, days: Double) -> Bool { now.timeIntervalSince(date) < days * 86_400 }
         var found: [GoingOn] = []
+        // The step that comes first, once it's to be done in the next days.
+        let steps = dataStore.plansForActiveProfile.compactMap { plan in plan.next.flatMap { step in step.due.map { (plan, step, $0) } } }
+        if let (plan, step, due) = steps.min(by: { $0.2 < $1.2 }), Plan.days(from: now, to: due) <= 3 {
+            found.append(GoingOn(kind: .plan(plan.id), symbol: "flag.checkered", title: step.title, detail: step.isLate(now: now) ? "late" : PlansView.day(due, now: now).lowercased()))
+        }
         if let book = dataStore.readingBooksForActiveProfile.first(where: { $0.reached > 0 && $0.progress < 0.995 && isRecent($0.openedAt, days: 30) }) {
             found.append(GoingOn(kind: .book(book), symbol: "book", title: book.title, detail: "\(Int(book.progress * 100))% read"))
         }
@@ -122,6 +127,9 @@ private struct GoingOnButton: View {
         case .book(let book):
             ReadingDesk.shared.open(book, in: dataStore)
             openWindow(id: ReaderView.windowID)
+        case .plan(let id):
+            PlanMaker.shared.wanted = id
+            openWindow(id: PlansView.windowID)
         case .cards: FrontWindow.send(.showStudy)
         case .note(let id):
             NotesDesk.shared.wanted = id

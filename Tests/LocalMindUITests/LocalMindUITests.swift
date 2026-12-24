@@ -899,6 +899,31 @@ final class LocalMindUITests: XCTestCase {
         wait(for: [expectation(for: isSorted, evaluatedWith: nil)], timeout: 10)
     }
 
+    /// A goal becomes steps to tick off, and one of them smaller ones.
+    @MainActor
+    func testAPlanIsMadeAndTickedOff() throws {
+        let app = launchApp(settings: ["-preferredBackend", "OpenAI Compatible", "-openAIServerURL", "http://localhost:1234"])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        app.typeKey("s", modifierFlags: [.command, .option])
+        let window = app.windows["Plans"].firstMatch
+        let goal = window.textFields["Goal"].firstMatch
+        XCTAssertTrue(goal.waitForExistence(timeout: 10))
+        goal.click()
+        goal.typeText("Move to a new flat")
+        window.buttons["Make a Plan"].firstMatch.click()
+        let first = window.buttons["Not done: Compare three movers"].firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 20))
+        first.click()
+        XCTAssertTrue(window.staticTexts["1 of 4 done"].waitForExistence(timeout: 5))
+        window.menuButtons["More for Tell the landlord"].firstMatch.click()
+        app.menuItems["Break It Down"].firstMatch.click()
+        XCTAssertTrue(window.staticTexts["Call each one"].waitForExistence(timeout: 20))
+        window.buttons["All plans"].firstMatch.click()
+        XCTAssertTrue(window.buttons["Move to a new flat, 1 of 4 done"].waitForExistence(timeout: 5))
+    }
+
     /// An email is written from a few words, then shortened.
     @MainActor
     func testAnEmailIsWritten() throws {

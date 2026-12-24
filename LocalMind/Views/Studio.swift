@@ -5,8 +5,8 @@ import SwiftUI
 struct StudioPanel: View {
     let choose: (Feature) -> Void
 
-    private static let order = ["Notes", "Write", "Reader", "Mind Maps", "Tables", "Podcasts", "Slides", "Reports", "Study", "Practice", "Proofread",
-                                "Translate", "Compare Documents", "Meeting Notes", "Automations"]
+    private static let order = ["Notes", "Write", "Reader", "Mind Maps", "Plans", "Tables", "Podcasts", "Slides", "Reports", "Study", "Practice", "Proofread",
+                                "Translate", "Compare Documents", "Meeting Notes"]
 
     /// `Feature.all` has what each one is and how it starts.
     static var features: [Feature] {

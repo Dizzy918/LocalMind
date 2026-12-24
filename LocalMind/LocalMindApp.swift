@@ -830,6 +830,8 @@ struct LocalMindApp: App {
 
                     MindMapsButton()
 
+                    PlansButton()
+
                     TablesButton()
 
                     NotesButton()
@@ -978,6 +980,15 @@ struct LocalMindApp: App {
                 .tint(AppTheme.Colors.controlTint)
         }
         .defaultSize(width: 920, height: 560)
+        .commandsRemoved()
+
+        Window("Plans", id: PlansView.windowID) {
+            PlansView(dataStore: sharedDataStore, aiManager: sharedAIManager, generationService: sharedGenerationService)
+                .frame(minWidth: 560, minHeight: 440)
+                .preferredColorScheme(appearance.colorScheme)
+                .tint(AppTheme.Colors.controlTint)
+        }
+        .defaultSize(width: 720, height: 620)
         .commandsRemoved()
 
         Window("Write", id: LetterView.windowID) {
