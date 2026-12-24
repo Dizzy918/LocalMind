@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 extension Notification.Name {
@@ -78,6 +79,10 @@ struct CommandPalette: View {
     /// The chats found by their messages, not their name.
     @State private var foundInside: Set<String> = []
     @State private var highlighted = 0
+    /// Where the pointer was as the list last changed or scrolled. A row that
+    /// comes to lie under it isn't being pointed at, and Return would open it
+    /// in place of the best find.
+    @State private var restingPointer = NSEvent.mouseLocation
     @FocusState private var isFocused: Bool
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openSettings) private var openSettings
@@ -113,7 +118,9 @@ struct CommandPalette: View {
                         ForEach(Array(shown.enumerated()), id: \.element.id) { index, item in
                             PaletteRow(item: item, isHighlighted: index == highlighted) { run(item) }
                                 .id(item.id)
-                                .onHover { if $0 { highlighted = index } }
+                                .onHover { isOver in
+                                    if isOver, NSEvent.mouseLocation != restingPointer { highlighted = index }
+                                }
                         }
                     }
                     .padding(AppTheme.Spacing.sm)
@@ -131,6 +138,7 @@ struct CommandPalette: View {
         .overlay { RoundedRectangle(cornerRadius: 14).stroke(AppTheme.Colors.border, lineWidth: 1).allowsHitTesting(false) }
         .shadow(color: .black.opacity(0.35), radius: 30, y: 12)
         .modifier(SearchResultKeys(isOn: isFocused && !shown.isEmpty) { step in
+            restingPointer = NSEvent.mouseLocation
             highlighted = min(max(highlighted + step, 0), shown.count - 1)
         })
         .onChange(of: query) { _, _ in search() }
@@ -150,6 +158,7 @@ struct CommandPalette: View {
 
     private func search() {
         highlighted = 0
+        restingPointer = NSEvent.mouseLocation
         foundInside = []
         let asked = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !asked.isEmpty else {
