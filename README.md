@@ -49,7 +49,7 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **File Attachments** — right-click a file in the Finder → Open With → LocalMind, drop it on the Dock icon, or drop PDFs, Office and OpenDocument files, spreadsheets, emails, subtitles, notebooks and text files directly into the chat, or a link from your browser to attach the page. Type or paste an address in a message and **Read This Page** does the same. They wait as chips above the message box and show folded in the chat; a file longer than the model reads at once can go into the knowledge base with one click
 - **Recordings** — attach a voice memo, a meeting or a video and ask about it; it's written down on your Mac, with times (macOS 26, in the languages macOS recognizes)
 - **Chat with Your Documents** — add PDFs, Word, PowerPoint, Excel, OpenDocument, EPUB, HTML, RTF, emails, subtitles, Jupyter notebooks, source code, images and web pages to a local knowledge base; relevant passages are retrieved, **cited**, and grounded into answers. Click a source to read the passage; for a PDF it names the page and opens it there, with the passage marked. Scanned PDFs and images are read with on-device OCR (Vision). Embeds on-device via Apple's NaturalLanguage by default, or via Ollama's `nomic-embed-text` for higher-quality retrieval — nothing is uploaded. A file changed after it was added is read again. **Show Text** on a document shows what was read in it, to check a scan or a saved page
-- **Exact Figures** — sums, percentages, unit conversions, days between dates, the time elsewhere and the totals of a spreadsheet's columns are worked out by LocalMind and handed to the model, so they're right even with a small one
+- **Exact Figures** — sums, percentages, unit conversions, days between dates, the time elsewhere and the totals of a spreadsheet's columns are worked out by LocalMind and handed to the model, so they're right even with a small one, in some twenty languages
 - **Agents** — create reusable AI personas, each with its own instructions, pinned backend & model, creativity level, and tool/knowledge-base access; assign one per conversation. Ships with starter agents (Researcher, Coder, Writer, Critic)
 - **Projects** — group conversations into workspaces that carry defaults: a project picks the agent, the files its chats answer from, and standing context every chat inside inherits
 - **Agent Pipelines** — chain agents into reusable workflows (Writer drafts → Critic reviews → Writer revises); each step transforms the previous step's output, shows what it was sent and how long it took, and the run saves as a conversation
@@ -248,6 +248,7 @@ LocalMind/
 │   ├── Conversation.swift      # Conversation model with emoji/title/project
 │   ├── Arithmetic.swift        # Sums in a message, worked out for the model
 │   ├── DateSums.swift          # Days until, between and after dates
+│   ├── MonthNames.swift        # The months in other languages
 │   ├── UnitSums.swift          # Miles in km, °F in °C and other units
 │   ├── WorldClock.swift        # The time here and elsewhere, for questions about it
 │   ├── AIParameters.swift      # Temperature, top-p, context settings

@@ -35,7 +35,7 @@ nonisolated enum Arithmetic {
             .filter { $0.offset.isMultiple(of: 2) }.map(\.element).joined(separator: "\n")
         guard prose.contains(where: \.isNumber), prose.count <= 20_000 else { return [] }
         var found: [String] = []
-        for result in shares(in: prose) + sums(in: prose) where !found.contains(result) && found.count < limit {
+        for result in shares(in: prose) + sharesElsewhere(in: prose) + sums(in: prose) where !found.contains(result) && found.count < limit {
             found.append(result)
         }
         return found
@@ -45,9 +45,36 @@ nonisolated enum Arithmetic {
 
     private static let amount = #"(\d[\d,]*(?:\.\d+)?)"#
 
+    /// "15% от 80", "19 Prozent von 1.249,99", "15 % de 2 500".
+    private static let shareElsewhere = try? NSRegularExpression(
+        pattern: #"(?<![\w.,])(\d+(?:[.,]\d+)?)\s?(?:%|процент\p{L}*|prozent|pro ?cent[aeiuo]?|pour ?cent|por ciento|por cento|per cento)\s+"#
+            + #"(?:от|из|від|од|von|vom|der|de|des|du|del|della|dei|di|do|da|van|af|av|od|ze?|din)\s+(?:\p{Sc}\s?)?"#
+            + #"(\d{1,3}(?:[ \x{00A0}\x{202F}]\d{3})+(?:,\d+)?|\d[\d.,]*)(?![\w%])(?!\s?(?:%|\d))"#,
+        options: .caseInsensitive
+    )
+
+    private static func sharesElsewhere(in text: String) -> [String] {
+        (shareElsewhere?.matches(in: text, range: NSRange(text.startIndex..., in: text)) ?? []).compactMap { match in
+            func group(_ index: Int) -> String { Range(match.range(at: index), in: text).map { String(text[$0]) } ?? "" }
+            guard let percent = numberElsewhere(group(1)), let whole = numberElsewhere(group(2)),
+                  let part = exact(percent * whole / 100) else { return nil }
+            return "\(written(percent))% of \(written(whole)) = \(written(part))"
+        }
+    }
+
+    /// "1.249,99", "2 500" and "56,7"; nil for "1.200" and "1,200", which are
+    /// a thousand and more in one country and little over one in the next.
+    static func numberElsewhere(_ text: String) -> Decimal? {
+        var text = text.filter { !$0.isWhitespace }
+        while let last = text.last, last == "." || last == "," { text.removeLast() }
+        guard text.range(of: #"^[1-9]\d{0,2}[.,]\d{3}$"#, options: .regularExpression) == nil else { return nil }
+        if text.range(of: #"^\d{1,3}(\.\d{3})+(,\d+)?$"#, options: .regularExpression) != nil { text.removeAll { $0 == "." } }
+        return signedNumber(text)
+    }
+
     /// "15% of 80", "a 20% tip on 86.40", "30% off 59.99".
     private static let share = try? NSRegularExpression(
-        pattern: #"(?<![\w.,])\#(amount)\s?(?:%|percent|per cent)\s+(?:([a-z]+)\s+)?(of|on|off)\s+(?:the\s+|a\s+)?(?:\p{Sc}\s?)?\#(amount)(?![\w%]|[.,]\d)(?!\s?(?:%|percent))"#,
+        pattern: #"(?<![\w.,])\#(amount)\s?(?:%|percent|per cent)\s+(?:([a-z]+)\s+)?(of|on|off)\s+(?:the\s+|a\s+)?(?:\p{Sc}\s?)?\#(amount)(?![\w%]|[.,]\d)(?!\s?(?:%|percent)|\s\d{3}\b)"#,
         options: .caseInsensitive
     )
 

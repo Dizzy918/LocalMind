@@ -80,6 +80,56 @@ nonisolated enum UnitSums {
         options: .caseInsensitive
     )
 
+    /// What the units are called elsewhere. Not a German Pfund or a French
+    /// livre, which are half a kilo to some and a pound to others.
+    private static let elsewhere: [String: Unit] = {
+        let names: [String: String] = [
+            "mm": "мм|милиметър|милиметра|миллиметр|миллиметра|миллиметров|millimètre|milímetro|millimetro|milimetr",
+            "cm": "см|сантиметър|сантиметра|сантиметри|сантиметр|сантиметров|сантиметрах|сантиметры|zentimeter|centimètre|centímetro|centimetro|centymetry|centymetrów|centimetri",
+            "m": "м|метър|метра|метри|метр|метров|метрах|метры|mètre|metro|metri|metros|metry|metrów",
+            "km": "км|километър|километра|километри|километр|километров|километрах|километры|kilomètre|kilómetro|quilômetro|quilómetro|chilometro|chilometri|kilometry|kilometrów|kilometrach|kilometri",
+            "inch": "инч|инча|инча|инчове|дюйм|дюйма|дюймов|дюймах|дюймы|zoll|pouce|pulgada|polegada|pollice|pollici|cale|cali|calach|tum|tommer",
+            "ft": "фут|фута|футове|футов|футах|футы|fuß|fuss|pied|pies|piede|piedi|pés|stopy|stóp|stopach|voet|fot|fod",
+            "yd": "ярд|ярда|ярдове|ярдов|ярдах|ярды|yarda|jarda|jardów",
+            "mi": "миля|мили|миль|милях|meile|meilen|milles|milla|milha|miglio|miglia|mile|mil|milach|mijl|mijlen",
+            "g": "г|гр|грам|грама|грамове|грамм|грамма|граммов|граммах|граммы|gramm|gramo|grama|grammo|grammi|gramy|gramów|gramach",
+            "kg": "кг|кило|килограм|килограма|килограми|килограмм|килограмма|килограммов|килограммах|kilogramm|kilogramo|quilo|quilograma|chilo|chili|chilogrammo|chilogrammi|kilogramy|kilogramów|kilogramach",
+            "oz": "унция|унции|унций|унциях|unze|unzen|onces|onza|onça|oncia|uncja|uncje|uncji|uncjach",
+            "lb": "паунд|паунда|паундове|фунт|фунта|фунтов|фунтах|фунты|funt|funty|funtów|funtach|libbra|libbre",
+            "ml": "мл|милилитър|милилитра|миллилитр|миллилитра|миллилитров|mililitro|millilitro|millilitri",
+            "l": "л|литър|литра|литри|литр|литров|литрах|литры|litro|litri|litry|litrów|litrach",
+            "gal": "галон|галона|галона|галлон|галлона|галлонов|gallone|gallonen|galón|galones|galão|galões|galony|galonów",
+            "ha": "хектар|хектара|хектари|гектар|гектара|гектаров|hektar|hectárea|ettaro|ettari|hektary|hektarów",
+            "acre": "акър|акъра|акра|акри|акр|акров|acri|akr|akry|akrów",
+            "km/h": "км/ч|км/час",
+            "mph": "мили в час|мили/ч|миль в час",
+            "°c": "°с|градуса целзий|градуса по целзий|целзий|градусов цельсия|градусах цельсия|цельсия|цельсий|цельсию|grad celsius|grad|degrés celsius|grados celsius|graus celsius|gradi celsius|centígrados|stopni celsjusza|celsjusza|stopniach celsjusza",
+            "°f": "градуса фаренхайт|градуса по фаренхайт|фаренхайт|градусов фаренгейта|градусах фаренгейта|фаренгейта|фаренгейт|фаренгейту|grad fahrenheit|degrés fahrenheit|grados fahrenheit|graus fahrenheit|gradi fahrenheit|stopni fahrenheita|fahrenheita|stopniach fahrenheita",
+        ]
+        var result = byWord
+        for (unit, words) in names {
+            for word in words.components(separatedBy: "|") {
+                result[word] = byWord[unit]
+                if result[word + "s"] == nil { result[word + "s"] = byWord[unit] }
+            }
+        }
+        return result
+    }()
+
+    private static let patternElsewhere = "(" + elsewhere.keys.sorted { ($0.count, $0) > ($1.count, $1) }
+        .map(NSRegularExpression.escapedPattern(for:)).joined(separator: "|") + ")"
+
+    /// "72°F в Целзий", "5 km in Meilen", "180 cm en pieds".
+    private static let conversionElsewhere = try? NSRegularExpression(
+        pattern: #"(?<![\w.,/$€£-])(-?\d+(?:[.,\x{00A0} ]\d{3})*(?:[.,]\d+)?)\s?\#(patternElsewhere)\s+(?:са\s+|sind\s+)?(?:в|във|у|in|nach|en|à|em|a|na|w|v|do|till|til|naar|i)\s+\#(patternElsewhere)(?![\w/²])"#,
+        options: .caseInsensitive
+    )
+    /// "колко грама са 5 унции", "wie viele Gramm sind 5 Unzen"
+    private static let countElsewhere = try? NSRegularExpression(
+        pattern: #"(?<!\w)(?:колко|сколько|wie viele?|combien de|cu[aá]nt[oa]s|quant[aieo]s?|hoeveel|ile|hvor mange|hur många)\s\#(patternElsewhere)\s(?:\p{L}+\s){0,3}?(\d+(?:[.,]\d+)?)\s?\#(patternElsewhere)(?![\w/²])"#,
+        options: .caseInsensitive
+    )
+
     static func results(in text: String) -> [String] {
         guard text.count <= 2_000 else { return [] }
         let whole = NSRange(text.startIndex..., in: text)
@@ -92,12 +142,25 @@ nonisolated enum UnitSums {
         let counted = (count?.matches(in: text, range: whole) ?? []).compactMap { match in
             result(group(match, 2) ?? "1", group(match, 3), into: group(match, 1))
         }
-        return converted + counted
+        if !(converted + counted).isEmpty { return converted + counted }
+
+        func number(_ text: String?) -> Decimal? {
+            guard let text else { return nil }
+            return text.hasPrefix("-") ? Arithmetic.numberElsewhere(String(text.dropFirst())).map { -$0 } : Arithmetic.numberElsewhere(text)
+        }
+        return (conversionElsewhere?.matches(in: text, range: whole) ?? []).compactMap { match in
+            result(number(group(match, 1)), group(match, 2), into: group(match, 3), among: elsewhere)
+        } + (countElsewhere?.matches(in: text, range: whole) ?? []).compactMap { match in
+            result(number(group(match, 2)), group(match, 3), into: group(match, 1), among: elsewhere)
+        }
     }
 
     private static func result(_ amount: String?, _ from: String?, into to: String?) -> String? {
-        guard let amount = amount.flatMap({ Arithmetic.signedNumber($0) }),
-              var from = from.flatMap({ byWord[$0.lowercased()] }), var to = to.flatMap({ byWord[$0.lowercased()] }) else { return nil }
+        result(amount.flatMap { Arithmetic.signedNumber($0) }, from, into: to, among: byWord)
+    }
+
+    private static func result(_ amount: Decimal?, _ from: String?, into to: String?, among units: [String: Unit]) -> String? {
+        guard let amount, var from = from.flatMap({ units[$0.lowercased()] }), var to = to.flatMap({ units[$0.lowercased()] }) else { return nil }
         // An ounce of a liquid is another ounce.
         if from.kind == .volume, to.name == "ounces" { to = byWord["fl oz"] ?? to }
         if to.kind == .volume, from.name == "ounces" { from = byWord["fl oz"] ?? from }

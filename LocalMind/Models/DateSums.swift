@@ -21,11 +21,14 @@ nonisolated enum DateSums {
     /// What a message asks about dates, worked out: "From today to Saturday,
     /// 5 June 2027 is 163 days (23 weeks and 2 days)".
     static func results(in text: String, today: Date = Date(), timeZone: TimeZone = .current) -> [String] {
-        guard text.count <= 2_000, text.range(of: question, options: [.regularExpression, .caseInsensitive]) != nil else { return [] }
+        guard text.count <= 2_000 else { return [] }
         var here = Calendar(identifier: .gregorian)
         here.timeZone = timeZone
         let now = here.dateComponents([.year, .month, .day], from: today)
         guard let year = now.year, let month = now.month, let day = now.day, let start = date(year, month, day) else { return [] }
+        guard text.range(of: question, options: [.regularExpression, .caseInsensitive]) != nil else {
+            return resultsElsewhere(in: MonthNames.folded(text), today: start)
+        }
 
         if let moved = moved(in: text, from: start) { return [moved] }
         // A date without a year is the next one, or the last where the
@@ -57,6 +60,87 @@ nonisolated enum DateSums {
                    options: [.regularExpression, .caseInsensitive]) != nil
     }
 
+    // MARK: - In other languages
+
+    private static func any(_ words: String) -> String {
+        "(?:" + words.components(separatedBy: "|").map(MonthNames.folded).joined(separator: "|") + ")"
+    }
+
+    private static let manyDays = Finder(
+        #"(?<!\p{L})"# + any("колко|сколько|скільки|колико|wie viele?|combien de|combien y a-t-il de|cuántos|cuántas|quanti|quante|quantos|quantas|hoeveel|hvor mange|hur många|ile|kolik|koliko|câte|câți|cate|hány|kaç|πόσες|kuinka monta|montako")
+            + #"\s(?:\p{L}+\s)?"#
+            + any("дни|дена|дней|дня|днів|дана|tagen?|jours?|días|giorni|dias|dagen|dage|dager|dagar|dni|dní|dana|zile|nap|gün|ημέρες|μέρες|päivää|седмици|недель|тижнів|wochen|semaines|semanas|settimane|weken|uger|uker|veckor|tygodni|týdnů|săptămâni|hafta")
+            + #"(?!\p{L})"#
+    )
+    private static let untilWord = Finder(#"(?<!\p{L})"# + any("до|bis|jusqu|avant|hasta|falta|faltan|faltam|para|fino|mancano|al|até|tot|til|till|do|zbývá|până|kadar|μέχρι|έως|asti") + #"(?!\p{L})"#)
+    private static let sinceWord = Finder(#"(?<!\p{L})"# + any("от|откакто|с|со|від|з|seit|depuis|desde|dal|dall|sinds|siden|sedan|od|din|από") + #"(?!\p{L})"#)
+    private static let whatDay = Finder(
+        #"(?<!\p{L})(?:"# + any("какъв|кой|какой|який|який|welcher|welchen|was für ein|quel|qué|que|che|welke|hvilken|vilken|jaki|który|jaký|ce|hangi")
+            + #"\s"# + any("ден|день|wochentag|tag|jour|día|dia|giorno|dag|ugedag|ukedag|veckodag|dzień|den|zi|gün")
+            + "|" + any("в кой ден|on welchem tag|an welchem tag|auf welchen tag|op welke dag") + #")(?!\p{L})"#
+    )
+    /// "след 90 дни", "in 90 Tagen", "dans 90 jours"
+    private static let after = Finder(
+        #"(?<!\p{L})"# + any("след|через|in|dans|dentro de|en|tra|fra|daqui a|over|om|za|peste") + #"\s(\d{1,5})\s("#
+            + any("дни|дена|дней|дня|днів|tagen?|jours?|días|dias|giorni|dagen|dage|dager|dagar|dni|dní|zile") + "|"
+            + any("седмици|седмица|недель|недели|тижнів|wochen?|semaines?|semanas?|settimane|weken|uger|uker|veckor|tygodni|týdnů|săptămâni") + #")(?!\p{L})"#
+    )
+    private static let whatDate = Finder(#"(?<!\p{L})"# + any("дата|число|datum|quelle date|fecha|che data|que data|hvilken dato|jaka data|ce dată") + #"(?!\p{L})"#)
+    private static let dayAndMonth = Finder(#"(?<![\d.,])(\d{1,2})(?:\.|º|er|[- ]?(?:ти|ви|ри|ми))?\s(?:de\s|di\s)?(\p{L}{3,})(?:,?\s(?:de\s|del\s)?(\d{4}))?(?!\d)"#)
+    private static let dotted = Finder(#"(?<![\d.,])(\d{1,2})\.(\d{1,2})\.(\d{4})(?!\d)"#)
+    private static let feasts = [
+        (Finder(#"(?<!\p{L})"# + any("коледа|noël|navidad|natale") + #"(?!\p{L})"#), 12, 25),
+        (Finder(#"(?<!\p{L})"# + any("нова година|нового года|новый год|нового року|neujahr|nouvel an|año nuevo|capodanno|ano novo|nowego roku|nového roku") + #"(?!\p{L})"#), 1, 1),
+    ]
+
+    /// "Колко дни има до 5 юни?", "Was für ein Tag ist der 14. März 2027?"
+    /// Both used to get nothing: only English was read. `text` is folded.
+    private static func resultsElsewhere(in text: String, today: Date) -> [String] {
+        if !(whatDay.matches(in: text) + whatDate.matches(in: text)).isEmpty, let match = after.matches(in: text).first, let count = Int(match[1]) {
+            let isWeeks = Finder("^" + any("сед|нед|тиж|wo|sem|set|we|ug|uk|ve|ty|sa")).matches(in: match[2]).isEmpty == false
+            guard let date = calendar.date(byAdding: .day, value: isWeeks ? count * 7 : count, to: today) else { return [] }
+            return ["\(count) \(isWeeks ? "week" : "day")\(count == 1 ? "" : "s") from today is \(written(date))"]
+        }
+        let asksHowLong = !manyDays.matches(in: text).isEmpty
+        guard asksHowLong || !whatDay.matches(in: text).isEmpty else { return [] }
+        let isUntil = !untilWord.matches(in: text).isEmpty, isSince = !sinceWord.matches(in: text).isEmpty
+
+        var found: [(place: Int, date: Date)] = []
+        func add(_ match: Finder.Match, _ year: Int?, _ month: Int, _ day: Int) {
+            if let date = year.map({ self.date($0, month, day) }) ?? nearest(month, day, to: today, looksBack: asksHowLong && isSince && !isUntil) {
+                found.append((match.place, date))
+            }
+        }
+        for match in dayAndMonth.matches(in: text) {
+            guard let day = Int(match[1]), let month = MonthNames.elsewhere[match[2]] else { continue }
+            add(match, Int(match[3]), month, day)
+        }
+        for match in dotted.matches(in: text) {
+            guard let day = Int(match[1]), let month = Int(match[2]) else { continue }
+            add(match, Int(match[3]), month, day)
+        }
+        for (feast, month, day) in feasts {
+            if let match = feast.matches(in: text).first { add(match, nil, month, day) }
+        }
+        let dates = found.sorted { $0.place < $1.place }.map(\.date)
+        guard asksHowLong else { return dates.count == 1 ? ["That day is a \(written(dates[0]))"] : [] }
+        guard isUntil || isSince, let first = dates.min(), let last = dates.max() else { return [] }
+        switch dates.count {
+        case 1 where first < today: return ["From \(written(first)) to today is \(length(from: first, to: today))"]
+        case 1: return ["From today to \(written(first)) is \(length(from: today, to: first))"]
+        case 2: return ["From \(written(first)) to \(written(last)) is \(length(from: first, to: last))"]
+        default: return []
+        }
+    }
+
+    /// The next such day, or the last one. 29 February comes around every
+    /// four years, or eight.
+    private static func nearest(_ month: Int, _ day: Int, to today: Date, looksBack: Bool) -> Date? {
+        let this = calendar.component(.year, from: today)
+        let years = looksBack ? Array((this - 8...this).reversed()) : Array(this...this + 8)
+        return years.lazy.compactMap { date($0, month, day) }.first { looksBack ? $0 <= today : $0 >= today }
+    }
+
     // MARK: - Finding dates
 
     private static let months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
@@ -78,12 +162,7 @@ nonisolated enum DateSums {
                 if let date = date(year, month, day) { found.append((match.place, date)) }
                 return
             }
-            let this = calendar.component(.year, from: today)
-            // 29 February comes around every four years, or eight.
-            let years = looksBack ? Array((this - 8...this).reversed()) : Array(this...this + 8)
-            if let date = years.lazy.compactMap({ self.date($0, month, day) }).first(where: { looksBack ? $0 <= today : $0 >= today }) {
-                found.append((match.place, date))
-            }
+            if let date = nearest(month, day, to: today, looksBack: looksBack) { found.append((match.place, date)) }
         }
         for match in iso.matches(in: text) {
             guard let year = Int(match[1]), let month = Int(match[2]), let day = Int(match[3]) else { continue }

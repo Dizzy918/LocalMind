@@ -13,11 +13,101 @@ nonisolated enum WorldClock {
     /// The time here and in the places a question about the time names:
     /// "It is now 14:05 on Thursday, 24 December in Tokyo (UTC+9)".
     static func results(in text: String, now: Date = Date(), here: TimeZone = .current) -> [String] {
-        guard text.count <= 400, matches(asksForTime, text) else { return [] }
+        guard text.count <= 400 else { return [] }
+        guard matches(asksForTime, text) else { return resultsElsewhere(in: text, now: now, here: here) }
         let places = places(in: text)
         guard !places.isEmpty || matches(asksForTimeNow, text) else { return [] }
         return ["It is now \(time(now, in: here)) where I am"]
             + places.prefix(4).map { "\(time(now, in: $0.zone)) in \($0.name)" }
+    }
+
+    // MARK: - In other languages
+
+    /// How each asks for the time, after which come a place or nothing.
+    private static let asking: [(language: String, pattern: String)] = [
+        ("bg", "колко е часът|колко е часа|колко часа е"), ("ru", "который час|который сейчас час|сколько сейчас времени|какое время"),
+        ("uk", "котра година|котра зараз година"), ("sr", "колико је сати"), ("hr", "koliko je sati"),
+        ("de", "wie spät ist es|wie viel uhr ist es|wieviel uhr ist es"), ("fr", "quelle heure est-il|quelle heure il est|il est quelle heure"),
+        ("es", "qué hora es|que hora es"), ("it", "che ore sono|che ora è|che ora e"), ("pt", "que horas são|que horas sao"),
+        ("nl", "hoe laat is het"), ("pl", "która jest godzina|która godzina"), ("cs", "kolik je hodin"), ("ro", "cât este ceasul|cât e ceasul|cât e ora|ce oră este"),
+        ("tr", "saat kaç"), ("sv", "vad är klockan|hur mycket är klockan"), ("da", "hvad er klokken"), ("nb", "hva er klokken|hva er klokka"),
+        ("el", "τι ώρα είναι"), ("hu", "hány óra van|mennyi az idő"), ("fi", "paljonko kello on|mitä kello on"),
+    ]
+
+    /// "Колко е часът в Токио?"
+    private static func resultsElsewhere(in text: String, now: Date, here: TimeZone) -> [String] {
+        let text = MonthNames.folded(text)
+        for (language, pattern) in asking {
+            let ask = "(?<!\\p{L})(?:" + MonthNames.folded(pattern) + ")(?!\\p{L})"
+            // "Сколько времени" is also how long something takes.
+            let bare = language == "ru" ? "|" + MonthNames.folded("сколько времени") + "(?=\\s*[?!.]*\\s*$|\\s(?:в|сейчас|на)\\s)" : ""
+            guard let asked = text.range(of: ask + bare, options: .regularExpression) else { continue }
+            let rest = text.replacingCharacters(in: asked, with: " ")
+            let words = rest.split { !$0.isLetter }.map(String.init)
+            let places = placesElsewhere(in: words, language: language)
+            // A place it doesn't know is left to the model: the time here
+            // isn't the answer.
+            let isHereAndNow = words.allSatisfy(nowWords.contains)
+            guard !places.isEmpty || isHereAndNow else { return [] }
+            return ["It is now \(time(now, in: here)) where I am"] + places.prefix(4).map { "\(time(now, in: $0.zone)) in \($0.name)" }
+        }
+        return []
+    }
+
+    private static let nowWords = Set([
+        "сега", "сейчас", "зараз", "сада", "sada", "jetzt", "gerade", "maintenant", "ahora", "adesso", "agora", "nu", "teraz", "teď", "acum", "şimdi", "τώρα",
+        "most", "nyt", "моля", "bitte", "por", "favor", "la", "здравей", "привет", "hallo",
+    ].map(MonthNames.folded))
+
+    /// The places named, by their names in that language: "Токио", and
+    /// "Москве" for Москва, whose end changes in a sentence.
+    private static func placesElsewhere(in words: [String], language: String) -> [(name: String, zone: TimeZone)] {
+        let names = placeNames(in: language)
+        let changesEnds = ["ru", "uk", "sr", "hr", "pl", "cs", "el", "hu", "fi", "tr"].contains(language)
+        var found: [(name: String, zone: TimeZone)] = []
+        var index = 0
+        while index < words.count {
+            var taken = 1
+            for length in stride(from: min(3, words.count - index), through: 1, by: -1) {
+                let said = words[index..<index + length].joined(separator: " ")
+                var match = names[said]
+                if match == nil, changesEnds, said.count >= 4 {
+                    match = names.filter { name, _ in
+                        name.count >= 4 && abs(name.count - said.count) <= 2 && name.commonPrefix(with: said).count >= max(4, name.count - 1)
+                    }.min { $0.key < $1.key }?.value
+                }
+                guard let match else { continue }
+                if !found.contains(where: { $0.name == match.name }) { found.append(match) }
+                taken = length
+                break
+            }
+            index += taken
+        }
+        return found
+    }
+
+    /// Cities, and countries that keep a single time, by the system's names
+    /// for them in a language, with their English ones for the model.
+    private static func placeNames(in language: String) -> [String: (name: String, zone: TimeZone)] {
+        let there = Locale(identifier: language), english = Locale(identifier: "en")
+        let now = Date()
+        var style = Date.FormatStyle(locale: there).timeZone(.exemplarLocation)
+        var result: [String: (name: String, zone: TimeZone)] = [:]
+        for (name, zone) in zones where !initials.contains(name) { result[MonthNames.folded(name)] = (name.capitalized, zone) }
+        for identifier in TimeZone.knownTimeZoneIdentifiers {
+            guard let zone = TimeZone(identifier: identifier), let city = identifier.split(separator: "/").last, identifier.contains("/") else { continue }
+            let name = city.replacingOccurrences(of: "_", with: " ")
+            guard !everyday.contains(name.lowercased()) else { continue }
+            style.timeZone = zone
+            let local = MonthNames.folded(now.formatted(style)).split { !$0.isLetter }.joined(separator: " ")
+            if local.count >= 3, result[local] == nil { result[local] = (name, zone) }
+        }
+        for region in Locale.Region.isoRegions {
+            guard let name = english.localizedString(forRegionCode: region.identifier), let zone = zones[name.lowercased()],
+                  let local = there.localizedString(forRegionCode: region.identifier) else { continue }
+            result[MonthNames.folded(local).split { !$0.isLetter }.joined(separator: " ")] = (name, zone)
+        }
+        return result
     }
 
     private static let asksForTime =

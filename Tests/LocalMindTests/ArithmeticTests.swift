@@ -7,6 +7,14 @@ import XCTest
 @testable import LocalMind
 
 final class ArithmeticTests: XCTestCase {
+    func testPercentagesInOtherLanguages() {
+        XCTAssertEqual(Arithmetic.results(in: "Колко е 15% от 80?"), ["15% of 80 = 12"])
+        XCTAssertEqual(Arithmetic.results(in: "Was sind 19 Prozent von 1.249,99?"), ["19% of 1249.99 = 237.4981"])
+        XCTAssertEqual(Arithmetic.results(in: "Combien font 15 % de 2 500 ?"), ["15% of 2500 = 375"])
+        XCTAssertEqual(Arithmetic.results(in: "15% von 1.200"), [], "a thousand or little over one")
+        XCTAssertEqual(Arithmetic.results(in: "15% of 2 500"), [], "it was taken for 15% of 2")
+    }
+
     private func result(_ text: String) -> [String] { Arithmetic.results(in: text) }
 
     func testSumsAreWorkedOut() {

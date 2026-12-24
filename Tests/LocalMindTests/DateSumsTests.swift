@@ -7,6 +7,20 @@ import XCTest
 @testable import LocalMind
 
 final class DateSumsTests: XCTestCase {
+    func testOtherLanguages() {
+        // Thursday, 24 December 2026.
+        let today = Date(timeIntervalSince1970: 1_798_113_600)
+        func result(_ question: String) -> String { DateSums.results(in: question, today: today, timeZone: .gmt).joined() }
+        for question in ["Колко дни има до 5 юни?", "Wie viele Tage sind es bis zum 5. Juni?", "Combien de jours jusqu'au 5 juin ?", "Сколько дней до 5 июня?", "Ile dni do 5 czerwca?"] {
+            XCTAssertTrue(result(question).hasPrefix("From today to Saturday, 5 June 2027 is 163 days"), "\(question): \(result(question))")
+        }
+        XCTAssertTrue(result("Колко дни минаха от 5 март?").hasPrefix("From Thursday, 5 March 2026 to today is 294 days"))
+        XCTAssertEqual(result("Какъв ден е 14 март 2027?"), "That day is a Sunday, 14 March 2027")
+        XCTAssertEqual(result("Quel jour est le 14.07.2027 ?"), "That day is a Wednesday, 14 July 2027")
+        XCTAssertEqual(result("Коя дата е след 90 дни?"), "90 days from today is Wednesday, 24 March 2027")
+        XCTAssertEqual(result("Срещата е на 5 юни"), "")
+    }
+
     /// Thursday, 24 December 2026, late in the evening in Sofia.
     private func result(_ text: String) -> [String] {
         let zone = TimeZone(identifier: "Europe/Sofia")!

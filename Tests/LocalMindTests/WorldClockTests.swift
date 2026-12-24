@@ -7,6 +7,21 @@ import XCTest
 @testable import LocalMind
 
 final class WorldClockTests: XCTestCase {
+    func testOtherLanguages() throws {
+        let sofia = try XCTUnwrap(TimeZone(identifier: "Europe/Sofia"))
+        let noon = Date(timeIntervalSince1970: 1_798_113_600)
+        for question in ["Колко е часът в Токио?", "Wie spät ist es in Tokio?", "Quelle heure est-il à Tokyo ?", "Который час в Токио?", "¿Qué hora es en Japón?"] {
+            let said = WorldClock.results(in: question, now: noon, here: sofia)
+            XCTAssertEqual(said.count, 2, question)
+            XCTAssertTrue(said.last?.contains("21:00") == true, "\(question): \(said)")
+        }
+        XCTAssertTrue(WorldClock.results(in: "Который час в Москве?", now: noon, here: sofia).last?.hasSuffix("in Moscow") == true)
+        XCTAssertEqual(WorldClock.results(in: "Колко е часът?", now: noon, here: sofia).count, 1)
+        for question in ["Колко е часът в Нарния?", "Сколько времени осталось в игре, когда Денвер довел счет до 24-10?", "Es ist spät in Tokio"] {
+            XCTAssertEqual(WorldClock.results(in: question, now: noon, here: sofia), [], question)
+        }
+    }
+
     /// 05:05 UTC on Thursday, 24 December 2026.
     private func result(_ text: String) -> [String] {
         WorldClock.results(in: text, now: Date(timeIntervalSince1970: 1_798_088_700), here: TimeZone(identifier: "Europe/Sofia")!)
