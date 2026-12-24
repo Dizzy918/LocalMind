@@ -10,7 +10,9 @@ nonisolated enum TableShape {
         guard let widest = filled.max(), widest >= 2 else { return ([], rows) }
         var top = 0
         if widest >= 3, let found = filled.prefix(20).firstIndex(where: { $0 >= 3 && $0 * 10 >= widest * 6 }),
-           filled[..<found].allSatisfy({ $0 <= 2 }) {
+           filled[..<found].allSatisfy({ $0 <= 2 }),
+           // Names, where the row above them may lack one of its own.
+           !rows[found].contains(where: { $0.contains(where: \.isNumber) && ($0.first?.isNumber == true || ColumnFigures.isDate($0)) }) {
             top = found
         } else if let found = filled.prefix(20).firstIndex(where: { $0 >= 2 }) {
             // A title above it.

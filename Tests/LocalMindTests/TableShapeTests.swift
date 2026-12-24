@@ -40,6 +40,7 @@ final class TableShapeTests: XCTestCase {
             [["Item", "Cost"], ["Rent", "900.00"], ["Power", "60.50"]],
             [["Item", "2026-01-01", "2026-02-01"], ["Rent", "900", "900"], ["Power", "60", "50"]],
             [["Version", "1.25"], ["Author", "Ana"], ["Pages", "12"]],
+            [["Item", "", "Cost"], ["Rent", "2024-01-01", "1200.5"], ["Total", "", "0.3", "TRUE"]],
             [["Rent", "900"]], [["Food"], ["", "Bread", "2"], ["", "Milk", "3"]], [["a", "b", "c"], ["1", "2", "3"], ["", "x", ""], ["4", "5", "6"]]
         ] where rows[0].count > 1 {
             XCTAssertEqual(TableShape.arranged(rows).rows, rows)
