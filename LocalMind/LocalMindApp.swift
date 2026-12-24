@@ -768,6 +768,8 @@ struct LocalMindApp: App {
                     .keyboardShortcut("e", modifiers: [.command, .option])
 
                     TranslateButton()
+
+                    CompareDocumentsButton()
                 }
 
                 if MeetingRecorder.isOffered {
@@ -895,6 +897,15 @@ struct LocalMindApp: App {
             }
         }
         
+        Window("Compare Documents", id: CompareDocumentsView.windowID) {
+            CompareDocumentsView(dataStore: sharedDataStore, generationService: sharedGenerationService)
+                .frame(minWidth: 640, minHeight: 420)
+                .preferredColorScheme(appearance.colorScheme)
+                .tint(AppTheme.Colors.controlTint)
+        }
+        .defaultSize(width: 880, height: 640)
+        .commandsRemoved()
+
         Window("Translate", id: TranslateView.windowID) {
             TranslateView(aiManager: sharedAIManager)
                 .frame(minWidth: 680, minHeight: 360)

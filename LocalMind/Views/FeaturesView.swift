@@ -65,6 +65,8 @@ struct Feature: Identifiable {
                     text: "Several pages on a subject, looked up in your documents part by part, with the sources.", shortcut: "⌥⌘E", start: .post(.writeReport)),
             Feature(symbol: "translate", title: "Translate",
                     text: "Any text or file into 40 languages, beside the original. Long ones are done part by part.", shortcut: "⌥⌘L", start: .window(TranslateView.windowID)),
+            Feature(symbol: "doc.on.doc", title: "Compare Documents",
+                    text: "Two versions of a contract or paper: each sentence added, removed or changed, and what it means.", start: .window(CompareDocumentsView.windowID)),
             Feature(symbol: "rectangle.on.rectangle.angled", title: "Study",
                     text: "Flashcards and quizzes from anything you want to learn, asked again before you forget.", shortcut: "⇧⌘Y", start: .post(.showStudy)),
             Feature(symbol: "books.vertical", title: "Your Documents",
