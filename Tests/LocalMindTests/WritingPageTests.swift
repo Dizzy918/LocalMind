@@ -80,4 +80,15 @@ final class WritingPageTests: XCTestCase {
         XCTAssertEqual(gone("# Cats", "they sleep."), "# Cats\n\nthey sleep.")
         XCTAssertEqual(gone("It was May.", "It was May.\n\nThen June."), "It was May.\n\nThen June.")
     }
+
+    func testALongPageGoesOnFromItsEnd() {
+        let long = (1...300).map { "Line \($0) of the page." }.joined(separator: "\n")
+        let end = PageChange.goOn.needed(of: long) { $0.count < 1_000 }
+        XCTAssertLessThan(end.count, 1_000)
+        XCTAssertTrue(long.hasSuffix(end))
+        XCTAssertTrue(end.hasPrefix("Line "))
+        XCTAssertEqual(PageChange.goOn.needed(of: "Short.") { _ in true }, "Short.")
+        // To change it, all of it is needed.
+        XCTAssertEqual(PageChange.shorter.needed(of: long) { _ in false }, long)
+    }
 }

@@ -140,4 +140,17 @@ final class StudyDeckTests: XCTestCase {
         XCTAssertNil(read.source)
         XCTAssertEqual(read.cards, deck.cards)
     }
+
+    func testAnswersThatDifferByAFullStopAreOne() {
+        var generator = SystemRandomNumberGenerator()
+        let cards = [("Who leads?", "The queen"), ("Who lays eggs?", "The queen."), ("What's made?", "Honey"), ("Of what?", "Nectar")]
+            .map { StudyCard(front: $0.0, back: $0.1) }
+        for question in QuizQuestion.quiz(of: cards, using: &generator) { XCTAssertEqual(question.choices.count, 3, "\(question.choices)") }
+    }
+
+    func testABlankCardIsntTheNextDue() {
+        var known = StudyCard(front: "Wax?", back: "Comb")
+        known.answer(.good)
+        XCTAssertEqual(StudyDeck(title: "Bees", cards: [StudyCard(front: "", back: ""), known]).nextDue, known.due)
+    }
 }

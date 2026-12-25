@@ -80,6 +80,9 @@ nonisolated struct StudyDeck: Codable, Identifiable, Equatable, Sendable {
             + cards.filter { !$0.isBlank }.map { "\(field($0.front))\t\(field($0.back))\n" }.joined()
     }
 
+    /// When the next card is asked.
+    var nextDue: Date? { cards.filter { !$0.isBlank }.map(\.due).min() }
+
     func due(at now: Date = Date()) -> [StudyCard] {
         cards.filter { $0.due <= now && !$0.isBlank }.sorted { $0.due < $1.due }
     }
@@ -97,10 +100,12 @@ nonisolated struct QuizQuestion: Equatable, Sendable {
     /// answers beside its own. Answers of about its length first: the one
     /// long answer among short ones gave itself away.
     static func quiz(of cards: [StudyCard], using generator: inout some RandomNumberGenerator) -> [QuizQuestion] {
-        let answers = Set(cards.map(\.back))
+        func key(_ text: String) -> String { text.lowercased().filter { $0.isLetter || $0.isNumber || $0.isSymbol } }
+        // "The queen" and "The queen." were two answers, one of them wrong.
+        let answers = Dictionary(cards.map { (key($0.back), $0.back) }, uniquingKeysWith: { first, _ in first })
         guard answers.count >= 2 else { return [] }
         return cards.shuffled(using: &generator).map { card in
-            let others = answers.subtracting([card.back]).sorted {
+            let others = answers.filter { $0.key != key(card.back) }.values.sorted {
                 (abs($0.count - card.back.count), $0) < (abs($1.count - card.back.count), $1)
             }
             let wrong = others.prefix(6).shuffled(using: &generator).prefix(3)

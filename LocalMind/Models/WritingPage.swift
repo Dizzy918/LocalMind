@@ -157,6 +157,15 @@ nonisolated enum PageChange: Equatable, Sendable {
         return isOpen && !last.hasPrefix("#") && !last.contains("|") && new.first?.isLowercase == true ? " " : "\n\n"
     }
 
+    /// What of `text` the model has to see: to go on, the end of a long one
+    /// will do. A long page couldn't be continued at all.
+    func needed(of text: String, fits: (String) -> Bool) -> String {
+        guard self == .goOn else { return text }
+        var end = text
+        while !fits(end), end.count > 400 { end = ReportWriting.ending(of: end, characters: end.count * 3 / 4) }
+        return end
+    }
+
     func prompt(for text: String) -> String {
         if text.isEmpty { return label }
         return "\(task)\n\n<text>\n\(text)\n</text>"

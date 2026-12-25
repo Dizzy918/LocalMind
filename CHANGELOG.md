@@ -339,6 +339,8 @@ Notable changes to LocalMind. Dates are release dates.
 - With tabs, deleting the open chat shows the tab beside it, deleted chats leave no empty tabs, and a second window starts with its own.
 - A chat whose project or tool is gone is listed under Chat, a chat no longer appears twice after a force-quit, and one deleted twice can be brought back twice.
 - Searches find words however their apostrophe is written, and ⌘K finds short Chinese, Japanese and Korean words. Date headings change at midnight.
+- Continue Writing works on a page longer than the model reads at once, and a text cut short by the model stays, to go on from
+- An answer given by mistake to a study card can be taken back (⌘Z), and a quiz no longer offers the same answer twice with and without a full stop
 - Compare Documents no longer takes a name or page number at the top of every page for changes in the text
 - Flashcards, slides, podcasts, mind maps, to-dos, translations and the plans of reports are read however your model lays them out: as tables, JSON, numbered lists, bold headings, drawn trees or with remarks around them
 - Going through study cards before they’re due no longer puts them off for weeks

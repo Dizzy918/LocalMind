@@ -327,13 +327,17 @@ struct PageEditor<More: View>: View {
                 page.replace(with: part.map { whole.replacingCharacters(in: $0, with: new) } ?? wanted.applied(whole, with: new))
                 selection = nil
             } catch {
-                if !Task.isCancelled {
-                    failure = error.localizedDescription
-                } else if whole.isEmpty || wanted == .goOn, let new = TextRewrite.replacement(from: raw, for: whole) {
-                    // Stopped by hand, what's written so far is kept where
-                    // nothing was to be replaced: Undo takes it back.
+                let isStopped = Task.isCancelled
+                if !isStopped { failure = error.localizedDescription }
+                if whole.isEmpty || wanted == .goOn, let new = TextRewrite.replacement(from: raw, for: whole) {
+                    // What's written so far is kept where nothing was to be
+                    // replaced: Undo takes it back.
                     page.replace(with: wanted.applied(whole, with: new))
                     selection = nil
+                    if !isStopped { failure = "The model stopped before the end. Continue Writing goes on from there." }
+                } else if case .asked(let asked) = wanted, wish.isEmpty {
+                    // To be asked again, or in other words.
+                    wish = asked
                 }
             }
         }
@@ -344,7 +348,9 @@ extension AIServiceManager {
     /// `text` with `change` made, or on an empty page what's asked for.
     func changed(_ text: String, by change: PageChange, model: String?, onText: (String) -> Void) async throws -> String {
         guard let service = currentService else { throw ChatGenerationService.AutomationError.noBackend }
-        guard TextRewrite.fits(tokens: TokenEstimator.estimate(text), window: contextWindow(of: model)) else {
+        let window = contextWindow(of: model)
+        let text = change.needed(of: text) { TextRewrite.fits(tokens: TokenEstimator.estimate($0), window: window) }
+        guard TextRewrite.fits(tokens: TokenEstimator.estimate(text), window: window) else {
             throw TextRewriteError.tooLong
         }
         let answer = try await streamChatWithTools(

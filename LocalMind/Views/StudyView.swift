@@ -443,12 +443,21 @@ private struct CardsSession: View {
     @State private var queue: [UUID] = []
     @State private var total = 0
     @State private var isTurned = false
+    /// The card answered last as it was, and what was to come: the wrong key
+    /// is soon pressed, and put a card off for weeks.
+    @State private var last: (card: StudyCard, queue: [UUID])?
 
     var body: some View {
         if let id = queue.first, let card = deck.cards.first(where: { $0.id == id }) {
             VStack(spacing: AppTheme.Spacing.xl) {
-                ProgressView(value: Double(max(total - queue.count, 0)), total: Double(max(total, 1)))
-                    .accessibilityLabel("\(queue.count) left")
+                HStack(spacing: AppTheme.Spacing.md) {
+                    ProgressView(value: Double(max(total - queue.count, 0)), total: Double(max(total, 1)))
+                        .accessibilityLabel("\(queue.count) left")
+                    HoverIconButton(systemName: "arrow.uturn.backward", size: 13, helpText: "Take back the last answer (⌘Z)", action: takeBack)
+                        .keyboardShortcut("z", modifiers: .command)
+                        .disabled(last == nil)
+                        .opacity(last == nil ? 0.4 : 1)
+                }
                 Button { withAnimation(.spring(duration: 0.35)) { isTurned = true } } label: { face(of: card) }
                     .buttonStyle(.plain)
                     .accessibilityLabel(isTurned ? "\(card.front). Answer: \(card.back)" : card.front)
@@ -473,6 +482,7 @@ private struct CardsSession: View {
                 Text(nextDue)
             } actions: {
                 Button("Back to the Deck", action: finish).keyboardShortcut(.defaultAction)
+                Button("Take Back the Last Answer", action: takeBack).buttonStyle(.link)
             }
         } else {
             Color.clear.onAppear {
@@ -485,7 +495,7 @@ private struct CardsSession: View {
     }
 
     private var nextDue: String {
-        guard let next = deck.cards.map(\.due).min() else { return "" }
+        guard let next = deck.nextDue else { return "" }
         return "The next card is due \(max(next, Date().addingTimeInterval(60)).formatted(.relative(presentation: .named)))."
     }
 
@@ -517,10 +527,21 @@ private struct CardsSession: View {
         .contentShape(Rectangle())
     }
 
+    private func takeBack() {
+        guard let last, var changed = dataStore.studyDecks.first(where: { $0.id == deck.id }),
+              let index = changed.cards.firstIndex(where: { $0.id == last.card.id }) else { return }
+        self.last = nil
+        changed.cards[index] = last.card
+        dataStore.saveDeck(changed)
+        queue = last.queue
+        isTurned = true
+    }
+
     private func reply(_ title: String, _ reply: StudyCard.Reply, _ card: StudyCard, key: KeyEquivalent) -> some View {
         Button {
             guard var changed = dataStore.studyDecks.first(where: { $0.id == deck.id }),
                   let index = changed.cards.firstIndex(where: { $0.id == card.id }) else { return }
+            last = (changed.cards[index], queue)
             changed.cards[index].answer(reply)
             dataStore.saveDeck(changed)
             isTurned = false
