@@ -728,7 +728,7 @@ struct KnowledgeBaseView: View {
         // Longer ones don't fit in a message: Reader answers about those.
         if let dataStore, document.chunkCount <= 150 {
             Button("Ask About It…") {
-                let file = ComposerAttachment(name: document.name, fullText: store.text(of: document), source: document.file)
+                let file = ComposerAttachment(name: document.name, fullText: store.text(of: document))
                 let chat = dataStore.unsentChat(with: [file])
                 onClose()
                 NotificationCenter.default.post(name: .openUnsentChat, object: chat.id)

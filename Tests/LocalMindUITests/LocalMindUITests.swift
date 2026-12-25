@@ -1112,6 +1112,14 @@ final class LocalMindUITests: XCTestCase {
         picture.name = "Tool document text"
         picture.lifetime = .keepAlways
         add(picture)
+
+        // Asked about by itself: it waits in a new chat's message box.
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(search.waitForNonExistence(timeout: 5))
+        actions.click()
+        app.menuItems["Ask About It…"].firstMatch.click()
+        let waiting = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Remove Keeping bees'")).firstMatch
+        XCTAssertTrue(waiting.waitForExistence(timeout: 10), "the page should be in the message box")
     }
 
     /// A source under an answer shows the passage that was used.
