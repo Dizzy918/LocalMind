@@ -921,7 +921,10 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertTrue(rent.waitForExistence(timeout: 5))
         let before = rent.frame.minY
         window.buttons["Amount"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).click()
-        let isSorted = NSPredicate { _, _ in !rent.exists || rent.frame.minY > before + 200 }
+        // The least comes to the top. Where the rent went can't be asked: a row
+        // out of sight says it's just below the window, or nowhere.
+        let least = window.staticTexts["3.86"].firstMatch
+        let isSorted = NSPredicate { _, _ in least.exists && abs(least.frame.minY - before) < 12 }
         wait(for: [expectation(for: isSorted, evaluatedWith: nil)], timeout: 30)
     }
 
