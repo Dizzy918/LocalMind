@@ -583,7 +583,7 @@ final class AIServiceManager {
         modelOverride: String?,
         parameters: AIParameters,
         tools: [AITool]?,
-        maxToolRounds: Int = 5,
+        maxToolRounds: Int = 20,
         serverWindow: Int? = nil,
         shouldContinue: @escaping () -> Bool = { true },
         onToolRuns: ([ToolRun]) -> Void = { _ in },
@@ -595,6 +595,10 @@ final class AIServiceManager {
         defer { endRequest() }
 
         var working = messages
+        let systemPrompt = await Self.systemPrompt(systemPrompt, offering: tools, by: service, model: modelOverride)
+        let knownTools = (tools ?? []).map(\.name) + [ToolChoice.askName]
+        /// How often each call was made, by its tool and arguments.
+        var timesCalled: [String: Int] = [:]
         /// One entry per round of model-generated text; joined at the end so
         /// an answer split across tool rounds reads as paragraphs.
         var answerSegments: [String] = []
@@ -691,6 +695,7 @@ final class AIServiceManager {
 
             // Drop malformed calls (empty names) defensively.
             pending = pending.filter { !$0.name.isEmpty }
+            pending = pending.map { ToolNaming.corrected($0, among: knownTools) }
 
             // No tools offered or none requested: this turn is the final answer.
             guard offeredTools != nil, !pending.isEmpty else {
@@ -765,7 +770,16 @@ final class AIServiceManager {
             // Execute (each call is approval-gated inside MCPService.callTool)
             // and feed the results back as tool messages.
             let toolsStarted = Date()
-            let results = await runToolCalls(pending, modelSeesPictures: seesPictures)
+            var results: [AIToolResult] = []
+            for call in pending {
+                let times = timesCalled["\(call.name) \(call.arguments)", default: 0] + 1
+                timesCalled["\(call.name) \(call.arguments)"] = times
+                if let refusal = ToolNaming.refusal(of: call, times: times, among: knownTools) {
+                    results.append(AIToolResult(toolCallId: call.id, content: refusal, isError: true))
+                } else {
+                    results += await runToolCalls([call], modelSeesPictures: seesPictures)
+                }
+            }
             toolSeconds += Date().timeIntervalSince(toolsStarted)
             let earlierRuns = toolRuns.count
             for (call, result) in zip(pending, results) {
@@ -799,6 +813,16 @@ final class AIServiceManager {
         case .openAICompatible: serverWindow
         case .appleFoundationModels, .none: nil
         }
+    }
+
+    /// The instructions with a word on the tools, where there are any. Without
+    /// it, small models asked where the shopping list is kept with the folder
+    /// it's in open to them.
+    static func systemPrompt(
+        _ prompt: String, offering tools: [AITool]?, by service: any AIServiceProtocol, model: String?
+    ) async -> String {
+        guard let tools, !tools.isEmpty, await service.offersTools(to: model) else { return prompt }
+        return prompt.isEmpty ? ToolNaming.note : prompt + "\n\n" + ToolNaming.note
     }
 
     /// The tools an agent may use, honouring its own settings: tools can be

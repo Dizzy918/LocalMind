@@ -375,10 +375,11 @@ final class ChatGenerationService {
         request.parameters.maxTokens = 1
         aiManager.beginRequest()
         defer { aiManager.endRequest() }
+        let systemPrompt = await AIServiceManager.systemPrompt(request.systemPrompt, offering: tools, by: service, model: model)
         // What it answers is of no use, and a tool it asks for isn't run.
         do {
             for try await _ in service.streamChat(
-                messages: request.messages, systemPrompt: request.systemPrompt, modelOverride: model, parameters: request.parameters,
+                messages: request.messages, systemPrompt: systemPrompt, modelOverride: model, parameters: request.parameters,
                 tools: tools.map {
                     ToolChoice($0, window: AIServiceManager.windowForTools(
                         on: service.backend, parameters: request.parameters, serverWindow: serverWindow

@@ -1272,6 +1272,43 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertEqual(outcome.toolRuns.count, 1, "only the call inside the cap actually runs")
     }
 
+    /// Reading eight files, one at a time as small models do, was cut off
+    /// after five.
+    func testAJobOfManyStepsIsFinished() async throws {
+        mock.scriptedRounds = (1...9).map {
+            [.toolCalls([AIToolCall(id: "c\($0)", name: "read", arguments: "{\"file\":\($0)}")])]
+        } + [[.text("All nine read.")]]
+        let outcome = try await aiManager.streamChatWithTools(
+            service: mock, messages: [ChatMessage(role: .user, content: "go")], systemPrompt: "s",
+            modelOverride: nil, parameters: .default, tools: [tool("read")], onDelta: { _ in }
+        )
+        XCTAssertEqual(outcome.text, "All nine read.")
+        XCTAssertEqual(outcome.toolRuns.count, 9)
+        XCTAssertTrue(mock.streamCalls.first?.systemPrompt?.hasSuffix(ToolNaming.note) ?? false)
+    }
+
+    func testTheSameCallAThirdTimeIsNotRun() async throws {
+        mock.scriptedRounds = Array(repeating: [.toolCalls([AIToolCall(id: "c", name: "read", arguments: "{}")])], count: 3)
+            + [[.text("Enough.")]]
+        let outcome = try await aiManager.streamChatWithTools(
+            service: mock, messages: [ChatMessage(role: .user, content: "go")], systemPrompt: "s",
+            modelOverride: nil, parameters: .default, tools: [tool("read")], onDelta: { _ in }
+        )
+        XCTAssertEqual(outcome.toolRuns.map { $0.result.hasPrefix("Not run again") }, [false, false, true])
+    }
+
+    func testAToolCalledByNearlyItsNameIsFound() {
+        func name(_ asked: String, _ names: [String]) -> String {
+            ToolNaming.corrected(AIToolCall(id: "1", name: asked, arguments: "{}"), among: names).name
+        }
+        XCTAssertEqual(name("readFile", ["read_file", "write_file"]), "read_file")
+        XCTAssertEqual(name("functions.read_file", ["read_file", "write_file"]), "read_file")
+        XCTAssertEqual(name("file", ["read_file", "write_file"]), "file", "that could be either")
+        let unknown = AIToolCall(id: "1", name: "search", arguments: "{}")
+        XCTAssertEqual(ToolNaming.refusal(of: unknown, times: 1, among: ["a", "b"]), "Error — there is no tool called “search”. The tools are: a, b.")
+        XCTAssertNil(ToolNaming.refusal(of: unknown, times: 2, among: ["search"]))
+    }
+
     func testNoToolsMeansSingleRound() async throws {
         // Even if the model emits a tool call, passing tools: nil means we
         // never loop — the text of that turn is the answer.
