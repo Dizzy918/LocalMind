@@ -406,6 +406,13 @@ final class OllamaStreamingTests: XCTestCase {
         XCTAssertEqual(title, "Trip")
         XCTAssertTrue(server.receivedBodies.last?.contains(#""think":false"#) ?? false)
 
+        // Left to think, it's told how long only where it can be told.
+        for try await _ in service.streamChat(
+            messages: [ChatMessage(role: .user, content: "hi")], systemPrompt: nil, modelOverride: nil,
+            parameters: AIParameters(thinksBriefly: true), tools: nil
+        ) {}
+        XCTAssertFalse(server.receivedBodies.last?.contains(#""think""#) ?? true)
+
         // By its short name too.
         _ = await service.capabilities(of: [OllamaModel(name: "glimmer:latest", size: nil, digest: nil)])
         _ = try await service.generateOnce(prompt: "Title?", systemPrompt: nil, modelOverride: "glimmer", parameters: nil, tools: nil)
@@ -427,6 +434,27 @@ final class OllamaStreamingTests: XCTestCase {
             parameters: AIParameters(thinksFirst: false), tools: nil
         ) {}
         XCTAssertTrue(server.receivedBodies.last?.contains(#""think":false"#) ?? false)
+    }
+
+    /// Glimmer lists how long it can think, with no way not to.
+    func testAModelThatAlwaysThinksIsToldToDoItBriefly() async throws {
+        server = try ScriptedHTTPServer(handler: { path, _, _ in
+            path == "/api/show"
+                ? ScriptedHTTPServer.json(#"{"capabilities":["completion","thinking"],"thinking":{"values":["low","medium","high"],"default":"high"}}"#)
+                : ScriptedHTTPServer.json(#"{"message":{"role":"assistant","content":"Hi"},"done":true}"#)
+        })
+        try server.start()
+        let url = server.baseURL
+        let service = await MainActor.run { OllamaService(baseURL: url, model: "glimmer") }
+        _ = await service.capabilities(of: [OllamaModel(name: "glimmer:latest", size: nil, digest: nil)])
+        let canBeBrief = await service.thinksBriefly("glimmer")
+        XCTAssertTrue(canBeBrief)
+        for (parameters, sent) in [(AIParameters(thinksFirst: false), true), (AIParameters(thinksBriefly: true), true), (AIParameters(), false)] {
+            for try await _ in service.streamChat(
+                messages: [ChatMessage(role: .user, content: "hi")], systemPrompt: nil, modelOverride: nil, parameters: parameters, tools: nil
+            ) {}
+            XCTAssertEqual(server.receivedBodies.last?.contains(#""think":"low""#), sent)
+        }
     }
 
     func testAToolsResultNamesTheTool() async throws {

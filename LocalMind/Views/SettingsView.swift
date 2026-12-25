@@ -669,6 +669,17 @@ struct SettingsView: View {
                             aiManager.aiParameters = params
                         }
                     ))
+                    if aiManager.aiParameters.thinksFirst != false {
+                        Toggle("Only briefly, where a model can", isOn: Binding(
+                            get: { aiManager.aiParameters.thinksBriefly ?? false },
+                            set: { newValue in
+                                var params = aiManager.aiParameters
+                                params.thinksBriefly = newValue ? true : nil
+                                aiManager.aiParameters = params
+                            }
+                        ))
+                        .padding(.leading, AppTheme.Spacing.lg)
+                    }
                     Text("For models that can think first, such as Qwen 3.5 and Gemma 4: better at hard questions, slower at easy ones. The light bulb beside a chat's message box changes it for that chat.")
                         .font(.caption)
                         .foregroundStyle(.secondary)

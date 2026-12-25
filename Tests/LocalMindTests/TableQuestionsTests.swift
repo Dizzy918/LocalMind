@@ -35,6 +35,23 @@ final class TableQuestionsTests: XCTestCase {
         }
     }
 
+    /// "Salary November" isn't what was spent on food in November.
+    func testTheMonthItselfIsNoName() throws {
+        let statement = try XCTUnwrap(SpreadsheetText.delimited("""
+        Дата;Описание;Категория;Сума
+        05.10.2026;Заплата Октомври;Приход;2850,00
+        09.10.2026;KAUFLAND;Храна;-61,35
+        02.11.2026;Заплата Ноември;Приход;2850,00
+        11.11.2026;LIDL SOFIA;Храна;-92,85
+        29.11.2026;KAUFLAND;Храна;-70,15
+        """, named: "s", fileExtension: "csv"))
+        let found = TableQuestions.results(for: "Колко похарчих за храна през ноември?", in: [statement])
+        XCTAssertEqual(found.first, "In s, 2 rows in November mention “храна”: Сума total -163, average -81.5")
+        XCTAssertFalse(found.contains { $0.contains("2850") }, "\(found)")
+        XCTAssertTrue(TableQuestions.asksForFigures("Кой е най-големият ми разход?"))
+        XCTAssertTrue(TableQuestions.asksForFigures("Кое е най-малкото?"))
+    }
+
     func testAMonthNarrowsThem() {
         XCTAssertEqual(result("How much did I spend at Lidl in March?").first,
                        "In bank, 2 rows in March mention “Lidl”: Amount total 25.25, average 12.63")

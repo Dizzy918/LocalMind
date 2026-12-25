@@ -13,6 +13,7 @@ Notable changes to LocalMind. Dates are release dates.
 - Today: File → Today… (⌥⌘Y) shows your day from the Calendar and Reminders apps with the steps of your plans, and Brief Me has your model sum it up, clashes included, to read or to listen to. Tick things off, join a call, have the model help you prepare for a meeting, or type “lunch with Ana tomorrow at 1pm” to add it. Once connected, any chat answers “What do I have on Friday?” and “When is my next dentist appointment?” from your own calendar.
 - Plans: File → Plans… (⌥⌘S) turns a goal into steps with a day for each, spread until the day it has to be done. Tick them off, have one broken down or ask for help with it, move them by dragging, and choose Catch Up when you fall behind. The next step shows up in a new chat, and a plan can go to Reminders.
 - Write: File → Write an Email or Letter… (⌥⌘K) turns a few words into an email, a reply to what you paste, a message, a letter, a post or a speech, in the tone, length and language you choose. Change the draft yourself, have it shorter or friendlier, or say what should be different; every version stays, and a finished one can be copied or opened in Mail. Reply with LocalMind in any app’s Services menu starts from the message you selected, and Proofread in LocalMind checks a selected text.
+- **Think Briefly**: for a model that can be told how long to think, such as Qwen4 or Glimmer, the light bulb beside the message box offers as long as it needs, briefly, or not at all. Settings → Chat has the same for every chat.
 - Your Documents: ask about one document alone (Ask About It… in its menu), click a document to read its text, and click a collection’s name to see only what’s in it, in a larger window
 - A question in one language finds what your documents say in another: asked in Bulgarian about an English report, it’s looked up in English and answered in Bulgarian.
 - Right-click a value in Tables to look only at its rows, or to leave them out; what has the most is named above the chart; and a short question like “And in April?” goes on from the one before
@@ -282,6 +283,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Changed
+- A model that can’t be told not to think is told to do it briefly where quick answers are wanted.
 - Study cards, slides, podcasts, mind maps and the Reader’s answers come two to three times sooner from a model that thinks first: it writes them straight away.
 - Slides, podcasts, study cards and mind maps in Bulgarian, Greek and other alphabets are looked through for words that slipped into another language, and only those lines are written again.
 - Proofread tells misspellings from grammar in every language your Mac spells in, and shows words that change places as one correction.
@@ -292,6 +294,8 @@ Notable changes to LocalMind. Dates are release dates.
 - Done, warning and delete are green, orange and red again instead of three greys.
 
 ### Fixed
+- With documents in two languages, a question in one of them finds what the others say too
+- Asked about food in November, a chat is no longer given what a “Salary November” came to as well; and the biggest expense in a statement is the most that went out, not the least
 - An Ollama model asked for by its short name, as by an agent that was imported, is told not to think where that was chosen; and one that can’t see pictures says so.
 - “Read All of It” is remembered with files waiting in a chat, and a project clicked during a search shows its chats rather than the results
 - Calendars are looked up for “the week after next” and “in two weeks”, and an event called “Choir” when asked about choir practice; 5'10" is converted too

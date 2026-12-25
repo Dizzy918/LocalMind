@@ -24,6 +24,11 @@ public nonisolated struct AIParameters: Codable, Equatable, Sendable {
     /// took a minute, with no way to ask for the answer straight away.
     public var thinksFirst: Bool?
 
+    /// Whether it thinks for a short while only, where it can be told how
+    /// long. Some think for a quarter of a minute over the name of a capital
+    /// unless they are. nil leaves it to the model.
+    public var thinksBriefly: Bool?
+
     /// Default parameters.
     public static let `default` = AIParameters(
         temperature: 0.7,
@@ -32,11 +37,12 @@ public nonisolated struct AIParameters: Codable, Equatable, Sendable {
         contextLength: 4096
     )
     
-    public init(temperature: Double = 0.7, topP: Double? = nil, maxTokens: Int? = nil, contextLength: Int? = 4096, thinksFirst: Bool? = nil) {
+    public init(temperature: Double = 0.7, topP: Double? = nil, maxTokens: Int? = nil, contextLength: Int? = 4096, thinksFirst: Bool? = nil, thinksBriefly: Bool? = nil) {
         self.temperature = temperature
         self.topP = topP
         self.maxTokens = maxTokens
         self.contextLength = contextLength
         self.thinksFirst = thinksFirst
+        self.thinksBriefly = thinksBriefly
     }
 }

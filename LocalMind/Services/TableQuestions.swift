@@ -65,6 +65,9 @@ nonisolated enum TableQuestions {
             terms: [terms(of: question)], time: AskedTime(in: question, today: today), words: Set(words(of: question)),
             isForMost: question.range(of: mostWords, options: [.regularExpression, .caseInsensitive]) != nil
         )
+        // The month in "for food in November" isn't a name: it was in "Salary
+        // November" too, and that came along with what the food was.
+        if !asked.time.isEmpty { asked.terms[0].removeAll { AskedTime.isTime($0.written) } }
         asked.names = names(in: question)
         if let without = question.range(of: withoutWords, options: [.regularExpression, .caseInsensitive]) {
             asked.excluded = Set(terms(of: String(question[without.upperBound...])).map(\.stem))
@@ -125,7 +128,7 @@ nonisolated enum TableQuestions {
         + #"sin|excepto|salvo|senza|tranne|sem|exceto|zonder|behalve|bez|oprócz|без|освен|кроме|окрім)\b"#
 
     /// "What was my biggest expense last month?" is after a row.
-    private static let mostWords = #"\b(?:biggest|largest|highest|most expensive|smallest|lowest|cheapest|най-?\s?(?:голям|висок|скъп|малк|ниск|евтин)\p{L}*|"#
+    private static let mostWords = #"\b(?:biggest|largest|highest|most expensive|smallest|lowest|cheapest|най-?\s?(?:гол[ея]м|висок|скъп|мал[ъ]?к|ниск|нисък|евтин)\p{L}*|"#
         + #"größte[rsn]?|höchste[rsn]?|teuerste[rsn]?|kleinste[rsn]?|billigste[rsn]?|plus (?:grande?|grosse?|gros|chère|cher|élevée?|petite?)|más (?:grande|car[oa]|alt[oa]|barat[oa])|"#
         + #"mayor|più (?:grande|car[oa]|alt[oa])|maior|mais car[oa]|grootste|duurste|największ\p{L}*|najdroższ\p{L}*|сам\p{L}+ (?:больш|дорог|крупн|высок|дешев|маленьк)\p{L}*|найбільш\p{L}*|найдорожч\p{L}*)\b"#
 
