@@ -62,6 +62,29 @@ nonisolated struct StudyDeck: Codable, Identifiable, Equatable, Sendable {
     var createdAt = Date()
     /// What it was made from, for more cards later.
     var source: String?
+    /// The answer is shown and the question asked for: with words of a
+    /// language, that's the harder way round.
+    var isReversed: Bool?
+    /// Answers are typed before they're shown.
+    var isTyped: Bool?
+
+    /// What a card shows, and what's to be known.
+    func sides(of card: StudyCard) -> (asked: String, answer: String) {
+        isReversed == true ? (card.back, card.front) : (card.front, card.back)
+    }
+
+    /// Whether what was typed is the answer, but for capitals, marks and
+    /// what's in brackets.
+    static func isRight(_ typed: String, for answer: String) -> Bool {
+        func key(_ text: String) -> String {
+            text.precomposedStringWithCompatibilityMapping.lowercased()
+                .split { !$0.isLetter && !$0.isNumber && !$0.isSymbol }.joined(separator: " ")
+        }
+        var bare = answer
+        while let open = bare.firstIndex(of: "("), let end = bare[open...].firstIndex(of: ")") { bare.removeSubrange(open...end) }
+        let typed = key(typed)
+        return !typed.isEmpty && (typed == key(answer) || typed == key(bare))
+    }
 
     /// `found` without those that ask what a card here asks.
     func new(_ found: [StudyCard]) -> [StudyCard] {

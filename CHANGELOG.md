@@ -24,6 +24,7 @@ Notable changes to LocalMind. Dates are release dates.
 - Slides: have the model make one slide shorter, fuller or simpler, or write its notes. ⌘Z takes that back, and brings back a slide, a point or a study card you removed
 - Compare Documents tells what only moved or was numbered anew from what changed, and compares text you copied
 - Mind maps: drag a thought onto another to move it there, with all that hangs from it; Tab adds one under it, Return beside it, Delete removes it and ⌥↑ and ⌥↓ change the order. Save a map for other mind map apps, or make flashcards or slides from it. One stopped halfway keeps what’s drawn
+- Study: open a list of cards saved from Anki or Quizlet, or paste two columns; type the answers before they’re shown; and ask a deck the other way round, for the words of a language
 - A quiz ends with the answers you missed, and can ask those again
 - “Write This Slide” fills in a slide you added, from its title and the slides around it
 - Study cards and slides made before you pressed Stop, or before the model’s server went away, are kept

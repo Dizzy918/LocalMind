@@ -1125,6 +1125,15 @@ final class LocalMindUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         app.typeText("\r")
         XCTAssertTrue(app.sheets.buttons["Take a Quiz"].firstMatch.waitForExistence(timeout: 5), "⌘K should open the deck")
+
+        // Asked once more with the answers typed.
+        app.sheets.menuButtons["More"].firstMatch.click()
+        app.menuItems["Type the Answers"].firstMatch.click()
+        app.sheets.buttons.matching(NSPredicate(format: "label == 'Go Through All' OR label BEGINSWITH 'Study '")).firstMatch.click()
+        XCTAssertTrue(app.sheets.textFields.firstMatch.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        app.typeText("nectar\r")
+        XCTAssertTrue(app.sheets.buttons["Didn't Know"].firstMatch.waitForExistence(timeout: 5), "Return should show the answer")
     }
 
     /// A web page added to the documents, and the text that was read in it.

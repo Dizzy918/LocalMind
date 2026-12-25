@@ -144,6 +144,7 @@ struct StudyView: View {
     private enum Mode { case cards, quiz }
     @State private var mode: Mode?
     @State private var topic = ""
+    @State private var listFailure: String?
     @AppStorage("studyCardCount") private var count = 12
     @State private var deckPendingDeletion: StudyDeck?
 
@@ -224,6 +225,18 @@ struct StudyView: View {
                     .disabled(topic.trimmingCharacters(in: .whitespaces).isEmpty || maker.making != nil)
             }
             StudyMakerRows()
+            HStack(spacing: AppTheme.Spacing.sm) {
+                Text("Have cards already?").foregroundStyle(AppTheme.Colors.textTertiary)
+                Button("Open a List…", action: openList)
+                    .help("A list saved from Anki or Quizlet, or a table with two columns")
+                Button("Paste") { add(StudyCards.copied(), named: "My Cards", else: StudyCards.nothingCopied) }
+                    .help("Lines like \u{201C}la abeja - the bee\u{201D}, or two columns of a spreadsheet")
+                if let listFailure {
+                    Text(listFailure).foregroundStyle(AppTheme.Colors.statusWarning)
+                }
+            }
+            .buttonStyle(.link)
+            .font(AppTheme.Typography.caption)
             if decks.isEmpty {
                 ContentUnavailableView(
                     "Learn it for good", systemImage: "rectangle.on.rectangle.angled",
@@ -245,12 +258,35 @@ struct StudyView: View {
         .frame(maxHeight: .infinity, alignment: .top)
     }
 
+    private func openList() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.plainText, .commaSeparatedText, .tabSeparatedText]
+        panel.message = "Choose a list of cards: questions and answers in two columns."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let text = (try? Data(contentsOf: url)).flatMap(KnowledgeBaseStore.decodeText) ?? ""
+        add(StudyCards.list(text), named: url.deletingPathExtension().lastPathComponent, else: "No cards were found in \u{201C}\(url.lastPathComponent)\u{201D}.")
+    }
+
+    private func add(_ cards: [StudyCard], named title: String, else problem: String) {
+        listFailure = cards.isEmpty ? problem : nil
+        guard !cards.isEmpty else { return }
+        let deck = StudyDeck(title: title, cards: cards)
+        dataStore.saveDeck(deck)
+        deckID = deck.id
+    }
+
     private func make() {
         let asked = topic.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !asked.isEmpty, maker.making == nil else { return }
         topic = ""
         maker.make(asked, from: nil, count: count, dataStore: dataStore, aiManager: aiManager)
     }
+}
+
+private extension StudyCards {
+    /// Those on the clipboard.
+    @MainActor static func copied() -> [StudyCard] { list(NSPasteboard.general.string(forType: .string) ?? "") }
+    static let nothingCopied = "There are no new cards in what you copied. Copy lines with a question, a tab or a dash, and an answer."
 }
 
 /// The cards being made, or why there are none.
@@ -344,6 +380,15 @@ private struct DeckPage: View {
                         maker.make(deck.title, from: deck.source, count: 8, addingTo: deck, dataStore: dataStore, aiManager: aiManager)
                     }
                     .disabled(maker.making != nil)
+                    Button("Add Copied Cards") {
+                        let found = deck.new(StudyCards.copied())
+                        failure = found.isEmpty ? StudyCards.nothingCopied : nil
+                        change { $0.cards += $0.new(found) }
+                    }
+                    Divider()
+                    Toggle("Ask the Other Way Round", isOn: Binding { deck.isReversed == true } set: { new in change { $0.isReversed = new } })
+                    Toggle("Type the Answers", isOn: Binding { deck.isTyped == true } set: { new in change { $0.isTyped = new } })
+                    Divider()
                     Button("Save for Anki…", action: save).disabled(deck.cards.allSatisfy(\.isBlank))
                 }
                 .fixedSize()
@@ -377,7 +422,7 @@ private struct DeckPage: View {
             }
             .scrollContentBackground(.hidden)
         }
-        .alert("Couldn’t Save It", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+        .alert("That Didn’t Work", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
             Button("OK") {}
         } message: {
             Text(failure ?? "")
@@ -452,6 +497,8 @@ private struct CardsSession: View {
     /// The card answered last as it was, and what was to come: the wrong key
     /// is soon pressed, and put a card off for weeks.
     @State private var last: (card: StudyCard, queue: [UUID])?
+    @State private var typed = ""
+    @FocusState private var isTyping: Bool
 
     var body: some View {
         if let id = queue.first, let card = deck.cards.first(where: { $0.id == id }) {
@@ -464,17 +511,31 @@ private struct CardsSession: View {
                         .disabled(last == nil)
                         .opacity(last == nil ? 0.4 : 1)
                 }
-                Button { withAnimation(.spring(duration: 0.35)) { isTurned = true } } label: { face(of: card) }
+                Button(action: turn) { face(of: card) }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(isTurned ? "\(card.front). Answer: \(card.back)" : card.front)
+                    .accessibilityLabel(isTurned ? "\(deck.sides(of: card).asked). Answer: \(deck.sides(of: card).answer)" : deck.sides(of: card).asked)
                 if isTurned {
                     HStack(spacing: AppTheme.Spacing.md) {
                         reply("Didn't Know", .again, card, key: "1")
                         reply("Knew It", .good, card, key: "2")
                         reply("Easy", .easy, card, key: "3")
                     }
+                } else if deck.isTyped == true {
+                    HStack(spacing: AppTheme.Spacing.md) {
+                        TextField("Your answer", text: $typed)
+                            .textFieldStyle(.roundedBorder)
+                            .focused($isTyping)
+                            .onSubmit(turn)
+                            .frame(maxWidth: 360)
+                        Button("Show Answer", action: turn)
+                    }
+                    .controlSize(.large)
+                    .frame(height: 44)
+                    // Each card has a box of its own, with the keyboard in it.
+                    .id(id)
+                    .task(id: id) { isTyping = true }
                 } else {
-                    Button("Show Answer") { withAnimation(.spring(duration: 0.35)) { isTurned = true } }
+                    Button("Show Answer", action: turn)
                         .keyboardShortcut(.space, modifiers: [])
                         .controlSize(.large)
                         .frame(height: 44)
@@ -500,22 +561,33 @@ private struct CardsSession: View {
         }
     }
 
+    private func turn() {
+        withAnimation(.spring(duration: 0.35)) { isTurned = true }
+    }
+
     private var nextDue: String {
         guard let next = deck.nextDue else { return "" }
         return "The next card is due \(max(next, Date().addingTimeInterval(60)).formatted(.relative(presentation: .named)))."
     }
 
     private func face(of card: StudyCard) -> some View {
-        VStack(spacing: AppTheme.Spacing.lg) {
-            Text(card.front)
+        let sides = deck.sides(of: card)
+        return VStack(spacing: AppTheme.Spacing.lg) {
+            Text(sides.asked)
                 .font(.system(size: isTurned ? 17 : 24, weight: .semibold))
                 .foregroundStyle(isTurned ? AppTheme.Colors.textSecondary : AppTheme.Colors.textPrimary)
             if isTurned {
                 Divider().frame(width: 80)
-                Text(card.back)
+                Text(sides.answer)
                     .font(.system(size: 21))
                     .foregroundStyle(AppTheme.Colors.textPrimary)
                     .transition(.opacity)
+                if deck.isTyped == true, !typed.allSatisfy(\.isWhitespace) {
+                    let isRight = StudyDeck.isRight(typed, for: sides.answer)
+                    Label(isRight ? "Just what you wrote" : "You wrote: \(typed)", systemImage: isRight ? "checkmark.circle.fill" : "pencil")
+                        .font(AppTheme.Typography.callout)
+                        .foregroundStyle(isRight ? AppTheme.Colors.accentGreen : AppTheme.Colors.textSecondary)
+                }
             }
         }
         .multilineTextAlignment(.center)
@@ -540,6 +612,7 @@ private struct CardsSession: View {
         changed.cards[index] = last.card
         dataStore.saveDeck(changed)
         queue = last.queue
+        typed = ""
         isTurned = true
     }
 
@@ -551,6 +624,7 @@ private struct CardsSession: View {
             changed.cards[index].answer(reply)
             dataStore.saveDeck(changed)
             isTurned = false
+            typed = ""
             queue.removeFirst()
             if reply == .again { queue.append(card.id) }
         } label: {
