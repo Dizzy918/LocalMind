@@ -330,6 +330,14 @@ final class DataStoreTests: XCTestCase {
     }
 
     /// Only so many are kept, and the text of the oldest goes with them.
+    func testANewChatWaitsWithADocumentToAskAbout() throws {
+        let chat = dataStore.unsentChat(with: [ComposerAttachment(name: "Lease.pdf", fullText: "The rent is 900.")])
+        defer { dataStore.discardUnsent(chat.id) }
+        XCTAssertTrue(dataStore.unsentChatsToOffer.contains { $0.id == chat.id })
+        XCTAssertEqual(dataStore.unsentPreview(of: chat.id), "Lease.pdf")
+        XCTAssertFalse(dataStore.conversations.contains { $0.id == chat.id })
+    }
+
     func testOnlyTheLatestUnsentChatsAreKept() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

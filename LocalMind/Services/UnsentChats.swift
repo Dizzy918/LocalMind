@@ -46,6 +46,16 @@ extension DataStore {
         setUnsentChats(Array(kept.suffix(Self.unsentChatsLimit)))
     }
 
+    /// A new chat with files in its message box, waiting for a question.
+    func unsentChat(with files: [ComposerAttachment]) -> Conversation {
+        let chat = Conversation(title: "New Conversation")
+        if let data = try? JSONEncoder().encode(files) {
+            defaults.set(data, forKey: Self.draftAttachmentsKey(for: chat.id))
+        }
+        noteUnsent(chat)
+        return unsentChats.first { $0.id == chat.id } ?? chat
+    }
+
     /// They were sent, or their tab or profile is gone for good.
     func forgetUnsent(_ ids: Set<UUID>) {
         guard unsentChats.contains(where: { ids.contains($0.id) }) else { return }
