@@ -286,6 +286,7 @@ Notable changes to LocalMind. Dates are release dates.
 - Done, warning and delete are green, orange and red again instead of three greys.
 
 ### Fixed
+- An Ollama model asked for by its short name, as by an agent that was imported, is told not to think where that was chosen; and one that can’t see pictures says so.
 - LM Studio, or another server, with no model that can chat says so, in the status and in the first-run setup, instead of “Connected” and “You’re ready”; LocalMind notices when one is there
 - The SQLite server from the MCP list starts again: it was run with a newer library than it works with. Ones already installed are put right
 - The menu bar panel and the bubble say what keeps them from answering, such as an API token that’s missing, and the bubble looks for a server as it opens

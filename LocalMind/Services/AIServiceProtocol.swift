@@ -256,6 +256,11 @@ nonisolated enum ServerErrorText {
         if text.contains("context"), says("exceed", "maximum", "greater than", "too long", "overflow", "larger than") {
             return "This chat is longer than the model can read at once. Start a new chat, or load the model with a larger context."
         }
+        // "image input is not supported - hint: … you may need to provide the
+        // mmproj": a model that reads pictures, installed without that part.
+        if text.contains("image"), says("not supported", "does not support", "mmproj") {
+            return "This model can’t see pictures here. Pick one that can for this question, or ask without the picture."
+        }
         if says("no models loaded", "no model loaded", "model not loaded", "model is not loaded") {
             return "Load a model in the server's app, then try again."
         }

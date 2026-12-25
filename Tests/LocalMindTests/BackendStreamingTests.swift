@@ -406,6 +406,11 @@ final class OllamaStreamingTests: XCTestCase {
         XCTAssertEqual(title, "Trip")
         XCTAssertTrue(server.receivedBodies.last?.contains(#""think":false"#) ?? false)
 
+        // By its short name too.
+        _ = await service.capabilities(of: [OllamaModel(name: "glimmer:latest", size: nil, digest: nil)])
+        _ = try await service.generateOnce(prompt: "Title?", systemPrompt: nil, modelOverride: "glimmer", parameters: nil, tools: nil)
+        XCTAssertTrue(server.receivedBodies.last?.contains(#""think":false"#) ?? false)
+
         // One that won't have it is asked again without.
         let other = try await service.generateOnce(prompt: "Title?", systemPrompt: nil, modelOverride: "picky:1b", parameters: nil, tools: nil)
         XCTAssertEqual(other, "Trip")
