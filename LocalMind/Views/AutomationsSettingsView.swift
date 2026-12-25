@@ -285,6 +285,9 @@ struct ScheduledRunEditorView: View {
     @State private var isForFiles: Bool
     @State private var folder: String?
     @State private var fileNames: String
+    /// Where its answers are saved too, and as what.
+    @State private var savesTo: String?
+    @State private var savesAs: String
 
     init(
         run: ScheduledRun?,
@@ -324,6 +327,8 @@ struct ScheduledRunEditorView: View {
         _isForFiles = State(initialValue: run?.folder != nil)
         _folder = State(initialValue: run?.folder.flatMap { $0.isEmpty ? nil : $0 })
         _fileNames = State(initialValue: run?.fileNames ?? "")
+        _savesTo = State(initialValue: run?.savesTo)
+        _savesAs = State(initialValue: run?.savesAs ?? "docx")
         _archivesRead = State(initialValue: run.map { $0.archivesRead == true } ?? true)
     }
 
@@ -409,6 +414,18 @@ struct ScheduledRunEditorView: View {
                 } else {
                     schedule
                 }
+
+                Toggle("Save each answer as a file too", isOn: Binding(
+                    get: { savesTo != nil },
+                    set: { savesTo = $0 ? pickFolder("The folder its answers are saved in", from: nil) : nil }
+                ))
+                if let place = savesTo {
+                    folderRow("Save in", place) { savesTo = pickFolder("The folder its answers are saved in", from: place) ?? place }
+                    Picker("As", selection: $savesAs) {
+                        Text("Word").tag("docx")
+                        Text("Markdown").tag("md")
+                    }
+                }
             }
 
             HStack {
@@ -425,17 +442,7 @@ struct ScheduledRunEditorView: View {
 
     @ViewBuilder
     private var filesToTake: some View {
-        LabeledContent("Folder") {
-            HStack {
-                Text(folder.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? "None chosen")
-                    .foregroundStyle(folder == nil ? .secondary : .primary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help(folder ?? "")
-                Button("Choose…", action: chooseFolder)
-                    .accessibilityLabel("Choose the folder")
-            }
-        }
+        folderRow("Folder", folder) { folder = pickFolder("The folder whose new files it runs for", from: folder) ?? folder }
         TextField("Only files named", text: $fileNames, prompt: Text("Any. Or parts of names: invoice, .pdf"))
             .help("One of these has to be in the file\u{2019}s name. Separate several with commas.")
         Text("Each new file is read and sent with the prompt, and gets a chat of its own. Files already there are left alone.")
@@ -444,15 +451,31 @@ struct ScheduledRunEditorView: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func chooseFolder() {
+    private func folderRow(_ label: String, _ path: String?, choose: @escaping () -> Void) -> some View {
+        LabeledContent(label) {
+            HStack {
+                Text(path.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? "None chosen")
+                    .foregroundStyle(path == nil ? .secondary : .primary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(path ?? "")
+                Button("Choose…", action: choose)
+                    .accessibilityLabel("Choose for \(label)")
+            }
+        }
+    }
+
+    /// nil when it's cancelled.
+    private func pickFolder(_ message: String, from path: String?) -> String? {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.prompt = "Choose"
-        panel.message = "The folder whose new files it runs for"
-        panel.directoryURL = folder.map { URL(fileURLWithPath: $0) }
+        panel.canCreateDirectories = true
+        panel.message = message
+        panel.directoryURL = path.map { URL(fileURLWithPath: $0) }
             ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
-        if panel.runModal() == .OK { folder = panel.url?.path }
+        return panel.runModal() == .OK ? panel.url?.path : nil
     }
 
     @ViewBuilder
@@ -580,6 +603,8 @@ struct ScheduledRunEditorView: View {
         run.folder = isForFiles ? folder : nil
         let names = fileNames.trimmingCharacters(in: .whitespaces)
         run.fileNames = isForFiles && !names.isEmpty ? names : nil
+        run.savesTo = savesTo
+        run.savesAs = savesTo == nil ? nil : savesAs
         run.weekday = frequency == .weekly ? weekdays.min() : nil
         run.weekdays = frequency == .weekly && weekdays.count > 1 ? weekdays.sorted() : nil
         run.dayOfMonth = frequency == .monthly ? dayOfMonth : nil

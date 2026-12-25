@@ -5,7 +5,7 @@
 //  Created by Radoslav Slavov on 14.07.26.
 //
 
-import Foundation
+import AppKit
 import os
 
 /// A prompt that runs on a schedule — "every morning, summarize X" — or for
@@ -80,6 +80,10 @@ nonisolated struct ScheduledRun: Identifiable, Codable, Sendable, Hashable {
     var fileNames: String?
     /// The files it was run for that are still in the folder.
     var filesTaken: [String]?
+    /// The folder each answer is saved in as well, and as what: "docx" or
+    /// "md". nil to keep it in its chat alone.
+    var savesTo: String?
+    var savesAs: String?
 
     init(
         id: UUID = UUID(),
@@ -479,9 +483,12 @@ final class ScheduleService {
         guard let file = found.files.first, await FolderArrivals.isWhole(file) else { return }
         // Changed, switched off or deleted meanwhile.
         guard let index = runs.firstIndex(where: { $0.id == run.id }), runs[index].enabled,
-              runs[index].folder == run.folder, runs[index].belongs(to: activeProfileID) else { return }
+              runs[index].folder == run.folder, runs[index].belongs(to: activeProfileID),
+              // An answer of its own, saved there while it looked.
+              !(runs[index].filesTaken ?? []).contains(file.lastPathComponent) else { return }
         // One deleted since and saved again is new.
-        runs[index].filesTaken = (runs[index].filesTaken ?? []).filter(found.names.contains) + [file.lastPathComponent]
+        runs[index].filesTaken = (runs[index].filesTaken ?? [])
+            .filter { found.names.contains($0) || !taken.contains($0) } + [file.lastPathComponent]
         runs[index].lastRunDate = now
         persist()
         await deliver(runs[index], for: file, at: now)
@@ -591,6 +598,7 @@ final class ScheduleService {
         )
         dataStore.saveConversation(conversation)
         generationService.start(conversationID: conversation.id)
+        if run.savesTo != nil { Task { await saveAnswer(in: conversation.id, of: run) } }
         guard let index = runs.firstIndex(where: { $0.id == run.id }) else { return }
         let previous = lastChat(of: runs[index])
         runs[index].lastChatID = conversation.id
@@ -598,6 +606,44 @@ final class ScheduleService {
         if runs[index].archivesRead == true, let previous, isDoneWith(previous, madeIn: run.projectID) {
             dataStore.setArchived(true, for: [previous])
         }
+    }
+
+    /// Puts the answer in the folder chosen for it, once it's written.
+    private func saveAnswer(in chat: UUID, of run: ScheduledRun) async {
+        await generationService.waitUntilFinished(chat)
+        guard let folder = run.savesTo, let conversation = dataStore.conversations.first(where: { $0.id == chat }),
+              let answer = conversation.messages.last, answer.role == .assistant,
+              !answer.isFailureNotice, !answer.wasStopped else { return }
+        let ext = run.savesAs == "md" ? "md" : "docx"
+        let file = Self.freeName(for: conversation.title, ext: ext, in: URL(fileURLWithPath: folder, isDirectory: true))
+        // Saved in the folder it takes files from, it isn't one of them: it
+        // would be answered, and that answer too, without end.
+        if let index = runs.firstIndex(where: { $0.id == run.id }), runs[index].folder != nil {
+            runs[index].filesTaken = (runs[index].filesTaken ?? []) + [file.lastPathComponent]
+            persist()
+        }
+        do {
+            if ext == "md" {
+                try Data(ConversationExport.visibleText(of: answer).utf8).write(to: file, options: .withoutOverwriting)
+            } else {
+                let drawn = await DiagramRenderer.shared.withPictures([answer]).first ?? answer
+                try WordDocument.answer(drawn, paper: NSPrintInfo.shared.paperSize).write(to: file, options: .withoutOverwriting)
+            }
+            folderProblems[run.id] = nil
+        } catch {
+            folderProblems[run.id] = "Its answer couldn\u{2019}t be saved in \(URL(fileURLWithPath: folder).lastPathComponent): \(error.localizedDescription) It\u{2019}s in its chat."
+        }
+    }
+
+    /// "Briefing.docx", or "Briefing 2.docx" where there's one already.
+    nonisolated static func freeName(for title: String, ext: String, in folder: URL) -> URL {
+        let name = ConversationExport.fileName(for: title).replacingOccurrences(of: "_", with: " ")
+        var file = folder.appendingPathComponent("\(name).\(ext)"), number = 2
+        while FileManager.default.fileExists(atPath: file.path) {
+            file = folder.appendingPathComponent("\(name) \(number).\(ext)")
+            number += 1
+        }
+        return file
     }
 
     /// The chat with the run's newest answer, if it's still there.

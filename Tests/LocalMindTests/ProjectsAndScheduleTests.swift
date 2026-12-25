@@ -866,6 +866,9 @@ final class ScheduleServiceLifecycleTests: XCTestCase {
         var made = ScheduledRun(name: "Bills", prompt: "What's the total?")
         made.folder = folder.path
         made.fileNames = "invoice, .csv"
+        // In the same folder: what it writes isn't taken for a new file.
+        made.savesTo = folder.path
+        made.savesAs = "md"
         service.save(made)
         XCTAssertNil(ScheduleService.nextRun(service.runs[0], after: Date(), calendar: .current), "it goes by no clock")
 
@@ -887,6 +890,10 @@ final class ScheduleServiceLifecycleTests: XCTestCase {
         let parts = ComposerAttachment.split(try XCTUnwrap(chat.messages.first?.content))
         XCTAssertEqual(parts.text, "What's the total?")
         XCTAssertEqual(parts.attachments.map(\.name), ["Invoice 7.txt"])
+
+        let written = folder.appendingPathComponent("Invoice 7.txt — Bills.md")
+        for _ in 0..<200 where !FileManager.default.fileExists(atPath: written.path) { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(try String(contentsOf: written, encoding: .utf8), "Done")
 
         // An editor still holding it as it was doesn't make it new again.
         service.save(held)
