@@ -156,6 +156,8 @@ final class TableQuestionsTests: XCTestCase {
     func testRowsLeftOut() {
         XCTAssertEqual(result("How much did I spend without Lidl?"), ["In bank, 4 rows without “Lidl”: Amount total 112, average 28"])
         XCTAssertEqual(result("How much did I spend on food in March except at Lidl?"), [])
+        XCTAssertEqual(TableQuestions.results(for: "And in February?", after: ["How much did I spend without Lidl?"], in: [bank]),
+                       ["In bank, 1 row in February without “Lidl”: Amount total 31"])
         XCTAssertEqual(result("Wie viel habe ich im März ohne Shell ausgegeben?"), ["In bank, 3 rows in March without “Shell”: Amount total 37.25, average 12.42"])
     }
 

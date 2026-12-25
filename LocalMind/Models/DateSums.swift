@@ -48,20 +48,39 @@ nonisolated enum DateSums {
         // A date without a year is the next one, or the last where the
         // question looks back.
         let looksBack = text.range(of: #"\b(since|ago|was)\b"#, options: [.regularExpression, .caseInsensitive]) != nil
-        let dates = dates(in: text, today: start, looksBack: looksBack)
-        if dates.count == 2, text.range(of: #"\b(between|from|to|until|till|and)\b"#, options: [.regularExpression, .caseInsensitive]) != nil,
-           asksHowLong(text) {
-            let (first, second) = (dates.min() ?? dates[0], dates.max() ?? dates[1])
-            return ["From \(written(first)) to \(written(second)) is \(length(from: first, to: second))"]
-        }
-        guard dates.count == 1 else { return [] }
+        let (dates, isSpan) = resolved(named(in: text), in: text, today: start, looksBack: looksBack)
         if asksHowLong(text) {
+            // Holidays aren't known here, nor who works on Saturdays.
+            guard workingDays.matches(in: text).isEmpty else { return [] }
+            if isSpan, dates.count == 2 { return ["From \(written(dates[0])) to \(written(dates[1])) is \(length(from: dates[0], to: dates[1]))"] }
+            // "From Monday to 5 June": today isn't the other end.
+            guard dates.count == 1, isFromToday(text, other: #"\bbetween\b|\bfrom\b.*\b(?:to|until|till)\b"#) else { return [] }
             return dates[0] < start
                 ? ["From \(written(dates[0])) to today is \(length(from: dates[0], to: start))"]
                 : ["From today to \(written(dates[0])) is \(length(from: start, to: dates[0]))"]
         }
+        guard dates.count == 1 else { return [] }
+        if let match = apart.matches(in: text).first, text.range(of: #"\b(?:what|which|when)\b"#, options: [.regularExpression, .caseInsensitive]) != nil {
+            let isBefore = match[3].lowercased().hasPrefix("before")
+            guard let count = Int(match[1]), named(in: text).first?.start == match.range.upperBound,
+                  let date = date(isBefore ? -count : count, match[2], from: dates[0]) else { return [] }
+            return ["\(count) \(match[2].lowercased()) \(isBefore ? "before" : "after") \(written(dates[0])) is \(written(date))"]
+        }
         guard text.range(of: weekday, options: [.regularExpression, .caseInsensitive]) != nil else { return [] }
         return ["That day is a \(written(dates[0]))"]
+    }
+
+    private static let workingDays = Finder(#"\b(?:work(?:ing)? ?days?|business days?|week ?days?|arbeitstag\p{L}*|werktag\p{L}*|работни\p{L}* дн\p{L}+|рабочи\p{L}* дн\p{L}+|робочи\p{L}* дн\p{L}+|jours? ouvr\p{L}+|"#
+        + #"dias? (?:laborables?|habiles?|uteis)|giorni lavorativi|werkdagen|dni robocz\p{L}+|pracovni\p{L}* dn\p{L}+|radni\p{L}* dan\p{L}*)\b"#)
+
+    /// "90 days after" a date.
+    private static let apart = Finder(#"\b(\d{1,5}) (days?|weeks?|months?|years?) (after|from|before) (?:the )?"#)
+
+    /// Whether a question with one date counts from today to it, or back.
+    private static func isFromToday(_ text: String, other: String) -> Bool {
+        text.range(of: other, options: [.regularExpression, .caseInsensitive]) == nil
+            || text.range(of: #"(?<!\p{L})(?:now|today|днес|сега|heute|jetzt|aujourd|maintenant|hoy|ahora|oggi|adesso|hoje|agora|vandaag|nu|dzis|dzisiaj|teraz|dnes|сегодня|сейчас|сьогодні|зараз|danas|bugun|azi|idag|i dag)(?!\p{L})"#,
+                          options: [.regularExpression, .caseInsensitive]) != nil
     }
 
     /// Only a question about days is answered: a date alone is no question.
@@ -119,32 +138,29 @@ nonisolated enum DateSums {
         guard asksHowLong || !whatDay.matches(in: text).isEmpty else { return [] }
         let isUntil = !untilWord.matches(in: text).isEmpty, isSince = !sinceWord.matches(in: text).isEmpty
 
-        var found: [(place: Int, date: Date)] = []
-        func add(_ match: Finder.Match, _ year: Int?, _ month: Int, _ day: Int) {
-            if let date = year.map({ self.date($0, month, day) }) ?? nearest(month, day, to: today, looksBack: asksHowLong && isSince && !isUntil) {
-                found.append((match.place, date))
-            }
-        }
+        guard !asksHowLong || workingDays.matches(in: text).isEmpty else { return [] }
+        let (dates, isSpan) = resolved(namedElsewhere(in: text), in: text, today: today, looksBack: asksHowLong && isSince && !isUntil)
+        guard asksHowLong else { return dates.count == 1 ? ["That day is a \(written(dates[0]))"] : [] }
+        if isSpan, dates.count == 2 { return ["From \(written(dates[0])) to \(written(dates[1])) is \(length(from: dates[0], to: dates[1]))"] }
+        guard isUntil || isSince, dates.count == 1, !(isUntil && isSince) || isFromToday(text, other: "") else { return [] }
+        return dates[0] < today ? ["From \(written(dates[0])) to today is \(length(from: dates[0], to: today))"]
+            : ["From today to \(written(dates[0])) is \(length(from: today, to: dates[0]))"]
+    }
+
+    private static func namedElsewhere(in text: String) -> [Named] {
+        var found: [Named] = []
         for match in dayAndMonth.matches(in: text) {
             guard let day = Int(match[1]), let month = MonthNames.elsewhere[match[2]] else { continue }
-            add(match, Int(match[3]), month, day)
+            found.append(Named(match, Int(match[3]), month, day))
         }
         for match in dotted.matches(in: text) {
             guard let day = Int(match[1]), let month = Int(match[2]) else { continue }
-            add(match, Int(match[3]), month, day)
+            found.append(Named(match, Int(match[3]), month, day))
         }
         for (feast, month, day) in feasts {
-            if let match = feast.matches(in: text).first { add(match, nil, month, day) }
+            if let match = feast.matches(in: text).first { found.append(Named(match, nil, month, day)) }
         }
-        let dates = found.sorted { $0.place < $1.place }.map(\.date)
-        guard asksHowLong else { return dates.count == 1 ? ["That day is a \(written(dates[0]))"] : [] }
-        guard isUntil || isSince, let first = dates.min(), let last = dates.max() else { return [] }
-        switch dates.count {
-        case 1 where first < today: return ["From \(written(first)) to today is \(length(from: first, to: today))"]
-        case 1: return ["From today to \(written(first)) is \(length(from: today, to: first))"]
-        case 2: return ["From \(written(first)) to \(written(last)) is \(length(from: first, to: last))"]
-        default: return []
-        }
+        return found.sorted { $0.start < $1.start }
     }
 
     /// The next such day, or the last one. 29 February comes around every
@@ -160,21 +176,15 @@ nonisolated enum DateSums {
     /// The days a question names, "14 January", "5 юни" or "3.5.2027", as
     /// noons in Greenwich.
     static func days(namedIn text: String, today: Date, timeZone: TimeZone, looksBack: Bool) -> [Date] {
-        guard text.count <= 2_000, text.contains(where: \.isNumber) || !named.matches(in: text).isEmpty else { return [] }
+        guard text.count <= 2_000, text.contains(where: \.isNumber) || !feastNames.matches(in: text).isEmpty else { return [] }
         var here = Calendar(identifier: .gregorian)
         here.timeZone = timeZone
         let now = here.dateComponents([.year, .month, .day], from: today)
         guard let start = date(now.year ?? 0, now.month ?? 0, now.day ?? 0) else { return [] }
-        let found = dates(in: text, today: start, looksBack: looksBack)
+        let found = resolved(named(in: text), in: text, today: start, looksBack: looksBack).dates
         guard found.isEmpty else { return found }
         let folded = MonthNames.folded(text)
-        return dayAndMonth.matches(in: folded).compactMap { match in
-            guard let day = Int(match[1]), let month = MonthNames.elsewhere[match[2]] else { return nil }
-            return Int(match[3]).map { date($0, month, day) } ?? nearest(month, day, to: start, looksBack: looksBack)
-        } + dotted.matches(in: folded).compactMap { match in
-            guard let day = Int(match[1]), let month = Int(match[2]), let year = Int(match[3]) else { return nil }
-            return date(year, month, day)
-        }
+        return resolved(namedElsewhere(in: folded), in: folded, today: start, looksBack: looksBack).dates
     }
 
     private static let months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
@@ -184,19 +194,29 @@ nonisolated enum DateSums {
     private static let iso = Finder(#"(?<![\d-])(\d{4})-(\d{2})-(\d{2})(?![\d-])"#)
     private static let dayFirst = Finder(#"(?<!\d)(\d{1,2})(?:st|nd|rd|th)?(?: of)? \#(month)(?:,? (\d{4}))?(?![\w])"#)
     private static let monthFirst = Finder(#"(?<![\w])\#(month) (\d{1,2})(?:st|nd|rd|th)?(?:,? (\d{4}))?(?![\w])"#)
-    private static let named = Finder(#"\b(christmas eve|christmas(?: day)?|new year['’]?s eve|new year(?:['’]?s)?(?: day)?|hallowe['’]?en|valentine['’]?s(?: day)?)\b"#)
+    private static let feastNames = Finder(#"\b(christmas eve|christmas(?: day)?|new year['’]?s eve|new year(?:['’]?s)?(?: day)?|hallowe['’]?en|valentine['’]?s(?: day)?)\b"#)
+
+    /// A day as a text has it, and where.
+    private struct Named {
+        var start: Int
+        var end: Int
+        var year: Int?
+        var month: Int
+        var day: Int
+
+        init(_ match: Finder.Match, _ year: Int?, _ month: Int, _ day: Int) {
+            (start, end) = (match.range.location, match.range.upperBound)
+            (self.year, self.month, self.day) = (year, month, day)
+        }
+    }
 
     /// The dates a text names, in its order. 3/4/2027 is left out: it's March
     /// or April depending on who writes.
-    private static func dates(in text: String, today: Date, looksBack: Bool) -> [Date] {
-        var found: [(place: Int, date: Date)] = []
+    private static func named(in text: String) -> [Named] {
+        var found: [Named] = []
         func add(_ match: Finder.Match, _ year: Int?, _ month: Int, _ day: Int) {
-            guard !found.contains(where: { $0.place == match.place }) else { return }
-            if let year {
-                if let date = date(year, month, day) { found.append((match.place, date)) }
-                return
-            }
-            if let date = nearest(month, day, to: today, looksBack: looksBack) { found.append((match.place, date)) }
+            guard !found.contains(where: { $0.start == match.place }) else { return }
+            found.append(Named(match, year, month, day))
         }
         for match in iso.matches(in: text) {
             guard let year = Int(match[1]), let month = Int(match[2]), let day = Int(match[3]) else { continue }
@@ -213,18 +233,82 @@ nonisolated enum DateSums {
                   let day = Int(match[2]), let month = number(ofMonth: match[1]) else { continue }
             add(match, Int(match[3]), month, day)
         }
-        for match in named.matches(in: text) {
+        for match in feastNames.matches(in: text) {
             let name = match[1].lowercased()
             let day = name.hasPrefix("christmas") ? (12, name.hasSuffix("eve") ? 24 : 25)
                 : name.hasPrefix("new") ? (name.hasSuffix("eve") ? (12, 31) : (1, 1))
                 : name.hasPrefix("hallow") ? (10, 31) : (2, 14)
             add(match, nil, day.0, day.1)
         }
-        return found.sorted { $0.place < $1.place }.map(\.date)
+        return found.sorted { $0.start < $1.start }
+    }
+
+    // MARK: - From one to another
+
+    private static let joining = "(to|until|till|through|thru|up to|bis|до|по|jusqu['’ ]?(?:a|au|en)|au|a|al|ao|hasta|fino a|fino al|ate|tot|do|til|till|-|–|—)"
+    private static let andJoining = "(and|und|et|y|e|en|и|i|та|og|och|a)"
+    private static let article = #"(?:\s?(?:the|zum|den|dem|der|le|el|il|al|o|de|\p{L}+(?:day|tag|dag)),?)?"#
+    private static let isJoined = Finder(#"^\s*,?\s*\#(joining)\#(article)\s*$"#)
+    private static let isJoinedByAnd = Finder(#"^\s*\#(andJoining)\#(article)\s*$"#)
+    private static let isJoinedBack = Finder(#"^\s*(?:from|since|after|ab|seit|от|откакто|desde|depuis|dal)\#(article)\s*$"#)
+    private static let between = Finder(#"(?<!\p{L})(?:between|zwischen|entre|между|między|tra|fra|tussen|mellem|mellom|mellan|mezi|između|intre)(?!\p{L})"#)
+    /// "From 5" and "between 1 and", before "15 March".
+    private static let dayBefore = Finder(#"(?<![\d.,:/-])(\d{1,2})(?:st|nd|rd|th|er|\.)?\s?(?:\#(joining)|\#(andJoining))\#(article)\s*$"#)
+    /// "To 20", after "June 5".
+    private static let dayAfter = Finder(#"^\s?(?:\#(joining)|\#(andJoining))(?:\s?the)?\s?(\d{1,2})(?:st|nd|rd|th)?(?=\s*(?:[?.!,)]|$))"#)
+
+    /// The days with their years, and whether two of them are the ends of
+    /// something. Each was the next there is, so that from 1 January to 31
+    /// December was a day, asked in the last week of the year.
+    private static func resolved(_ named: [Named], in text: String, today: Date, looksBack: Bool) -> (dates: [Date], isSpan: Bool) {
+        var named = named
+        let whole = text as NSString
+        let isBetween = !between.matches(in: text).isEmpty
+        var isSpan = false
+        if named.count == 1 {
+            // "Between 1 and 15 March" was from today to the 15th.
+            if let match = dayBefore.matches(in: whole.substring(to: named[0].start)).first, let day = Int(match[1]), (1...31).contains(day) {
+                isSpan = !match[2].isEmpty || isBetween
+                named.insert(named[0], at: 0)
+                named[0].day = day
+            } else if let match = dayAfter.matches(in: whole.substring(from: named[0].end)).first, let day = Int(match[3]), (1...31).contains(day) {
+                isSpan = !match[1].isEmpty || isBetween
+                named.append(named[0])
+                named[1].day = day
+            }
+        } else if named.count == 2, named[0].end <= named[1].start {
+            let joint = whole.substring(with: NSRange(location: named[0].end, length: named[1].start - named[0].end))
+            if !isJoined.matches(in: joint).isEmpty || (isBetween && !isJoinedByAnd.matches(in: joint).isEmpty) {
+                isSpan = true
+            } else if !isJoinedBack.matches(in: joint).isEmpty {
+                // "To Christmas from 5 November"
+                isSpan = true
+                named.swapAt(0, 1)
+            }
+        }
+        func date(_ named: Named) -> Date? {
+            named.year.map { self.date($0, named.month, named.day) } ?? nearest(named.month, named.day, to: today, looksBack: looksBack)
+        }
+        guard isSpan else { return (named.compactMap(date), false) }
+        let first, second: Date?
+        if named[0].year == nil, named[1].year != nil {
+            second = date(named[1])
+            first = second.flatMap { nearest(named[0].month, named[0].day, to: $0, looksBack: true) }
+        } else {
+            // The one that's still going on, or the next.
+            let this = calendar.component(.year, from: today)
+            let current = named[0].year != nil || named[1].year != nil || looksBack ? nil : (this - 1...this + 8).lazy
+                .compactMap { self.date($0, named[0].month, named[0].day) }
+                .first { nearest(named[1].month, named[1].day, to: $0, looksBack: false).map { $0 >= today } ?? false }
+            first = current ?? date(named[0])
+            second = named[1].year != nil ? date(named[1]) : first.flatMap { nearest(named[1].month, named[1].day, to: $0, looksBack: false) }
+        }
+        guard let first, let second else { return ([], false) }
+        return (first <= second ? [first, second] : [second, first], true)
     }
 
     private static let shift = Finder(
-        #"\b(?:in|(?:what(?:'?s| is| was| will be)? the date|what day(?: is| was| will it be)?|the date)(?: be| is| was)?) (\d{1,5}) (days?|weeks?|months?|years?)( from (?:now|today)| ago)?(?=\s*(?:[?.!]|$))"#
+        #"\b(?:in|(?:what(?:'?s| is| was| will be)? the date|what (?:day|date)(?: is| was| will it be)?|the date)(?: be| is| was)?) (\d{1,5}) (days?|weeks?|months?|years?)( from (?:now|today)| ago)?(?=\s*(?:[?.!]|$))"#
     )
 
     /// "What's the date in 90 days?", "what day was 100 days ago?"
@@ -232,16 +316,18 @@ nonisolated enum DateSums {
         guard text.range(of: #"\bwhat\b.*\b(date|day)\b"#, options: [.regularExpression, .caseInsensitive]) != nil,
               let match = shift.matches(in: text).first, let count = Int(match[1]) else { return nil }
         let back = match[3].lowercased().hasSuffix("ago")
-        let unit: Calendar.Component
-        var amount = back ? -count : count
-        switch match[2].lowercased().prefix(1) {
-        case "d": unit = .day
-        case "w": unit = .day; amount *= 7
-        case "m": unit = .month
-        default: unit = .year
-        }
-        guard let date = calendar.date(byAdding: unit, value: amount, to: today) else { return nil }
+        guard let date = date(back ? -count : count, match[2], from: today) else { return nil }
         return "\(count) \(match[2].lowercased()) \(back ? "before" : "from") today is \(written(date))"
+    }
+
+    /// So many "days", "weeks", "months" or "years" from a day.
+    private static func date(_ count: Int, _ unit: String, from day: Date) -> Date? {
+        switch unit.lowercased().prefix(1) {
+        case "d": return calendar.date(byAdding: .day, value: count, to: day)
+        case "w": return calendar.date(byAdding: .day, value: count * 7, to: day)
+        case "m": return calendar.date(byAdding: .month, value: count, to: day)
+        default: return calendar.date(byAdding: .year, value: count, to: day)
+        }
     }
 
     // MARK: - Dates

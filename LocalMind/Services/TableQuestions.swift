@@ -78,6 +78,7 @@ nonisolated enum TableQuestions {
             asked.time = before.time
             asked.hasToNameRows = true
         }
+        asked.excluded.formUnion(before.excluded.subtracting(asked.terms[0].map(\.stem)))
         asked.terms += before.terms
         asked.words.formUnion(before.words)
         asked.isForMost = before.isForMost
