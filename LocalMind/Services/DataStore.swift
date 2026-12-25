@@ -1519,6 +1519,7 @@ final class DataStore {
         if let data = try? JSONEncoder().encode(podcast) { writeOrLog(data, to: podcastURL(for: podcast.id)) }
     }
 
+    /// Its sound goes with it.
     func deletePodcast(_ podcast: Podcast) {
         podcasts.removeAll { $0.id == podcast.id }
         try? fileManager.removeItem(at: podcastURL(for: podcast.id))

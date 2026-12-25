@@ -27,6 +27,27 @@ final class ReportTests: XCTestCase {
         XCTAssertEqual(ReportWriting.outline(in: "I can't do that.", limit: 5).sections, [])
     }
 
+    func testPlansInOtherShapes() {
+        let expected: [ReportWriting.Section] = [.init(title: "Why", about: "flowers"), .init(title: "What", about: "water"), .init(title: "End", about: "advice")]
+        for reply in [
+            "Title: Bees\n\n1. Why: flowers\n2. What: water\n3. End: advice",
+            "**Title: Bees**\n\n**Section 1: Why**\nflowers\n\n**Section 2: What**\nwater\n\n**Section 3: End**\nadvice",
+            "# Bees\n| Section | Covers |\n|---|---|\n| Why | flowers |\n| What | water |\n| End | advice |",
+            "# Bees\n# Why: flowers\n# What: water\n# End: advice",
+            "# Bees\nI. Why: flowers\nII. What: water\nIII. End: advice",
+            "# Bees\n1. **Why**\n   - flowers\n2. **What**\n   - water\n3. **End**\n   - advice",
+            "**Bees**\n\n**Why**: flowers\n**What**: water\n**End**: advice",
+            "## Bees\n## Why: flowers\n## What: water\n## End: advice",
+            "# Bees\n### Why: flowers\n### What: water\n### End: advice\n\nLet me know if you'd like changes.",
+            "# Bees\n## 第一部分：Why：flowers\n## 第二部分：What：water\n## 第三部分：End：advice",
+            "```json\n{\"title\": \"Bees\", \"sections\": [{\"title\": \"Why\", \"about\": \"flowers\"}, {\"title\": \"What\", \"about\": \"water\"}, {\"title\": \"End\", \"about\": \"advice\"}]}\n```"
+        ] {
+            let plan = ReportWriting.outline(in: reply, limit: 5)
+            XCTAssertEqual(plan.title, "Bees", reply)
+            XCTAssertEqual(plan.sections, expected, reply)
+        }
+    }
+
     func testASectionComesInLineByLine() {
         var given: [Int: Int] = [:]
         var section = ReportSectionText(title: "Costs") { number in
@@ -41,6 +62,9 @@ final class ReportTests: XCTestCase {
         XCTAssertEqual(section.add("](x)."), "")
         XCTAssertEqual(section.finish(), " [1](x).\n")
         XCTAssertEqual(section.finish(), "")
+
+        var numbered = ReportSectionText(title: "Costs", number: nil)
+        XCTAssertEqual(numbered.add("**Section 1: Costs**\n\nRent went up.\n"), "Rent went up.\n")
     }
 
     /// However it's cut up, the same text comes out.

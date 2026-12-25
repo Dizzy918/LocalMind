@@ -80,36 +80,114 @@ nonisolated enum ReportWriting {
         return parts.joined(separator: "\n\n")
     }
 
-    private static let marker = try! NSRegularExpression(pattern: #"^(#{1,6}\s*|[-*•+]\s+)?(?:\*\*)?(?:(?:section|part|раздел|част|abschnitt|partie|sección)\s+)?(\d{1,2}[.):]\s*)?"#, options: .caseInsensitive)
+    /// What stands before a section's title: its number, or "Section 2:".
+    fileprivate static let number = try! NSRegularExpression(
+        pattern: #"^[#\s*_>-]*(?:(?:section|part|chapter|раздел|част|часть|глава|abschnitt|teil|kapitel|partie|chapitre|sección|parte|sezione|capitolo|seção)\s+(?:\d{1,2}|[IVX]{1,4})(?:\s*[.):：–—-]|\s*$)|(?:\d{1,2}|[IVX]{1,4})[.)](?=\s|\*)|第\s*[一二三四五六七八九十\d]{1,3}\s*(?:部分|章|节|節)\s*[:：、.]?)\s*"#, options: .caseInsensitive)
+    private static let titleLabel = try! NSRegularExpression(
+        pattern: #"^(?:(?:report )?title|заглавие|заголовок|titel|titre|título|titolo|标题|標題)\s*[:：]\s*"#, options: .caseInsensitive)
 
-    /// The plan in a reply. Small models number the sections, or put what's
-    /// in them on the lines below.
+    /// The plan in a reply. Small models number the sections, put what's in
+    /// them on the lines below, or write a table, JSON or bold lines.
     static func outline(in reply: String, limit: Int) -> (title: String?, sections: [Section]) {
-        let lines = reply.strippingThinkBlocks.components(separatedBy: .newlines)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty && !$0.hasPrefix("```") && !$0.allSatisfy { "-*_=".contains($0) } }
-        let hasHeadings = lines.contains { $0.hasPrefix("##") }
-        var title: String?
-        var sections: [Section] = []
-        for line in lines {
-            let level = line.prefix { $0 == "#" }.count
-            guard let match = marker.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
-                  let marks = Range(match.range, in: line) else { continue }
-            let text = plain(String(line[marks.upperBound...]))
-            guard !text.isEmpty else { continue }
-            if level == 1, sections.isEmpty, title == nil {
-                title = text
-            } else if hasHeadings ? level > 0 : !line[marks].filter({ !"* ".contains($0) }).isEmpty || line.hasPrefix("* ") {
-                if !hasHeadings || level <= 2 {
-                    sections.append(split(text))
-                } else if !sections.isEmpty {
-                    add(text, to: &sections[sections.count - 1])
-                }
-            } else if !sections.isEmpty {
-                add(text, to: &sections[sections.count - 1])
-            }
+        let reply = reply.strippingThinkBlocks
+        var plan = inJSON(reply) ?? inLines(reply)
+        // The title written like a section, over others that say what they cover.
+        if plan.title == nil, plan.sections.count > 2, plan.sections[0].about.isEmpty,
+           plan.sections.dropFirst().allSatisfy({ !$0.about.isEmpty }) {
+            plan.title = plan.sections.removeFirst().title
         }
-        return (title, Array(sections.prefix(limit)))
+        return (plan.title, Array(plan.sections.prefix(limit)))
+    }
+
+    private static func inLines(_ reply: String) -> (title: String?, sections: [Section]) {
+        struct Line {
+            var text: String
+            var indent: Int
+            var isAfterGap: Bool
+            var level: Int { text.prefix { $0 == "#" }.count }
+            var isNumbered: Bool { ReportWriting.after(ReportWriting.number, in: text) != nil }
+            var isBold: Bool { text.hasPrefix("**") }
+            var isBullet: Bool { ["- ", "* ", "• ", "+ "].contains { text.hasPrefix($0) } }
+        }
+        var lines: [Line] = []
+        var isAfterGap = false
+        for line in reply.components(separatedBy: .newlines) {
+            let text = line.trimmingCharacters(in: .whitespaces)
+            if text.isEmpty || text.hasPrefix("```") || text.allSatisfy({ "-*_=".contains($0) }) {
+                isAfterGap = true
+                continue
+            }
+            lines.append(Line(text: text, indent: line.prefix { $0 == " " || $0 == "\t" }.reduce(0) { $0 + ($1 == "\t" ? 4 : 1) }, isAfterGap: isAfterGap))
+            isAfterGap = false
+        }
+
+        var title: String?
+        if let place = lines.firstIndex(where: { after(titleLabel, in: plain($0.text)) != nil }) {
+            title = after(titleLabel, in: plain(lines[place].text))
+            lines.removeFirst(place + 1)
+        } else if let place = lines.firstIndex(where: { $0.level == 1 }), !lines[..<place].contains(where: { $0.level > 1 }) {
+            title = plain(lines[place].text)
+            lines.removeFirst(place + 1)
+        }
+
+        let rows = lines.compactMap { ReplyText.cells(of: $0.text) }
+        if let rule = rows.firstIndex(of: []), rows.count > rule + 2 {
+            return (title, rows[(rule + 1)...].compactMap { cells in
+                let said = cells.map(plain).filter { cell in cell.contains { $0.isLetter } }
+                return said.first.map { Section(title: $0, about: said.dropFirst().joined(separator: "; ")) }
+            })
+        }
+
+        // What the sections begin with: the first of these there are two of.
+        let level = lines.map(\.level).filter { $0 > 0 }.min() ?? 0
+        let shapes: [(Line) -> Bool] = [
+            { $0.level > 0 && $0.level == level }, \.isNumbered, \.isBold, \.isBullet,
+            { !$0.text.hasSuffix(":") && split(plain($0.text)).about.isEmpty == false }
+        ]
+        for begins in shapes {
+            let indent = lines.filter(begins).map(\.indent).min() ?? 0
+            func isStart(_ line: Line) -> Bool { begins(line) && line.indent <= indent + 1 }
+            guard lines.count(where: isStart) > 1 else { continue }
+            var sections: [Section] = []
+            for line in lines {
+                let bare = plain(after(number, in: line.text) ?? (line.isBullet ? String(line.text.dropFirst(2)) : line.text))
+                if isStart(line) {
+                    // The number alone has its title on the next line.
+                    sections.append(split(bare))
+                } else if let last = sections.indices.last, !bare.isEmpty {
+                    if sections[last].title.isEmpty {
+                        sections[last] = split(bare)
+                    } else if !line.isAfterGap || line.level > 0 || line.isBullet || sections[last].about.isEmpty {
+                        // Not "Let me know if you'd like changes" at the end.
+                        add(bare, to: &sections[last])
+                    }
+                }
+            }
+            return (title, sections.filter { !$0.title.isEmpty })
+        }
+        return (title, [])
+    }
+
+    private static func inJSON(_ reply: String) -> (title: String?, sections: [Section])? {
+        guard let start = reply.firstIndex(where: { "[{".contains($0) }), let end = reply.lastIndex(where: { "]}".contains($0) }), start < end,
+              let whole = try? JSONSerialization.jsonObject(with: Data(reply[start...end].utf8)) else { return nil }
+        func text(_ object: [String: Any], _ keys: [String]) -> String? {
+            keys.lazy.compactMap { object[$0] as? String }.first.map(plain)
+        }
+        let object = whole as? [String: Any]
+        let list = whole as? [Any] ?? object?.values.lazy.compactMap { $0 as? [Any] }.first ?? []
+        let sections = list.compactMap { entry -> Section? in
+            if let line = entry as? String { return split(plain(line)) }
+            guard let entry = entry as? [String: Any], let title = text(entry, ["title", "name", "heading", "section"]) else { return nil }
+            return Section(title: title, about: text(entry, ["about", "description", "covers", "summary", "content"]) ?? "")
+        }
+        return sections.count > 1 ? (object.flatMap { text($0, ["title", "name"]) }, sections) : nil
+    }
+
+    fileprivate static func after(_ pattern: NSRegularExpression, in text: String) -> String? {
+        guard let match = pattern.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+              let range = Range(match.range, in: text) else { return nil }
+        return String(text[range.upperBound...])
     }
 
     private static func add(_ text: String, to section: inout Section) {
@@ -118,7 +196,7 @@ nonisolated enum ReportWriting {
     }
 
     private static func split(_ text: String) -> Section {
-        for mark in [": ", " — ", " – ", " - "] {
+        for mark in [": ", "：", " — ", " – ", " - "] {
             guard let range = text.range(of: mark), range.lowerBound > text.startIndex else { continue }
             return Section(
                 title: plain(String(text[..<range.lowerBound])),
@@ -130,7 +208,7 @@ nonisolated enum ReportWriting {
 
     static func plain(_ text: String) -> String {
         text.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "`", with: "")
-            .trimmingCharacters(in: CharacterSet(charactersIn: " :#"))
+            .trimmingCharacters(in: CharacterSet(charactersIn: " :：#"))
     }
 
     /// The end of what's written, from the start of a line, for the next
@@ -228,8 +306,7 @@ nonisolated struct ReportSectionText {
     }
 
     private func isTitle(_ text: String) -> Bool {
-        var bare = ReportWriting.plain(text)
-        if let number = bare.range(of: #"^\d{1,2}[.)]\s*"#, options: .regularExpression) { bare.removeSubrange(number) }
+        let bare = ReportWriting.plain(ReportWriting.after(ReportWriting.number, in: text) ?? text)
         let wanted = ReportWriting.plain(title)
         return bare.caseInsensitiveCompare(wanted) == .orderedSame
             || text.hasPrefix("#") && bare.lowercased().hasPrefix(wanted.lowercased())

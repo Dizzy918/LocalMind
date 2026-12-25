@@ -340,7 +340,7 @@ Notable changes to LocalMind. Dates are release dates.
 - A chat whose project or tool is gone is listed under Chat, a chat no longer appears twice after a force-quit, and one deleted twice can be brought back twice.
 - Searches find words however their apostrophe is written, and ⌘K finds short Chinese, Japanese and Korean words. Date headings change at midnight.
 - Compare Documents no longer takes a name or page number at the top of every page for changes in the text
-- Flashcards, slides, podcasts, mind maps, to-dos and translations are read however your model lays them out: as tables, JSON, numbered lists, bold headings, drawn trees or with remarks around them
+- Flashcards, slides, podcasts, mind maps, to-dos, translations and the plans of reports are read however your model lays them out: as tables, JSON, numbered lists, bold headings, drawn trees or with remarks around them
 - Going through study cards before they’re due no longer puts them off for weeks
 - A meeting can be recorded while an earlier recording waits to be written up; before, nothing happened
 - “Go Deeper” in a mind map no longer adds what’s there already
