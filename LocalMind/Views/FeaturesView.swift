@@ -82,6 +82,8 @@ struct Feature: Identifiable {
                     text: "Your calendar, reminders and plans for the day, summed up by your model. Ask about them in any chat too.", shortcut: "⌥⌘Y", start: .window(TodayView.windowID)),
             Feature(symbol: "flag.checkered", title: "Plans",
                     text: "A goal becomes steps with a day for each, to tick off. Fall behind, and the rest moves along.", shortcut: "⌥⌘S", start: .window(PlansView.windowID)),
+            Feature(symbol: "square.grid.2x2", title: "Mini Apps",
+                    text: "Say what a small app should do, and your model makes it: a timer, a tracker, a game. It’s kept with what you put in it.", shortcut: "⌥⌘U", start: .window(MiniAppsView.windowID)),
             Feature(symbol: "square.and.pencil", title: "Write",
                     text: "An email, a reply, a letter or a speech from a few words of what it has to say, in the tone you choose.", shortcut: "⌥⌘K", start: .window(LetterView.windowID)),
             Feature(symbol: "theatermasks", title: "Practice",
@@ -200,7 +202,7 @@ private struct FeatureCard: View {
 /// more to show.
 struct FeaturesLink: View {
     static let key = "seenFeaturesEdition"
-    static let edition = 6
+    static let edition = 7
     @AppStorage(FeaturesLink.key) private var seen = 0
 
     init() {}

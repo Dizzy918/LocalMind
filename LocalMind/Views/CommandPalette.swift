@@ -164,7 +164,7 @@ struct CommandPalette: View {
         guard !asked.isEmpty else {
             // Not those put away in the archive, which only a search finds.
             let recent = dataStore.conversationsForActiveProfile().filter { $0.id != conversation?.id }
-            shown = recent.prefix(5).map(Self.item) + commands
+            shown = recent.prefix(5).map { Self.item(for: $0) } + commands
             return
         }
         var found = PaletteSearch.results(for: asked, in: items)
@@ -173,7 +173,7 @@ struct CommandPalette: View {
             let titled = Set(found.map(\.id))
             let inside = dataStore.searchConversations(query: asked)
                 .filter { $0.id != conversation?.id }
-                .map(Self.item).filter { !titled.contains($0.id) }.prefix(5)
+                .map { Self.item(for: $0) }.filter { !titled.contains($0.id) }.prefix(5)
             foundInside = Set(inside.map(\.id))
             found += inside
         }
@@ -189,7 +189,7 @@ struct CommandPalette: View {
     }
 
     private var chats: [PaletteItem] {
-        dataStore.conversationsForActiveProfile(includeArchived: true).filter { $0.id != conversation?.id }.map(Self.item)
+        dataStore.conversationsForActiveProfile(includeArchived: true).filter { $0.id != conversation?.id }.map { Self.item(for: $0) }
     }
 
     private func command(_ id: String, _ title: String, _ symbol: String, _ shortcut: String? = nil, words: String = "") -> PaletteItem {
@@ -209,6 +209,7 @@ struct CommandPalette: View {
             command("practice", "Practice a Conversation", "theatermasks", words: "practise roleplay interview language speak negotiation exam rehearse"),
             command("today", "Today", "sun.max", "⌥⌘Y", words: "calendar agenda events reminders day briefing appointments schedule meetings"),
             command("plans", "Plans", "checklist", "⌥⌘S", words: "goal steps tasks deadline project todo planner schedule"),
+            command("apps", "Mini Apps", "square.grid.2x2", "⌥⌘U", words: "make build own calculator timer tracker game widget page html"),
             command("letter", "Write an Email or Letter", "square.and.pencil", "⌥⌘K", words: "compose reply answer mail message post speech draft"),
             command("proofread", "Proofread", "text.badge.checkmark", "⌥⌘G", words: "correct spelling grammar mistakes typos rewrite clearer shorter formal text"),
             command("podcast", "Podcasts", "headphones", "⌥⌘A", words: "listen audio voices talk conversation sound overview"),
@@ -258,7 +259,14 @@ struct CommandPalette: View {
             PaletteItem(id: "agent." + $0.id.uuidString, kind: .agent, title: $0.name, words: $0.tagline, emoji: $0.emoji)
         } + dataStore.customTools.map {
             PaletteItem(id: "tool." + $0.id, kind: .tool, title: $0.name, symbol: $0.icon)
+        } + dataStore.miniAppsForActiveProfile.map { Self.item(for: $0) }
+    }
+
+    private static func item(for app: MiniApp) -> PaletteItem {
+        guard let emoji = app.emoji else {
+            return PaletteItem(id: "app." + app.id.uuidString, kind: .app, title: app.name, symbol: "square.grid.2x2")
         }
+        return PaletteItem(id: "app." + app.id.uuidString, kind: .app, title: app.name, emoji: emoji)
     }
 
     private var notes: [PaletteItem] {
@@ -310,6 +318,8 @@ struct CommandPalette: View {
             chat.agentID = agent.id
             chat.emoji = agent.emoji
             begin(chat)
+        case .app:
+            if let subjectID { openWindow(id: MiniAppView.windowID, value: subjectID) }
         case .note:
             if let subjectID { post(.openNote, subjectID) }
         case .document:
@@ -345,6 +355,7 @@ struct CommandPalette: View {
         case "translate": openWindow(id: TranslateView.windowID)
         case "today": openWindow(id: TodayView.windowID)
         case "plans": openWindow(id: PlansView.windowID)
+        case "apps": openWindow(id: MiniAppsView.windowID)
         case "letter": openWindow(id: LetterView.windowID)
         case "proofread": openWindow(id: ProofreadView.windowID)
         case "podcast": openWindow(id: PodcastsView.windowID)

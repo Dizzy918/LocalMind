@@ -60,6 +60,7 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **Code that runs** — **Run** on a JavaScript block shows what it prints; and a model you allow to works out sums, dates and the tables you attach with a short program, shut off from your files and the internet
 - **Today** (⌥⌘Y) — your calendar, reminders and plans for the day, summed up by your model; and once connected, any chat answers “What do I have on Friday?”
 - **Plans** (⌥⌘S) — a goal as steps with a day for each, to tick off, break down and catch up on; the next one waits in every new chat
+- **Mini Apps** (⌥⌘U) — say what a small app should do and your model makes it: a timer, a tracker, a game. It runs offline, keeps what you put in it, and changes when you ask
 - **Write** (⌥⌘K) — an email, a reply, a letter, a post or a speech from a few words of what it has to say, in your tone and language, then on to Mail
 - **Practice** — a job interview, a difficult talk, an oral exam or a new language, with your model on the other side, hints when you’re stuck, and honest feedback after
 - **Proofread** (⌥⌘G) — mistakes in a text or file underlined, each change beside it to take or leave, with the reason if you ask; or have it clearer, shorter, more formal or friendlier

@@ -948,6 +948,48 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertTrue(text("Both: 1610000").waitForExistence(timeout: 15))
     }
 
+    /// An app is made from a sentence, keeps what's put in it, asks the
+    /// model, and is changed.
+    @MainActor
+    func testAMiniAppIsMadeUsedAndChanged() throws {
+        let app = launchApp(settings: ["-preferredBackend", "OpenAI Compatible", "-openAIServerURL", "http://localhost:1234"])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        app.typeKey("u", modifierFlags: [.command, .option])
+        let all = app.windows["Mini Apps"].firstMatch
+        let wish = all.descendants(matching: .any)["What the app should do"].firstMatch
+        XCTAssertTrue(wish.waitForExistence(timeout: 10))
+        wish.click()
+        wish.typeText("Count my glasses of water")
+        all.buttons["Make It"].firstMatch.click()
+
+        let page = app.windows["Water Counter"].firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: 30))
+        let web = page.webViews.firstMatch
+        XCTAssertTrue(web.staticTexts["Count 0"].waitForExistence(timeout: 20))
+        web.buttons["Add one"].click()
+        web.buttons["Add one"].click()
+        XCTAssertTrue(web.staticTexts["Count 2"].waitForExistence(timeout: 5))
+        web.buttons["Ask"].click()
+        XCTAssertTrue(web.staticTexts["Counting is fun."].waitForExistence(timeout: 20))
+        web.buttons["Break"].click()
+        XCTAssertTrue(page.buttons["Have It Fixed"].waitForExistence(timeout: 10))
+        page.buttons["Ignore"].firstMatch.click()
+
+        let change = page.descendants(matching: .any)["What to change"].firstMatch
+        XCTAssertTrue(change.waitForExistence(timeout: 5))
+        change.click()
+        change.typeText("Call the button Count it")
+        page.buttons["Change It"].firstMatch.click()
+        // What was in it is still there, changed or changed back.
+        XCTAssertTrue(web.buttons["Count it"].waitForExistence(timeout: 30))
+        XCTAssertTrue(web.staticTexts["Count 2"].exists)
+        page.buttons["Undo the Change"].firstMatch.click()
+        XCTAssertTrue(web.buttons["Add one"].waitForExistence(timeout: 10))
+        XCTAssertTrue(web.staticTexts["Count 2"].exists)
+    }
+
     /// A goal becomes steps to tick off, and one of them smaller ones.
     @MainActor
     func testAPlanIsMadeAndTickedOff() throws {

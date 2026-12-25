@@ -1190,6 +1190,14 @@ struct CodeBlockView: View {
                     }
                     .buttonStyle(.roomy)
                     .help("See the page running, in a window of its own")
+                    Button(action: keepAsApp) {
+                        Label("Keep as App", systemImage: "square.grid.2x2")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .padding(4)
+                    }
+                    .buttonStyle(.roomy)
+                    .help("Keep it in Mini Apps, with what you put in it")
                 }
                 if !isTextArriving, CodeRunner.canRun(code, language: language) {
                     Button(action: run) {
@@ -1252,6 +1260,11 @@ struct CodeBlockView: View {
             let drawn = await DiagramRenderer.shared.diagram(of: wanted.code, dark: wanted.dark)
             if !Task.isCancelled { diagram = drawn }
         }
+    }
+
+    private func keepAsApp() {
+        MiniAppMaker.shared.wantedCode = MiniApp.merged(PageText.document(for: code), files: pageFiles())
+        AppWindows.open(MiniAppsView.windowID)
     }
 
     private func run() {

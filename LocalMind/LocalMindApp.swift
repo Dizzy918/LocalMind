@@ -833,6 +833,8 @@ struct LocalMindApp: App {
 
                     PlansButton()
 
+                    MiniAppsButton()
+
                     TodayButton()
 
                     TablesButton()
@@ -1001,6 +1003,25 @@ struct LocalMindApp: App {
                 .tint(AppTheme.Colors.controlTint)
         }
         .defaultSize(width: 720, height: 620)
+        .commandsRemoved()
+
+        Window("Mini Apps", id: MiniAppsView.windowID) {
+            MiniAppsView(dataStore: sharedDataStore, aiManager: sharedAIManager)
+                .frame(minWidth: 480, minHeight: 440)
+                .preferredColorScheme(appearance.colorScheme)
+                .tint(AppTheme.Colors.controlTint)
+        }
+        .defaultSize(width: 760, height: 620)
+        .commandsRemoved()
+
+        WindowGroup("Mini App", id: MiniAppView.windowID, for: UUID.self) { $id in
+            MiniAppView(id: id, dataStore: sharedDataStore, aiManager: sharedAIManager)
+                .frame(minWidth: 380, minHeight: 360)
+                .preferredColorScheme(appearance.colorScheme)
+                .tint(AppTheme.Colors.controlTint)
+        }
+        .defaultSize(width: 560, height: 720)
+        .restorationBehavior(.disabled)
         .commandsRemoved()
 
         Window("Write", id: LetterView.windowID) {

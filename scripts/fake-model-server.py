@@ -154,6 +154,44 @@ That is all.
 """
 
 
+# A small app, for the Mini Apps window.
+TEST_APP = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Water Counter</title>
+<meta name="emoji" content="💧">
+<style>
+:root { color-scheme: light dark; font-family: system-ui; }
+body { margin: 0; padding: 32px 24px; text-align: center; }
+h1 { font-size: 22px; margin: 0 0 4px; }
+.count { font-size: 88px; font-weight: 700; margin: 24px 0 0; font-variant-numeric: tabular-nums; }
+.glasses { font-size: 26px; min-height: 36px; margin: 12px 0 24px; }
+button { font: inherit; font-weight: 600; border: 0; border-radius: 12px; padding: 12px 22px; margin: 4px; }
+.main { background: var(--accent, #6B4EE6); color: white; }
+</style>
+</head>
+<body>
+<h1>Glasses of water today</h1>
+<div class="count" id="count">0</div>
+<div class="glasses" id="glasses"></div>
+<button class="main" onclick="add()">Add one</button>
+<button onclick="tell()">Ask</button>
+<button onclick="missing()">Break</button>
+<p id="answer"></p>
+<script>
+let count = Number(localStorage.getItem("count") || 0);
+function show() {
+    document.getElementById("count").textContent = "Count " + count;
+    document.getElementById("glasses").textContent = "💧".repeat(count);
+}
+function add() { count += 1; localStorage.setItem("count", count); show(); }
+async function tell() { document.getElementById("answer").textContent = await localmind.ask("Say something about counting"); }
+show();
+</script>
+</body>
+</html>"""
+
+
 def label_picture(width=240, height=120):
     """A PNG with a few stripes, as if of a parcel's label."""
     row = b"".join(b"\x20\x20\x20" if (x // 6) % 3 == 0 and 20 < x < width - 20 else b"\xf4\xe3\xc1" for x in range(width))
@@ -324,6 +362,13 @@ class Handler(BaseHTTPRequestHandler):
             reply = "You have to pack for Vienna." if "Pack for Vienna" in str(last.get("content")) else "I can't see your calendar."
         if "Brief me on this day" in str(last.get("content")):
             reply = "Your morning is light, with only the standup at 9:30. The dentist and the call with the bank clash in the afternoon, so move the call first. The rent is late: pay it before lunch."
+        if "Make this app: " in str(last.get("content")):
+            reply = "Here is your app:\n\n```html\n" + TEST_APP + "\n```"
+        if "This is the app as it is:" in str(last.get("content")):
+            changed = TEST_APP.replace("Add one", "Count it") if "setItem" in str(last.get("content")) else "I wasn't given the app."
+            reply = "```html\n" + changed + "\n```"
+        if last.get("content") == "Say something about counting":
+            reply = "Counting is fun."
         if "Make a plan for this goal" in str(last.get("content")):
             reply = "Compare three movers | 2\nTell the landlord | 1\nPack the kitchen | 3\nMove | 1"
         if "Break this one step down" in str(last.get("content")):
