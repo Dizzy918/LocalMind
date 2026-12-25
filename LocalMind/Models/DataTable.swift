@@ -413,7 +413,7 @@ nonisolated enum DataQuestion {
                 return "- \(column.name): dates, \(days.min() ?? "") to \(days.max() ?? "")"
             case .number:
                 let values = column.numbers.compactMap { $0 }
-                let note = (values.min() ?? 0) < 0 && (values.max() ?? 0) > 0 ? "; what goes out is below zero, what comes in above" : ""
+                let note = (values.min() ?? 0) < 0 && (values.max() ?? 0) > 0 ? "; what goes out is below zero, what comes in above, so the largest expense is the smallest number" : ""
                 return "- \(column.name): numbers, \(ColumnFigures.text(values.min() ?? 0)) to \(ColumnFigures.text(values.max() ?? 0))\(note)"
             case .text:
                 var counts: [String: Int] = [:]

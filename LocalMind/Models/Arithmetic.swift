@@ -28,7 +28,7 @@ nonisolated enum Arithmetic {
         let results = figures(for: message, after: earlier, tables: tables, today: today)
         let clock = WorldClock.results(in: text, after: earlier, now: today)
         let notes = [
-            results.isEmpty ? "" : "Worked out exactly by a calculator, for you to answer from: \(results.joined(separator: "; ")).",
+            results.isEmpty ? "" : "Worked out exactly by a calculator, for you to answer from instead of adding anything up yourself: \(results.joined(separator: "; ")).",
             plans.isEmpty ? "" : "Looked up in the calendar, repeating events included, for you to answer from: \(plans.joined(separator: ". ")).",
             emails.isEmpty ? "" : "Looked up in the files, for you to answer from: \(emails.joined(separator: ". ")).",
             clock.isEmpty ? "" : "From this Mac's clock: \(clock.joined(separator: "; ")).",

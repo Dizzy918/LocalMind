@@ -504,6 +504,84 @@ final class LiveQualityTests: XCTestCase {
         keep("agents", log, since: start)
     }
 
+    // MARK: Harder: a statement, several documents, questions after questions
+
+    private static let statement = """
+    Дата;Описание;Категория;Сума
+    03.10.2026;LIDL SOFIA 112;Храна;-84,20
+    05.10.2026;Заплата Октомври;Приход;2850,00
+    07.10.2026;Наем;Жилище;-900,00
+    09.10.2026;KAUFLAND;Храна;-61,35
+    15.10.2026;OMV бензин;Кола;-110,00
+    22.10.2026;LIDL SOFIA 112;Храна;-47,10
+    02.11.2026;Заплата Ноември;Приход;2850,00
+    04.11.2026;Наем;Жилище;-900,00
+    11.11.2026;LIDL SOFIA 112;Храна;-92,85
+    18.11.2026;Кино Арена;Забавления;-32,00
+    21.11.2026;OMV бензин;Кола;-95,50
+    29.11.2026;KAUFLAND;Храна;-70,15
+    """
+
+    func testABulgarianStatementIsAskedAbout() async throws {
+        try await begin()
+        let text = try XCTUnwrap(SpreadsheetText.delimited(Self.statement, named: "izvlechenie", fileExtension: "csv"))
+        let table = try XCTUnwrap(TableQuestions.tables(in: text).compactMap { DataTable($0, file: "izvlechenie.csv") }.first)
+        let service = try XCTUnwrap(manager.currentService)
+        var log = "columns: \(table.columns.map { "\($0.name) \($0.kind)" })\n\n"
+        let start = Date()
+        for (question, right) in [
+            ("Колко похарчих за храна през ноември?", "163"), ("Колко съм дал в Лидл общо?", "224.15"),
+            ("Кой е най-големият ми разход?", "900"), ("Колко пъти съм зареждал бензин?", "2"), ("Каква е средната ми заплата?", "2850"),
+        ] {
+            let reply = try await service.generateOnce(
+                prompt: DataQuestion.prompt(question, about: table), systemPrompt: DataQuestion.instructions,
+                modelOverride: nil, parameters: manager.parameters(temperature: 0), tools: nil
+            )
+            let answer = DataQuestion.read(reply, for: table).map(table.answer)
+            let value = answer?.value.map { "\($0)" } ?? "none"
+            log += "Q: \(question)\n\(reply)\n-> \(value), rows \(answer?.rows.count ?? -1)\n\n"
+            XCTAssertTrue(value.contains(right) || "\(answer?.rows.count ?? -1)" == right, "\(question): \(value)")
+        }
+        // The same in a chat, with the file attached.
+        for (question, right) in [("Колко похарчих за храна през ноември?", "163"), ("А през октомври?", "192,65")] {
+            let answer = try await generation.generateForAutomation(
+                prompt: question, attachments: question.hasPrefix("А") ? [] : [ComposerAttachment(name: "izvlechenie.csv", fullText: text)],
+                continuing: question.hasPrefix("А") ? store.conversations.first?.id : nil
+            )
+            log += "Chat: \(question)\n\(answer)\n\n"
+            XCTAssertTrue(answer.contains(right) || answer.contains(right.replacingOccurrences(of: ",", with: ".")), "\(question): \(answer)")
+        }
+        keep("statement", log, since: start)
+    }
+
+    func testSeveralDocumentsAndQuestionsThatFollow() async throws {
+        try await begin()
+        let documents = [
+            ("Договор за наем.txt", "Договор за наем. Наемодател: Петър Илиев. Наемател: Мила Стоянова. Адрес: ул. Оборище 14, София. Наемът е 900 лева месечно и се плаща до 5-о число. Депозитът е два наема. Предизвестието е един месец. Домашни любимци не се допускат без писмено съгласие."),
+            ("Insurance policy.txt", "Home insurance policy 88-2041. Insured: Mila Stoyanova. Covers fire, flood and theft up to 40,000 leva. Bicycles are covered only when locked inside the flat. Claims must be reported within 3 days. The yearly premium is 210 leva, due on 1 March."),
+            ("Сервизна книжка.txt", "Сервизна книжка. Автомобил: Skoda Fabia 2017. Последна смяна на масло: 12 май 2026 г. при 98 400 км. Следваща при 113 400 км. Зимните гуми са Nokian, сменени на 10 ноември 2026 г."),
+            ("Recipe banitsa.txt", "Banitsa. Four eggs, 400 grams of white cheese, a cup of yoghurt, a packet of filo. Bake at 180 degrees for 35 minutes."),
+        ]
+        for (name, text) in documents { _ = await KnowledgeBaseStore.shared.addDocument(name: name, text: text) }
+        defer { KnowledgeBaseStore.shared.clear() }
+        var log = "", id: UUID?
+        let start = Date()
+        for (question, right) in [
+            ("Откраднаха ми колелото от коридора на блока. Покрива ли го застраховката?", ["вътре", "заключ", "апартамент", "жилищ"]),
+            ("В какъв срок трябва да го съобщя?", ["3", "три"]),
+            ("Колко е депозитът ми за апартамента в левове?", ["1800", "1 800", "1,800"]),
+            ("At how many kilometres is the next oil change?", ["113"]),
+            ("How long does banitsa bake?", ["35"]),
+        ] {
+            let answer = try await generation.generateForAutomation(prompt: question, continuing: id)
+            id = id ?? store.conversations.first?.id
+            let sources = store.conversations.first { $0.id == id }?.messages.last?.sources?.map(\.documentName) ?? []
+            log += "Q: \(question)\nA: \(answer)\nfrom: \(sources)\n\n"
+            XCTAssertTrue(right.contains { answer.lowercased().contains($0) }, "\(question): \(answer)")
+        }
+        keep("several", log, since: start)
+    }
+
     // MARK: Made things
 
     func testStudyCards() async throws {
