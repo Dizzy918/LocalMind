@@ -50,7 +50,7 @@ final class StudyMaker {
                     }
                 )
                 try Task.checkCancellation()
-                let cards = StudyCards.read(reply)
+                let cards = StudyCards.read(await aiManager.withoutStrayWords(reply, source: text ?? title))
                 guard !cards.isEmpty else {
                     failure = "The model didn't make any cards. Try again, or choose a larger model."
                     return

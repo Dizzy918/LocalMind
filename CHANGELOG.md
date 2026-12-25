@@ -272,6 +272,8 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Changed
+- Slides, podcasts, study cards and mind maps in Bulgarian, Greek and other alphabets are looked through for words that slipped into another language, and only those lines are written again.
+- Proofread tells misspellings from grammar in every language your Mac spells in, and shows words that change places as one correction.
 - The first word of an answer comes sooner in a long chat, or with tool servers on: a model on your Mac or network reads the chat while you type, instead of after you press Return.
 - Chats with tables, code and long answers take far less work to draw, so they stay quick while an answer is being written
 - With the tabbed layout, the tabs are in the title bar, without the empty strip over them. Voice Mode has a new orb, in your accent colour.

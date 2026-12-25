@@ -54,7 +54,7 @@ final class SlideMaker {
                 )
                 try Task.checkCancellation()
                 guard profile == UserDefaults.standard.string(forKey: "activeProfileID") else { return }
-                let written = SlideWriting.read(reply)
+                let written = SlideWriting.read(await aiManager.withoutStrayWords(reply, source: text ?? title))
                 guard written.slides.count > 1 else {
                     failure = "The model didn't write any slides. Try again, or choose a larger model."
                     return

@@ -87,7 +87,7 @@ final class MindMapMaker {
                 )
                 try Task.checkCancellation()
                 guard profile == UserDefaults.standard.string(forKey: "activeProfileID") else { return }
-                try then(reply)
+                try then(await aiManager.withoutStrayWords(reply, source: prompt))
             } catch {
                 if !Task.isCancelled { failure = error.localizedDescription }
             }
