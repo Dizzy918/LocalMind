@@ -77,6 +77,12 @@ struct AskLocalMindIntent: AppIntent {
     var tool: ToolEntity?
 
     @Parameter(
+        title: "Pipeline",
+        description: "Have this pipeline work on it, one step after another. The answer is what its last step wrote."
+    )
+    var pipeline: PipelineEntity?
+
+    @Parameter(
         title: "Files",
         description: "Documents, pictures or recordings to ask about, such as the files a Quick Action was run on."
     )
@@ -88,6 +94,7 @@ struct AskLocalMindIntent: AppIntent {
             \.$conversation
             \.$project
             \.$tool
+            \.$pipeline
             \.$agentName
             \.$keepInHistory
             \.$plainText
@@ -117,7 +124,8 @@ struct AskLocalMindIntent: AppIntent {
             keepInHistory: keepInHistory,
             continuing: conversation?.id,
             projectID: try project?.current().id,
-            toolID: try tool?.current().id
+            toolID: try tool?.current().id,
+            pipeline: try pipeline?.current()
         )
         // What Siri shows or reads out is always plain: it would say the
         // asterisks.
@@ -490,6 +498,49 @@ nonisolated struct ToolEntityQuery: EntityStringQuery {
     }
 }
 
+// MARK: - Pipelines
+
+/// A pipeline, as Shortcuts lists and searches them.
+nonisolated struct PipelineEntity: AppEntity, Sendable {
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Pipeline"
+    static let defaultQuery = PipelineEntityQuery()
+
+    let id: UUID
+    let name: String
+
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
+
+    /// The pipeline as it is now; it may be gone.
+    @MainActor
+    func current() throws -> AgentPipeline {
+        guard let pipeline = AppServices.dataStore?.pipelines.first(where: { $0.id == id && !$0.steps.isEmpty }) else {
+            throw AutomationIntentError.noSuchPipeline(name)
+        }
+        return pipeline
+    }
+}
+
+nonisolated struct PipelineEntityQuery: EntityStringQuery {
+    func entities(for identifiers: [UUID]) async throws -> [PipelineEntity] {
+        await Self.pipelines().filter { identifiers.contains($0.id) }
+    }
+
+    func entities(matching string: String) async throws -> [PipelineEntity] {
+        await Self.pipelines().filter { $0.name.localizedStandardContains(string) }
+    }
+
+    func suggestedEntities() async throws -> [PipelineEntity] { await Self.pipelines() }
+
+    private static func pipelines() async -> [PipelineEntity] {
+        await AppServices.waitUntilReady(needsBackend: false, timeout: .seconds(5))
+        return await MainActor.run {
+            guard AppServices.isReadyForAutomation else { return [] }
+            return (AppServices.dataStore?.pipelines ?? []).filter { !$0.steps.isEmpty }
+                .map { PipelineEntity(id: $0.id, name: $0.name) }
+        }
+    }
+}
+
 // MARK: - Focus
 
 struct StartFocusIntent: AppIntent {
@@ -648,6 +699,7 @@ enum AutomationIntentError: Error, CustomLocalizedStringResourceConvertible {
     case noSuchChat
     case noSuchProject
     case noSuchTool(String)
+    case noSuchPipeline(String)
 
     /// The file that couldn't be read, and why.
     var fileName: String? { if case .couldNotRead(let name, _) = self { name } else { nil } }
@@ -675,6 +727,8 @@ enum AutomationIntentError: Error, CustomLocalizedStringResourceConvertible {
             return "That project isn't in LocalMind any more, or belongs to another profile."
         case .noSuchTool(let name):
             return "There's no custom tool named “\(name)” in LocalMind any more."
+        case .noSuchPipeline(let name):
+            return "The pipeline “\(name)” isn't in LocalMind any more, or has no steps."
         }
     }
 }

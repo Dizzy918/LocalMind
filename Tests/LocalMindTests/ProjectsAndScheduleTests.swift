@@ -929,6 +929,11 @@ final class ScheduleServiceLifecycleTests: XCTestCase {
         XCTAssertTrue(last.contains("The draft") && last.contains("Too short") && last.hasSuffix("Your task: Finish it."), last)
         XCTAssertTrue(generationService.hasUnseenReply(id))
         XCTAssertFalse(generationService.isStreaming(id))
+
+        // And a shortcut, which gets what the last step wrote.
+        mock.scriptedRounds = [[.text("A draft")], [.text("A review")], [.text("The end")]]
+        let answer = try await generationService.generateForAutomation(prompt: "Trains", keepInHistory: false, pipeline: pipeline)
+        XCTAssertEqual(answer, "The end")
     }
 
     func testFileNamesToTake() {

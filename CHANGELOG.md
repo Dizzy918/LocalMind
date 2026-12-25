@@ -20,7 +20,7 @@ Notable changes to LocalMind. Dates are release dates.
 - Your Documents: ask about one document alone (Ask About It… in its menu), click a document to read its text, and click a collection’s name to see only what’s in it, in a larger window
 - Insert (⌘↩) in the floating bubble puts its answer where you were typing, in any app, and leaves what you had copied as it was. macOS asks once to allow it.
 - LocalMind can back itself up every day or week, in a folder you choose, and keeps the latest five (Settings → Data).
-- A pipeline can answer an automation: draft, review and finish the week’s post every Monday, each step a message in its chat.
+- A pipeline can answer an automation: draft, review and finish the week’s post every Monday, each step a message in its chat. It can answer Ask LocalMind in Shortcuts too, which gets what the last step wrote.
 - An automation can save each answer as a Word or Markdown file in a folder you choose, besides its chat.
 - Automations can start when a file arrives in a folder: every invoice saved to Downloads, say, is read and answered in a chat of its own. Choose which by their names.
 - Describe an agent or a tool in a sentence and your model writes it: name, emoji, tagline and instructions, there to change before you save. For one you have, say what to change.

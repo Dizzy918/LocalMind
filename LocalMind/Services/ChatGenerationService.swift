@@ -736,6 +736,8 @@ final class ChatGenerationService {
     /// - Parameter existingID: a chat to ask in, instead of a new one.
     /// - Parameter projectID: where a new one is made.
     /// - Parameter toolID: the custom tool a new one is made with.
+    /// - Parameter pipeline: answers instead of an agent; what its last step
+    ///   wrote is the answer.
     /// - Parameter timeout: how long nothing may arrive. Counted from the
     ///   start, it cut off long answers of slow models while they were being
     ///   written, and the shortcut got none of it.
@@ -748,6 +750,7 @@ final class ChatGenerationService {
         continuing existingID: UUID? = nil,
         projectID: UUID? = nil,
         toolID: String? = nil,
+        pipeline: AgentPipeline? = nil,
         timeout: TimeInterval = 300
     ) async throws -> String {
         // A Shortcut that launches LocalMind cold runs before backend
@@ -775,7 +778,7 @@ final class ChatGenerationService {
             existing.messages.append(question)
             existing.updatedAt = Date()
             dataStore.saveConversation(existing)
-            return try await awaitAutomationAnswer(in: existingID, to: question.id, removeAfter: false, timeout: timeout)
+            return try await awaitAutomationAnswer(in: existingID, to: question.id, with: pipeline, removeAfter: false, timeout: timeout)
         }
 
         var conversation = Conversation(
@@ -795,17 +798,17 @@ final class ChatGenerationService {
             conversation.emoji = agent.emoji
         }
         dataStore.saveConversation(conversation)
-        return try await awaitAutomationAnswer(in: conversation.id, to: question.id,
+        return try await awaitAutomationAnswer(in: conversation.id, to: question.id, with: pipeline,
                                                removeAfter: !keepInHistory, timeout: timeout)
     }
 
     /// Runs the chat's answer to `questionID` and waits for it. With
     /// `removeAfter`, the chat goes once it's done.
     private func awaitAutomationAnswer(
-        in id: UUID, to questionID: UUID, removeAfter: Bool, timeout: TimeInterval
+        in id: UUID, to questionID: UUID, with pipeline: AgentPipeline?, removeAfter: Bool, timeout: TimeInterval
     ) async throws -> String {
         let keepInHistory = !removeAfter
-        start(conversationID: id, quietly: true)
+        start(conversationID: id, quietly: true, pipeline: pipeline)
 
         var deadline = Date().addingTimeInterval(timeout)
         var written = 0
