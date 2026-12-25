@@ -115,7 +115,7 @@ struct BookmarksView: View {
     }
 
     private func remove(_ bookmark: BookmarkedAnswer) {
-        guard var chat = dataStore.conversations.first(where: { $0.id == bookmark.conversationID }),
+        guard var chat = dataStore.conversation(withID: bookmark.conversationID),
               let index = chat.messages.firstIndex(where: { $0.id == bookmark.id }) else { return }
         chat.messages[index].isBookmarked = nil
         dataStore.saveConversation(chat)

@@ -69,7 +69,7 @@ struct BubbleView: View {
     /// started keeps streaming (and finishes) even after the bubble is hidden.
     private var activeConversation: Conversation? {
         guard let id = selectedConversationID else { return nil }
-        return dataStore.conversations.first { $0.id == id }
+        return dataStore.conversation(withID: id)
     }
 
     private var isStreaming: Bool {
@@ -130,7 +130,7 @@ struct BubbleView: View {
         var recent = Array(dataStore.conversationsForActiveProfile().prefix(20))
         if let id = selectedConversationID,
            !recent.contains(where: { $0.id == id }),
-           let selected = dataStore.conversations.first(where: { $0.id == id }) {
+           let selected = dataStore.conversation(withID: id) {
             recent.append(selected)
         }
         return recent

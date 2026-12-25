@@ -25,8 +25,17 @@ import os
 @Observable
 final class DataStore {
     private(set) var conversations: [Conversation] = [] {
-        didSet { lastSearch = nil }
+        didSet {
+            lastSearch = nil
+            placesAreCurrent = false
+            knownTags = nil
+        }
     }
+    /// What `allTags` last found; every row's menu asks.
+    @ObservationIgnored private var knownTags: (profile: UUID?, tags: [String])?
+    /// Where each chat is in `conversations`. See `place(of:)`.
+    @ObservationIgnored private var places: [UUID: Int] = [:]
+    @ObservationIgnored private var placesAreCurrent = false
     /// The last search and what it found, until a chat changes. The sidebar
     /// asks again whenever it's drawn, for a hover or an unread dot too, and
     /// each time read the whole history through.
@@ -332,7 +341,7 @@ final class DataStore {
     /// back could roll back an answer that streamed in since, so they change
     /// the stored one instead. Falls back to the given copy if it isn't stored.
     func stored(_ conversation: Conversation) -> Conversation {
-        conversations.first { $0.id == conversation.id } ?? conversation
+        self.conversation(withID: conversation.id) ?? conversation
     }
 
     func saveConversation(_ conversation: Conversation) {
@@ -346,7 +355,7 @@ final class DataStore {
             stamped.profileID = uuid
         }
         stamped = inAListThatExists(stamped)
-        if let index = conversations.firstIndex(where: { $0.id == stamped.id }) {
+        if let index = place(of: stamped.id) {
             // Kept while an answer was coming in, it stays kept: the answer
             // is saved with the copy it began from.
             if !conversations[index].isTemporary { stamped.isTemporary = false }
@@ -651,9 +660,9 @@ final class DataStore {
         let activeID = activeProfileID()
         let all = conversations
         var found: [(place: Int, isPinned: Bool, updatedAt: Date)] = []
-        for (place, conversation) in all.enumerated()
-        where conversation.profileID == activeID && !conversation.messages.isEmpty && fits(conversation) {
-            found.append((place, pinnedFirst && conversation.isPinned, conversation.updatedAt))
+        for place in all.indices
+        where all[place].profileID == activeID && !all[place].messages.isEmpty && fits(all[place]) {
+            found.append((place, pinnedFirst && all[place].isPinned, all[place].updatedAt))
         }
         found.sort { $0.isPinned != $1.isPinned ? $0.isPinned : $0.updatedAt > $1.updatedAt }
         return found.map { all[$0.place] }
@@ -691,10 +700,38 @@ final class DataStore {
         ownConversations { includeArchived || !$0.isArchived }
     }
 
+    /// A saved chat by its id.
+    ///
+    /// A chat's view asks for its chat with every little thing it draws.
+    /// Going through the history for it, each chat copied on the way, was a
+    /// quarter of what it took to open one with 1,500 saved.
+    func conversation(withID id: UUID?) -> Conversation? {
+        guard let id, let place = place(of: id) else { return nil }
+        return conversations[place]
+    }
+
+    func hasConversation(_ id: UUID?) -> Bool {
+        id.flatMap(place(of:)) != nil
+    }
+
+    private func place(of id: UUID) -> Int? {
+        // Read in any case: a view that found nothing is drawn again when
+        // there's something.
+        let all = conversations
+        // A saved chat stays where it is, so what's known mostly still holds.
+        if let place = places[id], all.indices.contains(place), all[place].id == id { return place }
+        guard !placesAreCurrent else { return nil }
+        places = [:]
+        places.reserveCapacity(all.count)
+        for place in all.indices.reversed() { places[all[place].id] = place }
+        placesAreCurrent = true
+        return places[id]
+    }
+
     /// Whether a saved chat is the signed-in profile's, as the sidebar
     /// decides it.
     func belongsToActiveProfile(_ id: UUID) -> Bool {
-        guard let conversation = conversations.first(where: { $0.id == id }) else { return false }
+        guard let conversation = self.conversation(withID: id) else { return false }
         return conversation.profileID == activeProfileID()
     }
 
@@ -788,10 +825,15 @@ final class DataStore {
     /// Every tag in use by the active profile, sorted — drives the filter bar.
     var allTags: [String] {
         let activeID = activeProfileID()
-        let visible = conversations.filter { convo in
-            activeID.map { convo.profileID == $0 } ?? (convo.profileID == nil)
+        let all = conversations
+        if let knownTags, knownTags.profile == activeID { return knownTags.tags }
+        var found = Set<String>()
+        for place in all.indices where !all[place].tags.isEmpty && all[place].profileID == activeID {
+            found.formUnion(all[place].tags)
         }
-        return Array(Set(visible.flatMap(\.tags))).sorted()
+        let tags = found.sorted()
+        knownTags = (activeID, tags)
+        return tags
     }
 
     /// Replaces a conversation's tags, normalising as it goes: trimmed,

@@ -1301,7 +1301,7 @@ struct SidebarView: View {
     /// search in another project, it wasn't among those listed once the search
     /// was closed, and the next new chat wasn't made in its project.
     private func showList(of id: UUID) {
-        guard let conversation = dataStore.conversations.first(where: { $0.id == id }) else { return }
+        guard let conversation = dataStore.conversation(withID: id) else { return }
         let list = SidebarSelection(for: conversation)
         if selectedSelection != list { selectedSelection = list }
     }
@@ -1461,7 +1461,7 @@ struct SidebarView: View {
     private func moveDroppedConversations(_ payloads: [String], to list: SidebarSelection) -> Bool {
         var moved = false
         for id in payloads.flatMap(ConversationDrag.conversationIDs(in:)) {
-            guard let conversation = dataStore.conversations.first(where: { $0.id == id }) else { continue }
+            guard let conversation = dataStore.conversation(withID: id) else { continue }
             dataStore.moveConversation(conversation, to: list)
             moved = true
         }

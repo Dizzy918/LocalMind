@@ -911,4 +911,30 @@ final class DataStoreTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(DataStore.diskUsage(of: folder), 30_000, "files in subfolders count too")
         XCTAssertEqual(DataStore.diskUsage(of: folder.appendingPathComponent("missing")), 0)
     }
+
+    func testAChatIsFoundByItsIDAsChatsComeAndGo() {
+        func chat(_ title: String, tags: [String] = []) -> Conversation {
+            var chat = Conversation(title: title)
+            chat.messages.append(ChatMessage(role: .user, content: title))
+            chat.tags = tags
+            return chat
+        }
+        let first = chat("First", tags: ["work"]), second = chat("Second"), third = chat("Third", tags: ["home"])
+        XCTAssertNil(dataStore.conversation(withID: first.id))
+        for one in [first, second, third] { dataStore.saveConversation(one) }
+        for one in [first, second, third] { XCTAssertEqual(dataStore.conversation(withID: one.id)?.title, one.title) }
+        XCTAssertEqual(dataStore.allTags, ["home", "work"])
+
+        dataStore.deleteConversation(first)
+        XCTAssertNil(dataStore.conversation(withID: first.id))
+        XCTAssertFalse(dataStore.hasConversation(first.id))
+        XCTAssertEqual(dataStore.conversation(withID: second.id)?.title, "Second")
+        XCTAssertEqual(dataStore.conversation(withID: third.id)?.title, "Third")
+        XCTAssertEqual(dataStore.allTags, ["home"])
+
+        dataStore.renameConversation(third, to: "Renamed")
+        XCTAssertEqual(dataStore.conversation(withID: third.id)?.title, "Renamed")
+        XCTAssertEqual(dataStore.conversations.count, 2)
+        XCTAssertNil(dataStore.conversation(withID: nil))
+    }
 }

@@ -76,7 +76,7 @@ struct QuickActionPanel: View {
     /// longer signed in.
     private var currentConversation: Conversation? {
         guard let chatID, dataStore.belongsToActiveProfile(chatID) else { return nil }
-        return dataStore.conversations.first { $0.id == chatID }
+        return dataStore.conversation(withID: chatID)
     }
 
     private var offeredPrompts: [OfferedPrompt] {

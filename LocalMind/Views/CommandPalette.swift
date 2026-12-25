@@ -31,7 +31,7 @@ struct CommandPaletteHost: ViewModifier {
                             .accessibilityHidden(true)
                         CommandPalette(
                             dataStore: dataStore, generationService: generationService,
-                            conversation: dataStore.conversations.first { $0.id == selectedID }, close: close
+                            conversation: dataStore.conversation(withID: selectedID), close: close
                         )
                         .padding(.top, 72)
                     }
@@ -50,7 +50,7 @@ struct CommandPaletteHost: ViewModifier {
 
     private func ask(in chat: Conversation) {
         // Every window hears of it.
-        guard !dataStore.conversations.contains(where: { $0.id == chat.id }) else { return }
+        guard !dataStore.hasConversation(chat.id) else { return }
         dataStore.saveConversation(chat)
         NotificationCenter.default.post(name: .openConversation, object: chat.id)
         generationService.start(conversationID: chat.id)

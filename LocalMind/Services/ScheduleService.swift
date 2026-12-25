@@ -655,7 +655,7 @@ final class ScheduleService {
     /// The chat with the run's newest answer, if it's still there.
     func lastChat(of run: ScheduledRun) -> Conversation? {
         guard let id = run.lastChatID, dataStore.belongsToActiveProfile(id) else { return nil }
-        return dataStore.conversations.first { $0.id == id }
+        return dataStore.conversation(withID: id)
     }
 
     /// Whether that answer is being written, or waits for its turn.

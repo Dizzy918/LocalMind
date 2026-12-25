@@ -559,7 +559,7 @@ final class ChatGenerationService {
 
     private func sendWaiting(in conversationID: UUID) {
         guard waiting[conversationID] != nil else { return }
-        guard var conversation = dataStore.conversations.first(where: { $0.id == conversationID }) else {
+        guard var conversation = dataStore.conversation(withID: conversationID) else {
             waiting[conversationID] = nil
             return
         }
@@ -590,7 +590,7 @@ final class ChatGenerationService {
 
         if let state = live[conversationID],
            case let split = (liveText[conversationID] ?? "").separatingThinkBlocks, !split.answer.isEmpty,
-           var conversation = dataStore.conversations.first(where: { $0.id == conversationID }) {
+           var conversation = dataStore.conversation(withID: conversationID) {
             // Without the "🔧 name" lines, as a finished answer is saved: the
             // model read them back as its own words and wrote more like them
             // instead of calling the tool.
@@ -605,7 +605,7 @@ final class ChatGenerationService {
             conversation.updatedAt = Date()
             dataStore.saveConversation(conversation)
         } else if var restored = ChatMessage.answer(from: pendingVariants[conversationID] ?? []),
-                  var conversation = dataStore.conversations.first(where: { $0.id == conversationID }) {
+                  var conversation = dataStore.conversation(withID: conversationID) {
             // A re-roll stopped before it wrote anything. The answers it was
             // re-rolling were taken off the conversation when it started, so
             // without this they were simply gone.
@@ -640,7 +640,7 @@ final class ChatGenerationService {
 
     func name(_ conversationID: UUID) async {
         guard !named.contains(conversationID),
-              let conversation = dataStore.conversations.first(where: { $0.id == conversationID }),
+              let conversation = dataStore.conversation(withID: conversationID),
               let question = conversation.messages.first(where: { $0.role == .user })?.content,
               // A server that just failed to answer won't name it either; the
               // next answer will.
@@ -678,7 +678,7 @@ final class ChatGenerationService {
         }
         // The name arrives seconds after it was asked for: with the chat
         // deleted meanwhile, saving it put an empty one in the sidebar.
-        guard var stored = dataStore.conversations.first(where: { $0.id == conversationID }) else { return }
+        guard var stored = dataStore.conversation(withID: conversationID) else { return }
         if stored.emoji == nil { stored.emoji = name.emoji ?? stored.toolType.emoji }
         if needsTitle, stored.title == titleAtStart {
             stored.title = name.title ?? Conversation.provisionalTitle(from: question) ?? titleAtStart
@@ -769,7 +769,7 @@ final class ChatGenerationService {
         // there, as the chat's agent, and the chat is kept whatever
         // `keepInHistory` says.
         if let existingID {
-            guard var existing = dataStore.conversations.first(where: { $0.id == existingID }) else {
+            guard var existing = dataStore.conversation(withID: existingID) else {
                 throw AutomationError.failed("That chat isn't in LocalMind any more.")
             }
             guard !isStreaming(existingID) else {
@@ -836,7 +836,7 @@ final class ChatGenerationService {
 
         // The answer to this question: in a chat with history, an earlier
         // answer mustn't stand in for one that never came.
-        let messages = dataStore.conversations.first { $0.id == id }?.messages ?? []
+        let messages = dataStore.conversation(withID: id)?.messages ?? []
         let asked = messages.firstIndex { $0.id == questionID } ?? messages.endIndex
         // Nor may the answer to a message that was waiting behind this one.
         let reply = messages[asked...].dropFirst().prefix { $0.role != .user }.last { $0.role == .assistant }
@@ -860,7 +860,7 @@ final class ChatGenerationService {
     }
 
     private func removeAutomationConversation(_ id: UUID) {
-        guard let conversation = dataStore.conversations.first(where: { $0.id == id }) else { return }
+        guard let conversation = dataStore.conversation(withID: id) else { return }
         dataStore.deleteConversation(conversation)
     }
 
@@ -1149,14 +1149,14 @@ final class ChatGenerationService {
     }
 
     private func run(conversationID: UUID, oneShotModel: String?, assistant: String?, wish: AnswerWish?) async {
-        guard var conversation = dataStore.conversations.first(where: { $0.id == conversationID }) else {
+        guard var conversation = dataStore.conversation(withID: conversationID) else {
             endLive(conversationID)
             return
         }
 
         func appendFailure(_ text: String, reasoning: String? = nil, toolRuns: [ToolRun] = []) {
             // Deleted while it ran: there's nothing to report the failure in.
-            guard let fresh = dataStore.conversations.first(where: { $0.id == conversationID }) else {
+            guard let fresh = dataStore.conversation(withID: conversationID) else {
                 endLive(conversationID)
                 pendingVariants[conversationID] = nil
                 return
@@ -1274,7 +1274,7 @@ final class ChatGenerationService {
             // (or the title/emoji tasks may have written) mid-stream.
             // Gone means deleted mid-answer — saving the copy taken at
             // the start would bring it back.
-            guard let fresh = dataStore.conversations.first(where: { $0.id == conversationID }) else { return false }
+            guard let fresh = dataStore.conversation(withID: conversationID) else { return false }
             conversation = fresh
             conversation.messages.append(answer)
             conversation.updatedAt = Date()
@@ -1434,7 +1434,7 @@ final class ChatGenerationService {
                 } else {
                     // Nothing to show. Saving nothing left the user's message
                     // hanging with no reply and no reason; say what happened.
-                    if let fresh = dataStore.conversations.first(where: { $0.id == conversationID }) {
+                    if let fresh = dataStore.conversation(withID: conversationID) {
                         conversation = fresh
                     }
                     appendFailure(
@@ -1741,7 +1741,7 @@ final class ChatGenerationService {
         live[id]?.reading = nil
         partNotes[message.id] = nil
         // Renamed or changed while it was read.
-        guard var fresh = dataStore.conversations.first(where: { $0.id == id }),
+        guard var fresh = dataStore.conversation(withID: id),
               let place = fresh.messages.firstIndex(where: { $0.id == message.id }) else { return false }
         fresh.messages[place].wholeReading?.notes = notes
         dataStore.saveConversation(fresh)
@@ -1961,7 +1961,7 @@ final class ChatGenerationService {
     private func scheduleRollingSummary(conversationID: UUID, excludedCount: Int) {
         guard excludedCount > 0,
               !summaryTasks.contains(conversationID),
-              let conversation = dataStore.conversations.first(where: { $0.id == conversationID }),
+              let conversation = dataStore.conversation(withID: conversationID),
               excludedCount > conversation.summarizedMessageCount,
               excludedCount <= conversation.messages.count else { return }
 
@@ -1982,7 +1982,7 @@ final class ChatGenerationService {
     /// there are none left, or it couldn't be done.
     private func foldNextBatch(conversationID: UUID, excludedCount: Int) async -> Bool {
         guard let service = aiManager.currentService,
-              let conversation = dataStore.conversations.first(where: { $0.id == conversationID }),
+              let conversation = dataStore.conversation(withID: conversationID),
               conversation.summarizedMessageCount < excludedCount,
               excludedCount <= conversation.messages.count else { return false }
 
@@ -2033,7 +2033,7 @@ final class ChatGenerationService {
         // The user may have edited or deleted one of the summarized
         // messages while this ran; then the summary is already stale.
         guard !summary.isEmpty,
-              var fresh = dataStore.conversations.first(where: { $0.id == conversationID }),
+              var fresh = dataStore.conversation(withID: conversationID),
               Conversation.sharePrefix(conversation.messages, fresh.messages, count: covered)
         else { return false }
         fresh.contextSummary = summary

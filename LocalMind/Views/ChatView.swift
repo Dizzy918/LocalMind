@@ -1959,7 +1959,7 @@ struct ChatView: View {
         let conversationID = conversation.id
         undoManager?.registerUndo(withTarget: dataStore) { store in
             MainActor.assumeIsolated {
-                guard var restored = store.conversations.first(where: { $0.id == conversationID }),
+                guard var restored = store.conversation(withID: conversationID),
                       !restored.messages.contains(where: { $0.id == message.id }) else { return }
                 restored.messages.insert(message, at: min(index, restored.messages.count))
                 store.saveConversation(restored)
@@ -2439,7 +2439,7 @@ struct ChatView: View {
         draftSaveTask?.cancel()
         // A deleted chat's draft went with it.
         guard !conversation.isTemporary, conversation.messages.isEmpty
-                || dataStore.conversations.contains(where: { $0.id == conversation.id }) else { return }
+                || dataStore.hasConversation(conversation.id) else { return }
         let key = DataStore.draftKey(for: conversation.id)
         if inputText.isEmpty {
             UserDefaults.standard.removeObject(forKey: key)

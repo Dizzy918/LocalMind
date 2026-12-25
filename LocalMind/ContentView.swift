@@ -351,7 +351,7 @@ struct ContentView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .deleteConversation)) { note in
             guard isCommandTarget, let id = note.object as? UUID,
-                  let conversation = dataStore.conversations.first(where: { $0.id == id }) else { return }
+                  let conversation = dataStore.conversation(withID: id) else { return }
             DispatchQueue.main.async { conversationPendingDeletion = conversation }
         }
         .confirmationDialog(
@@ -406,7 +406,7 @@ struct ContentView: View {
                 FrontWindow.wantsNewChat = false
                 // Asked for before someone else signed in: not theirs to see.
                 if dataStore.belongsToActiveProfile(pending) {
-                    selectedSelection = dataStore.conversations.first { $0.id == pending }
+                    selectedSelection = dataStore.conversation(withID: pending)
                         .map(SidebarSelection.init(for:)) ?? .chat
                     selectedConversationID = pending
                 }
@@ -450,7 +450,7 @@ struct ContentView: View {
                 onPick: { id in
                     showingTabPicker = false
                     // The sidebar shows the list the chat is in, as a link does.
-                    selectedSelection = dataStore.conversations.first { $0.id == id }
+                    selectedSelection = dataStore.conversation(withID: id)
                         .map(SidebarSelection.init(for:)) ?? .chat
                     select(id)
                 },
@@ -550,7 +550,7 @@ struct ContentView: View {
             DispatchQueue.main.async {
                 // The list the chat is in — a copy of a project chat stays
                 // in the project.
-                selectedSelection = dataStore.conversations.first { $0.id == id }
+                selectedSelection = dataStore.conversation(withID: id)
                     .map(SidebarSelection.init(for:)) ?? .chat
                 select(id)
                 FrontWindow.bringForward(windowToken)
@@ -652,7 +652,7 @@ struct ContentView: View {
                 onDropTab: { dragged, target in
                     // A new chat of another window, not sent yet, is only there.
                     guard draftConversations[dragged] != nil
-                        || dataStore.conversations.contains(where: { $0.id == dragged }) else { return }
+                        || dataStore.hasConversation(dragged) else { return }
                     withAnimation(AppTheme.Animations.tab) {
                         openTabIDs = ChatTabBar.moving(dragged, onto: target, in: openTabIDs)
                     }
@@ -828,7 +828,7 @@ struct ContentView: View {
     /// resolve to neither are dropped (the conversation was deleted).
     private var openTabs: [ChatTab] {
         openTabIDs.compactMap { id in
-            if let stored = dataStore.conversations.first(where: { $0.id == id }) {
+            if let stored = dataStore.conversation(withID: id) {
                 // A freshly-saved conversation keeps its placeholder title until
                 // the model names it — show the same "New Chat" the tab was
                 // opened with rather than flashing "New Conversation".
@@ -915,7 +915,7 @@ struct ContentView: View {
         while let id = recentlyClosedIDs.popLast() {
             // Opened again some other way: ⇧⌘T only went to its tab.
             guard !openTabIDs.contains(id) else { continue }
-            guard dataStore.conversations.contains(where: { $0.id == id }) else {
+            guard dataStore.hasConversation(id) else {
                 if openUnsent(id) { return }
                 continue
             }
@@ -952,7 +952,7 @@ struct ContentView: View {
         let others = dataStore.openChatIDs.filter { $0.key != windowToken }.values.reduce(into: Set<UUID>()) { $0.formUnion($1) }
         let elsewhere = dataStore.conversations.map(\.id).filter { others.contains($0) && !openTabIDs.contains($0) }
         let saved = openTabIDs.filter { id in
-            dataStore.conversations.contains { $0.id == id }
+            dataStore.hasConversation(id)
         } + elsewhere
         UserDefaults.standard.set(saved.map(\.uuidString), forKey: Self.persistedTabsKey)
 
@@ -1021,7 +1021,7 @@ struct ContentView: View {
     private func bindingForConversation(_ id: UUID) -> Binding<Conversation> {
         Binding(
             get: {
-                if let stored = dataStore.conversations.first(where: { $0.id == id }) {
+                if let stored = dataStore.conversation(withID: id) {
                     return stored
                 }
                 if let draft = draftConversations[id] {
@@ -1031,7 +1031,7 @@ struct ContentView: View {
             },
             set: { updated in
                 let isPersisted = !updated.messages.isEmpty
-                    || dataStore.conversations.contains(where: { $0.id == updated.id })
+                    || dataStore.hasConversation(updated.id)
                 if isPersisted {
                     dataStore.saveConversation(updated)
                     // Once it lives in the data store the in-memory draft is

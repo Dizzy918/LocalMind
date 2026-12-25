@@ -91,7 +91,7 @@ struct ChatCommands: Commands {
     /// The chat as saved; a new chat not yet sent has nothing to act on.
     private var conversation: Conversation? {
         guard let selectedID else { return nil }
-        return dataStore.conversations.first { $0.id == selectedID }
+        return dataStore.conversation(withID: selectedID)
     }
 
     var body: some Commands {
@@ -512,7 +512,7 @@ struct LocalMindApp: App {
     private func askInExistingChat(_ id: UUID, prompt: String) -> Bool {
         guard sharedDataStore.belongsToActiveProfile(id),
               !sharedGenerationService.isStreaming(id),
-              var conversation = sharedDataStore.conversations.first(where: { $0.id == id }) else { return false }
+              var conversation = sharedDataStore.conversation(withID: id) else { return false }
         conversation.messages.append(ChatMessage(role: .user, content: prompt))
         conversation.updatedAt = Date()
         sharedDataStore.saveConversation(conversation)
