@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// Has the model sum a day up. Kept while the window's closed.
@@ -327,17 +328,20 @@ struct TodayView: View {
                     }
             }
             if let found {
-                Label(
-                    (found.hasTime ? "Event: " : "Reminder: ") + found.title + ", " + PlansView.day(found.date)
-                        + (found.hasTime ? ", " + found.date.formatted(date: .omitted, time: .shortened) : "") + ". Return adds it.",
-                    systemImage: found.hasTime ? "calendar" : "checklist"
-                )
+                Label(Self.said(found), systemImage: found.hasTime ? "calendar" : "checklist")
                 .font(AppTheme.Typography.captionSecondary)
                 .foregroundStyle(AppTheme.Colors.textSecondary)
             }
         }
         .padding(.horizontal, AppTheme.Spacing.lg)
         .padding(.vertical, AppTheme.Spacing.md)
+    }
+
+    private static func said(_ entry: QuickEntry) -> String {
+        let day = PlansView.day(entry.date)
+        guard entry.hasTime else { return "Reminder: \(entry.title), \(day). Return adds it." }
+        let time = entry.date.formatted(date: .omitted, time: .shortened)
+        return "Event: \(entry.title), \(day), \(time). Return adds it."
     }
 
     private func prepare(_ event: Agenda.Event) {
