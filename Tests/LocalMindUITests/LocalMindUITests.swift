@@ -854,6 +854,22 @@ final class LocalMindUITests: XCTestCase {
         let page = window.textViews["Text of the book"].firstMatch
         XCTAssertTrue(page.waitForExistence(timeout: 10))
         XCTAssertTrue((page.value as? String)?.contains("forty lamps of Harrow Quay") == true)
+        // A word further on is found, and the page isn't lost.
+        window.typeKey("f", modifierFlags: .command)
+        let find = window.textFields["Find in the book"].firstMatch
+        XCTAssertTrue(find.waitForExistence(timeout: 5))
+        // The keyboard is in it without a click.
+        Thread.sleep(forTimeInterval: 1)
+        find.typeText("slippers")
+        let back = window.buttons["Back to My Page"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 10))
+        XCTAssertTrue(window.staticTexts["1 of 1"].firstMatch.exists)
+        XCTAssertTrue((page.value as? String)?.contains("She came out in her slippers") == true)
+        back.click()
+        XCTAssertTrue(back.waitForNonExistence(timeout: 5))
+        XCTAssertTrue((page.value as? String)?.contains("forty lamps of Harrow Quay") == true)
+        window.buttons["Done"].firstMatch.click()
+        XCTAssertTrue(find.waitForNonExistence(timeout: 5))
         page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).doubleClick()
         let explain = window.buttons["Explain"].firstMatch
         XCTAssertTrue(explain.waitForExistence(timeout: 5), "words selected should offer what to do with them")
@@ -884,6 +900,16 @@ final class LocalMindUITests: XCTestCase {
         example.click()
         let field = window.textFields["Ask about it"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))
+        // One month is looked into, and back again.
+        let into = window.menuButtons["Look Into"].firstMatch
+        XCTAssertTrue(into.waitForExistence(timeout: 5))
+        into.click()
+        app.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey(.return, modifierFlags: [])
+        let back = window.buttons["Back"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        back.click()
+        XCTAssertTrue(back.waitForNonExistence(timeout: 5))
         field.click()
         field.typeText("What do I spend on besides the rent?\r")
         let condition = window.buttons["Only where Shop is not Rent. Take away"].firstMatch
@@ -1464,6 +1490,9 @@ final class LocalMindUITests: XCTestCase {
         app.typeKey("k", modifierFlags: .command)
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         Thread.sleep(forTimeInterval: 1)
+        app.typeText("1240*0.2")
+        XCTAssertTrue(app.buttons["1240 * 0.2 = 248"].waitForExistence(timeout: 5), "a sum should be worked out as it's typed")
+        app.typeKey("a", modifierFlags: .command)
         app.typeText("library")
         let row = app.buttons["Your Documents"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))

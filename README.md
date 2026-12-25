@@ -70,7 +70,7 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **Studio** — one button in the sidebar for everything made in a place of its own: notes, reader, mind maps, tables, podcasts, slides, reports, study cards, translations
 - **Slides** (⌥⌘P) — a presentation from a topic, an answer or a document, to show from LocalMind or save for PowerPoint, Keynote or as a PDF
 - **Notes** (⌥⌘J) — your own notes, with your model at hand to go on, rewrite or begin one; chats can answer from the ones you choose, and say which
-- **Reader** (⌥⌘O) — books, papers and web articles to read in the app: have a passage explained or translated, highlight it, ask without spoilers, have it read aloud, and be reminded of the story so far
+- **Reader** (⌥⌘O) — books, papers and web articles to read in the app: find any word (⌘F), have a passage explained or translated, highlight it, ask without spoilers, have it read aloud, and be reminded of the story so far
 - **Tables** (⌥⌘B) — ask a spreadsheet or bank statement in your own words; the model says what to look up, the app does the sums exactly and draws them
 - **Mind maps** (⌥⌘I) — a subject, an answer or a document drawn as branches; go deeper into any of them, ask about it, add your own, and save the map as a picture
 - **Podcasts** (⌥⌘A) — two voices talk through a subject, an answer or a document, made and spoken on this Mac; follow the words as they’re said, or save the sound

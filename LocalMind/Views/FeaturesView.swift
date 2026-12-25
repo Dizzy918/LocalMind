@@ -71,7 +71,7 @@ struct Feature: Identifiable {
             Feature(symbol: "note.text", title: "Notes",
                     text: "Write your own, have your model go on or change them, and let chats answer from the ones you choose.", shortcut: "⌥⌘J", start: .window(NotesView.windowID)),
             Feature(symbol: "book", title: "Reader",
-                    text: "Books, papers and web articles to read here. Have a passage explained or translated, and be reminded of the story so far.", shortcut: "⌥⌘O", start: .window(ReaderView.windowID)),
+                    text: "Books, papers and web articles to read here. Find any word in them, have a passage explained or translated, and be reminded of the story so far.", shortcut: "⌥⌘O", start: .window(ReaderView.windowID)),
             Feature(symbol: "tablecells", title: "Tables",
                     text: "Ask a spreadsheet or bank statement in your own words. Totals are worked out exactly and drawn.", shortcut: "⌥⌘B", start: .window(TablesView.windowID)),
             Feature(symbol: "point.3.connected.trianglepath.dotted", title: "Mind Maps",

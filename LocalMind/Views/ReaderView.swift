@@ -234,6 +234,10 @@ private struct BookPage: View {
     @State private var selection: NSRange?
     @State private var question = ""
     @FocusState private var isAsking: Bool
+    @State private var isFinding = false
+    @State private var term = ""
+    @State private var finds: [BookFind.Match] = []
+    @State private var findIndex: Int?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -247,19 +251,73 @@ private struct BookPage: View {
                     if let chapter = desk.chapter {
                         ReadingPane(
                             chapter: chapter, text: desk.text, headings: book.headings, marks: book.marks, jump: desk.jump, size: textSize,
-                            spoken: desk.speaker.word,
+                            spoken: desk.speaker.word, found: finds.map(\.range), foundNow: foundNow?.range, isFinding: isFinding,
                             moved: { desk.moved(first: $0, last: $1, in: dataStore) }, selected: { selection = $0 }, turn: { desk.turn($0) }
                         )
                         .overlay(alignment: .bottom) { if selection != nil { selectionBar.padding(.bottom, AppTheme.Spacing.md) } }
                     }
+                    if desk.cameFrom != nil { wayBack }
                     footer
                 }
-                if showsNotes {
+                if isFinding {
+                    Divider().overlay(AppTheme.Colors.divider)
+                    FindPanel(term: $term, finds: finds, index: findIndex, chapters: desk.chapters, step: step, show: show, close: stopFinding)
+                        .frame(width: 300)
+                        .task(id: term) { await find() }
+                } else if showsNotes {
                     Divider().overlay(AppTheme.Colors.divider)
                     side.frame(width: 300)
                 }
             }
         }
+    }
+
+    // MARK: Finding words
+
+    private var foundNow: BookFind.Match? { findIndex.flatMap { finds.indices.contains($0) ? finds[$0] : nil } }
+
+    private func find() async {
+        // Not for every letter typed.
+        try? await Task.sleep(for: .milliseconds(200))
+        guard !Task.isCancelled else { return }
+        let found = await Self.matches(of: term, in: desk.text as String, chapterStarts: desk.chapters.map(\.range.location))
+        guard !Task.isCancelled else { return }
+        finds = found
+        findIndex = nil
+        if let first = BookFind.first(in: found, from: desk.cameFrom ?? book.place) { show(first) }
+    }
+
+    @concurrent private nonisolated static func matches(of term: String, in text: String, chapterStarts: [Int]) async -> [BookFind.Match] {
+        BookFind.matches(of: term, in: text, chapterStarts: chapterStarts)
+    }
+
+    private func show(_ index: Int) {
+        guard finds.indices.contains(index) else { return }
+        findIndex = index
+        desk.look(at: finds[index].range.location)
+    }
+
+    private func step(_ by: Int) {
+        guard !finds.isEmpty else { return }
+        show(((findIndex ?? (by > 0 ? -1 : finds.count)) + by + finds.count) % finds.count)
+    }
+
+    private func stopFinding() {
+        isFinding = false
+        term = ""
+        finds = []
+        findIndex = nil
+    }
+
+    private var wayBack: some View {
+        HStack(spacing: AppTheme.Spacing.sm) {
+            Button { desk.goBack() } label: { Label("Back to My Page", systemImage: "arrow.uturn.backward") }
+                .help("Back to where you were reading")
+            Button("Read On from Here") { desk.stayHere(in: dataStore) }
+                .help("Keep this as your place in the book")
+        }
+        .controlSize(.small)
+        .padding(.top, AppTheme.Spacing.sm)
     }
 
     private var header: some View {
@@ -294,6 +352,10 @@ private struct BookPage: View {
             if desk.speaker.isSpeaking {
                 HoverIconButton(systemName: "stop.fill", size: 13, helpText: "Stop reading aloud") { desk.speaker.stop() }
             }
+            HoverIconButton(systemName: "magnifyingglass", size: 14, helpText: "Find in the book (⌘F)") {
+                if isFinding { stopFinding() } else { isFinding = true }
+            }
+            .keyboardShortcut("f", modifiers: .command)
             HoverIconButton(systemName: "textformat.size.smaller", size: 14, helpText: "Smaller text") { textSize = max(13, textSize - 1) }
             HoverIconButton(systemName: "textformat.size.larger", size: 14, helpText: "Larger text") { textSize = min(30, textSize + 1) }
             HoverIconButton(systemName: "sidebar.right", size: 14, helpText: showsNotes ? "Hide the notes" : "Show the notes") { showsNotes.toggle() }
@@ -325,6 +387,7 @@ private struct BookPage: View {
             BarButton(title: "Explain", symbol: "lightbulb") { answer { desk.explain($0, dataStore: dataStore, aiManager: aiManager) } }
             BarButton(title: "Translate", symbol: "character.bubble") { answer { desk.translate($0, dataStore: dataStore, aiManager: aiManager) } }
             BarButton(title: "Ask", symbol: "questionmark.bubble") {
+                stopFinding()
                 showsNotes = true
                 isAsking = true
             }
@@ -343,6 +406,7 @@ private struct BookPage: View {
 
     private func answer(_ start: (NSRange) -> Void) {
         guard let selection else { return }
+        stopFinding()
         showsNotes = true
         start(selection)
     }
@@ -377,7 +441,7 @@ private struct BookPage: View {
                                 .foregroundStyle(AppTheme.Colors.textTertiary)
                         }
                         ForEach(book.marks.sorted { $0.createdAt < $1.createdAt }) { mark in
-                            MarkCard(mark: mark, step: nil, go: { desk.go(to: mark.start) }) { desk.remove(mark, in: dataStore) }
+                            MarkCard(mark: mark, step: nil, go: { desk.look(at: mark.start) }) { desk.remove(mark, in: dataStore) }
                         }
                         if let pending = desk.pending {
                             MarkCard(mark: pending, step: desk.step ?? "Thinking…", go: {}) { desk.putBack() }
@@ -423,6 +487,105 @@ private struct BookPage: View {
         guard !asked.isEmpty, desk.pending == nil else { return }
         question = ""
         desk.ask(asked, about: selection, isSoFar: isSoFar, dataStore: dataStore, aiManager: aiManager)
+    }
+}
+
+/// Where a word is in the book, chapter by chapter.
+private struct FindPanel: View {
+    @Binding var term: String
+    let finds: [BookFind.Match]
+    let index: Int?
+    let chapters: [BookText.Chapter]
+    let step: (Int) -> Void
+    let show: (Int) -> Void
+    let close: () -> Void
+    @FocusState private var isTyping: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
+                HStack(spacing: AppTheme.Spacing.sm) {
+                    TextField("Find in the book", text: $term, prompt: Text("Find in the book…"))
+                        .accessibilityLabel("Find in the book")
+                        .textFieldStyle(.roundedBorder)
+                        .focused($isTyping)
+                        .onSubmit {
+                            step(1)
+                            isTyping = true
+                        }
+                    Button("Done", action: close).controlSize(.small)
+                }
+                HStack(spacing: AppTheme.Spacing.sm) {
+                    Text(status)
+                        .font(AppTheme.Typography.captionSecondary)
+                        .monospacedDigit()
+                        .foregroundStyle(AppTheme.Colors.textTertiary)
+                    Spacer(minLength: 0)
+                    HoverIconButton(systemName: "chevron.up", size: 12, helpText: "Previous (⇧⌘G)") { step(-1) }
+                        .keyboardShortcut("g", modifiers: [.command, .shift])
+                    HoverIconButton(systemName: "chevron.down", size: 12, helpText: "Next (⌘G)") { step(1) }
+                        .keyboardShortcut("g", modifiers: .command)
+                }
+                .disabled(finds.isEmpty)
+            }
+            .padding(AppTheme.Spacing.md)
+            Divider().overlay(AppTheme.Colors.divider)
+            ScrollViewReader { scroll in
+                ScrollView {
+                    // Every row the same height, so none is guessed wrong.
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(finds.enumerated()), id: \.element.id) { place, match in
+                            row(match, at: place)
+                        }
+                    }
+                    .padding(.vertical, AppTheme.Spacing.xs)
+                }
+                .onChange(of: index) { if let index, finds.indices.contains(index) { scroll.scrollTo(finds[index].id) } }
+            }
+        }
+        .background(AppTheme.Colors.sidebarBackground)
+        .task {
+            // The page has the keyboard still as this appears.
+            isTyping = true
+            try? await Task.sleep(for: .milliseconds(150))
+            isTyping = true
+        }
+        .onExitCommand(perform: close)
+    }
+
+    private var status: String {
+        if term.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "Words or a phrase" }
+        if finds.isEmpty { return "Not in the book" }
+        let count = finds.count == BookFind.most ? "the first \(finds.count)" : "\(finds.count)"
+        return index.map { "\($0 + 1) of \(count)" } ?? count
+    }
+
+    private func row(_ match: BookFind.Match, at place: Int) -> some View {
+        var words = AttributedString(match.words)
+        words.swiftUI.font = .system(size: 12, weight: .bold)
+        words.swiftUI.foregroundColor = AppTheme.Colors.textPrimary
+        let chapter = chapters.indices.contains(match.chapter) ? chapters[match.chapter].title : ""
+        return Button { show(place) } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(chapter)
+                    .font(AppTheme.Typography.captionSecondary)
+                    .foregroundStyle(AppTheme.Colors.textTertiary)
+                    .lineLimit(1)
+                Text(AttributedString(match.before) + words + AttributedString(match.after))
+                    .font(.system(size: 12))
+                    .foregroundStyle(AppTheme.Colors.textSecondary)
+                    .lineLimit(2, reservesSpace: true)
+                    .multilineTextAlignment(.leading)
+            }
+            .padding(.horizontal, AppTheme.Spacing.md)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(place == index ? AppTheme.Colors.accentPrimary.opacity(0.14) : .clear)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(match.before)\(match.words)\(match.after), \(chapter)")
+        .accessibilityAddTraits(place == index ? .isSelected : [])
     }
 }
 

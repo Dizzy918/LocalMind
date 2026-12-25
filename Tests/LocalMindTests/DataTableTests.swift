@@ -42,6 +42,33 @@ final class DataTableTests: XCTestCase {
         XCTAssertEqual(bank.title(of: query), "Total Amount by Category")
     }
 
+    func testAGroupIsLookedInto() throws {
+        let table = DataTable(name: "Spending", header: ["Day", "Shop", "Category", "Amount"], rows: [
+            ["2026-03-02", "Lidl", "Food", "10.50"], ["2026-03-14", "Kaufland", "Food", "1200"],
+            ["2026-04-01", "Lidl", "Food", "5"], ["2026-04-03", "Arena", "Fun", "20"], ["", "Lidl", "Food", "1"],
+        ])
+        var query = DataQuery(measure: .total, of: 3, by: 0, part: .month)
+        let months = table.answer(query)
+        XCTAssertEqual(table.summary(of: query, in: months, locale: Locale(identifier: "en_US")), [
+            ["Day", "Total Amount"], ["", "1.00"], ["2026-03", "1210.50"], ["2026-04", "25.00"],
+        ])
+        XCTAssertNil(table.looking(into: months.groups[0], of: query), "rows without a date")
+        let march = try XCTUnwrap(table.looking(into: months.groups[1], of: query))
+        XCTAssertEqual(march.part, .day)
+        XCTAssertEqual(table.answer(march).groups.map(\.id), ["2026-03-02", "2026-03-14"])
+        let day = try XCTUnwrap(table.looking(into: table.answer(march).groups[1], of: march))
+        XCTAssertEqual(day.conditions.count, 1)
+        XCTAssertEqual(day.by, 1)
+        XCTAssertEqual(table.answer(day).value, 1200)
+        // Either of two becomes the one.
+        query.by = 2
+        query.conditions = [.init(column: 2, test: .is, value: "Food"), .init(column: 2, test: .is, value: "Fun")]
+        let fun = try XCTUnwrap(table.looking(into: table.answer(query).groups[1], of: query))
+        XCTAssertEqual(fun.conditions, [.init(column: 2, test: .is, value: "Fun")])
+        XCTAssertEqual(fun.by, 0)
+        XCTAssertEqual(table.answer(fun).value, 20)
+    }
+
     func testConditions() {
         func rows(_ column: Int, _ test: DataQuery.Test, _ value: String) -> [Int] {
             bank.matching(DataQuery(conditions: [.init(column: column, test: test, value: value)]))

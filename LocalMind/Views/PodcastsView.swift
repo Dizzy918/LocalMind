@@ -33,7 +33,14 @@ struct PodcastsView: View {
         .background(AppTheme.Colors.backgroundPrimary)
         .onAppear {
             if player.isPlaying { openID = player.podcast?.id }
+            if let chosen = maker.chosenID { openID = chosen }
+            maker.chosenID = nil
             makeWanted()
+        }
+        .onChange(of: maker.chosenID) {
+            guard let chosen = maker.chosenID else { return }
+            openID = chosen
+            maker.chosenID = nil
         }
         .onChange(of: maker.wanted?.title) { makeWanted() }
         .task {

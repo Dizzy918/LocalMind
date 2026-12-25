@@ -5,6 +5,8 @@ import Foundation
 @Observable
 final class MindMapMaker {
     static let shared = MindMapMaker()
+    /// One chosen in ⌘K, for the window to open.
+    var chosenID: UUID?
 
     /// Asked for from an answer or a document; the window starts on it.
     var wanted: (title: String, text: String)?

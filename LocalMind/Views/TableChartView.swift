@@ -50,6 +50,8 @@ struct ChartableTable: View {
 
 struct TableChartView: View {
     let chart: TableChart
+    /// What a click on one of its labels does, if anything.
+    var pick: ((String) -> Void)?
     @State private var groupIndex = 0
     @State private var hovered: String?
     @State private var didCopy = false
@@ -124,6 +126,10 @@ struct TableChartView: View {
                 Color.clear
                     .contentShape(Rectangle())
                     .onContinuousHover { phase in follow(phase, proxy: proxy, place: place) }
+                    .onTapGesture { point in
+                        if let pick, let label = label(at: point, proxy: proxy, place: place) { pick(label) }
+                    }
+                    .pointerStyle(pick != nil && hovered != nil ? .link : nil)
                     .overlay(alignment: .topTrailing) {
                         if let hovered { details(of: hovered) }
                     }
@@ -199,13 +205,16 @@ struct TableChartView: View {
     }
 
     private func follow(_ phase: HoverPhase, proxy: ChartProxy, place: GeometryProxy) {
-        guard case .active(let point) = phase, let frame = proxy.plotFrame else { return hovered = nil }
-        let area = place[frame]
-        guard area.contains(point) else { return hovered = nil }
-        let found: String? = standsUp
-            ? proxy.value(atX: point.x - area.minX, as: String.self)
-            : proxy.value(atY: point.y - area.minY, as: String.self)
+        guard case .active(let point) = phase else { return hovered = nil }
+        let found = label(at: point, proxy: proxy, place: place)
         if hovered != found { hovered = found }
+    }
+
+    private func label(at point: CGPoint, proxy: ChartProxy, place: GeometryProxy) -> String? {
+        guard let frame = proxy.plotFrame else { return nil }
+        let area = place[frame]
+        guard area.contains(point) else { return nil }
+        return standsUp ? proxy.value(atX: point.x - area.minX, as: String.self) : proxy.value(atY: point.y - area.minY, as: String.self)
     }
 
     /// The row the pointer is on, as the table has it.
@@ -220,6 +229,7 @@ struct TableChartView: View {
                     Text(series.texts[row]).foregroundStyle(AppTheme.Colors.textPrimary).monospacedDigit()
                 }
             }
+            if pick != nil { Text("Click to look into it").foregroundStyle(AppTheme.Colors.textTertiary) }
         }
         .font(AppTheme.Typography.captionSecondary)
         .padding(AppTheme.Spacing.sm)

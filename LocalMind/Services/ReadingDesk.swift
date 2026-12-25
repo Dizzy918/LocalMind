@@ -21,6 +21,11 @@ final class ReadingDesk {
     private(set) var chapterIndex = 0
     /// Where the page should go to; a new one each time it's asked.
     private(set) var jump: (place: Int, id: UUID)?
+    /// Where the reader was before looking something up elsewhere in the book.
+    /// Until they go back or stay, what they see there isn't read.
+    private(set) var cameFrom: Int?
+    /// The first and the last letter on the screen.
+    @ObservationIgnored private var seen = (first: 0, last: 0)
     private(set) var isAdding = false
     /// Being answered, as far as it's written.
     private(set) var pending: ReadingBook.Mark?
@@ -165,6 +170,7 @@ final class ReadingDesk {
         book = nil
         chapters = []
         jump = nil
+        cameFrom = nil
         unanswered = nil
         failure = nil
     }
@@ -172,6 +178,25 @@ final class ReadingDesk {
     func go(to place: Int) {
         chapterIndex = chapters.lastIndex { $0.range.location <= place } ?? 0
         jump = (place, UUID())
+    }
+
+    /// Shows a passage without losing the page: a word found in the last
+    /// chapter made the whole book read, and answers gave its end away.
+    func look(at place: Int) {
+        guard let book else { return }
+        if cameFrom == nil, !(seen.first..<max(seen.last, seen.first + 1)).contains(place) { cameFrom = book.place }
+        go(to: place)
+    }
+
+    func goBack() {
+        guard let place = cameFrom else { return }
+        cameFrom = nil
+        go(to: place)
+    }
+
+    func stayHere(in dataStore: DataStore) {
+        cameFrom = nil
+        moved(first: seen.first, last: seen.last, in: dataStore)
     }
 
     func turn(_ step: Int) {
@@ -200,11 +225,13 @@ final class ReadingDesk {
 
     func readAloud(from place: Int?) {
         guard let book else { return }
-        if speaker.isSpeaking { speaker.pauseOrGoOn() } else { speaker.start(text, from: BookSpeaker.wordStart(at: place ?? book.place, in: text)) }
+        if speaker.isSpeaking { speaker.pauseOrGoOn() } else { speaker.start(text, from: BookSpeaker.wordStart(at: place ?? (cameFrom == nil ? book.place : seen.first), in: text)) }
     }
 
     /// The first and the last letter on the screen.
     func moved(first: Int, last: Int, in dataStore: DataStore) {
+        seen = (first, last)
+        guard cameFrom == nil else { return }
         guard var book, book.place != first || last > book.reached else { return }
         book.place = first
         book.reached = max(book.reached, min(last, book.length))

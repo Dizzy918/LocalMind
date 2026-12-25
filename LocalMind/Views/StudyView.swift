@@ -2,6 +2,7 @@ import SwiftUI
 
 extension Notification.Name {
     /// File → Study…; the note's object is a `StudyDeck.ID` to open, if any.
+    /// With `userInfo` it was chosen, rather than just made.
     static let showStudy = Notification.Name("LocalMind.showStudy")
 }
 
@@ -84,7 +85,7 @@ struct StudyCommandReceiver: ViewModifier {
             .onReceive(NotificationCenter.default.publisher(for: .showStudy)) { note in
                 let wanted = note.object as? UUID
                 // A deck just made shows itself only where Study is open.
-                guard wanted == nil ? controlActiveState == .key : isShown else { return }
+                guard wanted == nil || note.userInfo != nil ? controlActiveState == .key : isShown else { return }
                 deckID = wanted
                 isShown = true
             }

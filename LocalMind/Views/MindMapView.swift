@@ -37,6 +37,11 @@ struct MindMapsView: View {
         .foregroundStyle(AppTheme.Colors.textPrimary)
         .background(AppTheme.Colors.backgroundPrimary)
         .onAppear(perform: makeWanted)
+        .onChange(of: maker.chosenID, initial: true) {
+            guard let chosen = maker.chosenID else { return }
+            openID = chosen
+            maker.chosenID = nil
+        }
         .onChange(of: maker.wanted?.title) { makeWanted() }
         .task {
             try? await Task.sleep(for: .milliseconds(250))
