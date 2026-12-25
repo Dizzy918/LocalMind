@@ -1,4 +1,5 @@
 import AppKit
+import NaturalLanguage
 
 /// The text in the Proofread window and what a model would change in it.
 @Observable
@@ -35,6 +36,8 @@ final class ProofreadDesk {
     /// Why a change is better; empty while the model is asked.
     private(set) var reasons: [UUID: String] = [:]
 
+    /// What the text checked last is spelled in; nil for English.
+    @ObservationIgnored private var language: String?
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var readingTask: Task<Void, Never>?
     @ObservationIgnored private var isApplying = false
@@ -69,6 +72,7 @@ final class ProofreadDesk {
         checked = nil
         isChecking = true
         let text = text, mode = mode
+        language = Self.spellingLanguage(of: text)
         task = Task {
             let size = Translating.partTokens(window: aiManager.contextWindow)
             let parts = await Task.detached(priority: .userInitiated) {
@@ -172,11 +176,29 @@ final class ProofreadDesk {
         }
     }
 
-    static func kind(of edit: Proofreading.Edit) -> Proofreading.Kind {
+    static func kind(of edit: Proofreading.Edit) -> Proofreading.Kind { kind(of: edit, in: shared.language) }
+
+    static func kind(of edit: Proofreading.Edit, in language: String?) -> Proofreading.Kind {
         Proofreading.kind(of: edit) { word in
-            // In the languages the Mac spells in, whichever the word is in.
-            NSSpellChecker.shared.checkSpelling(of: word, startingAt: 0).location == NSNotFound
+            // By itself, a word that's not in English passed as right: every
+            // misspelling in Bulgarian was called grammar.
+            let place = language.map {
+                NSSpellChecker.shared.checkSpelling(of: word, startingAt: 0, language: $0, wrap: false, inSpellDocumentWithTag: 0, wordCount: nil)
+            } ?? NSSpellChecker.shared.checkSpelling(of: word, startingAt: 0)
+            return place.location == NSNotFound
         }
+    }
+
+    /// The language `text` is in, if the Mac can spell in it.
+    static func spellingLanguage(of text: String) -> String? {
+        let recognizer = NLLanguageRecognizer()
+        // A few words of Bulgarian could as well be Macedonian.
+        recognizer.languageHints = Dictionary(
+            Locale.preferredLanguages.map { (NLLanguage(Translating.base($0)), 0.5) }, uniquingKeysWith: { first, _ in first }
+        )
+        recognizer.processString(String(text.prefix(2_000)))
+        guard let code = recognizer.dominantLanguage?.rawValue, code != "en" else { return nil }
+        return NSSpellChecker.shared.availableLanguages.first { $0 == code || $0.hasPrefix(code + "_") }
     }
 
     // MARK: - Files

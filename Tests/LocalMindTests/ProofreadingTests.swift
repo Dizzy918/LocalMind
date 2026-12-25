@@ -13,6 +13,23 @@ final class ProofreadingTests: XCTestCase {
         XCTAssertEqual(changes("He dont know", "He doesn't know"), ["dont>doesn't"])
     }
 
+    func testAWordThatMovesIsOneChange() {
+        XCTAssertEqual(changes("Today me and Anna has left", "Today Anna and I have left").count, 1)
+        XCTAssertEqual(changes("I has a cat and it have fleas", "I have a cat and it has fleas"), ["has>have", "have>has"], "far apart")
+    }
+
+    @MainActor func testMisspellingsInOtherLanguagesAreToldFromGrammar() throws {
+        let text = "Вчера отидохме в библеотеката и взехме две книги за децата."
+        guard let language = ProofreadDesk.spellingLanguage(of: text) else { throw XCTSkip("no Bulgarian dictionary on this Mac") }
+        XCTAssertEqual(language, "bg")
+        func kind(_ old: String, _ new: String) -> Proofreading.Kind {
+            ProofreadDesk.kind(of: .init(range: NSRange(location: 0, length: 0), old: old, new: new), in: language)
+        }
+        XCTAssertEqual(kind("библеотеката", "библиотеката"), .spelling)
+        XCTAssertEqual(kind("книга", "книги"), .grammar)
+        XCTAssertNil(ProofreadDesk.spellingLanguage(of: "We went to the library and took two books."))
+    }
+
     func testWhatsPutInOrTakenOutTakesAWordAlong() {
         XCTAssertEqual(changes("Well I think so", "Well, I think so"), ["Well>Well,"])
         XCTAssertEqual(changes("I saw cat", "I saw a cat"), ["cat>a cat"])

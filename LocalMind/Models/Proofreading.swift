@@ -88,7 +88,9 @@ nonisolated enum Proofreading {
                 let hasEnd = between.contains { $0.contains(where: { $0.isNewline || ".!?。！？".contains($0) }) }
                 // "teh quikc" is two misspellings, not one.
                 let areWords = last.old.count == 1 && last.new.count == 1 && change.old.count == 1 && change.new.count == 1
-                isOne = !hasEnd && (isRewrite ? words <= 2 : between.allSatisfy { $0.allSatisfy(\.isWhitespace) } && !areWords)
+                // "me and Anna has" to "Anna and I have": half of that is worse.
+                let isMoved = !isRewrite && words <= 2 && isWordMoved(between: last, change, a, b)
+                isOne = !hasEnd && (isRewrite ? words <= 2 : isMoved || between.allSatisfy { $0.allSatisfy(\.isWhitespace) } && !areWords)
             }
             if isOne {
                 result[result.count - 1] = Change(
@@ -100,6 +102,17 @@ nonisolated enum Proofreading {
             }
         }
         return result
+    }
+
+    /// Whether a word taken out at one of them is put in at the other.
+    private static func isWordMoved(between first: Change, _ second: Change, _ a: [String], _ b: [String]) -> Bool {
+        func gone(_ change: Change) -> (out: Set<String>, new: Set<String>) {
+            let old = Set(a[change.old].map { $0.lowercased() }.filter { $0.contains(where: isWordLetter) })
+            let new = Set(b[change.new].map { $0.lowercased() }.filter { $0.contains(where: isWordLetter) })
+            return (old.subtracting(new), new.subtracting(old))
+        }
+        let one = gone(first), other = gone(second)
+        return !one.out.isDisjoint(with: other.new) || !one.new.isDisjoint(with: other.out)
     }
 
     private static func isWordLetter(_ character: Character) -> Bool { character.isLetter || character.isNumber }
