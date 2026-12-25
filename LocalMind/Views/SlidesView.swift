@@ -103,8 +103,9 @@ final class SlideMaker {
                     shouldContinue: { !Task.isCancelled },
                     onDelta: { _ in }
                 ).text
+                let whole = await aiManager.withoutStrayWords(reply, source: ([slide.title] + slide.points).joined(separator: "\n"))
                 try Task.checkCancellation()
-                guard let new = SlideWriting.changed(slide, change, by: reply) else {
+                guard let new = SlideWriting.changed(slide, change, by: whole) else {
                     changeFailure = "The model didn't write the slide. Try again, or choose a larger model."
                     return
                 }
