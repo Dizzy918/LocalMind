@@ -921,6 +921,27 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertTrue(window.buttons["Not done: Buy milk"].waitForExistence(timeout: 5))
     }
 
+    /// A model works something out with code, and a program it writes is run.
+    @MainActor
+    func testCodeIsRun() throws {
+        let app = launchApp(settings: ["-modelsRunCode", "YES", "-preferredBackend", "OpenAI Compatible", "-openAIServerURL", "http://localhost:1234"])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        func text(_ part: String) -> XCUIElement {
+            app.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", part, part)).firstMatch
+        }
+        app.typeText("What do the odd numbers up to 99 come to?")
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(text("They come to 2500.").waitForExistence(timeout: 30))
+        app.typeText("Write me a program")
+        app.typeKey(.return, modifierFlags: [])
+        let run = app.buttons["Run"].firstMatch
+        XCTAssertTrue(run.waitForExistence(timeout: 30))
+        run.click()
+        XCTAssertTrue(text("Both: 1610000").waitForExistence(timeout: 15))
+    }
+
     /// A goal becomes steps to tick off, and one of them smaller ones.
     @MainActor
     func testAPlanIsMadeAndTickedOff() throws {

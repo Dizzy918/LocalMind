@@ -21,11 +21,14 @@ struct MCPSettingsView: View {
     /// What describing every tool to the model costs, in tokens.
     @State private var toolTokens = 0
     @AppStorage("mcpRequireApproval") private var requireApproval = true
+    @AppStorage(CodeRunner.settingsKey) private var modelsRunCode = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: AppTheme.Spacing.lg) {
                 header
+
+                codeControls
 
                 approvalControls
 
@@ -100,6 +103,32 @@ struct MCPSettingsView: View {
         .sheet(isPresented: $showingAuditLog) {
             MCPAuditLogView(mcpService: mcpService) { showingAuditLog = false }
         }
+    }
+
+    private var codeControls: some View {
+        HStack(spacing: AppTheme.Spacing.md) {
+            Image(systemName: "curlybraces")
+                .accessibilityHidden(true)
+                .font(.system(size: 18))
+                .foregroundStyle(AppTheme.Colors.accentPrimary)
+            Toggle(isOn: $modelsRunCode) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Let models work things out with code")
+                        .font(AppTheme.Typography.body)
+                    Text("A model that can use tools writes a short program for sums, dates, sorting and the tables you attach, instead of guessing. It runs shut off from your files and the internet, so it isn’t asked about each time. Best with models of 8 billion parameters or more.")
+                        .font(AppTheme.Typography.captionSecondary)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .toggleStyle(.switch)
+        }
+        .padding(AppTheme.Spacing.md)
+        .background(
+            RoundedRectangle(cornerRadius: 8)
+                .fill(AppTheme.Colors.backgroundSecondary)
+        )
     }
 
     /// Tool-call safety: the approval switch plus an entry point to the

@@ -458,7 +458,9 @@ final class ChatGenerationService {
         let runID = UUID()
         runIDs[conversationID] = runID
         tasks[conversationID] = Task {
-            await run(conversationID: conversationID, oneShotModel: oneShotModel ?? wish?.model, assistant: assistant, wish: wish)
+            await CodeRunner.$files.withValue(tablesForCode(in: conversationID)) {
+                await run(conversationID: conversationID, oneShotModel: oneShotModel ?? wish?.model, assistant: assistant, wish: wish)
+            }
             guard runIDs[conversationID] == runID else { return }
             if waiting[conversationID] != nil {
                 // The answer is seen, and read aloud to its end, before the
@@ -1086,6 +1088,13 @@ final class ChatGenerationService {
                     + ChatLogQuestions.results(for: typed, after: earlier, in: files + documents)
             )
         }.value
+    }
+
+    /// The attached files with tables, for a model that works with code.
+    private func tablesForCode(in conversationID: UUID) -> [String] {
+        guard UserDefaults.standard.bool(forKey: CodeRunner.settingsKey), let chat = dataStore.conversations.first(where: { $0.id == conversationID }) else { return [] }
+        return chat.messages.filter { $0.role == .user && TableQuestions.hasTables($0.content) }
+            .flatMap { ComposerAttachment.split($0.content).attachments.map(\.text) }
     }
 
     private func run(conversationID: UUID, oneShotModel: String?, assistant: String?, wish: AnswerWish?) async {

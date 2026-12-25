@@ -141,6 +141,21 @@ final class CodeRunner: NSObject, WKNavigationDelegate {
         }
     }
 
+    /// What a model that asked for a run is told.
+    static func result(of call: AIToolCall) async -> AIToolResult {
+        let start = Date()
+        // Some send the code itself, not wrapped in anything.
+        let code = AIServiceManager.toolArguments(from: call.arguments).map { $0["code"] as? String ?? $0.values.lazy.compactMap { $0 as? String }.first ?? "" } ?? call.arguments
+        guard !code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return AIToolResult(toolCallId: call.id, content: "Error — there was no code to run. Send it as {\"code\": \"…\"}.", isError: true)
+        }
+        let outcome = await run(code)
+        return AIToolResult(
+            toolCallId: call.id, content: outcome.text.isEmpty ? "It ran and printed nothing. Print the result with console.log." : outcome.text,
+            isError: outcome.isError, seconds: Date().timeIntervalSince(start)
+        )
+    }
+
     private func start(_ code: String, tables: String, limit: Int) {
         webView.loadHTMLString(Self.page, baseURL: nil)
         Task {

@@ -276,7 +276,19 @@ class Handler(BaseHTTPRequestHandler):
                 "tool_calls": [{"index": 0, "id": "call_1", "type": "function",
                                 "function": {"name": tool, "arguments": "{}"}}]}, "finish_reason": "tool_calls"}]}))
             return event("[DONE]")
+        coder = any(t["function"]["name"] == "run_javascript" for t in body.get("tools") or [])
+        if not results and coder and last.get("content") == "What do the odd numbers up to 99 come to?":
+            event(json.dumps({"object": "chat.completion.chunk", "model": MODEL, "choices": [{"index": 0, "delta": {
+                "tool_calls": [{"index": 0, "id": "call_1", "type": "function", "function": {
+                    "name": "run_javascript",
+                    "arguments": json.dumps({"code": "let sum = 0;\nfor (let n = 1; n < 100; n += 2) sum += n;\nconsole.log(sum);"})}}]},
+                "finish_reason": "tool_calls"}]}))
+            return event("[DONE]")
         reply = REPLY
+        if results and coder:
+            reply = "They come to " + str(results[-1].get("content")) + "."
+        if last.get("content") == "Write me a program":
+            reply = "Here it is:\n\n```javascript\nconst cities = [{ City: 'Sofia', People: 1280000 }, { City: 'Varna', People: 330000 }];\nconsole.log('Both:', cities.reduce((sum, city) => sum + city.People, 0));\nconsole.table(cities);\n```"
         if "of a long text:" in str(last.get("content")):
             time.sleep(1)
             reply = "- A note on this part." if "part 2 of" in str(last.get("content")) else "NOTHING"
