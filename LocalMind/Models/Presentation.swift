@@ -102,7 +102,7 @@ nonisolated struct Presentation: Codable, Identifiable, Equatable, Sendable {
 nonisolated enum SlideWriting {
     static let instructions = "You write the slides for a talk. Reply with the slides alone, in the format asked for, and nothing else."
 
-    static func prompt(topic: String, text: String?, count: Int) -> String {
+    static func prompt(topic: String, text: String?, count: Int, language: String? = nil) -> String {
         let subject = text.map { "from this text. Use only what it says.\n\n<text>\n\($0)\n</text>\n" } ?? "about: \(topic)\n"
         return """
         Write a presentation of \(count) slides \(subject)
@@ -110,8 +110,8 @@ nonisolated enum SlideWriting {
         - One idea on each slide, and a title that says it
         - Two to five points on a slide, each under fifteen words
         - The slides follow from one another, and the last one says what to take away
-        - Notes: two or three sentences to say aloud, which don't repeat the points
-        - Write in the language of \(text == nil ? "the topic" : "the text")
+        - Under each slide's points its notes: two or three sentences to say aloud, which don't repeat the points
+        - \(WritingLanguage.rule(language, of: text == nil ? "the topic" : "the text", isAsked: text == nil))
 
         Format:
         # The title of the presentation
@@ -146,7 +146,7 @@ nonisolated enum SlideWriting {
         fileprivate var task: String {
             switch self {
             case .shorter: "Say it in fewer words: at most three points, each under eight words. Keep what matters most."
-            case .fuller: "Add what's missing: four or five points, each under fifteen words, with an example or a number where you're sure of it."
+            case .fuller: "Add what's missing: four or five points, each under fifteen words, with a reason or an example. No figures that aren't there already."
             case .simpler: "Say the same in plain words anyone understands. Keep names and numbers."
             case .notes: "Leave the title and the points as they are, and write new notes: three to five sentences to say aloud, which explain the points and don't repeat them."
             case .write: "It's new, so write it: two to five points, each under fifteen words, and notes of two or three sentences to say aloud. It follows from the slide before it and says nothing the others say."
@@ -154,7 +154,7 @@ nonisolated enum SlideWriting {
         }
     }
 
-    static func prompt(_ change: Change, slide: Slide, in deck: Presentation) -> String {
+    static func prompt(_ change: Change, slide: Slide, in deck: Presentation, language: String? = nil) -> String {
         // Two can have the same title, or none.
         let place = deck.slides.firstIndex { $0.id == slide.id }.map { ", number \($0 + 1)" } ?? ""
         return """
@@ -167,7 +167,7 @@ nonisolated enum SlideWriting {
         \(slide.points.filter { !$0.isEmpty }.map { "- \($0)" }.joined(separator: "\n"))
         Notes: \(slide.notes)
 
-        Change this slide alone. \(change.task) Write in its language, and reply with the slide in the same format and nothing else.
+        Change this slide alone. \(change.task) Write in \(language ?? "its language"), and reply with the slide in the same format and nothing else.
         """
     }
 

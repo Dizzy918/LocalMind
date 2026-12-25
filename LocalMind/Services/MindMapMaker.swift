@@ -42,7 +42,7 @@ final class MindMapMaker {
             dataStore.saveMindMap(map)
             then(map)
         }
-        write(MindMapWriting.prompt(topic: title, text: source), aiManager: aiManager) { reply in
+        write(MindMapWriting.prompt(topic: title, text: source, language: WritingLanguage.name(of: source ?? title)), aiManager: aiManager) { reply in
             self.draft = MindMapWriting.read(reply, title: heading)
         } then: { reply in
             guard let root = MindMapWriting.read(reply, title: heading), root.count > 1 else { throw Unreadable() }
@@ -56,7 +56,7 @@ final class MindMapMaker {
     /// Hands what's written to `then`, which hangs it from the map as it is
     /// by then.
     func grow(_ node: Int, in map: MindMap, aiManager: AIServiceManager, then: @escaping ([MindMap.Node]) -> Void) {
-        guard !isBusy, let prompt = MindMapWriting.deeper(node, in: map) else { return }
+        guard !isBusy, let prompt = MindMapWriting.deeper(node, in: map, language: WritingLanguage.name(of: map.outline)) else { return }
         again = { [weak self] in self?.grow(node, in: map, aiManager: aiManager, then: then) }
         growing = (map.id, node)
         write(prompt, aiManager: aiManager) { _ in } then: { reply in

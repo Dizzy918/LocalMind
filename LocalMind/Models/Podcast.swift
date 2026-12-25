@@ -37,7 +37,7 @@ nonisolated enum PodcastWriting {
     /// In minutes, and about how many lines that is.
     static let lengths: [(minutes: Int, lines: Int)] = [(2, 14), (5, 34), (8, 54)]
 
-    static func prompt(topic: String, text: String?, lines: Int) -> String {
+    static func prompt(topic: String, text: String?, lines: Int, language: String? = nil) -> String {
         let subject = text.map { "on this text. Say only what it says.\n\n<text>\n\($0)\n</text>\n" } ?? "about: \(topic)\n"
         return """
         Write a conversation between two podcast hosts, A and B, \(subject)
@@ -46,7 +46,7 @@ nonisolated enum PodcastWriting {
         - The way people talk: short sentences, a reaction here and there. No lists, headings, emoji or stage directions
         - Begin with what it is about and why that matters, and end with the one thing to remember
         - The hosts have no names, and there is no show to welcome anyone to
-        - Write in the language of \(text == nil ? "the subject" : "the text")
+        - \(WritingLanguage.rule(language, of: text == nil ? "the subject" : "the text", isAsked: text == nil))
 
         Format:
         A: What A says

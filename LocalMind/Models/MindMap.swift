@@ -153,12 +153,12 @@ nonisolated struct MindMap: Codable, Identifiable, Equatable, Sendable {
 nonisolated enum MindMapWriting {
     static let instructions = "You draw mind maps as nested lists. Reply with the list in the format asked for, and nothing else."
 
-    static func prompt(topic: String, text: String?) -> String {
+    static func prompt(topic: String, text: String?, language: String? = nil) -> String {
         """
         Draw a mind map \(text.map { "of this text. Use only what it says.\n\n<text>\n\($0)\n</text>\n" } ?? "about: \(topic)\n")
         - 4 to 7 main branches, 2 to 5 points under each, and details under a point only where they help
         - Each entry is 1 to 7 words that say something of their own: a name, a number, a reason. No full sentences, and nothing said twice
-        - Write in the language of \(text == nil ? "the subject" : "the text")
+        - \(WritingLanguage.rule(language, of: text == nil ? "the subject" : "the text", isAsked: text == nil))
 
         Format:
         # The subject in a few words
@@ -169,7 +169,7 @@ nonisolated enum MindMapWriting {
     }
 
     /// Asks for more under one thought of `map`.
-    static func deeper(_ id: Int, in map: MindMap) -> String? {
+    static func deeper(_ id: Int, in map: MindMap, language: String? = nil) -> String? {
         guard let path = map.root.path(to: id), let node = path.last else { return nil }
         var parts = ["This is a mind map:\n\n\(map.outline)"]
         if let source = map.source { parts.append("It was made from this text. Use only what it says.\n\n<text>\n\(source)\n</text>") }
@@ -178,7 +178,7 @@ nonisolated enum MindMapWriting {
 
         - Write 3 to 6 \(node.children.isEmpty ? "" : "more ")points to hang under "\(node.text)", each 1 to 8 words that say something of their own
         - Nothing that's in the map already
-        - Write in the language of the map
+        - Write in \(language ?? "the language of the map")
 
         Format:
         - Point

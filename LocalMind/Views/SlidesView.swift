@@ -57,7 +57,8 @@ final class SlideMaker {
                 _ = try await aiManager.streamChatWithTools(
                     service: service,
                     messages: [ChatMessage(role: .user, content: SlideWriting.prompt(
-                        topic: title, text: text.map { StudyCards.sample(of: $0, limit: limit) }, count: count
+                        topic: title, text: text.map { StudyCards.sample(of: $0, limit: limit) }, count: count,
+                        language: WritingLanguage.name(of: text ?? title)
                     ))],
                     systemPrompt: SlideWriting.instructions,
                     modelOverride: nil,
@@ -110,7 +111,10 @@ final class SlideMaker {
             do {
                 let reply = try await aiManager.streamChatWithTools(
                     service: service,
-                    messages: [ChatMessage(role: .user, content: SlideWriting.prompt(change, slide: slide, in: deck))],
+                    messages: [ChatMessage(role: .user, content: SlideWriting.prompt(
+                        change, slide: slide, in: deck,
+                        language: WritingLanguage.name(of: ([deck.title] + deck.slides.flatMap { [$0.title] + $0.points }).joined(separator: "\n"))
+                    ))],
                     systemPrompt: SlideWriting.instructions,
                     modelOverride: nil,
                     parameters: aiManager.writingParameters(temperature: 0.5),

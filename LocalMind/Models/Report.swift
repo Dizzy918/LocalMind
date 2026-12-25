@@ -41,14 +41,14 @@ nonisolated enum ReportWriting {
 
     static let instructions = "You write clear, factual reports. Plain words, whole paragraphs, no filler. Reply with what's asked for alone, without remarks about it."
 
-    static func outlinePrompt(topic: String, passages: String?, sections: Int) -> String {
+    static func outlinePrompt(topic: String, passages: String?, sections: Int, language: String? = nil) -> String {
         let found = passages.map { "These excerpts from the reader's documents show what there is to write from:\n\n<documents>\n\($0)\n</documents>\n\n" } ?? ""
         return """
         \(found)Plan a report on this: "\(topic.prefix(1_500))"
 
         - Exactly \(sections) sections that follow from one another and don't overlap
         - The last one says what it all comes to\(passages == nil ? "" : "\n- Only sections the documents have something for")
-        - In the language of the request
+        - \(WritingLanguage.rule(language, of: "the request", isAsked: true))
 
         Format, and nothing else:
         # The title of the report
@@ -57,7 +57,7 @@ nonisolated enum ReportWriting {
     }
 
     static func sectionPrompt(
-        topic: String, title: String, sections: [Section], index: Int, passages: String?, written: String
+        topic: String, title: String, sections: [Section], index: Int, passages: String?, written: String, language: String? = nil
     ) -> String {
         let section = sections[index], isLast = index == sections.count - 1
         var parts: [String] = []
@@ -75,7 +75,7 @@ nonisolated enum ReportWriting {
         Write the section "\(section.title)" now\(section.about.isEmpty ? "" : ", on \(section.about)").
         - \(isLast ? "Say what the report comes to: what matters most, and what follows from it. No fact, figure or judgement that isn't in it" : "\(passages == nil ? "Two" : "One") to four paragraphs, and a list or table only where it's clearer")
         - Without its title, and without announcing what comes
-        - In the language of the request
+        - \(WritingLanguage.rule(language, of: "the request", isAsked: true))
         """)
         return parts.joined(separator: "\n\n")
     }

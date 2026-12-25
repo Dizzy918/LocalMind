@@ -66,7 +66,8 @@ final class StudyMaker {
                 _ = try await aiManager.streamChatWithTools(
                     service: service,
                     messages: [ChatMessage(role: .user, content: StudyCards.prompt(
-                        topic: title, text: source, count: count, known: deck?.cards.map(\.front) ?? []
+                        topic: title, text: source, count: count, known: deck?.cards.map(\.front) ?? [],
+                        language: WritingLanguage.name(of: source ?? title)
                     ))],
                     systemPrompt: StudyCards.instructions,
                     modelOverride: nil,

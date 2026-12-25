@@ -304,6 +304,8 @@ Notable changes to LocalMind. Dates are release dates.
 ### Fixed
 - With documents in two languages, a question in one of them finds what the others say too
 - Asked about food in November, a chat is no longer given what a “Salary November” came to as well; and the biggest expense in a statement is the most that went out, not the least
+- Study cards, slides, podcasts, mind maps and reports are written in the language you asked in: cards about the French Revolution came out in French
+- “More Detail” on a slide no longer makes up figures
 - An Ollama model asked for by its short name, as by an agent that was imported, is told not to think where that was chosen; and one that can’t see pictures says so.
 - “Read All of It” is remembered with files waiting in a chat, and a project clicked during a search shows its chats rather than the results
 - Calendars are looked up for “the week after next” and “in two weeks”, and an event called “Choir” when asked about choir practice; 5'10" is converted too

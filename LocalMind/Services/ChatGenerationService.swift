@@ -1483,8 +1483,10 @@ final class ChatGenerationService {
         live[id]?.writing = WritingPlace(section: 0, count: report.sections)
         let known = await passages(on: topic, count: passageCount)
         if report.usesDocuments, known.isEmpty { throw ReportError.nothingFound }
+        let language = WritingLanguage.name(of: topic)
         let plan = ReportWriting.outline(in: try await ask(ReportWriting.outlinePrompt(
-            topic: topic, passages: known.isEmpty ? nil : KnowledgeHit.numbered(known), sections: report.sections
+            topic: topic, passages: known.isEmpty ? nil : KnowledgeHit.numbered(known), sections: report.sections,
+            language: language
         )), limit: report.sections)
         guard plan.sections.count > 1 else { throw ReportError.noPlan }
         let title = plan.title ?? topic
@@ -1510,7 +1512,7 @@ final class ChatGenerationService {
             if TokenEstimator.estimate(written) > room { written = ReportWriting.ending(of: written, characters: written.count * room / TokenEstimator.estimate(written)) }
             let prompt = ReportWriting.sectionPrompt(
                 topic: topic, title: title, sections: plan.sections, index: index,
-                passages: hits.isEmpty ? nil : KnowledgeHit.numbered(hits), written: index == 0 ? "" : written
+                passages: hits.isEmpty ? nil : KnowledgeHit.numbered(hits), written: index == 0 ? "" : written, language: language
             )
             var incoming = ReportSectionText(title: section.title, number: !report.usesDocuments ? nil : { given in
                 if isLast { return (1...max(cited.count, 1)).contains(given) && !cited.isEmpty ? given : nil }

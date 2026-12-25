@@ -147,15 +147,16 @@ nonisolated enum StudyCards {
     static func whole(in reply: String) -> [StudyCard] { Array(read(reply).dropLast()) }
 
     /// `known` are the questions there are already.
-    static func prompt(topic: String, text: String?, count: Int, known: [String] = []) -> String {
+    static func prompt(topic: String, text: String?, count: Int, known: [String] = [], language: String? = nil) -> String {
         let subject = text.map { "from this text. Use only what it says.\n\n<text>\n\($0)\n</text>\n" } ?? "about: \(topic)\n"
         return """
         Make \(count) flashcards \(subject)
         Rules:
         - One fact on each card, the most important first
         - A question that has one clear answer, and an answer of at most two short sentences
-        - Each question makes sense without the text at hand
-        - Write in the language of \(text == nil ? "the topic" : "the text")\(known.isEmpty ? "" : "\n- Other facts than these cards ask for:\n" + known.suffix(80).map { "  - \($0)" }.joined(separator: "\n"))
+        - Each question makes sense without the text at hand, and doesn't give its answer away
+        - To learn words of another language: "Q: to boil (Spanish)" and "A: hervir"
+        - \(WritingLanguage.rule(language, of: text == nil ? "the topic" : "the text", isAsked: text == nil))\(known.isEmpty ? "" : "\n- Other facts than these cards ask for:\n" + known.suffix(80).map { "  - \($0)" }.joined(separator: "\n"))
 
         Format, for every card:
         Q: the question

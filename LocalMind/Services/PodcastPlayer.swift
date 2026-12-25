@@ -37,7 +37,8 @@ final class PodcastMaker {
                 _ = try await aiManager.streamChatWithTools(
                     service: service,
                     messages: [ChatMessage(role: .user, content: PodcastWriting.prompt(
-                        topic: title, text: text.map { StudyCards.sample(of: $0, limit: limit) }, lines: lines
+                        topic: title, text: text.map { StudyCards.sample(of: $0, limit: limit) }, lines: lines,
+                        language: WritingLanguage.name(of: text ?? title)
                     ))],
                     systemPrompt: PodcastWriting.instructions,
                     modelOverride: nil,
