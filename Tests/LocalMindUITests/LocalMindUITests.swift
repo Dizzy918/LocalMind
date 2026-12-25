@@ -908,7 +908,7 @@ final class LocalMindUITests: XCTestCase {
         }
         app.typeKey("s", modifierFlags: [.command, .option])
         let window = app.windows["Plans"].firstMatch
-        let goal = window.textFields["Goal"].firstMatch
+        let goal = window.descendants(matching: .any)["Goal"].firstMatch
         XCTAssertTrue(goal.waitForExistence(timeout: 10))
         goal.click()
         goal.typeText("Move to a new flat")
