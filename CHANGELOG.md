@@ -9,6 +9,9 @@ Notable changes to LocalMind. Dates are release dates.
 
 ### Added
 - A question in one language finds what your documents say in another: asked in Bulgarian about an English report, it’s looked up in English and answered in Bulgarian.
+- Right-click a value in Tables to look only at its rows, or to leave them out; what has the most is named above the chart; and a short question like “And in April?” goes on from the one before
+- ⌘K can delete the open chat, keep a temporary one, close its page, and opens a chat found by a message at those words
+- Reader: add several pages at once, saved links too, and see which couldn’t be read; saved web pages and Kindle books have chapters
 - Practice: rehearse a job interview, a difficult talk, a negotiation or an oral exam, or speak a language you’re learning, with your model playing the other side. It stays in its part, gives a hint when you’re stuck, and says honestly how you did when you ask. In the Studio and in the File menu.
 - Proofread: File → Proofread… (⌥⌘G) opens a window that underlines what a model would change in a text, with each change beside it to apply or dismiss, and Why? to have it explained. It looks for mistakes, or makes a text clearer, shorter, more formal or friendlier, of any length. Nothing is changed by itself, ⌘Z takes a change back, and quotes, dashes and line breaks stay yours. Also in an answer’s, a note’s and a document’s menu.
 - Remote MCP servers whose sign-in service has apps registered by hand, such as GitHub’s or Google’s, can be signed in to with a client ID of your own
@@ -298,6 +301,17 @@ Notable changes to LocalMind. Dates are release dates.
 - A remote MCP server’s long-running tool that closes its connection meanwhile is asked for the rest of its answer, and its questions and changed tools arrive between requests
 - One MCP server that doesn’t answer no longer keeps the other servers’ tools away for a minute and a half after launch
 - With several tool servers on, a model with a small context window refused every message, in a new chat too. It’s now given the tools there is room for and the names of the others, and gets any of those when it asks.
+- Tables: “Food or Fun”, “from March to May” and “at least 100” are looked up as meant, and a question that’s only half understood says so. It was given the total of other rows. Tables of two rows in an answer have numbers too.
+- Source numbers beside prices, and ranges like [1-3], can be clicked, and two documents with one name are separate sources. A note opens from its source, and an open PDF shows the file’s new version.
+- A document read again after a change stays tied to its answers and chats, and what’s removed or renamed while a folder is being read stays so after quitting.
+- Watching a folder no longer doubles files added before, or drops zips and recordings. Links dropped during a download are added after it, and adding documents says when the document search isn’t answering.
+- Compare notices a changed figure that stands alone on a line, keeps the document dropped last, and says when one needs a password.
+- Reader: chapter names on two lines are read whole, texts without line breaks come in parts, poems keep their lines, long passages are translated to the end, and a stopped question goes back to the box. Your place is kept when you quit right after turning a page, and switching profiles closes the other profile’s book.
+- Tables headed “Q1 ($)” are drawn properly, a pipe inside code stays in its cell, and a README with code blocks in it is shown as one block.
+- Asking for an answer again keeps its bookmark, a suggested question leaves your draft and files alone, the waiting time counts on when you come back to a chat, and deleting a question while its file is read ends the answer.
+- With tabs, deleting the open chat shows the tab beside it, deleted chats leave no empty tabs, and a second window starts with its own.
+- A chat whose project or tool is gone is listed under Chat, a chat no longer appears twice after a force-quit, and one deleted twice can be brought back twice.
+- Searches find words however their apostrophe is written, and ⌘K finds short Chinese, Japanese and Korean words. Date headings change at midnight.
 - ⌘K, Your Documents, Slides, Study and the other commands that belong to a chat window work from Notes, Settings and every other window too; they did nothing there
 - A chat with a short question after a very long answer could freeze the app while scrolling, or on the way to a bookmark or a found word
 - With Dictation turned off on the Mac, Voice Mode and dictation say where to turn it on.

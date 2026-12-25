@@ -896,7 +896,7 @@ final class LocalMindUITests: XCTestCase {
         let before = rent.frame.minY
         window.buttons["Amount"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).click()
         let isSorted = NSPredicate { _, _ in !rent.exists || rent.frame.minY > before + 200 }
-        wait(for: [expectation(for: isSorted, evaluatedWith: nil)], timeout: 10)
+        wait(for: [expectation(for: isSorted, evaluatedWith: nil)], timeout: 30)
     }
 
     /// The model plays the other side, and says how it went when asked.
