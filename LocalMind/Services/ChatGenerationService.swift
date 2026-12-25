@@ -347,7 +347,9 @@ final class ChatGenerationService {
         let tools = aiManager.tools(for: agent)
         var toolTokens = 0
         if let tools, service.backend != .openAICompatible || serverWindow != nil, await service.offersTools(to: model) {
-            toolTokens = ToolResultFitting.cost(of: tools)
+            toolTokens = ToolResultFitting.cost(of: ToolChoice(
+                tools, window: AIServiceManager.windowForTools(on: service.backend, parameters: aiManager.aiParameters, serverWindow: serverWindow)
+            ).offered)
         }
         // The question isn't known yet. One that needs nothing looked up
         // stands in for it, so that all before it is sent as it will be.
@@ -369,7 +371,12 @@ final class ChatGenerationService {
         // What it answers is of no use, and a tool it asks for isn't run.
         do {
             for try await _ in service.streamChat(
-                messages: request.messages, systemPrompt: request.systemPrompt, modelOverride: model, parameters: request.parameters, tools: tools
+                messages: request.messages, systemPrompt: request.systemPrompt, modelOverride: model, parameters: request.parameters,
+                tools: tools.map {
+                    ToolChoice($0, window: AIServiceManager.windowForTools(
+                        on: service.backend, parameters: request.parameters, serverWindow: serverWindow
+                    ), first: ToolChoice.used(in: request.messages)).offered
+                }
             ) {}
             return true
         } catch {
@@ -1154,7 +1161,16 @@ final class ChatGenerationService {
         // tokens with a few servers on. They weren't counted, so the oldest
         // messages were dropped by Ollama without being summarized. Unless
         // it says, another server's window is unknown, and often far larger.
-        let serverWindow = await aiManager.loadedWindow(of: effectiveModel, on: service)
+        var serverWindow = await aiManager.loadedWindow(of: effectiveModel, on: service)
+        // LM Studio says how much a model reads once it's loaded, and it's
+        // loaded by the first question: with more tools than fit, that one
+        // was refused.
+        if serverWindow == nil, let tools, ToolResultFitting.cost(of: tools) > ToolChoice.room(window: 4096) {
+            live[conversationID]?.asked = Asked(service: service, model: effectiveModel, contextLength: aiManager.aiParameters.contextLength)
+            await service.warmUp(model: effectiveModel, contextLength: aiManager.aiParameters.contextLength)
+            serverWindow = await aiManager.loadedWindow(of: effectiveModel, on: service)
+            if Task.isCancelled { return }
+        }
 
         /// An error that ended the answer, with what there was of it.
         func fail(with error: Error) {
@@ -1228,7 +1244,9 @@ final class ChatGenerationService {
 
         var toolTokens = 0
         if let tools, service.backend != .openAICompatible || serverWindow != nil, await service.offersTools(to: effectiveModel) {
-            toolTokens = ToolResultFitting.cost(of: tools)
+            toolTokens = ToolResultFitting.cost(of: ToolChoice(
+                tools, window: AIServiceManager.windowForTools(on: service.backend, parameters: aiManager.aiParameters, serverWindow: serverWindow)
+            ).offered)
         }
         do {
             guard try await readWhole(&conversation, service: service, model: effectiveModel, serverWindow: serverWindow) else { return }

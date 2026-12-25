@@ -296,6 +296,7 @@ Notable changes to LocalMind. Dates are release dates.
 - Signing in to remote MCP servers works with many more of them, following the protocol’s latest version: servers that name their own sign-in page or permissions, ask for more access later, or want the app’s secret in a header. A Sign In button is shown on the server when that’s what it waits for, and details that belong to another server are refused
 - A remote MCP server’s long-running tool that closes its connection meanwhile is asked for the rest of its answer, and its questions and changed tools arrive between requests
 - One MCP server that doesn’t answer no longer keeps the other servers’ tools away for a minute and a half after launch
+- With several tool servers on, a model with a small context window refused every message, in a new chat too. It’s now given the tools there is room for and the names of the others, and gets any of those when it asks.
 - ⌘K, Your Documents, Slides, Study and the other commands that belong to a chat window work from Notes, Settings and every other window too; they did nothing there
 - A chat with a short question after a very long answer could freeze the app while scrolling, or on the way to a bookmark or a found word
 - With Dictation turned off on the Mac, Voice Mode and dictation say where to turn it on.

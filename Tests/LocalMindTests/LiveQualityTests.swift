@@ -427,6 +427,51 @@ final class LiveQualityTests: XCTestCase {
         for word in ["980", "notice"] { XCTAssertTrue(answer.contains(word), word) }
     }
 
+    /// As with eight tool servers on: more than a small window holds.
+    func testAToolIsFoundAmongNinety() async throws {
+        try await begin()
+        UserDefaults.standard.set(false, forKey: "useKnowledgeBase")
+        let script = folder.appendingPathComponent("many.py")
+        try Self.many.write(to: script, atomically: true, encoding: .utf8)
+        UserDefaults(suiteName: suite)?.set(false, forKey: "mcpRequireApproval")
+        let tools = MCPService(dataStore: store, defaults: UserDefaults(suiteName: suite)!)
+        let server = MCPServerConfig(name: "Office", transport: .stdio(command: "/usr/bin/python3", args: ["-u", script.path], env: nil), enabled: true)
+        await tools.addServer(server)
+        manager.setMCPService(tools)
+        XCTAssertEqual(manager.getAvailableTools().count, 91)
+        var log = "\(ToolResultFitting.cost(of: manager.getAvailableTools())) tokens of tools\n\n"
+        let start = Date()
+        for question in ["What is the capital of Bulgaria?", "Каква е температурата в сауната в момента?", "And what was it in Fahrenheit?",
+                         "How hot is the sauna?", "Готова ли е сауната? Искам поне 80 градуса.", "Is the sauna warm enough to use now?"] {
+            let asked = Date()
+            let answer = try await generation.generateForAutomation(prompt: question, continuing: question.hasPrefix("And") ? store.conversations.first?.id : nil, timeout: 300)
+            let runs = store.conversations.first?.messages.last?.toolRuns ?? []
+            log += "Q: \(question)\ntools: \(runs.map { "\($0.name) = \($0.result)" })\nA (\(String(format: "%.1f", Date().timeIntervalSince(asked))) s): \(answer)\n\n"
+        }
+        keep("ninety", log, since: start)
+        XCTAssertGreaterThanOrEqual(log.components(separatedBy: "sauna_temperature = 83").count - 1, 4, "only the tool knows")
+        await tools.removeServer(server)
+    }
+
+    private static let many = """
+    import sys, json
+    long = "Handles various encodings and gives detailed error messages when it can't be done. Only works on what the user has allowed, and returns the result as text with its date and its size."
+    arg = {"type": "object", "properties": {k: {"type": "string", "description": "The " + k + " to work on, as a full name"} for k in ["path", "owner", "query", "page"]}, "required": ["path"]}
+    tools = [{"name": v + "_" + n, "description": v.capitalize() + " a " + n + ". " + long, "inputSchema": arg}
+             for n in ["file", "folder", "issue", "branch", "commit", "invoice", "contact", "photo", "note"] for v in ["read", "list", "create", "delete", "move", "search", "copy", "share", "print", "archive"]]
+    tools.append({"name": "sauna_temperature", "description": "How hot the sauna is now, in Celsius", "inputSchema": {"type": "object", "properties": {}}})
+    for line in sys.stdin:
+        msg = json.loads(line)
+        rid, method = msg.get("id"), msg.get("method")
+        if rid is None or method is None: continue
+        if method == "initialize": out = {"protocolVersion": "2024-11-05", "capabilities": {"tools": {}}, "serverInfo": {"name": "office", "version": "1"}}
+        elif method == "tools/list": out = {"tools": tools}
+        elif method == "tools/call": out = {"content": [{"type": "text", "text": "83" if msg["params"]["name"] == "sauna_temperature" else "nothing found"}]}
+        else: out = {}
+        sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": rid, "result": out}) + "\\n")
+        sys.stdout.flush()
+    """
+
     func testTheRightAgentIsChosen() async throws {
         try await begin()
         let agents = [("Coder", "Writes and fixes code"), ("Writer", "Drafts and polishes prose"), ("Chef", "Recipes and cooking"), ("Tutor", "Explains school subjects")]
