@@ -37,7 +37,7 @@ final class MiniAppMaker {
         changing = app.id
         let keep = { (code: String) in dataStore.updateMiniApp(app.id) { $0.change(to: code, wish: wish) } }
         // Short ones are as quick, and surer, written again as a whole.
-        guard app.code.count > 1500 else {
+        guard app.code.count > 1200 else {
             return write(MiniApp.prompt(changing: app.code, wish: wish), for: app.id, aiManager: aiManager, then: keep)
         }
         write(
