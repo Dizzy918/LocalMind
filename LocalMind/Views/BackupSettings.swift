@@ -13,6 +13,7 @@ struct BackupSettings: View {
     @State private var isWorking = false
     @State private var opened: Backup.Opened?
     @State private var isAsking = false
+    private let auto = AutoBackup.shared
 
     var body: some View {
         Section("Backup") {
@@ -35,9 +36,71 @@ struct BackupSettings: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            automatic
             Text("One file with every profile\u{2019}s chats, documents, agents, projects, automations, memory and settings, to keep safe or to move to another Mac. API keys and sign-ins stay in this Mac\u{2019}s Keychain.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private var automatic: some View {
+        Toggle("Back up automatically", isOn: Binding(
+            get: { auto.folder != nil },
+            set: { isOn in
+                if isOn { pickFolder() } else { auto.use(nil) }
+            }
+        ))
+        if let folder = auto.folder {
+            Picker("How often", selection: Binding(get: { auto.everyDays }, set: { auto.everyDays = $0 })) {
+                Text("Every day").tag(1)
+                Text("Every week").tag(7)
+            }
+            LabeledContent("Folder") {
+                HStack {
+                    Text((folder as NSString).abbreviatingWithTildeInPath)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(folder)
+                    Button("Choose…", action: pickFolder)
+                        .accessibilityLabel("Choose the folder for backups")
+                }
+            }
+            LabeledContent(Self.lastLine(auto.lastDate)) {
+                HStack {
+                    if auto.isWorking { ProgressView().controlSize(.small) }
+                    Button("Back Up Now") { Task { await auto.backUp() } }
+                        .disabled(auto.isWorking)
+                }
+            }
+            if let problem = auto.problem {
+                Text("The last one wasn\u{2019}t made. \(problem)")
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.Colors.accentOrange)
+            }
+            Text("The latest \(AutoBackup.kept) are kept. Best on another disk, or in iCloud Drive.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    nonisolated static func lastLine(_ date: Date?) -> String {
+        date.map { "Last made \($0.formatted(date: .abbreviated, time: .shortened))" } ?? "None made yet"
+    }
+
+    private func pickFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Choose"
+        panel.message = "Choose the folder for backups, best on another disk or in iCloud Drive."
+        panel.directoryURL = auto.folder.map { URL(fileURLWithPath: $0) }
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            auto.use(url.path)
+            // At once: it shows whether the folder works.
+            Task { await auto.backUp() }
         }
     }
 

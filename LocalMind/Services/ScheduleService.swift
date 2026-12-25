@@ -476,7 +476,8 @@ final class ScheduleService {
     func lookInFolder(of run: ScheduledRun, at now: Date = Date()) async {
         guard let folder = run.folderURL, !isAnswering(run), looking.insert(run.id).inserted else { return }
         defer { looking.remove(run.id) }
-        let start = run.armedAt ?? now, taken = Set(run.filesTaken ?? []), names = run.fileNames
+        let restored = dataStore.defaults.object(forKey: Backup.restoredAtKey) as? Date ?? .distantPast
+        let start = max(run.armedAt ?? now, restored), taken = Set(run.filesTaken ?? []), names = run.fileNames
         let found = await Task.detached(priority: .utility) {
             FolderArrivals.since(start, in: folder, taken: taken, named: names)
         }.value
@@ -600,8 +601,9 @@ final class ScheduleService {
         )
         dataStore.saveConversation(conversation)
         // One since deleted leaves the agent, or the default assistant.
-        generationService.start(conversationID: conversation.id, pipeline: dataStore.pipelines.first { $0.id == run.pipelineID && !$0.steps.isEmpty })
-        if run.savesTo != nil { Task { await saveAnswer(in: conversation.id, of: run) } }
+        let pipeline = dataStore.pipelines.first { $0.id == run.pipelineID && !$0.steps.isEmpty }
+        generationService.start(conversationID: conversation.id, pipeline: pipeline)
+        if run.savesTo != nil { Task { await saveAnswer(in: conversation.id, of: run, steps: pipeline?.steps.count ?? 1) } }
         guard let index = runs.firstIndex(where: { $0.id == run.id }) else { return }
         let previous = lastChat(of: runs[index])
         runs[index].lastChatID = conversation.id
@@ -612,11 +614,12 @@ final class ScheduleService {
     }
 
     /// Puts the answer in the folder chosen for it, once it's written.
-    private func saveAnswer(in chat: UUID, of run: ScheduledRun) async {
+    private func saveAnswer(in chat: UUID, of run: ScheduledRun, steps: Int) async {
         await generationService.waitUntilFinished(chat)
         guard let folder = run.savesTo, let conversation = dataStore.conversations.first(where: { $0.id == chat }),
               let answer = conversation.messages.last, answer.role == .assistant,
-              !answer.isFailureNotice, !answer.wasStopped else { return }
+              // A pipeline stopped between two steps ends with a draft.
+              !answer.isFailureNotice, !answer.wasStopped, conversation.messages.count > steps else { return }
         let ext = run.savesAs == "md" ? "md" : "docx"
         let file = Self.freeName(for: conversation.title, ext: ext, in: URL(fileURLWithPath: folder, isDirectory: true))
         // Saved in the folder it takes files from, it isn't one of them: it

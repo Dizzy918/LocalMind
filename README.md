@@ -47,7 +47,7 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **Multi-format Export** — Word, Markdown, JSON, HTML, plain text, or PDF on pages of your paper size, or Share to Mail, Messages and Notes; every chat at once as JSON or as a folder of Markdown files; **More** → **Save As** under an answer for a Word, PDF or Markdown file of it alone; **Copy as Plain Text** takes one answer, or a whole chat, without its Markdown, for Mail or a web form
 - **Keep Typing** — send the next message while an answer is still being written: it waits above the message box, where it can be edited or taken off, and goes when the answer is done
 - **Temporary Chats** — a chat that is never written to disk or remembered and is gone when you quit, unless you choose Keep This Chat
-- **Back Up and Move** — everything in one file, settings included, and back from it on this Mac or a new one (Settings → Data)
+- **Back Up and Move** — everything in one file, settings included, and back from it on this Mac or a new one; every day or week by itself, if you like (Settings → Data)
 - **Bring Your Chats Along** — import your history with File → Import Chats…: the zip ChatGPT or Claude sends when you ask for your data, an Open WebUI export, or in one click the chats LM Studio keeps on your Mac
 - **Profiles** — more than one person can use LocalMind on a Mac, each with their own chats, projects, tags, automations, focus sessions and Personal Context; a profile can be deleted with its chats, projects, automations and focus sessions from Settings → Profile or the sign-in screen
 - **Token Counter** — approximate token count shown per conversation, in orange once the chat outgrows the context window

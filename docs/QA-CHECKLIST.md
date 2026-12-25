@@ -173,6 +173,8 @@ but running any says Shortcuts couldn't communicate with the app.
       the appearance. **Restore from Backup…** with that file: LocalMind
       reopens with the chat and the old appearance, and the Trash holds
       "LocalMind before restoring".
+- [ ] Settings → Data → **Back up automatically**: pick a folder, and a
+      "LocalMind Automatic Backup" with today's date is in it a moment later.
 - [ ] Right-click a chat in the sidebar → **Open in New Window**: a second
       window opens showing that chat, and the first keeps its own. The Window
       menu lists both windows by their chats' titles.

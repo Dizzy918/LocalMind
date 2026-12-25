@@ -120,6 +120,51 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(titles(in: here.support), ["Chat"])
     }
 
+    func testBackupsAreMadeByThemselvesAndTheOldestGo() async throws {
+        let here = try mac("here", chat: "Chat")
+        let folder = root.appendingPathComponent("Backups")
+        let auto = AutoBackup(defaults: here.defaults, support: here.support, domain: here.domain)
+        let start = Date(timeIntervalSince1970: 1_780_000_000)
+        await auto.backUpIfDue(now: start)
+        XCTAssertNil(auto.lastDate, "off until a folder is chosen")
+
+        auto.use(folder.path)
+        await auto.backUpIfDue(now: start)
+        XCTAssertNotNil(auto.problem, "a folder that isn't there isn't made")
+        XCTAssertNil(auto.lastDate)
+
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let byHand = folder.appendingPathComponent(Backup.fileName(on: start))
+        try Data("by hand".utf8).write(to: byHand)
+        for day in 0..<7 { await auto.backUpIfDue(now: start.addingTimeInterval(Double(day) * 86_400)) }
+        XCTAssertNil(auto.problem)
+        let made = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        XCTAssertEqual(made.count, AutoBackup.kept + 1)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: byHand.path))
+        XCTAssertFalse(made.contains(AutoBackup.fileName(on: start)))
+
+        let latest = folder.appendingPathComponent(AutoBackup.fileName(on: start.addingTimeInterval(6 * 86_400)))
+        let opened = try Backup.open(latest, in: here.support)
+        XCTAssertEqual(opened.info.chats, 1)
+        Backup.discard(opened)
+        XCTAssertEqual(AutoBackup(defaults: here.defaults, support: here.support, domain: here.domain).folder, folder.path)
+    }
+
+    func testWhenABackupIsDue() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Sofia")!
+        let last = calendar.date(from: DateComponents(year: 2026, month: 3, day: 14, hour: 21))!
+        func due(_ days: Int, after hours: Double) -> Bool {
+            AutoBackup.isDue(last: last, everyDays: days, now: last.addingTimeInterval(hours * 3600), calendar: calendar)
+        }
+        XCTAssertFalse(due(1, after: 2))
+        XCTAssertTrue(due(1, after: 11))
+        XCTAssertFalse(due(7, after: 6 * 24))
+        XCTAssertTrue(due(7, after: 7 * 24))
+        XCTAssertTrue(AutoBackup.isDue(last: nil, everyDays: 7, now: last))
+        XCTAssertTrue(due(7, after: -5), "a clock set back doesn't stop them")
+    }
+
     func testImportingABackupSaysWhereItGoes() throws {
         let here = try mac("here", chat: "Chat")
         let zip = root.appendingPathComponent("backup.zip")

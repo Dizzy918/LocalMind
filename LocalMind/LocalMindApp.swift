@@ -400,6 +400,8 @@ struct LocalMindApp: App {
         _sharedGenerationService = State(initialValue: generationService)
         _sharedScheduleService = State(initialValue: ScheduleService(dataStore: dataStore, generationService: generationService))
 
+        AutoBackup.shared.start()
+
         // App Intents are built by the system, outside any SwiftUI
         // environment, so they read these back instead of being injected.
         AppServices.register(

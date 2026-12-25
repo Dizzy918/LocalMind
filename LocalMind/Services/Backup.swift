@@ -43,6 +43,9 @@ nonisolated enum Backup {
         }
     }
 
+    /// When a restore was. What has come into an automation's folder before
+    /// then isn't new: copied to another Mac, every file there looks it.
+    static let restoredAtKey = "restoredAt"
     static let infoName = "LocalMind Backup.json"
     private static let dataName = "Data"
     private static let settingsName = "Settings.plist"
@@ -250,6 +253,7 @@ nonisolated enum Backup {
             }
         }
         putBack(new, in: defaults, domain: domain)
+        defaults.set(Date(), forKey: restoredAtKey)
         if files.fileExists(atPath: replaced.path) { discardReplaced(replaced) }
         logger.info("Restored a backup")
     }
