@@ -132,16 +132,28 @@ final class DiagramRenderer: NSObject, WKNavigationDelegate {
 
         let configuration = WKSnapshotConfiguration()
         configuration.rect = NSRect(origin: .zero, size: dots)
-        let picture = await withDeadline { done in
-            webView.takeSnapshot(with: configuration) { image, _ in done(image) }
+        guard var bitmap = await snapshot(of: webView, with: configuration) else { return nil }
+        // On a Retina screen each point is two dots again, and the picture
+        // was four times the size in dots, and as large to send or save.
+        let sharper = CGFloat(bitmap.pixelsWide) / dots.width
+        if sharper > 1.1 {
+            configuration.snapshotWidth = NSNumber(value: Double(dots.width / sharper))
+            guard let smaller = await snapshot(of: webView, with: configuration) else { return nil }
+            bitmap = smaller
         }
-        guard let picture, let tiff = picture.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff) else { return nil }
         // Written in the file too, so it isn't twice the size elsewhere.
         bitmap.size = size
         guard let png = bitmap.representation(using: .png, properties: [:]) else { return nil }
         let image = NSImage(size: size)
         image.addRepresentation(bitmap)
         return Diagram(image: image, png: png)
+    }
+
+    private func snapshot(of webView: WKWebView, with configuration: WKSnapshotConfiguration) async -> NSBitmapImageRep? {
+        let picture = await withDeadline { done in
+            webView.takeSnapshot(with: configuration) { image, _ in done(image) }
+        }
+        return picture?.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:))
     }
 
     /// Nil when it takes too long: a diagram that keeps Mermaid busy for good
