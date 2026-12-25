@@ -611,17 +611,25 @@ final class ChatGenerationService {
         defer { aiManager.endRequest() }
         // The question, then the start of any attached file: a message opens
         // with its files, and the title is about the question.
-        guard let reply = try? await service.generateOnce(
-            prompt: ConversationName.prompt(for: Self.retrievalQuery(from: question, limit: 300)),
-            systemPrompt: ConversationName.instructions,
-            modelOverride: aiManager.housekeepingModel(for: conversation),
-            parameters: aiManager.parameters(temperature: 0.3),
-            tools: nil
-        ) else {
+        func ask(temperature: Double) async -> ConversationName? {
+            let reply = try? await service.generateOnce(
+                prompt: ConversationName.prompt(for: Self.retrievalQuery(from: question, limit: 300)),
+                systemPrompt: ConversationName.instructions,
+                modelOverride: aiManager.housekeepingModel(for: conversation),
+                parameters: aiManager.parameters(temperature: temperature),
+                tools: nil
+            )
+            return reply.map(ConversationName.init)
+        }
+        guard var name = await ask(temperature: 0.3) else {
             named.remove(conversationID)
             return
         }
-        let name = ConversationName(reply: reply)
+        // "Яденia с тиквички": a slip that's seldom made twice.
+        if let title = name.title, StrayWords.mixesLetters(title) {
+            let again = await ask(temperature: 0)?.title
+            name.title = again.flatMap { StrayWords.mixesLetters($0) ? nil : $0 }
+        }
         // The name arrives seconds after it was asked for: with the chat
         // deleted meanwhile, saving it put an empty one in the sidebar.
         guard var stored = dataStore.conversations.first(where: { $0.id == conversationID }) else { return }

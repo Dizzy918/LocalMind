@@ -290,6 +290,19 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertEqual(storedConversation(conversation.id)?.emoji, "🐍")
     }
 
+    func testATitleInMixedLettersIsAskedForAgain() async {
+        mock.generateOnceReply = "🥒 Яденia с тиквички"
+        var conversation = Conversation(title: "New Conversation", messages: [ChatMessage(role: .user, content: "Какво да сготвя с тиквички?")])
+        conversation.emoji = nil
+        dataStore.saveConversation(conversation)
+        generationService.start(conversationID: conversation.id)
+        await generationService.waitUntilFinished(conversation.id)
+        await generationService.name(conversation.id)
+        XCTAssertEqual(mock.onceCalls.count, 2)
+        XCTAssertEqual(storedConversation(conversation.id)?.title.contains("ia"), false, "the question's own words instead")
+        XCTAssertFalse(StrayWords.mixesLetters("Филми на DVD-та и 5G"))
+    }
+
     // MARK: Getting the model ready
 
     private func waitForWarmUps(_ count: Int) async {
@@ -365,6 +378,14 @@ final class ChatGenerationServiceTests: XCTestCase {
         generationService.warmUp(for: short, memoryIsShort: false)
         try? await Task.sleep(nanoseconds: 200_000_000)
         XCTAssertTrue(mock.streamCalls.isEmpty)
+    }
+
+    func testWhatIsWrittenFromATextIsWrittenAtOnce() {
+        aiManager.aiParameters.thinksFirst = nil
+        XCTAssertEqual(aiManager.writingParameters(temperature: 0.4).thinksFirst, false)
+        aiManager.aiParameters.thinksFirst = true
+        XCTAssertEqual(aiManager.writingParameters(temperature: 0.4).thinksFirst, true, "it was chosen")
+        aiManager.aiParameters.thinksFirst = nil
     }
 
     func testNewChatsAreReadAsOne() {

@@ -37,6 +37,16 @@ nonisolated enum StrayWords {
         return found.count * 2 > lines.count(where: { !$0.isEmpty }) ? [] : Array(found)
     }
 
+    /// Whether a word is partly in Latin letters and partly in others. Not
+    /// one with a mark between them, like "DVD-та".
+    static func mixesLetters(_ text: String) -> Bool {
+        words(of: text).contains { word in
+            let letters = word.unicodeScalars.filter(\.properties.isAlphabetic)
+            let latin = letters.count(where: isLatin)
+            return latin > 0 && latin < letters.count && !letters.contains(where: { isIdeograph($0) || isKana($0) })
+        }
+    }
+
     static func language(of text: String) -> String? {
         let recognizer = NLLanguageRecognizer()
         recognizer.processString(String(text.prefix(4_000)))
