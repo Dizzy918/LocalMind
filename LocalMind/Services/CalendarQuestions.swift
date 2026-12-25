@@ -127,27 +127,75 @@ nonisolated enum CalendarQuestions {
     /// `looksBack` where a day named is one that was; otherwise the question
     /// tells.
     static func periods(in question: String, today: Date, timeZone: TimeZone, firstWeekday: Int, looksBack: Bool = false) -> [Period] {
-        let now = Day(today, in: timeZone)
+        // 3/4/2027 is in March or in April, and not all of 2027.
+        let (question, isUnsure) = AskedTime.withDaysInOrder(question)
+        guard !isUnsure else { return [] }
         let looksBack = looksBack || matches(backs, question)
+        let found = named(in: question, today: today, timeZone: timeZone, firstWeekday: firstWeekday, looksBack: looksBack)
+        // "What did Ana write since Monday?" was about Monday alone.
+        guard found.periods.count == 1, !found.isSpan, let period = found.periods.first else { return found.periods }
+        let now = Day(today, in: timeZone)
+        func said(from first: Day, to last: Day, _ name: String) -> [Period] {
+            first <= last ? [Period(name: name, first: first, last: last)] : found.periods
+        }
+        if matches(sinceDay, question) { return said(from: period.first, to: now, "since \(period.first.said)") }
+        if matches(untilDay, question) {
+            return said(from: looksBack ? Day(1970, 1, 1) : now, to: period.last, "until \(period.last.said)")
+        }
+        if matches(beforeDay, question) {
+            return said(from: looksBack ? Day(1970, 1, 1) : now, to: period.first - 1, "before \(period.first.said)")
+        }
+        if matches(afterDay, question) {
+            return looksBack ? said(from: period.last + 1, to: now, "after \(period.last.said)")
+                : said(from: period.last + 1, to: period.last + 30, "in the 30 days after \(period.last.said)")
+        }
+        return found.periods
+    }
+
+    /// Some words right before a day or another time.
+    private static func right(before words: String) -> String {
+        let months = Day.months.map { $0.lowercased() } + MonthNames.elsewhere.keys.sorted()
+        let times = weekdays.keys.sorted() + months + [
+            "today", "tomorrow", "yesterday", "week", "month", "weekend", "christmas", "new year", "easter", "вчера", "днес", "утре", "седмица", "месец", "коледа",
+            "heute", "gestern", "morgen", "woche", "monat", "weihnachten", "hier", "semaine", "noël", "ayer", "mañana", "semana", "navidad",
+        ]
+        // "The day after tomorrow" is a day itself.
+        return #"(?<!\p{L})(?<!day )(?<!week )(?:"# + words + #")\s+(?:(?:the|on|next|last|this|den|dem|der|am|le|la|el|миналата|миналия|следващата|следващия|letzter|letzte|nächster|nächste)\s+){0,2}(?:"#
+            + times.joined(separator: "|") + #"|\d{4}-\d\d|\d{1,2}(?:st|nd|rd|th|\.|er)?\s+(?:of\s+|de\s+)?(?:"# + months.joined(separator: "|") + #"))(?!\p{L})"#
+    }
+
+    private static let sinceDay = right(before: "since|откакто|от|seit|depuis|desde|sinds|dal|od")
+    private static let untilDay = right(before: "until|till|by|до|bis|bis zum|jusqu(?:'|’)?(?:à|au)|hasta|tot")
+    private static let beforeDay = right(before: "before|преди|vor|avant|antes de|antes del|voor")
+    private static let afterDay = right(before: "after|след|nach|après|después de|después del|na")
+    private static let weekdaySpan: String = {
+        let days = "(?:" + weekdays.keys.sorted().joined(separator: "|") + ")"
+        return #"(?<!\p{L})"# + days + #"\s*(?:to|until|till|through|thru|-|–|bis|до|à|a|al|tot|do)\s*"# + days + #"(?!\p{L})|(?<!\p{L})(?:between|между|zwischen|entre)\s+\p{L}*\s?"#
+            + days + #"\s+(?:and|и|und|et|y)\s+\p{L}*\s?"# + days + #"(?!\p{L})"#
+    }()
+
+    /// The periods it names by themselves, and whether it has both ends of one.
+    private static func named(in question: String, today: Date, timeZone: TimeZone, firstWeekday: Int, looksBack: Bool) -> (periods: [Period], isSpan: Bool) {
+        let now = Day(today, in: timeZone)
         let dates = DateSums.days(namedIn: question, today: today, timeZone: timeZone, looksBack: looksBack)
         if !dates.isEmpty {
             let days = dates.map { Day($0, in: .gmt) }
             // "From 3 to 9 May" and "between 3 May and 9 May"
             if days.count == 2, days[0] < days[1], matches(#"\b(?:from|between|until|till|to|от|между|vom|zwischen|bis|du|entre|del|desde|dal|van|tussen)\b"#, question) {
-                return [Period(name: "from \(days[0].said) to \(days[1].said)", first: days[0], last: days[1])]
+                return ([Period(name: "from \(days[0].said) to \(days[1].said)", first: days[0], last: days[1])], true)
             }
-            return days.prefix(3).map { Period(name: "on \($0.said)", first: $0, last: $0) }
+            return (days.prefix(3).map { Period(name: "on \($0.said)", first: $0, last: $0) }, false)
         }
         var here = Calendar(identifier: .gregorian)
         here.timeZone = timeZone
         here.firstWeekday = firstWeekday
-        let asked = AskedPeriod.periods(in: question, today: today, calendar: here, ahead: true)
+        let asked = AskedPeriod.periods(in: question, today: today, calendar: here, ahead: true, looksBack: looksBack)
         // "Friday next week" is in next week.
         let words = MonthNames.folded(question).split { !$0.isLetter }.map(String.init)
         let named = words.compactMap { weekdays[$0] }
         if !named.isEmpty {
             let week = asked.first.flatMap { Day($0.first) }.flatMap { first in asked.first.flatMap { Day($0.last) }.map { (first, $0) } }
-            return named.prefix(3).map { weekday in
+            let days = named.prefix(3).map { weekday in
                 var day = now + (weekday - now.weekday + 7) % 7
                 // "Next Thursday", said on one.
                 if day == now, matches(aheads, question) { day = day + 7 }
@@ -158,8 +206,21 @@ nonisolated enum CalendarQuestions {
                 }
                 return Period(name: "on \(day.said)", first: day, last: day)
             }
+            // "From Monday to Friday" left out the days between.
+            if days.count == 2, matches(weekdaySpan, question) {
+                var first = days[0].first, last = days[1].last
+                if last < first { if looksBack { first = first - 7 } else { last = last + 7 } }
+                return ([Period(name: "from \(first.said) to \(last.said)", first: first, last: last)], true)
+            }
+            return (days, false)
         }
-        return asked.compactMap { period in
+        // "On the 8th": the next, or the last.
+        if asked.isEmpty, let match = question.range(of: dayOfMonth, options: [.regularExpression, .caseInsensitive]),
+           let number = Int(question[match].filter(\.isNumber)), (1...31).contains(number) {
+            let days = (0...62).lazy.map { looksBack ? now - $0 : now + $0 }
+            if let day = days.first(where: { $0.parts.day == number }) { return ([Period(name: "on \(day.said)", first: day, last: day)], false) }
+        }
+        return (asked.compactMap { period in
             // "In January": the next one, or the last.
             if period.first.count == 3, let month = Int(period.first.dropFirst()) {
                 let (year, current, _) = now.parts
@@ -168,8 +229,10 @@ nonisolated enum CalendarQuestions {
             }
             guard let first = Day(period.first), let last = Day(period.last) else { return nil }
             return Period(name: period.name, first: first, last: last)
-        }
+        }, false)
     }
+
+    private static let dayOfMonth = #"\bon the \d{1,2}(?:st|nd|rd|th)\b(?! \p{L}+ (?:page|floor))|\bam \d{1,2}\.(?=\s*(?:\p{Ll}|[?!.]|$))|(?<!\p{L})на \d{1,2}-?(?:ви|ри|ти|ми)(?!\p{L})"#
 
     /// The events with more than half of a question's words, of which only
     /// those with the most.

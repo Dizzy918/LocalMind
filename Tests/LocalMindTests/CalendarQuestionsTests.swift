@@ -61,6 +61,26 @@ final class CalendarQuestionsTests: XCTestCase {
         CalendarQuestions.results(for: question, after: earlier, in: [text], attached: attached, today: today, timeZone: sofia, firstWeekday: 2)
     }
 
+    /// Each was about the one day it names, or the weekend to come.
+    func testFromADayAndBeforeIt() {
+        func said(_ question: String) -> [String] {
+            CalendarQuestions.periods(in: question, today: today, timeZone: sofia, firstWeekday: 2).map(\.name)
+        }
+        XCTAssertEqual(said("What do I have from 3 to 9 May?"), ["from Monday, 3 May 2027 to Sunday, 9 May 2027"])
+        XCTAssertEqual(said("What do I have between 28 December and 5 January?"), ["from Monday, 28 December 2026 to Tuesday, 5 January 2027"])
+        XCTAssertEqual(said("What's on from Monday to Wednesday?"), ["from Monday, 28 December 2026 to Wednesday, 30 December 2026"])
+        XCTAssertEqual(said("Do I have anything until Sunday?"), ["until Sunday, 27 December 2026"])
+        XCTAssertEqual(said("What do I have after Christmas?"), ["in the 30 days after Friday, 25 December 2026"])
+        XCTAssertEqual(said("What do I have the day after tomorrow?"), ["on 2026-12-26 (the day after tomorrow)"])
+        XCTAssertEqual(said("What did I do the day before yesterday?"), ["on 2026-12-22 (the day before yesterday)"])
+        XCTAssertEqual(said("What did I do last weekend?"), ["from 2026-12-19 to 2026-12-20 (last weekend)"])
+        XCTAssertEqual(said("What do I have this weekend?"), ["from 2026-12-26 to 2026-12-27 (the weekend)"])
+        XCTAssertEqual(said("What do I have on the 8th?"), ["on Friday, 8 January 2027"])
+        XCTAssertEqual(said("what do i have in may?"), ["in May 2027"])
+        // The eighth of January, or the first of August, and not all year.
+        XCTAssertEqual(said("What do I have on 1/8/2027?"), [])
+    }
+
     func testTheDaysAsked() {
         XCTAssertEqual(answer("What do I have on 30 December?"), [
             "In the calendar Home, on Wednesday, 30 December 2026: Wednesday, 30 December 2026 to Saturday, 2 January 2027: Skiing in Bansko; "

@@ -119,7 +119,7 @@ final class TableQuestionsTests: XCTestCase {
             ("How much did I spend in March?", "In years, 2 rows in March 2026: Amount total 27.25, average 13.63"),
             ("how much did i spend in may?", "In years, 1 row in May: Amount total 7"),
             ("How much did I spend in Jan 2026?", "In years, 1 row in January 2026: Amount total 11"),
-            ("How much did I spend last weekend?", "In years, 1 row on 2026-12-19 and 2026-12-20 (last weekend): Amount total 5"),
+            ("How much did I spend last weekend?", "In years, 1 row from 2026-12-19 to 2026-12-20 (last weekend): Amount total 5"),
             ("How much did I spend in the first quarter?", "In years, 4 rows in Q1 2026: Amount total 58.75, average 14.69"),
         ] {
             XCTAssertEqual(first(question), expected, question)

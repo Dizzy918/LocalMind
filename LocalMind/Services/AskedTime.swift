@@ -158,7 +158,7 @@ nonisolated struct AskedTime: Equatable {
 
     /// "05.03.2026" as "2026-03-05", and whether there's a date that may be
     /// either of two.
-    private static func withDaysInOrder(_ question: String) -> (text: String, isUnsure: Bool) {
+    static func withDaysInOrder(_ question: String) -> (text: String, isUnsure: Bool) {
         var text = String(question.prefix(1_000))
         for match in (numeric?.matches(in: text, range: NSRange(text.startIndex..., in: text)) ?? []).reversed() {
             func group(_ index: Int) -> Int { Range(match.range(at: index), in: text).flatMap { Int(text[$0]) } ?? 0 }
@@ -355,19 +355,6 @@ nonisolated struct AskedTime: Equatable {
 
     // MARK: - Counted from today
 
-    private static let numbers: [String: Int] = {
-        var result: [String: Int] = [:]
-        for language in [
-            "two three four five six seven eight nine ten eleven twelve", "zwei drei vier fünf sechs sieben acht neun zehn elf zwölf",
-            "deux trois quatre cinq six sept huit neuf dix onze douze", "dos tres cuatro cinco seis siete ocho nueve diez once doce",
-            "два три четири пет шест седем осем девет десет единадесет дванадесет",
-        ] {
-            for (index, word) in language.split(separator: " ").enumerated() { result[MonthNames.folded(String(word))] = index + 2 }
-        }
-        result[MonthNames.folded("две")] = 2
-        return result
-    }()
-
     private static let quarters = list("quarter quartal quartals trimestre тримесечие тримесечието квартал квартале")
     private static let weekdayNames = ["monday montag", "tuesday dienstag", "wednesday mittwoch", "thursday donnerstag", "friday freitag", "saturday samstag", "sunday sonntag"].map(list)
 
@@ -404,8 +391,6 @@ nonisolated struct AskedTime: Equatable {
             } else {
                 return []
             }
-        } else if has("last weekend|past weekend|letztes wochenende|letzten wochenende|week end dernier|fin de semana pasado|миналия уикенд") {
-            found = AskedPeriod(name: "on \(day(weekday + 2)) and \(day(weekday + 1)) (last weekend)", first: day(weekday + 2), last: day(weekday + 1))
         } else if has("ytd|year to date|since the beginning of the year|since the start of the year|seit jahresbeginn|seit anfang des jahres|depuis le début de l année|от началото на годината") {
             found = AskedPeriod(name: "from January \(year) on", first: "\(year)-01-01", last: "9999-99-99")
         } else if let place = texts.indices.first(where: { index in index > 0 && weekdayNames.contains { $0.contains(texts[index]) } }),
@@ -415,7 +400,6 @@ nonisolated struct AskedTime: Equatable {
         } else {
             // "The past week", "the last three months"
             var counted = texts.enumerated().map { place, word in
-                if let number = numbers[word] { return String(number) }
                 let isPast = place > 0 && texts[place - 1] == "past"
                 if isPast, ["day", "week", "month"].contains(word) { return "1 \(word)" }
                 return isPast && word == "year" ? "12 months" : word

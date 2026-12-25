@@ -36,6 +36,15 @@ final class MailboxQuestionsTests: XCTestCase {
         XCTAssertTrue(ask("Какво писа Boris през март?").first?.contains("“Keys”") == true)
     }
 
+    /// "No emails from Boris on Monday" was the answer to "since Monday", and
+    /// last weekend was looked for in the days to come.
+    func testSinceADayAndLastWeekend() {
+        XCTAssertEqual(ask("What did Ana write since 20 March?").first?.hasPrefix("1 email from Ana since Friday, 20 March 2026: “The deposit”"), true)
+        XCTAssertEqual(ask("What did Ana Petrova write before 20 March?").first?.hasPrefix("1 email from Ana Petrova before Friday, 20 March 2026: “Lunch”"), true)
+        XCTAssertEqual(ask("Did Boris write last weekend?").first, "No emails from Boris from 2026-03-28 to 2026-03-29 (last weekend)")
+        XCTAssertEqual(ask("Did Boris write over the weekend?").first, "No emails from Boris from 2026-03-28 to 2026-03-29 (the weekend)")
+    }
+
     func testEmailsAreCounted() {
         XCTAssertTrue(ask("How many emails did I get in March?").first?.hasPrefix("4 emails ") == true, "\(ask("How many emails did I get in March?"))")
         XCTAssertTrue(ask("Which emails mention the deposit?").first?.hasPrefix("2 emails with the word “deposit”") == true, "\(ask("Which emails mention the deposit?"))")
