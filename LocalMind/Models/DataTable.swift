@@ -391,6 +391,40 @@ nonisolated extension DataTable {
         return groups.filter { $0.value == best.value }.count == 1 ? best : nil
     }
 
+    /// The query for what's in one group: March day by day, or Food month by
+    /// month. nil for rows that have nothing there, which can't be asked for.
+    func looking(into group: DataAnswer.Group, of query: DataQuery) -> DataQuery? {
+        guard let by = query.by, columns.indices.contains(by), !group.id.isEmpty else { return nil }
+        let isDate = columns[by].kind == .date
+        var closer = query
+        // "Food or Fun" becomes Food, and 2026 March of it.
+        closer.conditions.removeAll { condition in
+            guard condition.column == by, [.is, .has].contains(condition.test) else { return false }
+            return !isDate || Self.period(condition.value).map { group.id.hasPrefix($0) } == true
+        }
+        closer.conditions.append(.init(column: by, test: .is, value: isDate ? group.id : group.name))
+        if isDate, query.part != .day {
+            closer.part = query.part == .year ? .month : .day
+        } else {
+            // One bar says no more than the figure over it.
+            let taken = Set(closer.conditions.filter { $0.test == .is }.map(\.column))
+            let next = columns.first { $0.kind == .date && !taken.contains($0.id) }
+                ?? columns.first { $0.kind == .text && !taken.contains($0.id) && $0.id != currency }
+            closer.by = next?.id
+        }
+        return closer == query ? nil : closer
+    }
+
+    /// The figure of each group, to paste into a spreadsheet.
+    func summary(of query: DataQuery, in answer: DataAnswer, locale: Locale = .current) -> [[String]] {
+        guard let by = query.by, columns.indices.contains(by) else { return [] }
+        let cents = query.measure != .rows && query.of.map { columns.indices.contains($0) && columns[$0].hasCents } == true
+        let style = Decimal.FormatStyle.number.precision(.fractionLength(cents ? 2...2 : 0...2)).grouping(.never).locale(locale)
+        var plain = query
+        plain.by = nil
+        return [[columns[by].name, title(of: plain)]] + answer.groups.map { [columns[by].kind == .date ? $0.id : $0.name, $0.value.formatted(style)] }
+    }
+
     /// "Total Amount by Category"
     func title(of query: DataQuery) -> String {
         let what = query.measure == .rows ? "Rows" : query.measure.rawValue.capitalized + (query.of.map { " " + columns[$0].name } ?? "")

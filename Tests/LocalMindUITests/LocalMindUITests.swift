@@ -898,6 +898,16 @@ final class LocalMindUITests: XCTestCase {
         example.click()
         let field = window.textFields["Ask about it"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))
+        // One month is looked into, and back again.
+        let into = window.menuButtons["Look Into"].firstMatch
+        XCTAssertTrue(into.waitForExistence(timeout: 5))
+        into.click()
+        app.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey(.return, modifierFlags: [])
+        let back = window.buttons["Back"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        back.click()
+        XCTAssertTrue(back.waitForNonExistence(timeout: 5))
         field.click()
         field.typeText("What do I spend on besides the rent?\r")
         let condition = window.buttons["Only where Shop is not Rent. Take away"].firstMatch

@@ -10,6 +10,7 @@ struct TablesView: View {
 
     @State private var desk = TableDesk.shared
     @State private var isTargeted = false
+    @State private var didCopySummary = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -165,7 +166,13 @@ struct TablesView: View {
                         .font(AppTheme.Typography.callout)
                         .textSelection(.enabled)
                 }
-                if let chart { TableChartView(chart: chart).id(chart.labels) } else if desk.answer.groups.count > 1 { names }
+                if !desk.trail.isEmpty || desk.answer.groups.count > 1 { groupBar(table) }
+                if let chart {
+                    TableChartView(chart: chart) { label in
+                        if let group = drawn.first(where: { name($0) == label }) { desk.look(into: group) }
+                    }
+                    .id(chart.labels)
+                } else if desk.answer.groups.count > 1 { names }
                 if hidden > 0 {
                     Text("The \(isByDate ? "latest" : "first") \(Self.mostBars) of \(desk.answer.groups.count.formatted()) are drawn. The rows below are all of them.")
                         .font(AppTheme.Typography.captionSecondary)
@@ -175,6 +182,37 @@ struct TablesView: View {
             .padding(AppTheme.Spacing.lg)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    /// Back from a bar that was looked into, the way into one without the
+    /// pointer, and the figures to take along.
+    private func groupBar(_ table: DataTable) -> some View {
+        HStack(spacing: AppTheme.Spacing.sm) {
+            if !desk.trail.isEmpty {
+                Button { desk.goBack() } label: { Label("Back", systemImage: "chevron.left") }
+                    .help("Back to what was shown before")
+            }
+            if desk.answer.groups.count > 1 {
+                Menu("Look Into") {
+                    ForEach(drawn.filter { !$0.id.isEmpty }) { group in
+                        Button("\(name(group)), \(text(group.value))") { desk.look(into: group) }
+                    }
+                }
+                .fixedSize()
+                .help("See what one of them is made up of. A click on the chart does the same.")
+                Button(didCopySummary ? "Copied" : "Copy Summary") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(DataTable.separated(table.summary(of: desk.query, in: desk.answer), by: "\t"), forType: .string)
+                    didCopySummary = true
+                    Task {
+                        try? await Task.sleep(for: .seconds(2))
+                        didCopySummary = false
+                    }
+                }
+                .help("Copy the figure of each, to paste into a spreadsheet")
+            }
+        }
+        .controlSize(.small)
     }
 
     private static let mostBars = 30
