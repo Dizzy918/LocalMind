@@ -109,6 +109,40 @@ final class ReadingBookTests: XCTestCase {
         XCTAssertEqual(titles(read.text), ["Day 1", "Day 2"])
     }
 
+    func testAFictionBookHasItsChapters() throws {
+        let book = """
+        <?xml version="1.0"?><FictionBook><description><title-info><genre>prose</genre><author><first-name>Иван</first-name><last-name>Вазов</last-name></author>
+        <book-title>Под игото</book-title></title-info><document-info><author><nickname>scan</nickname></author></document-info></description>
+        <body><title><p>Иван Вазов</p><p>Под игото</p></title>
+        <section><title><p>Част първа</p></title><section><title><p>I.</p><empty-line/><p>Гост</p></title><p>\(filler)</p>
+        <poem><title><p>Песен</p></title><stanza><v>Ред</v></stanza></poem></section>
+        <section><title><p>II. Бурята</p></title><p>\(filler)</p></section></section></body><binary id="a">AAAA</binary></FictionBook>
+        """
+        let read = try XCTUnwrap(DocumentImporter.fictionBook(book))
+        XCTAssertEqual(read.title, "Под игото")
+        XCTAssertEqual(read.author, "Иван Вазов")
+        XCTAssertFalse(read.text.contains("AAAA"))
+        XCTAssertFalse(read.text.contains("scan"))
+        let tidied = BookText.tidied(read.text)
+        let text = tidied.text as NSString
+        let headings = tidied.headings.map { heading in
+            "\(heading.level) " + text.substring(with: text.lineRange(for: NSRange(location: heading.start, length: 0))).trimmingCharacters(in: .newlines)
+        }
+        XCTAssertEqual(headings, ["1 Иван Вазов Под игото", "2 Част първа", "3 I. Гост", "3 II. Бурята"])
+        XCTAssertTrue(tidied.text.contains("Песен"))
+    }
+
+    func testASavedWebArchiveHasItsChapters() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("Page-\(UUID().uuidString).mhtml")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let page = "<html><head><title>Trip</title></head><body><h2>Day 1</h2><p>\(filler)</p><h2>Day 2</h2><p>\(filler)</p></body></html>"
+        let archive = "MIME-Version: 1.0\r\nContent-Type: multipart/related; boundary=\"b\"\r\n\r\n--b\r\nContent-Type: text/html; charset=utf-8\r\n\r\n\(page)\r\n--b--\r\n"
+        try Data(archive.utf8).write(to: file)
+        let read = try XCTUnwrap(DocumentImporter.bookText(from: file))
+        XCTAssertEqual(read.title, "Trip")
+        XCTAssertEqual(titles(read.text), ["Day 1", "Day 2"])
+    }
+
     func testAPoemFromAPageKeepsItsLines() {
         let verse = Array(repeating: "Of all the bees that ever flew, the smallest flew to you.", count: 8).joined(separator: "\n")
         let book = BookText.tidied("@@h2@@ One\n\(verse)\n\n@@h2@@ Two\n\(verse)")

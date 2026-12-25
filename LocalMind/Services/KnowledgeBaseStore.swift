@@ -833,6 +833,54 @@ nonisolated enum DocumentImporter {
         return WebPageImporter.readableText(ofBody: body)
     }
 
+    /// The same for the Reader: its chapters are the sections with a title,
+    /// one inside another, and the title and author stand apart.
+    static func fictionBook(_ xml: String) -> (title: String?, author: String?, text: String)? {
+        let source = xml as NSString
+        var body = ""
+        var end = 0
+        var depth = 0, poems = 0
+        var open: String?
+        let tags = try! NSRegularExpression(pattern: #"<(/?)(section|poem|title)\b[^>]*?(/?)>"#)
+        for match in tags.matches(in: xml, range: NSRange(location: 0, length: source.length)) {
+            let isEnd = match.range(at: 1).length > 0
+            guard match.range(at: 3).length == 0 else { continue }
+            switch source.substring(with: match.range(at: 2)) {
+            case "section": depth = max(0, depth + (isEnd ? -1 : 1))
+            case "poem": poems = max(0, poems + (isEnd ? -1 : 1))
+            default:
+                // A poem's title is a line of the chapter it's in.
+                guard isEnd ? open != nil : (poems == 0 && open == nil) else { continue }
+                body += source.substring(with: NSRange(location: end, length: match.range.location - end))
+                end = NSMaxRange(match.range)
+                if isEnd {
+                    body += open ?? ""
+                    open = nil
+                } else {
+                    let level = min(depth + 1, 4)
+                    body += "<h\(level)>"
+                    open = "</h\(level)>"
+                }
+            }
+        }
+        body += source.substring(from: end)
+
+        let about = matches(of: #"(?s)<title-info\b[^>]*>.*?</title-info>"#, in: xml).first ?? ""
+        // Its translators have names too.
+        let writer = matches(of: #"(?s)<author\b[^>]*>.*?</author>"#, in: about).first ?? ""
+        func named(_ tag: String, in part: String) -> String? {
+            matches(of: "(?s)<\(tag)\\b[^>]*>.*?</\(tag)>", in: part).first
+                .flatMap { strippingMarkup($0, paragraphBreaks: []) }
+                .map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+                .flatMap { $0.isEmpty ? nil : $0 }
+        }
+        let author = ["first-name", "middle-name", "last-name"].compactMap { named($0, in: writer) }.joined(separator: " ")
+        body = body.replacingOccurrences(of: #"(?s)<description\b[^>]*>.*?</description>"#, with: "", options: .regularExpression)
+            // Or a title of several lines ends at the first.
+            .replacingOccurrences(of: #"<empty-line\s*/>"#, with: "<br/>", options: .regularExpression)
+        return fictionBookText(BookText.markingHeadings(body)).map { (named("book-title", in: about), author.isEmpty ? nil : author, $0) }
+    }
+
     /// The files in a zip archive that LocalMind reads, each under its path,
     /// as a dropped folder's are. Pictures are left out, as there, and so
     /// are archives in the archive, unless there's nothing else: Notion's
@@ -1049,6 +1097,13 @@ nonisolated enum DocumentImporter {
         if ["html", "htm", "xhtml"].contains(ext), let data = try? Data(contentsOf: url) {
             let page = WebPageImporter.pageText(html: WebPageImporter.decodedText(data, declaredEncoding: nil), marksHeadings: true)
             return page.text.map { (page.title, nil, $0) }
+        }
+        if ["mhtml", "mht"].contains(ext), let html = (try? Data(contentsOf: url)).flatMap(EmailText.savedPage) {
+            let page = WebPageImporter.pageText(html: html, marksHeadings: true)
+            return page.text.map { (page.title, nil, $0) }
+        }
+        if ext == "fb2", let data = try? Data(contentsOf: url) {
+            return fictionBook(WebPageImporter.decodedText(data, declaredEncoding: nil))
         }
         if ["mobi", "azw", "azw3"].contains(ext), let page = (try? Data(contentsOf: url)).flatMap(KindleText.page) {
             let body = page.replacingOccurrences(of: #"(?is)<(head|style)\b[^>]*>.*?</\1\s*>"#, with: " ", options: .regularExpression)

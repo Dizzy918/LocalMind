@@ -302,6 +302,7 @@ Notable changes to LocalMind. Dates are release dates.
 - A remote MCP server’s long-running tool that closes its connection meanwhile is asked for the rest of its answer, and its questions and changed tools arrive between requests
 - One MCP server that doesn’t answer no longer keeps the other servers’ tools away for a minute and a half after launch
 - With several tool servers on, a model with a small context window refused every message, in a new chat too. It’s now given the tools there is room for and the names of the others, and gets any of those when it asks.
+- Reader: FictionBook (.fb2) books and web pages saved as .mhtml have their chapters, title and author
 - Regenerate, stopped before it writes anything, goes back to the version of the answer that was showing
 - Searching chats without accents finds the words that have them: “cafe” finds “café”
 - If the file with Your Documents can’t be opened, it’s set aside instead of being replaced by an empty one
