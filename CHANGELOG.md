@@ -305,6 +305,9 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Changed
+- With a long history, opening a chat takes about half as long: the list beside it makes only the rows that show, and the chat is found without going through all of them.
+- LocalMind does about a third of the work it did while an answer is written.
+- The first question after adding a document to a large library is answered at once, not after every other document has been indexed again.
 - A question in Bulgarian, Greek, Arabic or another alphabet is answered at a lower creativity, unless one was chosen: far fewer words of other languages get into the answer.
 - A model that can’t be told not to think is told to do it briefly where quick answers are wanted.
 - Every step of a pipeline has what all the steps before it wrote, not only the last: a final version is made from the draft and its review, where it had the review alone.
