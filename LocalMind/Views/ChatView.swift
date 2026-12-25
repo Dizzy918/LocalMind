@@ -2012,10 +2012,12 @@ struct ChatView: View {
 
         var carryVariants: [AnswerVersion]?
         var isBookmarked = false
+        var shown: Int?
         if index == conversation.messages.count - 1 {
             // Re-rolling the latest answer: keep the existing answer(s) as
             // switchable variants of this turn (the ‹ i/n › navigator).
             carryVariants = message.versionsToKeep
+            shown = message.isFailureNotice ? nil : message.activeVariantIndex
             isBookmarked = conversation.messages[index].isBookmarked == true
         }
         change { chat in
@@ -2028,7 +2030,7 @@ struct ChatView: View {
         }
 
         generationService.start(
-            conversationID: conversation.id, carryVariants: carryVariants, wish: wish, isBookmarked: isBookmarked
+            conversationID: conversation.id, carryVariants: carryVariants, showing: shown, wish: wish, isBookmarked: isBookmarked
         )
     }
 

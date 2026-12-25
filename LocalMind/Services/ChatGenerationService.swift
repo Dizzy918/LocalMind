@@ -155,6 +155,8 @@ final class ChatGenerationService {
     /// Earlier answers to carry into the next generation as per-turn variants
     /// (set when the user re-rolls the latest answer).
     private var pendingVariants: [UUID: [AnswerVersion]] = [:]
+    /// Which of them was showing, for a new try that's stopped at once.
+    private var shownVariants: [UUID: Int] = [:]
     /// Chats answering anew what was bookmarked. The bookmark went with the
     /// old answer, though that's still there as an earlier version.
     private var bookmarkedConversations: Set<UUID> = []
@@ -427,10 +429,12 @@ final class ChatGenerationService {
     /// - Parameter aloud: the answer is one of a talk in Voice Mode.
     /// - Parameter wish: what should be different from the answer before.
     /// - Parameter isBookmarked: the answer it takes the place of was.
+    /// - Parameter shownVariant: which of `carryVariants` was showing.
     func start(
         conversationID: UUID,
         oneShotModel: String? = nil,
         carryVariants: [AnswerVersion]? = nil,
+        showing shownVariant: Int? = nil,
         assistant: String? = nil,
         quietly: Bool = false,
         aloud: Bool = false,
@@ -461,6 +465,7 @@ final class ChatGenerationService {
         if let carryVariants {
             pendingVariants[conversationID] = carryVariants
         }
+        shownVariants[conversationID] = shownVariant
         live[conversationID] = LiveGeneration()
         liveText[conversationID] = ""
         pacers.removeValue(forKey: conversationID)?.discard()
@@ -587,6 +592,9 @@ final class ChatGenerationService {
             // A re-roll stopped before it wrote anything. The answers it was
             // re-rolling were taken off the conversation when it started, so
             // without this they were simply gone.
+            if let shown = shownVariants[conversationID], restored.variants?.indices.contains(shown) == true {
+                restored.showVersion(at: shown)
+            }
             if bookmarkedConversations.contains(conversationID) { restored.isBookmarked = true }
             conversation.messages.append(restored)
             conversation.updatedAt = Date()

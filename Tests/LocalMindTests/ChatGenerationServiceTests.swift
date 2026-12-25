@@ -1835,6 +1835,13 @@ extension ChatGenerationServiceTests {
         // The cancelled run must not add anything after the restore.
         try? await Task.sleep(nanoseconds: 300_000_000)
         XCTAssertEqual(storedConversation(conversation.id)?.messages.count, 2)
+
+        // The one that was showing, and not always the newest.
+        let other = makeConversation()
+        generationService.start(conversationID: other.id, carryVariants: [AnswerVersion(content: "first"), AnswerVersion(content: "second")], showing: 0)
+        generationService.stop(conversationID: other.id)
+        XCTAssertEqual(storedConversation(other.id)?.messages.last?.content, "first")
+        XCTAssertEqual(storedConversation(other.id)?.messages.last?.variants, ["first", "second"])
     }
 
     func testABookmarkStaysWhenTheAnswerIsWrittenAgain() async {
