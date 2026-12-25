@@ -235,6 +235,9 @@ struct ProfileSettingsView: View {
             footer: Text("Most cloud AIs accumulate memory about you over time. LocalMind can't see that directly, but you can ask the other AI to summarise itself into a structured JSON block, paste the reply back here, and we'll merge it into your Personal Context.")
         ) {
             Button {
+                // It adds to what's saved, and what was typed but not saved
+                // was lost to it.
+                if isPersonalContextDirty { profileStore.updateCurrentPersonalContext(personalContextDraft) }
                 importerOpen = true
             } label: {
                 Label("Open Memory Importer…", systemImage: "tray.and.arrow.down")

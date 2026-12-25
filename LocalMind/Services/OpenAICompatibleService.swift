@@ -14,7 +14,7 @@ actor OpenAICompatibleService: AIServiceProtocol {
     nonisolated let backendName: String
     nonisolated let backend: AIBackend = .openAICompatible
 
-    private let baseURL: URL
+    nonisolated let baseURL: URL
     private var selectedModel: String
     /// Optional API token, sent as `Authorization: Bearer`. LM Studio 0.4+
     /// (the server LM Studio Bionic runs its local models on) can require one;

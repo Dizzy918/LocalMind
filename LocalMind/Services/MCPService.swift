@@ -36,7 +36,10 @@ final class MCPService {
     /// the exposed name — that's how the old `_`-split broke when a server
     /// name happened to contain an underscore.
     private var toolRoute: [String: (serverName: String, originalName: String)] = [:]
-    @ObservationIgnored private let toolRefreshes = LatestTicket()
+    /// How often each server has been asked what it offers.
+    @ObservationIgnored private var timesAsked: [String: Int] = [:]
+    /// What each server last said it offers.
+    @ObservationIgnored private var listings: [String: (tools: [MCPTool], prompts: [MCPPrompt])] = [:]
 
     /// Per-server set of *raw* tool names the user has hidden. Filtered
     /// out of `availableTools` (so the model never sees them) but the
@@ -309,6 +312,12 @@ final class MCPService {
             newArgs[idx] = renamedPackages[newArgs[idx]]!
         }
 
+        // 4. The SQLite server, installed before it was held to the MCP
+        //    library it works with (see the catalog).
+        if newCommand == "uvx", newArgs.first == "mcp-server-sqlite" {
+            newArgs = ["--with", "mcp<2"] + newArgs
+        }
+
         var fixed = config
         fixed.transport = .stdio(command: newCommand, args: newArgs, env: env)
         return fixed
@@ -388,10 +397,15 @@ final class MCPService {
         // package) used to block the whole sidebar from coming up.
         await withTaskGroup(of: Void.self) { group in
             for config in serverConfigs where config.enabled {
-                group.addTask { await self.connect(config: config) }
+                group.addTask {
+                    await self.connect(config: config)
+                    // Not once all are done: one that never answers took a
+                    // minute and a half, and until then no server's tools
+                    // could be used.
+                    await self.refreshTools(of: config.name)
+                }
             }
         }
-        await refreshTools()
     }
 
     func connect(config: MCPServerConfig) async {
@@ -418,7 +432,7 @@ final class MCPService {
                 // One that's been replaced has no say in the server's state.
                 guard let self = self, let client, self.clients[serverName] === client else { return }
                 self.connectionStates[serverName] = .failed(message)
-                await self.refreshTools()
+                await self.refreshTools(of: serverName)
                 if let cfg = self.serverConfigs.first(where: { $0.name == serverName && $0.enabled }) {
                     self.scheduleRetry(for: cfg)
                 }
@@ -426,7 +440,7 @@ final class MCPService {
         }
 
         await client.setOnToolsChanged { [weak self] in
-            Task { @MainActor in await self?.refreshTools() }
+            Task { @MainActor in await self?.refreshTools(of: serverName) }
         }
 
         await client.setOnQuestion { [weak self] question in await self?.ask(question) ?? .cancel }
@@ -480,7 +494,7 @@ final class MCPService {
         await clients[config.name]?.disconnect()
         clients.removeValue(forKey: config.name)
         connectionStates[config.name] = .disconnected
-        await refreshTools()
+        await refreshTools(of: config.name)
     }
 
     /// Schedule the next connect attempt with exponential backoff. Replaces
@@ -504,7 +518,7 @@ final class MCPService {
             // Only retry if the user hasn't disabled the server in the meantime.
             guard self.serverConfigs.first(where: { $0.name == serverName })?.enabled == true else { return }
             await self.connect(config: config)
-            await self.refreshTools()
+            await self.refreshTools(of: serverName)
         }
     }
 
@@ -515,7 +529,7 @@ final class MCPService {
 
             if serverConfigs[index].enabled {
                 await connect(config: serverConfigs[index])
-                await refreshTools()
+                await refreshTools(of: config.name)
             } else {
                 await disconnect(config: config)
             }
@@ -540,7 +554,7 @@ final class MCPService {
         saveConfigs()
         if config.enabled {
             await connect(config: config)
-            await refreshTools()
+            await refreshTools(of: config.name)
         }
     }
 
@@ -549,7 +563,7 @@ final class MCPService {
     func reconnect(_ config: MCPServerConfig) async {
         await disconnect(config: config)
         await connect(config: config)
-        await refreshTools()
+        await refreshTools(of: config.name)
     }
 
     /// Number of tools currently exposed by a given server.
@@ -572,7 +586,7 @@ final class MCPService {
         // name, wherever it points, would be sent this one's token.
         forgetSignIn(to: config.name)
         saveConfigs()
-        await refreshTools()
+        publishTools()
     }
 
     /// The remote address a sign-in was issued for; nil for a local server.
@@ -581,48 +595,69 @@ final class MCPService {
         return url.trimmingCharacters(in: .whitespaces)
     }
 
+    /// Asks every server what it offers, all at once.
     func refreshTools() async {
+        await withTaskGroup(of: Void.self) { group in
+            for name in serverConfigs.map(\.name) {
+                group.addTask { await self.refreshTools(of: name) }
+            }
+        }
+        publishTools()
+    }
+
+    /// Asks one server what it offers. Only that one: they were all asked
+    /// again each time, one after another, so a server that had stalled held
+    /// up what the others had to say.
+    private func refreshTools(of serverName: String) async {
+        let ask = timesAsked[serverName, default: 0] + 1
+        timesAsked[serverName] = ask
+        var listing: (tools: [MCPTool], prompts: [MCPPrompt])?
+        if let client = clients[serverName], case .connected = await client.connectionState {
+            async let prompts = try? client.listPrompts()
+            do {
+                listing = (try await client.listTools(), await prompts ?? [])
+            } catch {
+                Self.logger.error("Couldn’t list tools from \(serverName, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            }
+        }
+        // Asked again since, and that answer is the newer one.
+        guard timesAsked[serverName] == ask else { return }
+        listings[serverName] = listing
+        publishTools()
+    }
+
+    /// Puts together what the model is offered from what the servers said.
+    private func publishTools() {
         var enabledTools: [MCPTool] = []
         var prompts: [MCPPrompt] = []
         var allByServer: [String: [MCPTool]] = [:]
         var route: [String: (serverName: String, originalName: String)] = [:]
-        let ticket = toolRefreshes.issue()
         // In the order the servers are listed, not the dictionary's, which
         // differs from launch to launch: the tools open every prompt, so a
         // new order made the model read the whole prompt again.
         let serverNames = serverConfigs.map(\.name)
         let prefixes = Self.toolPrefixes(for: serverNames)
         for serverName in serverNames {
-            guard let client = clients[serverName] else { continue }
-            if case .connected = await client.connectionState {
-                prompts += (try? await client.listPrompts()) ?? []
-                do {
-                    let tools = try await client.listTools()
-                    allByServer[serverName] = tools
-                    let prefix = prefixes[serverName] ?? Self.slug(serverName)
-                    let disabled = disabledTools[serverName] ?? []
-                    for tool in tools {
-                        let exposedName = Self.exposedName(prefix: prefix, tool: tool.name) { route[$0] != nil }
-                        // Always populate the route map so callTool works for
-                        // any tool the user re-enables without needing a full
-                        // refresh — only the *advertised* list is filtered.
-                        route[exposedName] = (serverName, tool.name)
-                        if disabled.contains(tool.name) { continue }
-                        enabledTools.append(MCPTool(
-                            name: exposedName,
-                            description: tool.description,
-                            inputSchema: AnyCodable(ToolSchema.inlined(tool.inputSchema.jsonValue)),
-                            annotations: tool.annotations
-                        ))
-                    }
-                } catch {
-                    Self.logger.error("Couldn’t list tools from \(serverName, privacy: .public): \(error.localizedDescription, privacy: .public)")
-                }
+            guard let listing = listings[serverName] else { continue }
+            prompts += listing.prompts
+            allByServer[serverName] = listing.tools
+            let prefix = prefixes[serverName] ?? Self.slug(serverName)
+            let disabled = disabledTools[serverName] ?? []
+            for tool in listing.tools {
+                let exposedName = Self.exposedName(prefix: prefix, tool: tool.name) { route[$0] != nil }
+                // Always populate the route map so callTool works for
+                // any tool the user re-enables without needing a full
+                // refresh — only the *advertised* list is filtered.
+                route[exposedName] = (serverName, tool.name)
+                if disabled.contains(tool.name) { continue }
+                enabledTools.append(MCPTool(
+                    name: exposedName,
+                    description: tool.description,
+                    inputSchema: AnyCodable(ToolSchema.inlined(tool.inputSchema.jsonValue)),
+                    annotations: tool.annotations
+                ))
             }
         }
-        // A refresh started since then saw a newer state. Finishing after it,
-        // this one would bring back a tool that was just turned off.
-        guard toolRefreshes.isLatest(ticket) else { return }
         availableTools = enabledTools
         availablePrompts = prompts
         toolRoute = route
@@ -650,14 +685,15 @@ final class MCPService {
     }
 
     /// Toggle a single tool on/off. Cheap — just updates the disabled set
-    /// and re-derives `availableTools` so the model picker updates.
+    /// and re-derives `availableTools` so the model picker updates. No server
+    /// is asked: a slow one used to hold up the switch.
     func setToolEnabled(_ enabled: Bool, server: String, tool: String) async {
         var set = disabledTools[server] ?? []
         if enabled { set.remove(tool) } else { set.insert(tool) }
         if set.isEmpty { disabledTools.removeValue(forKey: server) }
         else { disabledTools[server] = set }
         saveDisabledTools()
-        await refreshTools()
+        publishTools()
     }
 
     /// Asks the person what a server's tool wants to know, off the clock of

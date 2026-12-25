@@ -158,6 +158,32 @@ final class BackendDetectionTests: XCTestCase {
         XCTAssertEqual(manager.availableOpenAIModels.map(\.id), ["m1", "m3"])
     }
 
+    func testAServerWithNothingToChatWithSaysSo() async throws {
+        let listing = ScriptedListing(#"{"data":[{"id":"nomic","type":"embeddings","state":"loaded"}]}"#)
+        let server = try ScriptedHTTPServer { path in
+            path == "/v1/models" || path == "/api/v0/models"
+                ? ScriptedHTTPServer.json(listing.json)
+                : ScriptedHTTPServer.json(#"{"error":"no route"}"#, status: 404)
+        }
+        try server.start()
+        servers.append(server)
+        defaults.set(server.baseURL.absoluteString, forKey: "openAIServerURL")
+        defaults.set("mine", forKey: "selectedOpenAIModel")
+        let manager = AIServiceManager(defaults: defaults)
+        await manager.detectAndConnect()
+        XCTAssertTrue(manager.serverHasNoChatModel)
+        XCTAssertTrue(manager.statusMessage.contains("no model that can chat"), manager.statusMessage)
+        XCTAssertEqual(manager.selectedOpenAIModel, "mine", "an embedding model isn't picked to chat with")
+        XCTAssertEqual(manager.connectedServerAddress, server.baseURL.absoluteString)
+
+        // Downloaded since, with LocalMind left open.
+        listing.json = #"{"data":[{"id":"nomic","type":"embeddings"},{"id":"qwen","type":"llm","state":"loaded"}]}"#
+        await manager.performSilentCheck()
+        XCTAssertFalse(manager.serverHasNoChatModel)
+        XCTAssertEqual(manager.selectedOpenAIModel, "qwen")
+        XCTAssertTrue(manager.statusMessage.hasPrefix("Connected"), manager.statusMessage)
+    }
+
     func testAChatsOwnModelIsMeasuredAgainstItsOwnContextSize() async throws {
         let server = try ScriptedHTTPServer { path in
             switch path {

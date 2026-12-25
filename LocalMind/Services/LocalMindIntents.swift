@@ -39,7 +39,8 @@ struct AskLocalMindIntent: AppIntent {
 
     @Parameter(
         title: "Agent",
-        description: "Name of an agent to answer as. Leave empty for the default assistant."
+        description: "An agent to answer as. Leave empty for the default assistant.",
+        optionsProvider: AgentNameOptions()
     )
     var agentName: String?
 
@@ -122,6 +123,17 @@ struct AskLocalMindIntent: AppIntent {
         // asterisks.
         let plain = MarkdownPlainText.convert(answer)
         return .result(value: plainText ? plain : answer, dialog: IntentDialog(stringLiteral: plain))
+    }
+}
+
+/// The agents to choose from. Its name had to be typed, exactly.
+struct AgentNameOptions: DynamicOptionsProvider {
+    func results() async throws -> [String] {
+        await AppServices.waitUntilReady(needsBackend: false, timeout: .seconds(5))
+        return await MainActor.run {
+            guard AppServices.isReadyForAutomation else { return [] }
+            return (AppServices.dataStore?.agents ?? []).map(\.name)
+        }
     }
 }
 
@@ -362,24 +374,33 @@ struct AddFilesIntent: AppIntent {
         let group = owner.map { DocumentImport.collection(for: $0, existing: store.collections) }
             ?? (named?.isEmpty == false ? named : nil)
         var added: [String] = []
+        // As adding them in the app does: documents are only useful switched
+        // on. A project uses its files whatever the switch says.
+        defer { if !added.isEmpty, owner == nil { UserDefaults.standard.set(true, forKey: "useKnowledgeBase") } }
+        // One that can't be read doesn't keep the rest out.
+        var failures: [AutomationIntentError] = []
         for file in files {
             try Task.checkCancellation()
-            try await IntentFileReader.onDisk(file) { url in
-                let text = try await IntentFileReader.text(of: url, named: file.filename, keepingPages: true)
-                guard await store.addDocument(
-                    name: file.filename, text: text, collection: group,
-                    // Not the copy of a file the shortcut made: that's gone in a moment.
-                    addedFrom: file.fileURL?.path
-                ) > 0 else {
-                    throw AutomationIntentError.couldNotRead(file.filename, "The embedding model isn't available right now.")
+            do {
+                try await IntentFileReader.onDisk(file) { url in
+                    let text = try await IntentFileReader.text(of: url, named: file.filename, keepingPages: true)
+                    guard await store.addDocument(
+                        name: file.filename, text: text, collection: group,
+                        // Not the copy of a file the shortcut made: that's gone in a moment.
+                        addedFrom: file.fileURL?.path
+                    ) > 0 else {
+                        throw AutomationIntentError.couldNotRead(file.filename, "The embedding model isn't available right now.")
+                    }
+                    added.append(file.filename)
+                    if let owner, let group { AppServices.dataStore?.keep(group, forOwner: owner.id) }
                 }
-                added.append(file.filename)
-                if let owner, let group { AppServices.dataStore?.keep(group, forOwner: owner.id) }
+            } catch let failure as AutomationIntentError {
+                failures.append(failure)
             }
         }
-        // As adding them in the app does: documents are only useful switched on.
-        // A project uses its files whatever the switch says.
-        if !added.isEmpty, owner == nil { UserDefaults.standard.set(true, forKey: "useKnowledgeBase") }
+        if let first = failures.first {
+            throw files.count == 1 ? first : .someNotAdded(failures.compactMap(\.fileName), added: added.count, first.reason)
+        }
         return .result(value: added)
     }
 }
@@ -622,10 +643,15 @@ enum AutomationIntentError: Error, CustomLocalizedStringResourceConvertible {
     case notAWebAddress
     case couldNotAdd(String)
     case couldNotRead(String, String)
+    case someNotAdded([String], added: Int, String)
     case tooManyPictures
     case noSuchChat
     case noSuchProject
     case noSuchTool(String)
+
+    /// The file that couldn't be read, and why.
+    var fileName: String? { if case .couldNotRead(let name, _) = self { name } else { nil } }
+    var reason: String { if case .couldNotRead(_, let reason) = self { reason } else { "" } }
 
     var localizedStringResource: LocalizedStringResource {
         switch self {
@@ -639,6 +665,8 @@ enum AutomationIntentError: Error, CustomLocalizedStringResourceConvertible {
             return "The page couldn't be added. \(reason)"
         case .couldNotRead(let name, let reason):
             return "“\(name)” couldn't be read. \(reason)"
+        case .someNotAdded(let names, let added, let reason):
+            return "\(added) added, but not \(names.map { "“\($0)”" }.formatted(.list(type: .and))). \(reason)"
         case .tooManyPictures:
             return "One question takes up to \(ChatMessage.maximumImages) pictures."
         case .noSuchChat:

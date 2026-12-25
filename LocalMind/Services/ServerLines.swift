@@ -68,13 +68,28 @@ extension URLSession.AsyncBytes {
 /// event at a time.
 nonisolated struct ServerSentEventParser: Sendable {
     private var data: [String] = []
+    private var newID: String?
+    /// The last event that came whole, for asking to go on after it.
+    private(set) var lastEventID: String?
+    /// How many seconds the server wants us to wait before connecting again.
+    private(set) var retry: Double?
 
     /// The data of the event a blank `line` ends, if it had any.
     mutating func feed(_ line: String) -> String? {
-        if line.isEmpty { return finish() }
+        if line.isEmpty {
+            if let newID { lastEventID = newID.isEmpty ? nil : newID }
+            newID = nil
+            return finish()
+        }
         if line.hasPrefix("data:") {
             let value = line.dropFirst("data:".count)
             data.append(String(value.first == " " ? value.dropFirst() : value))
+        } else if line.hasPrefix("id:") {
+            newID = line.dropFirst("id:".count).trimmingCharacters(in: .whitespaces)
+        } else if line.hasPrefix("retry:") {
+            if let wait = Double(line.dropFirst("retry:".count).trimmingCharacters(in: .whitespaces)), wait >= 0, wait.isFinite {
+                retry = wait / 1000
+            }
         }
         return nil
     }

@@ -32,6 +32,24 @@ struct AgentTeamView: View {
         /// What the answer came with — its sources, model, tools and
         /// thinking — for the chat it can be opened as.
         var details = AnswerDetails()
+        /// The answer a debate round is to revise.
+        var before: (text: String, details: AnswerDetails)?
+        /// Whether this is that answer, put back.
+        var isFromBefore = false
+
+        /// The answer from before the round, when the round's own didn't
+        /// come: stopping a debate used to lose every answer it was about.
+        /// Under an ID of its own, so the round can't write into it.
+        func puttingBack(because reason: String) -> TeamRun? {
+            guard let before else { return nil }
+            var run = TeamRun()
+            run.text = before.text
+            run.details = before.details
+            run.error = "\(reason) This is the answer from before the round."
+            run.isStreaming = false
+            run.isFromBefore = true
+            return run
+        }
     }
 
     private static let maxAgents = 4
@@ -434,6 +452,9 @@ struct AgentTeamView: View {
                     )
                         .environment(\.isTextArriving, run.isStreaming)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                    if !run.isStreaming, run.details.stoppedAtLengthLimit == true, !visible.isEmpty {
+                        LengthLimitNote()
+                    }
                 }
             }
 
@@ -634,7 +655,7 @@ struct AgentTeamView: View {
             arguments are stronger — then give your single revised final answer. \
             Be direct, and change your position if a better argument exists.
             """
-            launchAgentTask(agent: agent, userContent: debatePrompt, searchedWith: question)
+            launchAgentTask(agent: agent, userContent: debatePrompt, searchedWith: question, revising: runs[agent.id])
         }
     }
 
@@ -650,10 +671,11 @@ struct AgentTeamView: View {
     /// the first run and every debate round. Documents are searched with
     /// `searchedWith`, the question: a debate round used to search with its
     /// instructions and everyone's answers, and found other passages.
-    private func launchAgentTask(agent: Agent, userContent: String, searchedWith question: String) {
+    private func launchAgentTask(agent: Agent, userContent: String, searchedWith question: String, revising earlier: TeamRun? = nil) {
         AnswerNotifier.shared.runStarted()
         runTasks[agent.id]?.cancel()
-        let run = TeamRun()
+        var run = TeamRun()
+        if let earlier, !earlier.text.isEmpty { run.before = (earlier.text, earlier.details) }
         runs[agent.id] = run
         let runID = run.id
 
@@ -685,8 +707,11 @@ struct AgentTeamView: View {
             // parallel. Unreachable pins fall back to the current service.
             guard let service = await aiManager.service(matching: agent.backend) else {
                 if runs[agent.id]?.id == runID {
-                    runs[agent.id]?.error = AIServiceError.noBackendAvailable.localizedDescription
+                    let reason = AIServiceError.noBackendAvailable.localizedDescription
+                    runs[agent.id]?.error = reason
                     runs[agent.id]?.isStreaming = false
+                    if let kept = runs[agent.id]?.puttingBack(because: reason) { runs[agent.id] = kept }
+                    leaveEmptyRound()
                 }
                 return
             }
@@ -774,6 +799,10 @@ struct AgentTeamView: View {
             }
             runs[agent.id]?.details = details
             runs[agent.id]?.isStreaming = false
+            if let failure = runs[agent.id]?.error, let kept = runs[agent.id]?.puttingBack(because: failure) {
+                runs[agent.id] = kept
+            }
+            leaveEmptyRound()
             // The last of them is in.
             if !isRunning, !Task.isCancelled {
                 let count = runs.values.filter { !$0.text.isEmpty }.count
@@ -869,7 +898,17 @@ struct AgentTeamView: View {
         judgeTask = nil
         judgePacer?.flush()
         isJudging = false
-        for id in runs.keys { runs[id]?.isStreaming = false }
+        guard isRunning else { return }
+        for (id, run) in runs where run.isStreaming {
+            runs[id]?.isStreaming = false
+            if let kept = run.puttingBack(because: "Stopped before it had finished revising.") { runs[id] = kept }
+        }
+        leaveEmptyRound()
+    }
+
+    /// A round nobody finished wasn't one: its number goes back too.
+    private func leaveEmptyRound() {
+        if round > 1, !isRunning, runs.values.allSatisfy({ $0.isFromBefore || $0.text.isEmpty }) { round -= 1 }
     }
 
     private func synthesize() {

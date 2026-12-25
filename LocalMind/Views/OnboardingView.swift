@@ -114,7 +114,8 @@ struct OnboardingView: View {
         switch aiManager.currentBackend {
         case .none: return false
         case .ollama: return aiManager.chatOllamaModels.contains { !$0.runsInCloud }
-        case .appleFoundationModels, .openAICompatible: return true
+        case .openAICompatible: return !aiManager.serverHasNoChatModel
+        case .appleFoundationModels: return true
         }
     }
 
@@ -137,6 +138,8 @@ struct OnboardingView: View {
                 readyCard
             } else if ollamaConnectedButEmpty {
                 pullModelCard
+            } else if aiManager.currentBackend == .openAICompatible {
+                emptyServerCard
             } else {
                 noBackendCard
             }
@@ -169,6 +172,19 @@ struct OnboardingView: View {
             Text("\(aiManager.statusMessage.hasPrefix("Connected") ? aiManager.statusMessage : "Connected to a local backend"). Your first conversation is one click away.")
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
+        }
+    }
+
+    /// LM Studio, say, with its server on and nothing downloaded.
+    private var emptyServerCard: some View {
+        setupCard(icon: "square.and.arrow.down.fill", iconColor: AppTheme.Colors.accentPrimary) {
+            Text("\(aiManager.openAIServerName) is running — now it needs a model")
+                .font(.system(size: 15, weight: .semibold))
+            Text("Download a chat model in \(aiManager.openAIServerName), or load one you have. LocalMind notices by itself.")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+            Button("Check again") { recheckBackends() }
+                .disabled(isRechecking)
         }
     }
 

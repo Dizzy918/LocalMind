@@ -269,7 +269,7 @@ struct SettingsView: View {
     private var activeProviderServer: String? {
         switch aiManager.currentBackend {
         case .ollama: return OllamaAddress.current.absoluteString
-        case .openAICompatible: return "\(aiManager.openAIServerName) — \(aiManager.openAIServerURL)"
+        case .openAICompatible: return "\(aiManager.openAIServerName) — \(aiManager.connectedServerAddress ?? aiManager.openAIServerURL)"
         case .appleFoundationModels: return "This Mac"
         case .none: return nil
         }

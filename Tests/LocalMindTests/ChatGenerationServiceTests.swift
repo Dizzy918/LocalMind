@@ -290,6 +290,19 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertEqual(storedConversation(conversation.id)?.emoji, "🐍")
     }
 
+    func testATitleInMixedLettersIsAskedForAgain() async {
+        mock.generateOnceReply = "🥒 Яденia с тиквички"
+        var conversation = Conversation(title: "New Conversation", messages: [ChatMessage(role: .user, content: "Какво да сготвя с тиквички?")])
+        conversation.emoji = nil
+        dataStore.saveConversation(conversation)
+        generationService.start(conversationID: conversation.id)
+        await generationService.waitUntilFinished(conversation.id)
+        await generationService.name(conversation.id)
+        XCTAssertEqual(mock.onceCalls.count, 2)
+        XCTAssertEqual(storedConversation(conversation.id)?.title.contains("ia"), false, "the question's own words instead")
+        XCTAssertFalse(StrayWords.mixesLetters("Филми на DVD-та и 5G"))
+    }
+
     // MARK: Getting the model ready
 
     private func waitForWarmUps(_ count: Int) async {
@@ -365,6 +378,14 @@ final class ChatGenerationServiceTests: XCTestCase {
         generationService.warmUp(for: short, memoryIsShort: false)
         try? await Task.sleep(nanoseconds: 200_000_000)
         XCTAssertTrue(mock.streamCalls.isEmpty)
+    }
+
+    func testWhatIsWrittenFromATextIsWrittenAtOnce() {
+        aiManager.aiParameters.thinksFirst = nil
+        XCTAssertEqual(aiManager.writingParameters(temperature: 0.4).thinksFirst, false)
+        aiManager.aiParameters.thinksFirst = true
+        XCTAssertEqual(aiManager.writingParameters(temperature: 0.4).thinksFirst, true, "it was chosen")
+        aiManager.aiParameters.thinksFirst = nil
     }
 
     func testNewChatsAreReadAsOne() {
@@ -1128,6 +1149,27 @@ final class ChatGenerationServiceTests: XCTestCase {
         // tool result back to the model.
         XCTAssertTrue(mock.streamCalls.last?.messageRoles.contains("assistant") ?? false)
         XCTAssertTrue(mock.streamCalls.last?.messageRoles.contains("tool") ?? false)
+    }
+
+    func testAToolThatWasOnlyNamedIsGivenWhenAskedFor() async throws {
+        let long = String(repeating: "Works on files of every kind. ", count: 12)
+        let tools = (0..<60).map { AITool(id: "t\($0)", name: "files__tool_\($0)", description: long, inputSchema: AnyCodable([String: String]())) }
+        mock.scriptedRounds = [
+            [.toolCalls([AIToolCall(id: "a", name: "more_tools", arguments: #"{"names":["files__tool_59"]}"#)])],
+            [.toolCalls([AIToolCall(id: "b", name: "files__tool_59", arguments: "{}")])],
+            [.text("Done.")]
+        ]
+        var parameters = AIParameters.default
+        parameters.contextLength = 4_096
+        let outcome = try await aiManager.streamChatWithTools(
+            service: mock, messages: [ChatMessage(role: .user, content: "go")], systemPrompt: "s", modelOverride: nil,
+            parameters: parameters, tools: tools, serverWindow: 4_096, onDelta: { _ in }
+        )
+        let offered = mock.streamCalls.map { $0.toolNames ?? [] }
+        XCTAssertFalse(offered[0].contains("files__tool_59"))
+        XCTAssertTrue(offered[1].contains("files__tool_59"))
+        XCTAssertEqual(outcome.toolRuns.map(\.name), ["files__tool_59"], "asking for it isn't a tool that ran")
+        XCTAssertFalse(outcome.displayText.contains("more_tools"))
     }
 
     /// Seven seconds of someone reading the approval prompt showed as the

@@ -277,7 +277,7 @@ struct ModelManagerView: View {
     private var openAIManager: some View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
             if aiManager.availableOpenAIModels.isEmpty {
-                Text("The server reports no loaded models.")
+                Text("\(aiManager.openAIServerName) lists no models. Download or load one there, then Refresh.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {

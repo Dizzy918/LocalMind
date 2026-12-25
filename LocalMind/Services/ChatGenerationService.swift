@@ -347,7 +347,9 @@ final class ChatGenerationService {
         let tools = aiManager.tools(for: agent)
         var toolTokens = 0
         if let tools, service.backend != .openAICompatible || serverWindow != nil, await service.offersTools(to: model) {
-            toolTokens = ToolResultFitting.cost(of: tools)
+            toolTokens = ToolResultFitting.cost(of: ToolChoice(
+                tools, window: AIServiceManager.windowForTools(on: service.backend, parameters: aiManager.aiParameters, serverWindow: serverWindow)
+            ).offered)
         }
         // The question isn't known yet. One that needs nothing looked up
         // stands in for it, so that all before it is sent as it will be.
@@ -369,7 +371,12 @@ final class ChatGenerationService {
         // What it answers is of no use, and a tool it asks for isn't run.
         do {
             for try await _ in service.streamChat(
-                messages: request.messages, systemPrompt: request.systemPrompt, modelOverride: model, parameters: request.parameters, tools: tools
+                messages: request.messages, systemPrompt: request.systemPrompt, modelOverride: model, parameters: request.parameters,
+                tools: tools.map {
+                    ToolChoice($0, window: AIServiceManager.windowForTools(
+                        on: service.backend, parameters: request.parameters, serverWindow: serverWindow
+                    ), first: ToolChoice.used(in: request.messages)).offered
+                }
             ) {}
             return true
         } catch {
@@ -611,17 +618,25 @@ final class ChatGenerationService {
         defer { aiManager.endRequest() }
         // The question, then the start of any attached file: a message opens
         // with its files, and the title is about the question.
-        guard let reply = try? await service.generateOnce(
-            prompt: ConversationName.prompt(for: Self.retrievalQuery(from: question, limit: 300)),
-            systemPrompt: ConversationName.instructions,
-            modelOverride: aiManager.housekeepingModel(for: conversation),
-            parameters: aiManager.parameters(temperature: 0.3),
-            tools: nil
-        ) else {
+        func ask(temperature: Double) async -> ConversationName? {
+            let reply = try? await service.generateOnce(
+                prompt: ConversationName.prompt(for: Self.retrievalQuery(from: question, limit: 300)),
+                systemPrompt: ConversationName.instructions,
+                modelOverride: aiManager.housekeepingModel(for: conversation),
+                parameters: aiManager.parameters(temperature: temperature),
+                tools: nil
+            )
+            return reply.map(ConversationName.init)
+        }
+        guard var name = await ask(temperature: 0.3) else {
             named.remove(conversationID)
             return
         }
-        let name = ConversationName(reply: reply)
+        // "Яденia с тиквички": a slip that's seldom made twice.
+        if let title = name.title, StrayWords.mixesLetters(title) {
+            let again = await ask(temperature: 0)?.title
+            name.title = again.flatMap { StrayWords.mixesLetters($0) ? nil : $0 }
+        }
         // The name arrives seconds after it was asked for: with the chat
         // deleted meanwhile, saving it put an empty one in the sidebar.
         guard var stored = dataStore.conversations.first(where: { $0.id == conversationID }) else { return }
@@ -682,6 +697,9 @@ final class ChatGenerationService {
     /// - Parameter existingID: a chat to ask in, instead of a new one.
     /// - Parameter projectID: where a new one is made.
     /// - Parameter toolID: the custom tool a new one is made with.
+    /// - Parameter timeout: how long nothing may arrive. Counted from the
+    ///   start, it cut off long answers of slow models while they were being
+    ///   written, and the shortcut got none of it.
     func generateForAutomation(
         prompt: String,
         attachments: [ComposerAttachment] = [],
@@ -691,7 +709,7 @@ final class ChatGenerationService {
         continuing existingID: UUID? = nil,
         projectID: UUID? = nil,
         toolID: String? = nil,
-        timeout: TimeInterval = 180
+        timeout: TimeInterval = 300
     ) async throws -> String {
         // A Shortcut that launches LocalMind cold runs before backend
         // detection has finished — the first probe is still in flight, or
@@ -750,8 +768,14 @@ final class ChatGenerationService {
         let keepInHistory = !removeAfter
         start(conversationID: id, quietly: true)
 
-        let deadline = Date().addingTimeInterval(timeout)
+        var deadline = Date().addingTimeInterval(timeout)
+        var written = 0
         while isStreaming(id) {
+            let length = streamingText(id).utf8.count
+            if length != written {
+                written = length
+                deadline = Date().addingTimeInterval(timeout)
+            }
             // The shortcut was stopped. Task.sleep returns at once in a
             // cancelled task, so without this the loop spun flat out until
             // the answer finished or the timeout passed.
@@ -1144,7 +1168,16 @@ final class ChatGenerationService {
         // tokens with a few servers on. They weren't counted, so the oldest
         // messages were dropped by Ollama without being summarized. Unless
         // it says, another server's window is unknown, and often far larger.
-        let serverWindow = await aiManager.loadedWindow(of: effectiveModel, on: service)
+        var serverWindow = await aiManager.loadedWindow(of: effectiveModel, on: service)
+        // LM Studio says how much a model reads once it's loaded, and it's
+        // loaded by the first question: with more tools than fit, that one
+        // was refused.
+        if serverWindow == nil, let tools, ToolResultFitting.cost(of: tools) > ToolChoice.room(window: 4096) {
+            live[conversationID]?.asked = Asked(service: service, model: effectiveModel, contextLength: aiManager.aiParameters.contextLength)
+            await service.warmUp(model: effectiveModel, contextLength: aiManager.aiParameters.contextLength)
+            serverWindow = await aiManager.loadedWindow(of: effectiveModel, on: service)
+            if Task.isCancelled { return }
+        }
 
         /// An error that ended the answer, with what there was of it.
         func fail(with error: Error) {
@@ -1218,7 +1251,9 @@ final class ChatGenerationService {
 
         var toolTokens = 0
         if let tools, service.backend != .openAICompatible || serverWindow != nil, await service.offersTools(to: effectiveModel) {
-            toolTokens = ToolResultFitting.cost(of: tools)
+            toolTokens = ToolResultFitting.cost(of: ToolChoice(
+                tools, window: AIServiceManager.windowForTools(on: service.backend, parameters: aiManager.aiParameters, serverWindow: serverWindow)
+            ).offered)
         }
         do {
             guard try await readWhole(&conversation, service: service, model: effectiveModel, serverWindow: serverWindow) else { return }

@@ -246,6 +246,75 @@ final class MCPOAuthRequestTests: XCTestCase {
     }
 }
 
+// MARK: - What a server asks for
+
+final class MCPSignInChallengeTests: XCTestCase {
+
+    func testTheHeaderSaysWhereToLookAndWhatIsNeeded() throws {
+        let challenge = try XCTUnwrap(MCPSignInChallenge(
+            status: 401, header: #"Bearer realm="x", resource_metadata="https://a.example.com/meta", scope="notes.read notes.write""#
+        ))
+        XCTAssertEqual(challenge.resourceMetadata?.absoluteString, "https://a.example.com/meta")
+        XCTAssertEqual(challenge.scopes, ["notes.read", "notes.write"])
+        XCTAssertFalse(challenge.needsMoreAccess)
+        XCTAssertNil(MCPSignInChallenge(status: 401, header: #"Bearer resource_metadata="file:///etc/passwd""#)?.resourceMetadata)
+        XCTAssertNotNil(MCPSignInChallenge(status: 401, header: nil))
+    }
+
+    func testOnlyMissingPermissionsMakeARefusalAReasonToSignInAgain() throws {
+        XCTAssertNil(MCPSignInChallenge(status: 403, header: nil))
+        let challenge = try XCTUnwrap(MCPSignInChallenge(status: 403, header: "Bearer error=insufficient_scope, scope=admin"))
+        XCTAssertTrue(challenge.needsMoreAccess)
+        XCTAssertEqual(challenge.scopes, ["admin"])
+        let message = MCPClient.httpFailureMessage(status: 403, body: "", challenge: challenge)
+        XCTAssertTrue(message.contains("more access"), message)
+        XCTAssertTrue(message.contains("admin"), message)
+        XCTAssertTrue(MCPClient.httpFailureMessage(status: 401, body: "", hasOwnKey: true).contains("Authorization header"))
+    }
+
+    func testAServersDocumentHasToBeAboutThatServer() throws {
+        let server = try XCTUnwrap(URL(string: "https://Mcp.example.com/team/mcp"))
+        for good in ["https://mcp.example.com", "https://mcp.example.com:443/", "https://mcp.example.com/team", "https://mcp.example.com/team/mcp"] {
+            XCTAssertTrue(MCPProtectedResource.covers(good, server: server), good)
+        }
+        for bad in ["https://evil.example.com/team/mcp", "http://mcp.example.com/team/mcp", "https://mcp.example.com/te",
+                    "https://mcp.example.com/team/mcp/other", "https://mcp.example.com:8443"] {
+            XCTAssertFalse(MCPProtectedResource.covers(bad, server: server), bad)
+        }
+    }
+
+    func testASignInServiceHasToBeTheOneNamed() throws {
+        func isAbout(_ issuer: String?, _ asked: String) throws -> Bool {
+            var json: [String: Any] = ["authorization_endpoint": "https://a.example.com/a", "token_endpoint": "https://a.example.com/t"]
+            json["issuer"] = issuer
+            return try XCTUnwrap(MCPOAuthMetadata(json: json)).isAbout(asked)
+        }
+        XCTAssertTrue(try isAbout("https://a.example.com", "https://a.example.com/"))
+        XCTAssertTrue(try isAbout(nil, "https://a.example.com"))
+        XCTAssertFalse(try isAbout("https://b.example.com", "https://a.example.com"))
+        let microsoft = "https://login.microsoftonline.com/{tenantid}/v2.0"
+        XCTAssertTrue(try isAbout(microsoft, "https://login.microsoftonline.com/common/v2.0"))
+        XCTAssertFalse(try isAbout(microsoft, "https://login.microsoftonline.com/a/b/v2.0"))
+        XCTAssertFalse(try isAbout(microsoft, "https://login.microsoftonline.com/v2.0"))
+    }
+
+    func testAnAppsSecretIsSentTheWayTheServiceTakesIt() throws {
+        func metadata(_ methods: [String]) throws -> MCPOAuthMetadata {
+            try XCTUnwrap(MCPOAuthMetadata(json: [
+                "authorization_endpoint": "https://a.example.com/a", "token_endpoint": "https://a.example.com/t",
+                "token_endpoint_auth_methods_supported": methods
+            ]))
+        }
+        var client = MCPOAuthClient(id: "a b", secret: "c:d")
+        XCTAssertTrue(client.usesHeader(with: try metadata(["client_secret_basic", "client_secret_post"])))
+        XCTAssertFalse(client.usesHeader(with: try metadata(["client_secret_post"])))
+        XCTAssertEqual(client.authorizationHeader, "Basic " + Data("a%20b:c%3Ad".utf8).base64EncodedString())
+        client.authMethod = "client_secret_post"
+        XCTAssertFalse(client.usesHeader(with: try metadata([])))
+        XCTAssertFalse(MCPOAuthClient(id: "x").usesHeader(with: try metadata(["client_secret_basic"])))
+    }
+}
+
 // MARK: - Token lifetime
 
 final class MCPOAuthTokenTests: XCTestCase {

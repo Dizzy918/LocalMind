@@ -331,7 +331,7 @@ final class ReadingDesk {
             var reply = ""
             _ = try await aiManager.streamChatWithTools(
                 service: service, messages: [ChatMessage(role: .user, content: prompt)], systemPrompt: instructions,
-                modelOverride: nil, parameters: aiManager.parameters(temperature: 0.3), tools: nil,
+                modelOverride: nil, parameters: aiManager.writingParameters(temperature: 0.3), tools: nil,
                 shouldContinue: { !Task.isCancelled },
                 onDelta: {
                     reply += $0

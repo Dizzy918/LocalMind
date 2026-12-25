@@ -24,6 +24,15 @@ final class ServerLinesTests: XCTestCase {
         return result
     }
 
+    func testTheLastWholeEventsIDAndTheWaitAreKept() {
+        var parser = ServerSentEventParser()
+        for line in ["id: 7", "retry: 1500", "data:", "", "id: 8", "data: cut"] { _ = parser.feed(line) }
+        XCTAssertEqual(parser.lastEventID, "7", "8 never came whole")
+        XCTAssertEqual(parser.retry, 1.5)
+        XCTAssertNil(parser.feed("retry: soon"))
+        XCTAssertEqual(parser.retry, 1.5)
+    }
+
     func testBlankLinesAreKeptAndCarriageReturnsDropped() {
         XCTAssertEqual(lines("a\r\n\r\nb\n\nc"), ["a", "", "b", "", "c"])
         XCTAssertEqual(lines(""), [])

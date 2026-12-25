@@ -75,7 +75,7 @@ final class MindMapMaker {
                     messages: [ChatMessage(role: .user, content: prompt)],
                     systemPrompt: MindMapWriting.instructions,
                     modelOverride: nil,
-                    parameters: aiManager.parameters(temperature: 0.4),
+                    parameters: aiManager.writingParameters(temperature: 0.4),
                     tools: nil,
                     shouldContinue: { !Task.isCancelled },
                     onDelta: {
@@ -87,7 +87,7 @@ final class MindMapMaker {
                 )
                 try Task.checkCancellation()
                 guard profile == UserDefaults.standard.string(forKey: "activeProfileID") else { return }
-                try then(reply)
+                try then(await aiManager.withoutStrayWords(reply, source: prompt))
             } catch {
                 if !Task.isCancelled { failure = error.localizedDescription }
             }

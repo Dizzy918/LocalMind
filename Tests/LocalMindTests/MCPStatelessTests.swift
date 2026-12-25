@@ -162,6 +162,32 @@ final class MCPStatelessConnectionTests: XCTestCase {
         }
     }
 
+    /// Such a server refuses `initialize` with something unhelpful; asked
+    /// that way first, it never said that a sign-in was all it wanted.
+    func testAServerThatWantsASignInSaysSo() async throws {
+        let server = try ScriptedHTTPServer(handler: { _, _, body in
+            guard body.contains("server/discover") || body.contains("server\\/discover") else {
+                return Self.reply(400, #"{"error":{"message":"Missing MCP-Protocol-Version header"}}"#)
+            }
+            return "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Bearer scope=\"notes\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        })
+        try server.start()
+        self.server = server
+        let name = "Locked \(UUID().uuidString)"
+        let client = MCPClient(config: MCPServerConfig(
+            name: name, transport: .http(url: "http://127.0.0.1:\(server.port)/mcp", headers: nil), enabled: true
+        ))
+        do {
+            try await client.connect()
+            XCTFail("connected")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("sign in"), error.localizedDescription)
+        }
+        let challenge = await MCPOAuthService.shared.challenges[name]
+        XCTAssertEqual(challenge?.scopes, ["notes"])
+        await MCPOAuthService.shared.forget(serverName: name)
+    }
+
     /// An older server's own complaint is what's shown, not our second try.
     func testAnOlderServersRefusalIsKept() async throws {
         let server = try ScriptedHTTPServer(handler: { _, _, body in

@@ -79,6 +79,16 @@ private final class ScriptedMCPSessions: @unchecked Sendable {
     }
 }
 
+/// The request a scripted server has yet to answer.
+private final class Waiting: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: Int?
+    var id: Int? {
+        get { lock.lock(); defer { lock.unlock() }; return value }
+        set { lock.lock(); value = newValue; lock.unlock() }
+    }
+}
+
 final class MCPHTTPSessionTests: XCTestCase {
 
     private var server: ScriptedHTTPServer?
@@ -128,6 +138,9 @@ final class MCPHTTPSessionTests: XCTestCase {
                   let id = message["id"] as? Int else {
                 return "HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
             }
+            if message["method"] as? String == "server/discover" {
+                return ScriptedHTTPServer.json("{}", status: 400)
+            }
             if message["method"] as? String == "initialize" {
                 return ScriptedHTTPServer.json(#"{"jsonrpc":"2.0","id":\#(id),"result":{"protocolVersion":"2024-11-05","capabilities":{"tools":{}},"serverInfo":{"name":"s","version":"1"}}}"#)
             }
@@ -176,7 +189,7 @@ final class MCPHTTPSessionTests: XCTestCase {
         await client.disconnect()
 
         let posts = (server?.receivedHeaders ?? []).filter { $0.hasPrefix("POST ") }.map { $0.lowercased() }
-        XCTAssertFalse(posts.first?.contains("mcp-protocol-version") ?? true, "nothing is agreed on yet")
+        XCTAssertFalse(posts.dropFirst().first?.contains("mcp-protocol-version") ?? true, "nothing is agreed on yet")
         XCTAssertTrue(posts.last?.contains("mcp-protocol-version: 2024-11-05") ?? false, "the server's choice")
     }
 
@@ -305,6 +318,66 @@ final class MCPHTTPSessionTests: XCTestCase {
             let json = (try? JSONSerialization.jsonObject(with: Data(body.utf8))) as? [String: Any]
             return json?["method"] as? String
         }
-        XCTAssertEqual(Array(methods.prefix(3)), ["initialize", "notifications/initialized", "tools/call"])
+        XCTAssertEqual(Array(methods.prefix(4)), ["server/discover", "initialize", "notifications/initialized", "tools/call"])
+    }
+
+    /// A server that hangs up while a tool runs and gives the answer when
+    /// asked for the rest. This used to end with "without answering".
+    func testAnAnswerCutShortIsAskedForAgainFromWhereItStopped() async throws {
+        let waiting = Waiting()
+        let server = try ScriptedHTTPServer(handler: { _, headers, body in
+            if headers.hasPrefix("GET ") {
+                guard headers.lowercased().contains("last-event-id: e1"), let id = waiting.id else {
+                    return ScriptedHTTPServer.json("{}", status: 405)
+                }
+                return Self.eventStream("id: e2\ndata: \(Self.result("the rest", id: id))\n\n")
+            }
+            guard let message = (try? JSONSerialization.jsonObject(with: Data(body.utf8))) as? [String: Any],
+                  let id = message["id"] as? Int else {
+                return "HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            }
+            switch message["method"] as? String {
+            case "initialize":
+                return ScriptedHTTPServer.json(#"{"jsonrpc":"2.0","id":\#(id),"result":{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"s","version":"1"}}}"#)
+            case "tools/call":
+                waiting.id = id
+                return Self.eventStream("id: e1\nretry: 50\ndata:\n\n")
+            default:
+                return ScriptedHTTPServer.json("{}", status: 400)
+            }
+        })
+        try server.start()
+        self.server = server
+        let client = MCPClient(config: MCPServerConfig(
+            name: "Scripted HTTP \(UUID().uuidString)",
+            transport: .http(url: "http://127.0.0.1:\(server.port)/mcp", headers: nil), enabled: true
+        ))
+        try await client.connect()
+        let content = try await client.callTool(name: "slow", arguments: [:])
+        XCTAssertEqual(content.compactMap(\.text), ["the rest"])
+        await client.disconnect()
+    }
+
+    func testAServerCanSayItsToolsChangedBetweenRequests() async throws {
+        let server = try ScriptedHTTPServer(handler: { _, headers, body in
+            if headers.hasPrefix("GET ") {
+                return Self.eventStream("data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/tools/list_changed\"}\n\n")
+            }
+            guard body.contains("\"initialize\"") else { return ScriptedHTTPServer.json("{}", status: 400) }
+            let id = ((try? JSONSerialization.jsonObject(with: Data(body.utf8))) as? [String: Any])?["id"] as? Int ?? 0
+            return ScriptedHTTPServer.json(#"{"jsonrpc":"2.0","id":\#(id),"result":{"protocolVersion":"2025-11-25","capabilities":{"tools":{"listChanged":true}},"serverInfo":{"name":"s","version":"1"}}}"#)
+        })
+        try server.start()
+        self.server = server
+        let client = MCPClient(config: MCPServerConfig(
+            name: "Scripted HTTP \(UUID().uuidString)",
+            transport: .http(url: "http://127.0.0.1:\(server.port)/mcp", headers: nil), enabled: true
+        ))
+        let changed = expectation(description: "told")
+        changed.assertForOverFulfill = false
+        await client.setOnToolsChanged { changed.fulfill() }
+        try await client.connect()
+        await fulfillment(of: [changed], timeout: 10)
+        await client.disconnect()
     }
 }

@@ -36,7 +36,7 @@ final class PodcastMaker {
                     ))],
                     systemPrompt: PodcastWriting.instructions,
                     modelOverride: nil,
-                    parameters: aiManager.parameters(temperature: 0.7),
+                    parameters: aiManager.writingParameters(temperature: 0.7),
                     tools: nil,
                     shouldContinue: { !Task.isCancelled },
                     onDelta: {
@@ -46,7 +46,7 @@ final class PodcastMaker {
                 )
                 try Task.checkCancellation()
                 guard profile == UserDefaults.standard.string(forKey: "activeProfileID") else { return }
-                let written = PodcastWriting.read(reply)
+                let written = PodcastWriting.read(await aiManager.withoutStrayWords(reply, source: text ?? title))
                 guard written.count > 1 else {
                     failure = "The model didn't write a conversation. Try again, or choose a larger model."
                     return

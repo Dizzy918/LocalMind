@@ -501,7 +501,7 @@ struct QuickActionPanel: View {
     
     private func processInput() {
         guard aiManager.currentService != nil else {
-            notice = "⚠️ AI backend is not available. Please check settings."
+            notice = "⚠️ " + aiManager.notConnectedMessage
             return
         }
         

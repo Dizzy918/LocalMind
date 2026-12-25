@@ -725,6 +725,25 @@ final class ScheduleServiceLifecycleTests: XCTestCase {
         XCTAssertEqual(copies.count, 1, "the file as it was is kept")
     }
 
+    func testAnEditorLeftOpenDoesNotSwitchAFinishedRunBackOn() throws {
+        let day = monday(hour: 0)
+        service.save(ScheduledRun(name: "Call", prompt: "hi", hour: 9, frequency: .once, onDate: day), now: monday(hour: 8))
+        let opened = try XCTUnwrap(service.runs.first)
+        // It fires while the editor is open, which then saves what it had.
+        var fired = opened
+        fired.enabled = false
+        fired.lastRunDate = monday(hour: 9)
+        service.save(fired, now: monday(hour: 9))
+        service.save(opened, now: monday(hour: 10))
+        XCTAssertEqual(service.runs.first?.enabled, false, "it has no run left to make")
+
+        // Moved to a day ahead, it has.
+        var moved = opened
+        moved.onDate = monday(hour: 0, dayOffset: 3)
+        service.save(moved, now: monday(hour: 10))
+        XCTAssertEqual(service.runs.first?.enabled, true)
+    }
+
     func testARunMovedToLaterTodayFiresAgainToday() throws {
         service.save(ScheduledRun(name: "Morning", prompt: "hi", hour: 9), now: monday(hour: 8))
         var run = try XCTUnwrap(service.runs.first)

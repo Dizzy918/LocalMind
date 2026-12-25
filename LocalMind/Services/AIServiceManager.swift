@@ -50,6 +50,17 @@ final class AIServiceManager {
         availableOpenAIModels.filter { !Self.isEmbeddingModel($0.id, types: openAIModelTypes) }
     }
 
+    /// Whether the connected server says it has nothing that can chat. LM
+    /// Studio started with nothing downloaded read as "Connected", and every
+    /// message then failed.
+    private(set) var serverHasNoChatModel = false
+
+    /// Where the connected server is. One found by looking around isn't at
+    /// the address in Settings.
+    var connectedServerAddress: String? {
+        (currentService as? OpenAICompatibleService)?.baseURL.absoluteString
+    }
+
     /// Each model's type as LM Studio's native listing gives it ("llm",
     /// "vlm", "embeddings"), by id. nil for servers that don't say.
     private(set) var openAIModelTypes: [String: String]?
@@ -162,6 +173,15 @@ final class AIServiceManager {
     func parameters(temperature: Double) -> AIParameters {
         AIParameters(temperature: temperature, topP: nil, maxTokens: nil, contextLength: aiParameters.contextLength,
                      thinksFirst: aiParameters.thinksFirst)
+    }
+
+    /// For what's written from a text at hand: cards, slides, a passage
+    /// explained. A model that thinks first took three times as long over
+    /// them and made them no better, so it does only where that was chosen.
+    func writingParameters(temperature: Double) -> AIParameters {
+        var parameters = parameters(temperature: temperature)
+        parameters.thinksFirst = parameters.thinksFirst ?? false
+        return parameters
     }
 
     /// The active parameters for generation, persisted in `defaults`.
@@ -441,6 +461,14 @@ final class AIServiceManager {
         isCheckingAvailability = false
     }
 
+    /// What to say when something is asked and nothing is connected: what's in
+    /// the way, where that's known.
+    var notConnectedMessage: String {
+        statusMessage.contains(" is running, but ") || statusMessage.contains(" is still loading ")
+            ? statusMessage + (statusMessage.hasSuffix(".") ? "" : ".")
+            : "No AI backend is connected. Start Ollama or another local server, then try again."
+    }
+
     // MARK: - In-flight Tracking
 
     /// Whether any generation is in flight. Exposed for tests and diagnostics.
@@ -587,7 +615,12 @@ final class AIServiceManager {
 
         /// Tools offered this round. Dropped to nil for one closing round once
         /// the cap is reached, so the model has to answer in words.
-        var offeredTools = tools
+        var choice = tools.map {
+            ToolChoice($0, window: Self.windowForTools(on: service.backend, parameters: parameters, serverWindow: serverWindow), first: ToolChoice.used(in: messages))
+        }
+        var offeredTools = choice?.offered
+        /// Those the model asked for, and how often it did.
+        var askedFor: [String] = [], timesAsked = 0
 
         /// The conversation with tool results cut to what the window holds:
         /// Ollama's, or `serverWindow` where another server says.
@@ -649,6 +682,38 @@ final class AIServiceManager {
             }
             if !shouldContinue() { return answer() }
 
+            // It wants tools it only knows the names of. That's between it
+            // and the app: nothing runs, and nothing is shown.
+            if let tools, let current = choice, !current.others.isEmpty,
+               pending.allSatisfy({ $0.name == ToolChoice.askName }), timesAsked < 4 {
+                timesAsked += 1
+                let wanted = pending.flatMap { current.wanted(by: $0.arguments) }
+                askedFor = wanted + askedFor
+                let next = ToolChoice(
+                    tools, window: Self.windowForTools(on: service.backend, parameters: parameters, serverWindow: serverWindow),
+                    first: askedFor + ToolChoice.used(in: messages)
+                )
+                choice = next
+                offeredTools = next.offered
+                var assistantTurn = ChatMessage(role: .assistant, content: turnText)
+                assistantTurn.toolCalls = pending
+                working.append(assistantTurn)
+                let given = wanted.filter { next.others[$0] == nil }
+                for call in pending {
+                    var toolMessage = ChatMessage(role: .tool, content: given.isEmpty
+                        ? "There's no tool by that name. Use one from the list, or answer without."
+                        : ToolChoice.given(tools.filter { given.contains($0.name) }))
+                    toolMessage.toolCallID = call.id
+                    working.append(toolMessage)
+                }
+                continue
+            }
+            pending = pending.filter { $0.name != ToolChoice.askName }
+            guard !pending.isEmpty else {
+                offeredTools = nil
+                continue
+            }
+
             // Safety cap reached with the model still asking for tools.
             // Stopping here used to return whatever text that tool-call turn
             // had, which is usually nothing, so the user got an empty answer.
@@ -707,6 +772,16 @@ final class AIServiceManager {
 
             if !shouldContinue() { return answer() }
             // Loop: stream the model's follow-up turn with the results in context.
+        }
+    }
+
+    /// What there is to fit tools into, where it's known. Apple's model runs
+    /// its tools itself and can't be asked which it wants.
+    static func windowForTools(on backend: AIBackend, parameters: AIParameters, serverWindow: Int?) -> Int? {
+        switch backend {
+        case .ollama: parameters.contextLength.map { min($0, serverWindow ?? $0) } ?? serverWindow
+        case .openAICompatible: serverWindow
+        case .appleFoundationModels, .none: nil
         }
     }
 
@@ -1024,6 +1099,7 @@ final class AIServiceManager {
         }
         serverNeedingToken = nil
         serverStillLoading = nil
+        serverHasNoChatModel = false
         // Made again from the address and token in Settings when next needed.
         // Agents pinned to this server kept using the old ones after a change
         // made while another backend was active.
@@ -1364,6 +1440,11 @@ final class AIServiceManager {
             // Moving back to the preferred backend once it appears is handled
             // above, before the probe.
             consecutiveHealthFailures = 0
+            // Up, but with nothing to answer with: one may have come since.
+            if currentBackend == .openAICompatible ? serverHasNoChatModel
+                : currentBackend == .ollama && chatOllamaModels.isEmpty {
+                await refreshModelList()
+            }
             return
         }
 
@@ -1498,7 +1579,15 @@ final class AIServiceManager {
             // that then labelled answers it didn't write. Skip embedding
             // models when falling back. An auto-detected server was also
             // never told the selection at all, and asked for "default".
-            let offered = chatOpenAIModels.isEmpty ? listed.map(\.id) : chatOpenAIModels.map(\.id)
+            // Where the server gives no types, a name that looks like an
+            // embedding model's is only a guess.
+            let offered = chatOpenAIModels.isEmpty && openAIModelTypes == nil ? listed.map(\.id) : chatOpenAIModels.map(\.id)
+            serverHasNoChatModel = offered.isEmpty
+            if currentBackend == .openAICompatible {
+                statusMessage = offered.isEmpty
+                    ? "\(openAIServerName) is running but has no model that can chat — get or load one there"
+                    : "Connected to \(openAIServerName)"
+            }
             if !offered.isEmpty, !offered.contains(selectedOpenAIModel) {
                 var choice = native.flatMap(OpenAICompatibleService.preferredChatModel(from:))
                 if let picked = choice, !offered.contains(picked) { choice = nil }
@@ -1510,6 +1599,7 @@ final class AIServiceManager {
             availableOpenAIModels = []
             openAIModelTypes = nil
             openAIModelWindows = [:]
+            serverHasNoChatModel = false
         }
     }
 }
