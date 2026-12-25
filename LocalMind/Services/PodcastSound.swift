@@ -126,12 +126,18 @@ nonisolated enum PodcastSound {
 }
 
 /// One line at a time from the Mac's voice, as sound rather than aloud.
-private nonisolated final class LineSpeaker: @unchecked Sendable {
+private nonisolated final class LineSpeaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
     private let synthesizer = AVSpeechSynthesizer()
     private let lock = NSLock()
     private var pieces: [AVAudioPCMBuffer] = []
     private var waiting: CheckedContinuation<[AVAudioPCMBuffer], Error>?
     private var line = 0
+    private var utterance: ObjectIdentifier?
+
+    override init() {
+        super.init()
+        synthesizer.delegate = self
+    }
 
     func speak(_ text: String, voice: AVSpeechSynthesisVoice, pitch: Float) async throws -> [AVAudioPCMBuffer] {
         guard text.contains(where: { $0.isLetter || $0.isNumber }) else { return [] }
@@ -152,6 +158,7 @@ private nonisolated final class LineSpeaker: @unchecked Sendable {
                 let utterance = AVSpeechUtterance(string: text)
                 utterance.voice = voice
                 utterance.pitchMultiplier = pitch
+                self.lock.withLock { self.utterance = ObjectIdentifier(utterance) }
                 self.synthesizer.write(utterance) { [weak self] buffer in
                     self?.take(buffer, of: current)
                 }
@@ -167,6 +174,15 @@ private nonisolated final class LineSpeaker: @unchecked Sendable {
         } else if let copy = Self.copy(of: piece) {
             lock.withLock { if line == number { pieces.append(copy) } }
         }
+    }
+
+    /// macOS 27 sends no empty piece at the end: each line waited out its 30
+    /// seconds, and the podcast was given up as silent.
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        let ended = lock.withLock { self.utterance == ObjectIdentifier(utterance) ? line : nil }
+        guard let ended else { return }
+        // The pieces come on another thread, and the last may be on its way.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { self.finish(ended, with: .success(())) }
     }
 
     private func finish(_ number: Int, with result: Result<Void, Error>) {
