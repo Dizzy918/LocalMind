@@ -65,6 +65,9 @@ struct RemindersApp {
                 guard let calendar = list.flatMap(store.calendar(withIdentifier:)) ?? store.defaultCalendarForNewReminders() else {
                     throw CocoaError(.featureUnsupported, userInfo: [NSLocalizedDescriptionKey: "Reminders has no list to put them in. Make one in the Reminders app first."])
                 }
+                // Without this, what was saved before one that failed was added
+                // too when it was tried again, and stood there twice.
+                defer { store.reset() }
                 for toDo in toDos {
                     let reminder = EKReminder(eventStore: store)
                     reminder.title = toDo.title
@@ -112,6 +115,8 @@ struct ToDosView: View {
 
     @State private var lists: [RemindersApp.List] = []
     @State private var list: String?
+    /// The one chosen last is likely wanted again.
+    @AppStorage("remindersList") private var lastList = ""
     @State private var failure: String?
     @State private var addedCount: Int?
 
@@ -178,7 +183,7 @@ struct ToDosView: View {
             // Asked as the sheet opens, to offer the lists there are.
             do {
                 lists = try await reminders.lists()
-                list = lists.first?.id
+                list = lists.first { $0.id == lastList }?.id ?? lists.first?.id
             } catch {
                 failure = error.localizedDescription
             }
@@ -193,6 +198,7 @@ struct ToDosView: View {
                 if lists.isEmpty { lists = try await reminders.lists() }
                 try reminders.add(wanted, list ?? lists.first?.id)
                 failure = nil
+                if let list { lastList = list }
                 addedCount = wanted.count
             } catch {
                 failure = error.localizedDescription

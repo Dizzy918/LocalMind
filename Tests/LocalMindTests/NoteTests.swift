@@ -8,6 +8,9 @@ final class NoteTests: XCTestCase {
         XCTAssertEqual(note.snippet, "Buy seeds")
         XCTAssertEqual(Note(page: WritingPage(text: "")).title, "New Note")
         XCTAssertEqual(Note(page: WritingPage(text: "One line")).snippet, "")
+        let table = Note(page: WritingPage(text: "| Year | Costs |\n|---|--:|\n| 2020 | 4 |"))
+        XCTAssertEqual(table.title, "Year, Costs")
+        XCTAssertEqual(table.snippet, "2020, 4")
         XCTAssertEqual(Note(page: WritingPage(text: "Figures\n\n| Year | Costs |\n|---|--:|\n| 2020 | 4 |")).snippet, "Year, Costs")
     }
 

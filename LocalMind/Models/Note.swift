@@ -17,11 +17,6 @@ nonisolated struct Note: Codable, Identifiable, Equatable, Sendable {
     /// The start of what's under the title, for the list.
     var snippet: String {
         page.text.split(whereSeparator: \.isNewline).lazy
-            .map { (line: Substring) -> String in
-                // A table's cells, without its bars.
-                let cells = line.split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }
-                return cells.filter { !$0.isEmpty }.joined(separator: ", ")
-            }
             .map { ReplyText.plain(WritingPage.words(of: $0)) }
             .filter { !$0.isEmpty }
             .dropFirst().first.map { String($0.prefix(120)) } ?? ""

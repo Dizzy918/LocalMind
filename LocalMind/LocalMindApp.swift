@@ -971,6 +971,7 @@ struct LocalMindApp: App {
 
         Window("Notes", id: NotesView.windowID) {
             NotesView(dataStore: sharedDataStore, aiManager: sharedAIManager)
+                .modifier(ToDosReceiver())
                 .frame(minWidth: 640, minHeight: 400)
                 .preferredColorScheme(appearance.colorScheme)
                 .tint(AppTheme.Colors.controlTint)

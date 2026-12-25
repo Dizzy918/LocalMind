@@ -231,6 +231,8 @@ private struct NoteEditor: View {
         }
     }
 
+    @Environment(\.showToDos) private var showToDos
+
     private var menu: some View {
         Menu {
             Group {
@@ -248,6 +250,7 @@ private struct NoteEditor: View {
                     FrontWindow.send(.showSlides)
                 }
                 .disabled(page.text.isEmpty || SlideMaker.shared.making != nil)
+                if let showToDos { Button("Add to Reminders…") { showToDos(page.text) } }
             }
             .labelStyle(.titleOnly)
             .disabled(page.text.isEmpty)

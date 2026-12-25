@@ -61,6 +61,8 @@ nonisolated struct WritingPage: Codable, Equatable, Sendable {
     static func words(of line: some StringProtocol) -> String {
         guard line.contains(where: { $0.isLetter || $0.isNumber }) || !line.allSatisfy({ "#*_>-+=~`[]| \t".contains($0) }),
               !line.hasPrefix("```") else { return "" }
+        // A table's cells, without its bars.
+        if let cells = ReplyText.cells(of: String(line)) { return cells.filter { !$0.isEmpty }.joined(separator: ", ") }
         return ReplyText.replacing(opening, in: String(line), with: "")
             .trimmingCharacters(in: CharacterSet(charactersIn: "#*_> \t"))
     }
