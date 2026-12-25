@@ -98,7 +98,7 @@ final class SlideMaker {
                     messages: [ChatMessage(role: .user, content: SlideWriting.prompt(change, slide: slide, in: deck))],
                     systemPrompt: SlideWriting.instructions,
                     modelOverride: nil,
-                    parameters: aiManager.parameters(temperature: 0.5),
+                    parameters: aiManager.writingParameters(temperature: 0.5),
                     tools: nil,
                     shouldContinue: { !Task.isCancelled },
                     onDelta: { _ in }

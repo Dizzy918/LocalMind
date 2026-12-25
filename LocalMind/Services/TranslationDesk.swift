@@ -88,6 +88,10 @@ final class TranslationDesk {
         let start = String(text.prefix(2_000))
         guard start.filter(\.isLetter).count >= 8 || start.unicodeScalars.contains(where: { $0.value > 0x2E80 }) else { return nil }
         let recognizer = NLLanguageRecognizer()
+        // A few words of Bulgarian could as well be Russian or Macedonian.
+        recognizer.languageHints = Dictionary(
+            Locale.preferredLanguages.map { (NLLanguage(Translating.base($0)), 0.5) }, uniquingKeysWith: { first, _ in first }
+        )
         recognizer.processString(start)
         return recognizer.dominantLanguage.flatMap { $0 == .undetermined ? nil : $0.rawValue }
     }
