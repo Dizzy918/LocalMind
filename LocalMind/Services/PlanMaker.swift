@@ -64,7 +64,7 @@ final class PlanMaker {
                 _ = try await aiManager.streamChatWithTools(
                     service: service, messages: [ChatMessage(role: .user, content: prompt)],
                     systemPrompt: ProfileStore.currentBackground() + "\n\n---\n\n" + Plan.instructions,
-                    modelOverride: nil, parameters: aiManager.parameters(temperature: 0.4), tools: nil,
+                    modelOverride: nil, parameters: aiManager.writingParameters(temperature: 0.4), tools: nil,
                     shouldContinue: { !Task.isCancelled },
                     onDelta: {
                         reply += $0

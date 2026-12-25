@@ -29,7 +29,7 @@ final class DayBriefer {
                 _ = try await aiManager.streamChatWithTools(
                     service: service, messages: [ChatMessage(role: .user, content: prompt)],
                     systemPrompt: ProfileStore.currentBackground() + "\n\n---\n\n" + Agenda.instructions,
-                    modelOverride: nil, parameters: aiManager.parameters(temperature: 0.4), tools: nil,
+                    modelOverride: nil, parameters: aiManager.writingParameters(temperature: 0.4), tools: nil,
                     shouldContinue: { !Task.isCancelled },
                     onDelta: {
                         guard !Task.isCancelled else { return }
