@@ -544,7 +544,12 @@ private struct FindPanel: View {
             }
         }
         .background(AppTheme.Colors.sidebarBackground)
-        .onAppear { isTyping = true }
+        .task {
+            // The page has the keyboard still as this appears.
+            isTyping = true
+            try? await Task.sleep(for: .milliseconds(150))
+            isTyping = true
+        }
         .onExitCommand(perform: close)
     }
 

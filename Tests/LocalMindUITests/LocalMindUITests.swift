@@ -858,6 +858,8 @@ final class LocalMindUITests: XCTestCase {
         window.typeKey("f", modifierFlags: .command)
         let find = window.textFields["Find in the book"].firstMatch
         XCTAssertTrue(find.waitForExistence(timeout: 5))
+        // The keyboard is in it without a click.
+        Thread.sleep(forTimeInterval: 1)
         find.typeText("slippers")
         let back = window.buttons["Back to My Page"].firstMatch
         XCTAssertTrue(back.waitForExistence(timeout: 10))
