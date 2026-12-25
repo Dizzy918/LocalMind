@@ -1311,6 +1311,11 @@ final class LocalMindUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         app.typeText("nectar\r")
         XCTAssertTrue(app.sheets.buttons["Didn't Know"].firstMatch.waitForExistence(timeout: 5), "Return should show the answer")
+        app.typeText("2")
+        XCTAssertTrue(app.sheets.textFields.firstMatch.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        app.typeText("honey\r")
+        XCTAssertTrue(app.sheets.buttons["Didn't Know"].firstMatch.waitForExistence(timeout: 5), "the next card should have the keyboard too")
     }
 
     /// A web page added to the documents, and the text that was read in it.

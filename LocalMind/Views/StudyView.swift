@@ -535,7 +535,11 @@ private struct CardsSession: View {
                     .frame(height: 44)
                     // Each card has a box of its own, with the keyboard in it.
                     .id(id)
-                    .task(id: id) { isTyping = true }
+                    .task(id: id) {
+                        // Asked for at once, the second card's box didn't get it.
+                        try? await Task.sleep(for: .milliseconds(150))
+                        isTyping = true
+                    }
                 } else {
                     Button("Show Answer", action: turn)
                         .keyboardShortcut(.space, modifiers: [])
@@ -564,6 +568,7 @@ private struct CardsSession: View {
     }
 
     private func turn() {
+        isTyping = false
         withAnimation(.spring(duration: 0.35)) { isTurned = true }
     }
 
