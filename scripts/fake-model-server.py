@@ -367,6 +367,8 @@ class Handler(BaseHTTPRequestHandler):
         if "This is the app as it is:" in str(last.get("content")):
             changed = TEST_APP.replace("Add one", "Count it") if "setItem" in str(last.get("content")) else "I wasn't given the app."
             reply = "```html\n" + changed + "\n```"
+            if "Don't write the whole file again" in str(last.get("content")):
+                reply = "<<<<<<< SEARCH\n<button class=\"main\" onclick=\"add()\">Add one</button>\n=======\n<button class=\"main\" onclick=\"add()\">Count it</button>\n>>>>>>> REPLACE"
         if last.get("content") == "Say something about counting":
             reply = "Counting is fun."
         if "Make a plan for this goal" in str(last.get("content")):

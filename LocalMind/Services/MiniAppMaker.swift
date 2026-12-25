@@ -35,9 +35,17 @@ final class MiniAppMaker {
     func change(_ app: MiniApp, _ wish: String, dataStore: DataStore, aiManager: AIServiceManager) {
         guard !isBusy else { return }
         changing = app.id
-        write(MiniApp.prompt(changing: app.code, wish: wish), for: app.id, aiManager: aiManager) { code in
-            dataStore.updateMiniApp(app.id) { $0.change(to: code, wish: wish) }
+        let keep = { (code: String) in dataStore.updateMiniApp(app.id) { $0.change(to: code, wish: wish) } }
+        // Short ones are as quick, and surer, written again as a whole.
+        guard app.code.count > 1500 else {
+            return write(MiniApp.prompt(changing: app.code, wish: wish), for: app.id, aiManager: aiManager, then: keep)
         }
+        write(
+            MiniApp.prompt(editing: app.code, wish: wish), for: app.id, aiManager: aiManager,
+            // The lines weren't found: all of it, then.
+            otherwise: MiniApp.prompt(changing: app.code, wish: wish),
+            read: { reply in MiniApp.applying(reply, to: app.code) ?? (try? MiniApp.read(reply)) }, then: keep
+        )
     }
 
     func keep(_ code: String, wish: String, in dataStore: DataStore) {
@@ -47,7 +55,12 @@ final class MiniAppMaker {
         wanted = app.id
     }
 
-    private func write(_ prompt: String, for app: UUID?, aiManager: AIServiceManager, then: @escaping (String) -> Void) {
+    /// `read` gives nil for a reply that's of no use, and `otherwise` is
+    /// asked then.
+    private func write(
+        _ prompt: String, for app: UUID?, aiManager: AIServiceManager, otherwise: String? = nil,
+        read: @escaping (String) -> String? = { _ in nil }, then: @escaping (String) -> Void
+    ) {
         failure = nil
         failedApp = app
         linesWritten = 0
@@ -60,22 +73,28 @@ final class MiniAppMaker {
         let profile = UserDefaults.standard.string(forKey: "activeProfileID")
         task = Task {
             defer { (making, changing) = (nil, nil) }
-            var reply = ""
             do {
-                _ = try await aiManager.streamChatWithTools(
-                    service: service, messages: [ChatMessage(role: .user, content: prompt)],
-                    systemPrompt: MiniApp.instructions,
-                    modelOverride: nil, parameters: aiManager.writingParameters(temperature: 0.3), tools: nil,
-                    shouldContinue: { !Task.isCancelled },
-                    onDelta: {
-                        reply += $0
-                        let lines = $0.count { $0.isNewline }
-                        if lines > 0 { self.linesWritten += lines }
-                    }
-                )
-                try Task.checkCancellation()
-                guard profile == UserDefaults.standard.string(forKey: "activeProfileID") else { return }
-                then(try MiniApp.read(reply))
+                var code: String?
+                for (prompt, isLast) in otherwise.map({ [(prompt, false), ($0, true)] }) ?? [(prompt, true)] {
+                    var reply = ""
+                    linesWritten = 0
+                    _ = try await aiManager.streamChatWithTools(
+                        service: service, messages: [ChatMessage(role: .user, content: prompt)],
+                        systemPrompt: isLast ? MiniApp.instructions : MiniApp.editingInstructions,
+                        modelOverride: nil, parameters: aiManager.writingParameters(temperature: isLast ? 0.3 : 0.1), tools: nil,
+                        shouldContinue: { !Task.isCancelled },
+                        onDelta: {
+                            reply += $0
+                            let lines = $0.count { $0.isNewline }
+                            if lines > 0 { self.linesWritten += lines }
+                        }
+                    )
+                    try Task.checkCancellation()
+                    code = isLast ? try MiniApp.read(reply) : read(reply)
+                    if code != nil { break }
+                }
+                guard profile == UserDefaults.standard.string(forKey: "activeProfileID"), let code else { return }
+                then(code)
             } catch {
                 if !Task.isCancelled { failure = error.localizedDescription }
             }

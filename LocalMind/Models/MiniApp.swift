@@ -60,6 +60,15 @@ nonisolated struct MiniApp: Codable, Identifiable, Equatable, Sendable {
 nonisolated extension MiniApp {
     static let instructions = """
     You make small apps. Each is one HTML file with its style and script inside. Reply with the whole file in one ```html block, from <!DOCTYPE html> to </html>, and nothing else.
+    \(rules)
+    """
+
+    static let editingInstructions = """
+    You change small apps. Each is one HTML file with its style and script inside.
+    \(rules)
+    """
+
+    private static let rules = """
     - It has to work without internet: no libraries, fonts, pictures or data from other addresses. Use emoji, SVG or canvas for pictures.
     - Right after <head>: <title>a name of one to three words</title> and <meta name="emoji" content="one emoji that fits">.
     - Everything on it works. No placeholders, no "coming soon", no buttons without a purpose.
@@ -84,6 +93,28 @@ nonisolated extension MiniApp {
         Change this: \(wish)
 
         Leave everything else as it is, along with the names it keeps things under in localStorage. Reply with the whole file.
+        """
+    }
+
+    /// The same, for only the lines that change: writing all of an app again
+    /// to rename a button took as long as making it.
+    static func prompt(editing code: String, wish: String) -> String {
+        """
+        This is the app as it is:
+
+        ```html
+        \(code)
+        ```
+
+        Change this: \(wish)
+
+        Leave everything else as it is, along with the names it keeps things under in localStorage. Don't write the whole file again. Reply only with the parts that change, each like this, with the old lines copied exactly as they are above, a few lines at most:
+
+        <<<<<<< SEARCH
+        the old lines
+        =======
+        the new lines
+        >>>>>>> REPLACE
         """
     }
 
@@ -141,6 +172,47 @@ nonisolated extension MiniApp {
         let inside = reply[open.upperBound..<close.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
         guard inside.contains("<") else { throw Unreadable.nothing }
         return "<!DOCTYPE html>\n<html>\n<head><meta charset=\"utf-8\"></head>\n<body>\n\(inside)\n</body>\n</html>"
+    }
+
+    /// The app with the parts put in that a model says to change; nil when
+    /// one of them isn't in it, or could be in two places.
+    static func applying(_ reply: String, to code: String) -> String? {
+        var old: [String] = [], new: [String] = [], isOld = false, isNew = false
+        var lines = code.components(separatedBy: "\n"), count = 0
+        for line in reply.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n") {
+            let mark = line.trimmingCharacters(in: .whitespaces)
+            if mark.hasPrefix("<<<<<<<") {
+                (old, new, isOld, isNew) = ([], [], true, false)
+            } else if isOld, mark.hasPrefix("=======") {
+                (isOld, isNew) = (false, true)
+            } else if isNew, mark.hasPrefix(">>>>>>>") {
+                isNew = false
+                guard replace(old, with: new, in: &lines) else { return nil }
+                count += 1
+            } else if isOld {
+                old.append(line)
+            } else if isNew {
+                new.append(line)
+            }
+        }
+        let changed = lines.joined(separator: "\n")
+        return count > 0 && !isOld && !isNew && changed != code ? changed : nil
+    }
+
+    private static func replace(_ old: [String], with new: [String], in lines: inout [String]) -> Bool {
+        let isBlank = { (line: String) in line.allSatisfy(\.isWhitespace) }
+        let old = Array(old.drop(while: isBlank).reversed().drop(while: isBlank).reversed())
+        guard !old.isEmpty, old.count <= lines.count else { return false }
+        func places(_ same: (String, String) -> Bool) -> [Int] {
+            (0...(lines.count - old.count)).filter { start in old.indices.allSatisfy { same(lines[start + $0], old[$0]) } }
+        }
+        let exact = places(==)
+        if exact.count > 1 { return false }
+        // Models are careless about how far lines are set in.
+        let loose = exact.isEmpty ? places { $0.trimmingCharacters(in: .whitespaces) == $1.trimmingCharacters(in: .whitespaces) } : exact
+        guard loose.count == 1, let start = loose.first else { return false }
+        lines.replaceSubrange(start..<(start + old.count), with: new)
+        return true
     }
 
     static func name(in code: String) -> String? {

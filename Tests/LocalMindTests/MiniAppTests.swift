@@ -13,6 +13,16 @@ final class MiniAppTests: XCTestCase {
         XCTAssertThrowsError(try MiniApp.read("I can't do that.")) { XCTAssertEqual($0 as? MiniApp.Unreadable, .nothing) }
     }
 
+    func testOnlyTheLinesThatChange() {
+        let code = "<p>One</p>\n  <p>Two</p>\n<p>Same</p>\n<p>Same</p>"
+        func edit(_ old: String, _ new: String) -> String { "<<<<<<< SEARCH\n\(old)\n=======\n\(new)\n>>>>>>> REPLACE\n" }
+        XCTAssertEqual(MiniApp.applying("Sure:\n" + edit("<p>One</p>", "<p>1</p>") + edit("<p>Two</p>\n<p>Same</p>", "<p>2</p>"), to: code), "<p>1</p>\n<p>2</p>\n<p>Same</p>")
+        XCTAssertNil(MiniApp.applying(edit("<p>Same</p>", ""), to: code))
+        XCTAssertNil(MiniApp.applying(edit("<p>Three</p>", ""), to: code))
+        XCTAssertNil(MiniApp.applying("<<<<<<< SEARCH\n<p>One</p>\n=======\n<p>1", to: code))
+        XCTAssertNil(MiniApp.applying("It can't be done.", to: code))
+    }
+
     func testItsNameAndEmoji() {
         XCTAssertEqual(MiniApp.name(in: page), "Tip & Split")
         XCTAssertEqual(MiniApp.emoji(in: page), "💸")
