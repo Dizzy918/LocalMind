@@ -79,7 +79,7 @@ final class AutoBackup {
         guard let folder, !isWorking else { return }
         isWorking = true
         defer { isWorking = false }
-        let place = URL(fileURLWithPath: folder, isDirectory: true), support = support
+        let place = URL(fileURLWithPath: folder, isDirectory: true), support = self.support
         let file = place.appendingPathComponent(Self.fileName(on: now))
         let settings = Backup.settings(in: defaults, domain: domain)
         let failure = await Task.detached(priority: .utility) { () -> String? in
