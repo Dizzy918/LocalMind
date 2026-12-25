@@ -127,6 +127,11 @@ nonisolated enum SlideWriting {
     /// What can be asked for on one slide.
     enum Change: CaseIterable, Sendable {
         case shorter, fuller, simpler, notes
+        /// For one that's only a title so far, or not even that.
+        case write
+
+        /// What a slide with something on it can have changed.
+        static let ofWritten: [Change] = [.shorter, .fuller, .simpler, .notes]
 
         var name: String {
             switch self {
@@ -134,6 +139,7 @@ nonisolated enum SlideWriting {
             case .fuller: "More Detail"
             case .simpler: "Simpler Words"
             case .notes: "Write the Notes"
+            case .write: "Write This Slide"
             }
         }
 
@@ -143,18 +149,21 @@ nonisolated enum SlideWriting {
             case .fuller: "Add what's missing: four or five points, each under fifteen words, with an example or a number where you're sure of it."
             case .simpler: "Say the same in plain words anyone understands. Keep names and numbers."
             case .notes: "Leave the title and the points as they are, and write new notes: three to five sentences to say aloud, which explain the points and don't repeat them."
+            case .write: "It's new, so write it: two to five points, each under fifteen words, and notes of two or three sentences to say aloud. It follows from the slide before it and says nothing the others say."
             }
         }
     }
 
     static func prompt(_ change: Change, slide: Slide, in deck: Presentation) -> String {
-        """
+        // Two can have the same title, or none.
+        let place = deck.slides.firstIndex { $0.id == slide.id }.map { ", number \($0 + 1)" } ?? ""
+        return """
         A presentation, "\(deck.title)", has these slides:
         \(deck.slides.prefix(40).enumerated().map { "\($0.offset + 1). \($0.element.title)" }.joined(separator: "\n"))
 
-        This is one of them:
+        This is one of them\(place):
 
-        ## \(slide.title)
+        ## \(slide.title.isEmpty ? "(no title yet: give it one)" : slide.title)
         \(slide.points.filter { !$0.isEmpty }.map { "- \($0)" }.joined(separator: "\n"))
         Notes: \(slide.notes)
 
@@ -175,12 +184,21 @@ nonisolated enum SlideWriting {
             new.notes = plain(notes)
         } else {
             guard let first = found.first(where: { !$0.points.isEmpty }) ?? found.first,
-                  !first.points.isEmpty || slide.points.isEmpty else { return nil }
-            if !first.title.isEmpty { new.title = first.title }
+                  !first.points.isEmpty || (slide.points.isEmpty && change != .write) else { return nil }
+            // A title someone gave a new slide is what it's to be about.
+            if !first.title.isEmpty, change != .write || slide.title.isEmpty { new.title = first.title }
             new.points = first.points
-            if !first.notes.isEmpty, !slide.notes.isEmpty { new.notes = first.notes }
+            if !first.notes.isEmpty, change == .write ? slide.notes.isEmpty : !slide.notes.isEmpty { new.notes = first.notes }
         }
         return new
+    }
+
+    /// The slides written whole before a reply broke off: the last one may
+    /// have been halfway.
+    static func whole(in reply: String) -> (title: String?, slides: [Slide]) {
+        var written = read(reply)
+        if !written.slides.isEmpty { written.slides.removeLast() }
+        return written
     }
 
     private static func joined(_ reply: String) -> String {

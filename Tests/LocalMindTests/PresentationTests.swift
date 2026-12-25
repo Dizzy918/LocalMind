@@ -112,4 +112,25 @@ final class PresentationTests: XCTestCase {
         XCTAssertNil(SlideWriting.changed(slide, .fuller, by: "I can't do that."))
         XCTAssertNil(SlideWriting.changed(slide, .notes, by: " "))
     }
+
+    func testANewSlideIsWrittenFromItsTitle() {
+        let new = Slide(title: "Wax", points: [""])
+        let deck = Presentation(title: "Bees", slides: [Slide(title: "Honey", points: ["Sweet"]), new])
+        XCTAssertTrue(SlideWriting.prompt(.write, slide: new, in: deck).contains("one of them, number 2:\n\n## Wax"))
+        let reply = "## All about wax\n- Bees sweat it\n- It builds the comb\nNotes: Pass a candle round."
+        let written = SlideWriting.changed(new, .write, by: reply)
+        XCTAssertEqual(written?.title, "Wax", "the title is what it was to be about")
+        XCTAssertEqual(written?.points, ["Bees sweat it", "It builds the comb"])
+        XCTAssertEqual(written?.notes, "Pass a candle round.")
+        XCTAssertEqual(SlideWriting.changed(Slide(title: "", points: [""]), .write, by: reply)?.title, "All about wax")
+        XCTAssertNil(SlideWriting.changed(Slide(title: "Wax", points: []), .write, by: "## Wax"))
+    }
+
+    func testWhatWasWrittenBeforeItBrokeOffIsKept() {
+        let reply = "# Bees\n\n## One\n- A\n\n## Two\n- B\n\n## Three\n- C and th"
+        XCTAssertEqual(SlideWriting.whole(in: reply).slides.map(\.title).suffix(2), ["One", "Two"])
+        XCTAssertTrue(SlideWriting.whole(in: "I'll").slides.isEmpty)
+        let cards = StudyCards.whole(in: "Q: What do bees make?\nA: Honey\n\nQ: Who leads?\nA: The queen\n\nQ: What is wax for?\nA: Buil")
+        XCTAssertEqual(cards.map(\.back), ["Honey", "The queen"])
+    }
 }

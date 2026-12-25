@@ -1108,6 +1108,13 @@ final class LocalMindUITests: XCTestCase {
         XCTAssertTrue(app.sheets.staticTexts["Question 1 of 3"].waitForExistence(timeout: 5))
         app.sheets.buttons["Honey"].firstMatch.click()
         XCTAssertTrue(app.sheets.buttons["Next"].firstMatch.isEnabled)
+        app.sheets.buttons["Next"].firstMatch.click()
+        app.sheets.buttons["Honey"].firstMatch.click()
+        app.sheets.buttons["Next"].firstMatch.click()
+        app.sheets.buttons["Honey"].firstMatch.click()
+        app.sheets.buttons["See Result"].firstMatch.click()
+        app.sheets.buttons["Try the Missed Ones Again"].firstMatch.click()
+        XCTAssertTrue(app.sheets.staticTexts["Question 1 of 2"].waitForExistence(timeout: 5), "honey is the answer to one of the three")
         app.sheets.buttons["Done"].firstMatch.click()
 
         // Found again by its name.

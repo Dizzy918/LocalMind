@@ -39,6 +39,20 @@ final class SlideMaker {
             defer { making = nil }
             let limit = max(3_000, min(aiManager.contextWindow * 3 / 2, 40_000))
             var reply = ""
+            /// Enough of it to go on from isn't thrown away.
+            func keepWhatsWritten() -> Int {
+                let written = SlideWriting.whole(in: reply)
+                guard written.slides.count > 2, profile == UserDefaults.standard.string(forKey: "activeProfileID") else { return 0 }
+                keep(written)
+                return written.slides.count
+            }
+            func keep(_ written: (title: String?, slides: [Slide])) {
+                var deck = Presentation(title: written.title ?? title, slides: written.slides)
+                // The look last chosen is likely wanted again.
+                deck.look = dataStore.presentationsForActiveProfile.first?.look ?? .paper
+                dataStore.savePresentation(deck)
+                NotificationCenter.default.post(name: .showSlides, object: deck.id)
+            }
             do {
                 _ = try await aiManager.streamChatWithTools(
                     service: service,
@@ -62,13 +76,12 @@ final class SlideMaker {
                     failure = "The model didn't write any slides. Try again, or choose a larger model."
                     return
                 }
-                var deck = Presentation(title: written.title ?? title, slides: written.slides)
-                // The look last chosen is likely wanted again.
-                deck.look = dataStore.presentationsForActiveProfile.first?.look ?? .paper
-                dataStore.savePresentation(deck)
-                NotificationCenter.default.post(name: .showSlides, object: deck.id)
+                keep(written)
             } catch {
-                if !Task.isCancelled { failure = error.localizedDescription }
+                let count = keepWhatsWritten()
+                if !Task.isCancelled {
+                    failure = (count > 0 ? "Only the first \(count) slides were written. " : "") + error.localizedDescription
+                }
             }
         }
     }
@@ -79,6 +92,7 @@ final class SlideMaker {
 
     /// The slide being changed.
     private(set) var changing: UUID?
+    private(set) var change: SlideWriting.Change?
     var changeFailure: String?
     private var changeTask: Task<Void, Never>?
 
@@ -90,6 +104,7 @@ final class SlideMaker {
             return
         }
         changing = slide.id
+        self.change = change
         changeTask = Task {
             defer { changing = nil }
             do {
@@ -386,16 +401,19 @@ private struct SlideEditor: View {
                         }
                     }
                     Spacer()
+                    // The opening one has but a title often enough.
+                    if maker.changing == nil, place > 0 || slide.title.isEmpty, slide.points.allSatisfy({ $0.trimmingCharacters(in: .whitespaces).isEmpty }) {
+                        Button("Write This Slide", systemImage: "wand.and.stars") { have(.write, edited.wrappedValue) }
+                            .help("Have the model write it, from its title and the slides around it. ⌘Z takes it back")
+                    }
                     if maker.changing != nil {
                         ProgressView().controlSize(.small)
-                        Text("Changing the slide…").foregroundStyle(AppTheme.Colors.textSecondary)
+                        Text(maker.change == .write ? "Writing the slide…" : "Changing the slide…").foregroundStyle(AppTheme.Colors.textSecondary)
                         Button("Stop") { maker.stopChange() }
                     } else {
                         Menu {
-                            ForEach(SlideWriting.Change.allCases, id: \.self) { change in
-                                Button(change.name) {
-                                    maker.change(edited.wrappedValue, change, in: deck, aiManager: aiManager) { replace(with: $0, change.name) }
-                                }
+                            ForEach(SlideWriting.Change.ofWritten, id: \.self) { change in
+                                Button(change.name) { have(change, edited.wrappedValue) }
                             }
                         } label: {
                             Label("Change This Slide", systemImage: "wand.and.stars")
@@ -427,6 +445,10 @@ private struct SlideEditor: View {
         var changed = current
         edit(&changed)
         if changed != current { dataStore.savePresentation(changed) }
+    }
+
+    private func have(_ change: SlideWriting.Change, _ slide: Slide) {
+        maker.change(slide, change, in: deck, aiManager: aiManager) { replace(with: $0, change.name) }
     }
 
     /// Puts `new` in place of the slide it was made of, and can take it back.

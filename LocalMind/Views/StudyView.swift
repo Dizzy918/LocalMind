@@ -47,6 +47,21 @@ final class StudyMaker {
             let limit = max(3_000, min(aiManager.contextWindow * 3 / 2, 40_000))
             let source = text.map { StudyCards.sample(of: $0, limit: limit) }
             var reply = ""
+            /// Whether there was anything new in them.
+            func keep(_ cards: [StudyCard]) -> Bool {
+                guard let deck else {
+                    let deck = StudyDeck(title: title, cards: cards, source: source)
+                    dataStore.saveDeck(deck)
+                    NotificationCenter.default.post(name: .showStudy, object: deck.id)
+                    return true
+                }
+                // As it is by now: cards may have been answered meanwhile.
+                guard var now = dataStore.studyDecks.first(where: { $0.id == deck.id }) else { return true }
+                let new = now.new(cards)
+                now.cards += new
+                if !new.isEmpty { dataStore.saveDeck(now) }
+                return !new.isEmpty
+            }
             do {
                 _ = try await aiManager.streamChatWithTools(
                     service: service,
@@ -71,23 +86,14 @@ final class StudyMaker {
                     failure = "The model didn't make any cards. Try again, or choose a larger model."
                     return
                 }
-                if let deck {
-                    // As it is by now: cards may have been answered meanwhile.
-                    guard var now = dataStore.studyDecks.first(where: { $0.id == deck.id }) else { return }
-                    let new = now.new(cards)
-                    guard !new.isEmpty else {
-                        failure = "The model only made cards that are here already. Try again, or add your own."
-                        return
-                    }
-                    now.cards += new
-                    dataStore.saveDeck(now)
-                } else {
-                    let deck = StudyDeck(title: title, cards: cards, source: source)
-                    dataStore.saveDeck(deck)
-                    NotificationCenter.default.post(name: .showStudy, object: deck.id)
-                }
+                if !keep(cards) { failure = "The model only made cards that are here already. Try again, or add your own." }
             } catch {
-                if !Task.isCancelled { failure = error.localizedDescription }
+                // Enough of them to study aren't thrown away.
+                let whole = StudyCards.whole(in: reply)
+                let isKept = whole.count > 2 && profile == UserDefaults.standard.string(forKey: "activeProfileID") && keep(whole)
+                if !Task.isCancelled {
+                    failure = (isKept ? "Only \(whole.count) cards were made. " : "") + error.localizedDescription
+                }
             }
         }
     }
@@ -570,6 +576,7 @@ private struct QuizSession: View {
     @State private var place = 0
     @State private var chosen: String?
     @State private var right = 0
+    @State private var missed: [StudyCard] = []
 
     var body: some View {
         if questions.indices.contains(place) {
@@ -615,14 +622,54 @@ private struct QuizSession: View {
                 if questions.isEmpty { finish() }
             }
         } else {
-            ContentUnavailableView {
-                Label("\(right) of \(questions.count) right", systemImage: right == questions.count ? "star.fill" : "checkmark.circle")
-            } description: {
-                Text(right == questions.count ? "You know all of it." : "The ones you missed are due again when you study the cards.")
-            } actions: {
-                Button("Back to the Deck", action: finish).keyboardShortcut(.defaultAction)
+            VStack(spacing: 0) {
+                result
+                if !missed.isEmpty { answers }
             }
         }
+    }
+
+    private var result: some View {
+        ContentUnavailableView {
+            Label("\(right) of \(questions.count) right", systemImage: right == questions.count ? "star.fill" : "checkmark.circle")
+        } description: {
+            Text(right == questions.count ? "You know all of it." : "The ones you missed are due again when you study the cards.")
+        } actions: {
+            if !missed.isEmpty { Button("Try the Missed Ones Again", action: again) }
+            Button("Back to the Deck", action: finish).keyboardShortcut(.defaultAction)
+        }
+    }
+
+    /// What was missed, to read over.
+    private var answers: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: AppTheme.Spacing.md) {
+                ForEach(missed) { card in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(card.front).foregroundStyle(AppTheme.Colors.textSecondary)
+                        Text(card.back).fontWeight(.medium).foregroundStyle(AppTheme.Colors.textPrimary)
+                    }
+                    .font(AppTheme.Typography.callout)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .padding(AppTheme.Spacing.lg)
+        }
+        .frame(maxHeight: 200)
+        .background(AppTheme.Colors.backgroundSecondary.opacity(0.5))
+    }
+
+    /// Asks the missed ones once more, among the other answers of the deck.
+    private func again() {
+        var generator = SystemRandomNumberGenerator()
+        let ids = Set(missed.map(\.id))
+        questions = QuizQuestion.quiz(of: deck.cards.filter { !$0.isBlank }, only: ids, using: &generator)
+        missed = []
+        right = 0
+        place = 0
+        chosen = nil
+        if questions.isEmpty { finish() }
     }
 
     private func choice(_ choice: String, number: Int, in question: QuizQuestion) -> some View {
@@ -631,7 +678,7 @@ private struct QuizSession: View {
         return Button {
             guard chosen == nil else { return }
             chosen = choice
-            if isRight { right += 1 } else { missed(question.card) }
+            if isRight { right += 1 } else { miss(question.card) }
         } label: {
             HStack(spacing: AppTheme.Spacing.md) {
                 Text("\(number)").foregroundStyle(AppTheme.Colors.textTertiary).monospacedDigit()
@@ -659,7 +706,8 @@ private struct QuizSession: View {
 
     /// Asked again soon. One answered right was picked from four, which isn't
     /// knowing it by heart, so it keeps its place.
-    private func missed(_ card: StudyCard) {
+    private func miss(_ card: StudyCard) {
+        missed.append(card)
         guard var changed = dataStore.studyDecks.first(where: { $0.id == deck.id }),
               let index = changed.cards.firstIndex(where: { $0.id == card.id }) else { return }
         changed.cards[index].answer(.again)

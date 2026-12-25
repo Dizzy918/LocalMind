@@ -99,12 +99,13 @@ nonisolated struct QuizQuestion: Equatable, Sendable {
     /// Every card once, in a new order, each with up to three other cards'
     /// answers beside its own. Answers of about its length first: the one
     /// long answer among short ones gave itself away.
-    static func quiz(of cards: [StudyCard], using generator: inout some RandomNumberGenerator) -> [QuizQuestion] {
+    /// With `only`, those cards alone are asked for.
+    static func quiz(of cards: [StudyCard], only: Set<UUID>? = nil, using generator: inout some RandomNumberGenerator) -> [QuizQuestion] {
         func key(_ text: String) -> String { text.lowercased().filter { $0.isLetter || $0.isNumber || $0.isSymbol } }
         // "The queen" and "The queen." were two answers, one of them wrong.
         let answers = Dictionary(cards.map { (key($0.back), $0.back) }, uniquingKeysWith: { first, _ in first })
         guard answers.count >= 2 else { return [] }
-        return cards.shuffled(using: &generator).map { card in
+        return cards.filter { only?.contains($0.id) ?? true }.shuffled(using: &generator).map { card in
             let others = answers.filter { $0.key != key(card.back) }.values.sorted {
                 (abs($0.count - card.back.count), $0) < (abs($1.count - card.back.count), $1)
             }
@@ -117,6 +118,10 @@ nonisolated struct QuizQuestion: Equatable, Sendable {
 /// Has a model make cards from a text or about a topic, and reads its reply.
 nonisolated enum StudyCards {
     static let instructions = "You make flashcards for studying. Reply with the cards alone, in the format asked for, and nothing else."
+
+    /// The cards written whole before a reply broke off: the last one may
+    /// have been halfway.
+    static func whole(in reply: String) -> [StudyCard] { Array(read(reply).dropLast()) }
 
     /// `known` are the questions there are already.
     static func prompt(topic: String, text: String?, count: Int, known: [String] = []) -> String {
