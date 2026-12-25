@@ -31,11 +31,11 @@ nonisolated enum TableQuestions {
     static func results(for question: String, after earlier: [String] = [], in texts: [String], today: Date = Date()) -> [String] {
         guard question.count <= 1_000 else { return [] }
         let asked = asked(question, after: earlier.suffix(4), today: today)
-        guard asked.terms.contains(where: { !$0.isEmpty }) || !asked.periods.isEmpty else { return [] }
+        guard asked.terms.contains(where: { !$0.isEmpty }) || !asked.time.isEmpty else { return [] }
         var found: [String] = []
         for text in texts where hasTables(text) {
             for table in tables(in: text) {
-                found += results(for: asked, in: table)
+                found += results(for: asked, in: table, today: today)
                 if found.count >= 6 { return Array(found.prefix(6)) }
             }
         }
@@ -46,7 +46,7 @@ nonisolated enum TableQuestions {
         /// The words that may name rows, and after them those of the
         /// questions it follows, for when its own name none.
         var terms: [[Term]]
-        var periods: [AskedPeriod]
+        var time: AskedTime
         /// The columns it may name.
         var words: Set<String>
         var isForMost: Bool
@@ -58,16 +58,16 @@ nonisolated enum TableQuestions {
     /// ask for are about what the question before them was.
     private static func asked(_ question: String, after earlier: ArraySlice<String>, today: Date) -> Asked {
         var asked = Asked(
-            terms: [terms(of: question)], periods: AskedPeriod.periods(in: question, today: today), words: Set(words(of: question)),
+            terms: [terms(of: question)], time: AskedTime(in: question, today: today), words: Set(words(of: question)),
             isForMost: question.range(of: mostWords, options: [.regularExpression, .caseInsensitive]) != nil
         )
         guard let previous = earlier.last, previous.count <= 1_000, !asksForFigures(question),
               question.split(whereSeparator: \.isWhitespace).count <= 7 else { return asked }
         let before = self.asked(previous, after: earlier.dropLast(), today: today)
         guard asksForFigures(previous) || before.terms.count > 1 else { return asked }
-        if asked.periods.isEmpty {
+        if asked.time.isEmpty, !asked.time.isUnclear {
             // "And at Billa?" names rows of its own, "Thanks!" doesn't.
-            asked.periods = before.periods
+            asked.time = before.time
             asked.hasToNameRows = true
         }
         asked.terms += before.terms
@@ -166,7 +166,7 @@ nonisolated enum TableQuestions {
         return tables
     }
 
-    private static func results(for asked: Asked, in table: Table) -> [String] {
+    private static func results(for asked: Asked, in table: Table, today: Date) -> [String] {
         var header = table.header
         var rows = table.rows
         // A title above the columns' names was taken for them.
@@ -221,15 +221,16 @@ nonisolated enum TableQuestions {
         groups = groups.filter { $0.rows.count < rows.count }
         guard !asked.hasToNameRows || !groups.isEmpty else { return [] }
 
-        let days = asked.periods.isEmpty ? nil : columns.lazy.compactMap { ColumnFigures.days(in: $0) }.first
+        let days = asked.time.isEmpty ? nil : columns.lazy.compactMap { ColumnFigures.days(in: $0) }.first
         var inPeriods: [(name: String, rows: Set<Int>)] = []
         if let days {
-            for period in asked.periods {
+            for period in asked.time.periods(for: days, today: today) {
                 inPeriods.append((period.name, Set(rows.indices.filter { period.contains(days[$0]) })))
             }
         }
 
-        let periods = asked.periods
+        // Not to be taken for the month's, or for last summer's.
+        let always = asked.time.isEmpty && !asked.time.isUnclear ? "" : " at any time"
         let directions = ColumnFigures.directions(in: columns)
         func said(_ place: Set<Int>, _ what: String) -> String? {
             let figures = numbers.keys.sorted().compactMap { column -> String? in
@@ -274,12 +275,10 @@ nonisolated enum TableQuestions {
         }
         if groups.count > 1 {
             let all = groups.dropFirst().reduce(groups[0].rows) { $0.intersection($1.rows) }
-            if !all.isEmpty, let line = said(all, "mention\(all.count == 1 ? "s" : "") " + groups.map { "“\($0.words.joined(separator: " "))”" }.joined(separator: " and ") + (periods.isEmpty ? "" : " at any time")) {
+            if !all.isEmpty, let line = said(all, "mention\(all.count == 1 ? "s" : "") " + groups.map { "“\($0.words.joined(separator: " "))”" }.joined(separator: " and ") + always) {
                 lines.append(line)
             }
         }
-        // Not to be taken for the month's.
-        let always = periods.isEmpty ? "" : " at any time"
         for group in groups {
             if let line = said(group.rows, "mention\(group.rows.count == 1 ? "s" : "") “\(group.words.joined(separator: " "))”\(always)") { lines.append(line) }
         }

@@ -85,6 +85,59 @@ final class TableQuestionsTests: XCTestCase {
         XCTAssertEqual(AskedPeriod.periods(in: "Wie viel habe ich hier ausgegeben?", today: today), [])
     }
 
+    /// Two years with a March each, and days asked about by their date.
+    private let years = SpreadsheetText.delimited("""
+    Date,Shop,Amount
+    2025-03-11,Lidl,100
+    2025-12-20,Billa,70
+    2026-01-05,Lidl,11
+    2026-02-03,Lidl,20.50
+    2026-03-05,Cinema City,12
+    2026-03-09,Lidl,15.25
+    2026-04-02,Whole Foods,9
+    2026-05-02,Lidl,7
+    2026-12-19,Lidl,5
+    """, named: "years", fileExtension: "csv") ?? ""
+
+    /// "Since March" and "from January to April" got March's total, or
+    /// January's and April's; "on 5 March" got the whole month's.
+    func testDaysAndStretchesOfTime() {
+        let today = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 24, hour: 12)) ?? Date()
+        func first(_ question: String) -> String { TableQuestions.results(for: question, in: [years], today: today).first ?? "" }
+        for (question, expected) in [
+            ("How much did I spend on 5 March?", "In years, 1 row on 2026-03-05: Amount total 12"),
+            ("How much did I spend on March 5, 2026?", "In years, 1 row on 2026-03-05: Amount total 12"),
+            ("How much did I spend on 2026-03-05?", "In years, 1 row on 2026-03-05: Amount total 12"),
+            ("Wie viel habe ich am 05.03.2026 ausgegeben?", "In years, 1 row on 2026-03-05: Amount total 12"),
+            ("How much did I spend from January to March 2026?", "In years, 4 rows from January 2026 to March 2026: Amount total 58.75, average 14.69"),
+            ("Колко похарчих от януари до март 2026?", "In years, 4 rows from January 2026 to March 2026: Amount total 58.75, average 14.69"),
+            ("How much did I spend from 5 to 9 March?", "In years, 2 rows from 2026-03-05 to 2026-03-09: Amount total 27.25, average 13.63"),
+            ("How much did I spend since March?", "In years, 5 rows from March 2026 on: Amount total 48.25, average 9.65"),
+            ("Combien ai-je dépensé depuis mars ?", "In years, 5 rows from March 2026 on: Amount total 48.25, average 9.65"),
+            ("How much did I spend before March 2026?", "In years, 4 rows before March 2026: Amount total 201.5, average 50.38"),
+            ("How much did I spend in March last year?", "In years, 1 row in March 2025: Amount total 100"),
+            ("How much did I spend in March?", "In years, 2 rows in March 2026: Amount total 27.25, average 13.63"),
+            ("how much did i spend in may?", "In years, 1 row in May: Amount total 7"),
+            ("How much did I spend in Jan 2026?", "In years, 1 row in January 2026: Amount total 11"),
+            ("How much did I spend last weekend?", "In years, 1 row on 2026-12-19 and 2026-12-20 (last weekend): Amount total 5"),
+            ("How much did I spend in the first quarter?", "In years, 4 rows in Q1 2026: Amount total 58.75, average 14.69"),
+        ] {
+            XCTAssertEqual(first(question), expected, question)
+        }
+        // A part of a month that isn't clear, and a day that may be either.
+        XCTAssertEqual(first("How much did I spend at the end of March?"), "")
+        XCTAssertEqual(first("How much did I spend on 3/5/2026?"), "")
+        // The figure of all the rows says that it's not the summer's.
+        XCTAssertEqual(first("How much did I spend at Lidl in summer?"),
+                       "In years, 6 rows mention “Lidl” at any time: Amount total 158.75, average 26.46")
+    }
+
+    func testWordsThatAreNotATime() {
+        for question in ["What may I spend?", "How much did Jan pay?", "How much is over 2000 euros?", "How much did I pay Mark?"] {
+            XCTAssertTrue(AskedTime(in: question).isEmpty, question)
+        }
+    }
+
     func testTheBiggestOfThem() {
         let march = "In bank, 4 rows in March: Amount total 97.25, average 24.31, highest 60 (2026-03-20, Shell, Car), lowest 10 (2026-03-01, Lidl, Food)"
         for question in ["What was my biggest expense in March?", "Коя е най-голямата ми покупка през март?", "Was war meine größte Ausgabe im März?", "Quelle a été ma plus grosse dépense en mars ?"] {

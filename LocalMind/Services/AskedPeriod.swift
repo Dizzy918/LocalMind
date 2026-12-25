@@ -120,6 +120,15 @@ nonisolated struct AskedPeriod: Equatable {
         return words.compactMap { asYear($0) }.map { year($0) }
     }
 
+    /// The year of "last year" or "this year" at the start or the end of a few
+    /// folded words, for "March last year".
+    static func yearSaid(in text: String, this year: Int) -> Int? {
+        for (kind, phrases) in spoken where kind == .lastYear || kind == .thisYear {
+            if phrases.contains(where: { text.contains(" \($0) ") }) { return kind == .lastYear ? year - 1 : year }
+        }
+        return nil
+    }
+
     private static func asYear(_ word: Substring) -> Int? {
         word.count == 4 && (word.hasPrefix("19") || word.hasPrefix("20")) ? Int(word) : nil
     }
@@ -140,7 +149,10 @@ nonisolated struct AskedPeriod: Equatable {
         var found: [AskedPeriod] = []
         for (index, name) in monthNames.enumerated() {
             // "may" is mostly a verb.
-            let pattern = name == "May" ? #"\b(?:in|during|for|of|and) May\b(?: (\d{4}))?"# : "(?i)\\b\(name)\\b(?: (\\d{4}))?"
+            // "in Jan", but not Jan herself.
+            let short = name.prefix(3) + (name == "September" ? "t?" : "")
+            let pattern = name == "May" ? #"\b(?:(?i:(?:in|during|since) may)|(?:for|of|and) May)\b(?: (\d{4}))?"#
+                : "(?i)\\b(?:\(name)|(?<=\\b(?:in|during|since) )\(short))\\b\\.?(?: (\\d{4}))?"
             guard let regex = try? NSRegularExpression(pattern: pattern) else { continue }
             for match in regex.matches(in: question, range: NSRange(question.startIndex..., in: question)) {
                 let month = month(index + 1, of: Range(match.range(at: 1), in: question).map { String(question[$0]) } ?? "")
@@ -174,7 +186,7 @@ nonisolated struct AskedPeriod: Equatable {
         (.thisMonth, list("this month|този месец|тоя месец|diesen monat|diesem monat|ce mois|ce mois ci|este mes|questo mese|deze maand|tym miesiącu|этом месяце|этот месяц|цього місяця|luna aceasta|bu ay|den här månaden|denne måned|tento měsíc|tomto měsíci|ovaj mesec|ovaj mjesec|ovog mjeseca")),
         (.lastWeek, list("last week|previous week|миналата седмица|предишната седмица|letzte woche|letzter woche|vergangene woche|semaine dernière|semana pasada|settimana scorsa|semana passada|vorige week|afgelopen week|zeszłym tygodniu|ubiegłym tygodniu|прошлой неделе|прошлую неделю|минулого тижня|săptămâna trecută|geçen hafta|förra veckan|sidste uge|forrige uke|minulý týden|prošle nedelje|prošli tjedan")),
         (.thisWeek, list("this week|тази седмица|diese woche|dieser woche|cette semaine|esta semana|questa settimana|deze week|tym tygodniu|этой неделе|эту неделю|цього тижня|săptămâna aceasta|bu hafta|den här veckan|denne uge|denne uken|tento týden|ove nedelje|ovaj tjedan")),
-        (.lastYear, list("last year|previous year|миналата година|предишната година|letztes jahr|letzten jahr|vergangenes jahr|année dernière|an dernier|año pasado|anno scorso|ano passado|vorig jaar|afgelopen jaar|zeszłym roku|ubiegłym roku|прошлом году|прошлый год|минулого року|anul trecut|geçen yıl|förra året|sidste år|i fjor|loni|prošle godine")),
+        (.lastYear, list("last year|previous year|миналата година|предишната година|letztes jahr|letzten jahr|letzten jahres|vergangenes jahr|vergangenen jahres|année dernière|an dernier|año pasado|anno scorso|ano passado|vorig jaar|afgelopen jaar|zeszłym roku|ubiegłym roku|прошлом году|прошлый год|прошлого года|минулого року|anul trecut|geçen yıl|förra året|sidste år|i fjor|loni|prošle godine")),
         (.thisYear, list("this year|тази година|dieses jahr|diesem jahr|cette année|este año|quest anno|este ano|dit jaar|tym roku|этом году|этот год|цього року|anul acesta|bu yıl|i år|letos|ove godine")),
         (.yesterday, list("yesterday|вчера|gestern|ayer|ieri|ontem|gisteren|wczoraj|вчора|igår|i går|včera|juče|jučer")),
         (.today, list("today|днес|heute|aujourd hui|hoy|oggi|hoje|vandaag|dzisiaj|dziś|сегодня|сьогодні|astăzi|azi|bugün|idag|i dag|dnes|danas")),

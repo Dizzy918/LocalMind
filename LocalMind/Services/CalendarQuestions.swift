@@ -458,6 +458,6 @@ nonisolated struct Day: Hashable, Comparable {
     static func + (day: Day, count: Int) -> Day { Day(number: day.number + count) }
     static func - (day: Day, count: Int) -> Day { Day(number: day.number - count) }
 
-    private static let weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+    static let weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
     static let months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 }
