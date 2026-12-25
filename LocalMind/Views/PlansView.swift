@@ -134,8 +134,8 @@ private struct NewPlanForm: View {
                     .foregroundStyle(AppTheme.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            box(TextField("Goal", text: $goal, prompt: Text("For example: move to a new flat, run 10 km, finish my thesis"), axis: .vertical).lineLimit(1...3).focused($isGoalFocused).onSubmit(start))
-            box(TextField("What else to know", text: $about, prompt: Text("What else to know: what’s done already, how much time you have, what worries you"), axis: .vertical).lineLimit(2...6))
+            box(TextField("Goal", text: $goal, prompt: Text("For example: move to a new flat, run 10 km, finish my thesis"), axis: .vertical).lineLimit(1...3).focused($isGoalFocused).onSubmit(start).accessibilityLabel("Goal"))
+            box(TextField("What else to know", text: $about, prompt: Text("What else to know: what’s done already, how much time you have, what worries you"), axis: .vertical).lineLimit(2...6).accessibilityLabel("What else to know"))
             HStack(spacing: AppTheme.Spacing.md) {
                 Toggle("It has to be done by", isOn: $hasDay).toggleStyle(.checkbox)
                 DatePicker("The day it has to be done by", selection: $by, in: Date()..., displayedComponents: .date)
@@ -302,6 +302,7 @@ private struct PlanPage: View {
                 Image(systemName: "plus").foregroundStyle(AppTheme.Colors.textTertiary)
                 TextField("Add a step", text: $newStep, prompt: Text("Add a step"))
                     .textFieldStyle(.plain)
+                    .accessibilityLabel("Add a step")
                     .onSubmit(add)
             }
             .padding(.horizontal, AppTheme.Spacing.lg)
