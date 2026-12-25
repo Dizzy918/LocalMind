@@ -112,6 +112,18 @@ final class WishTests: XCTestCase {
         XCTAssertEqual(wish(when: "Friday 2026-12-25 21:00").frequency, .once)
     }
 
+    func testOneForNewFiles() {
+        let any = wish(when: "file in Downloads")
+        XCTAssertTrue(any.isForFiles)
+        XCTAssertEqual(any.folder, "Downloads")
+        XCTAssertEqual(any.fileNames, "")
+        let some = wish(when: "File in My Bills named .pdf")
+        XCTAssertEqual(some.folder, "My Bills")
+        XCTAssertEqual(some.fileNames, ".pdf")
+        XCTAssertNil(some.frequency)
+        XCTAssertFalse(wish(when: "daily 08:00").isForFiles)
+    }
+
     func testWhatIsNotSaidStaysOpen() {
         XCTAssertNil(wish(when: "none").frequency)
         XCTAssertNil(wish(when: "none").hour)

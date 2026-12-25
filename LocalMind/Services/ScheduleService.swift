@@ -8,7 +8,8 @@
 import Foundation
 import os
 
-/// A prompt that runs on a schedule — "every morning, summarize X". Results
+/// A prompt that runs on a schedule — "every morning, summarize X" — or for
+/// every file that comes into a folder. Results
 /// arrive as normal conversations with the sidebar's unread dot.
 nonisolated struct ScheduledRun: Identifiable, Codable, Sendable, Hashable {
     enum Frequency: String, Codable, CaseIterable, Sendable {
@@ -72,6 +73,13 @@ nonisolated struct ScheduledRun: Identifiable, Codable, Sendable, Hashable {
     /// Whether the web pages its prompt names are read each time. nil for
     /// runs made before that, whose model saw only the addresses.
     var readsPages: Bool?
+    /// The folder whose new files start it, each with an answer of its own;
+    /// nil for one that goes by the clock, whose times are the ones above.
+    var folder: String?
+    /// Words one of which a file's name has to have, separated by commas.
+    var fileNames: String?
+    /// The files it was run for that are still in the folder.
+    var filesTaken: [String]?
 
     init(
         id: UUID = UUID(),
@@ -148,7 +156,13 @@ nonisolated struct ScheduledRun: Identifiable, Codable, Sendable, Hashable {
         ]
         // As a new one made by hand is.
         for index in starters.indices { starters[index].archivesRead = true }
-        return starters
+        var invoices = ScheduledRun(
+            name: "Invoices in Downloads",
+            prompt: "This file just arrived. If it\u{2019}s an invoice or a bill, give me who it\u{2019}s from, the total with its currency, and the day it\u{2019}s due, one per line. If it isn\u{2019}t, say what it is in one sentence."
+        )
+        invoices.folder = FolderArrivals.folder(called: "Downloads")?.path ?? ""
+        invoices.fileNames = "invoice, bill, .pdf"
+        return starters + [invoices]
     }()
 
     /// The pages it reads when it runs.
@@ -161,11 +175,13 @@ nonisolated struct ScheduledRun: Identifiable, Codable, Sendable, Hashable {
 
     /// Whether `other` fires at different times than this run.
     func hasDifferentSchedule(from other: ScheduledRun) -> Bool {
-        hour != other.hour || minute != other.minute
+        folder != other.folder || hour != other.hour || minute != other.minute
             || frequency != other.frequency || weeklyDays != other.weeklyDays
             || monthlyDay != other.monthlyDay
             || (frequency == .once && onDate != other.onDate)
     }
+
+    var folderURL: URL? { folder.map { URL(fileURLWithPath: $0, isDirectory: true) } }
 
     /// When a `.once` run fires; nil for the others.
     func onlySlot(calendar: Calendar) -> Date? {
@@ -176,7 +192,7 @@ nonisolated struct ScheduledRun: Identifiable, Codable, Sendable, Hashable {
     /// Whether it has fired and never will again, so there's nothing to
     /// switch on.
     var isOver: Bool {
-        guard frequency == .once, !enabled else { return false }
+        guard folder == nil, frequency == .once, !enabled else { return false }
         return onlySlot(calendar: .current).map { $0 <= Date() } ?? true
     }
 
@@ -234,6 +250,10 @@ final class ScheduleService {
     private var timer: Timer?
     /// The runs whose pages are being read, before their chat is made.
     private var readingPages: Set<UUID> = []
+    /// The runs whose folder is being looked in.
+    private var looking: Set<UUID> = []
+    /// Why nothing comes of a run's folder, for its row in Settings.
+    private(set) var folderProblems: [UUID: String] = [:]
     /// Reads one page; tests have their own.
     var readPage: @MainActor (URL) async throws -> ComposerAttachment = ScheduleService.pageOnline
     private let ticksEnabled: Bool
@@ -293,6 +313,8 @@ final class ScheduleService {
                 run.enabled = false
             }
             run.lastChatID = stored.lastChatID
+            run.filesTaken = stored.filesTaken
+            if run.folder != stored.folder || run.fileNames != stored.fileNames { folderProblems[run.id] = nil }
             runs[index] = run
         } else {
             if run.enabled, run.armedAt == nil { run.armedAt = now }
@@ -332,7 +354,7 @@ final class ScheduleService {
     /// review was skipped altogether. Yesterday's daily run isn't made up
     /// for, as the next is hours away.
     nonisolated private static func owedSlot(_ run: ScheduledRun, now: Date, calendar: Calendar) -> Date? {
-        guard run.enabled else { return nil }
+        guard run.enabled, run.folder == nil else { return nil }
         func owed(on day: Date) -> Date? {
             guard let slot = calendar.date(bySettingHour: run.hour, minute: run.minute, second: 0, of: day),
                   slot <= now else { return nil }
@@ -383,7 +405,7 @@ final class ScheduleService {
     /// passed without running is still owed and comes back as is.
     /// nil when the run is switched off.
     nonisolated static func nextRun(_ run: ScheduledRun, after now: Date, calendar: Calendar) -> Date? {
-        guard run.enabled else { return nil }
+        guard run.enabled, run.folder == nil else { return nil }
         if let owed = owedSlot(run, now: now, calendar: calendar) { return owed }
         // Which may be further off than the others are looked for.
         if run.frequency == .once { return run.onlySlot(calendar: calendar).flatMap { $0 > now ? $0 : nil } }
@@ -437,6 +459,50 @@ final class ScheduleService {
         for run in runs where run.belongs(to: profile) && Self.isDue(run, now: now, calendar: calendar) {
             fire(run, at: now)
         }
+        for run in runs where run.enabled && run.folder != nil && run.belongs(to: profile) {
+            Task { await lookInFolder(of: run, at: now) }
+        }
+    }
+
+    /// Runs it for the next file in its folder. One at a time, the next once
+    /// the last has its answer: twenty invoices dropped in together would
+    /// all be asked about at once.
+    func lookInFolder(of run: ScheduledRun, at now: Date = Date()) async {
+        guard let folder = run.folderURL, !isAnswering(run), looking.insert(run.id).inserted else { return }
+        defer { looking.remove(run.id) }
+        let start = run.armedAt ?? now, taken = Set(run.filesTaken ?? []), names = run.fileNames
+        let found = await Task.detached(priority: .utility) {
+            FolderArrivals.since(start, in: folder, taken: taken, named: names)
+        }.value
+        guard let found else { return folderProblems[run.id] = Self.noFolder }
+        folderProblems[run.id] = nil
+        guard let file = found.files.first, await FolderArrivals.isWhole(file) else { return }
+        // Changed, switched off or deleted meanwhile.
+        guard let index = runs.firstIndex(where: { $0.id == run.id }), runs[index].enabled,
+              runs[index].folder == run.folder, runs[index].belongs(to: activeProfileID) else { return }
+        // One deleted since and saved again is new.
+        runs[index].filesTaken = (runs[index].filesTaken ?? []).filter(found.names.contains) + [file.lastPathComponent]
+        runs[index].lastRunDate = now
+        persist()
+        await deliver(runs[index], for: file, at: now)
+    }
+
+    private static let noFolder = "Its folder can\u{2019}t be opened. It may have been moved, or macOS keeps LocalMind out of it."
+
+    /// The prompt with a file, which is read as one attached to a chat is.
+    private func deliver(_ run: ScheduledRun, for file: URL, at date: Date) async {
+        guard readingPages.insert(run.id).inserted else { return }
+        let name = file.lastPathComponent
+        let text = await DocumentImporter.extractTextInBackground(from: file, priority: .utility, keepingPages: true)
+            .map { DocumentPages.labelled($0, name: name) }?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        readingPages.remove(run.id)
+        guard runs.contains(where: { $0.id == run.id }), run.belongs(to: activeProfileID) else { return }
+        var question = PromptSnippet.expandVariables(in: run.prompt, date: date, clipboard: nil)
+        if text.isEmpty { question += "\n\n(\(name) couldn\u{2019}t be read: LocalMind found no text in it.)" }
+        ask(
+            ComposerAttachment.message(text: question, attachments: text.isEmpty ? [] : [ComposerAttachment(name: name, fullText: text, source: file)]),
+            for: run, title: "\(name) \u{2014} \(run.name)", emoji: "📥"
+        )
     }
 
     /// Whether "Run now" can deliver a result right now.
@@ -448,7 +514,15 @@ final class ScheduleService {
     /// alone: running the 9:00 briefing at 8:00 doesn't skip the 9:00 run.
     func runNow(_ run: ScheduledRun, now: Date = Date()) {
         guard canRunNow, run.belongs(to: activeProfileID) else { return }
-        deliver(run, at: now)
+        guard let folder = run.folderURL else { return deliver(run, at: now) }
+        // With the file that came last, whenever that was.
+        let names = run.fileNames
+        Task {
+            let found = await Task.detached { FolderArrivals.since(.distantPast, in: folder, named: names) }.value
+            folderProblems[run.id] = found == nil ? Self.noFolder
+                : found?.files.isEmpty == true ? "There\u{2019}s no file in its folder yet that it would run for." : nil
+            if let file = found?.files.last { await deliver(run, for: file, at: now) }
+        }
     }
 
     private func fire(_ run: ScheduledRun, at date: Date) {
@@ -466,7 +540,8 @@ final class ScheduleService {
         let stamp = date.formatted(date: .abbreviated, time: .omitted)
         let prompt = PromptSnippet.expandVariables(in: run.prompt, date: date, clipboard: nil)
         let pages = run.pagesToRead
-        guard !pages.isEmpty else { return ask(prompt, for: run, stamp: stamp) }
+        let title = "\(run.name) — \(stamp)"
+        guard !pages.isEmpty else { return ask(prompt, for: run, title: title) }
         guard readingPages.insert(run.id).inserted else { return }
         Task {
             var read: [ComposerAttachment] = []
@@ -483,7 +558,7 @@ final class ScheduleService {
             readingPages.remove(run.id)
             // Deleted meanwhile, or somebody else signed in.
             guard runs.contains(where: { $0.id == run.id }), run.belongs(to: activeProfileID) else { return }
-            ask(ComposerAttachment.message(text: question, attachments: read), for: run, stamp: stamp)
+            ask(ComposerAttachment.message(text: question, attachments: read), for: run, title: title)
         }
     }
 
@@ -504,12 +579,12 @@ final class ScheduleService {
         }
     }
 
-    private func ask(_ prompt: String, for run: ScheduledRun, stamp: String) {
+    private func ask(_ prompt: String, for run: ScheduledRun, title: String, emoji: String = "⏰") {
         let conversation = Conversation(
-            title: "\(run.name) — \(stamp)",
+            title: title,
             messages: [ChatMessage(role: .user, content: prompt)],
             toolType: .chat,
-            emoji: "⏰",
+            emoji: emoji,
             agentID: run.agentID,
             // One since deleted leaves its chats among the others.
             projectID: dataStore.project(withID: run.projectID)?.id
@@ -533,7 +608,8 @@ final class ScheduleService {
 
     /// Whether that answer is being written, or waits for its turn.
     func isAnswering(_ run: ScheduledRun) -> Bool {
-        readingPages.contains(run.id) || run.lastChatID.map(generationService.isStreaming) ?? false
+        readingPages.contains(run.id)
+            || (runs.first { $0.id == run.id } ?? run).lastChatID.map(generationService.isStreaming) ?? false
     }
 
     /// Read, and nothing done with it: not one gone on with, pinned, put in

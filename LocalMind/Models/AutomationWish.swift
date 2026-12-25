@@ -19,6 +19,10 @@ nonisolated struct AutomationWish: Equatable, Sendable {
     /// Of one that runs once.
     var date: Date?
     var hour: Int?
+    /// It starts with files that come into a folder, by what it's called.
+    var isForFiles = false
+    var folder: String?
+    var fileNames = ""
     var minute = 0
 
     // Shown by example, and days are named, not counted: with the forms
@@ -41,6 +45,8 @@ nonisolated struct AutomationWish: Equatable, Sendable {
     on Mondays and Thursdays = weekly Monday, Thursday
     on the 15th of the month at 9 = monthly 15 09:00
     the last day of the month = monthly last
+    when a file comes into Downloads = file in Downloads
+    for each new PDF in my Bills folder = file in Bills named .pdf
     a wish that says nothing about when = none
     Morning is 08:00, noon 12:00, afternoon 15:00, evening 19:00. With no time of day, leave the time out.
     Write nothing before or after that.
@@ -78,7 +84,15 @@ nonisolated struct AutomationWish: Equatable, Sendable {
         }
         name = String((fields["name"] ?? "").trimmingCharacters(in: CharacterSet(charactersIn: " \"“”„.")).prefix(60))
         task = (fields["task"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        read(when: (fields["when"] ?? "").lowercased(), now: now, calendar: calendar)
+        let when = fields["when"] ?? ""
+        if let files = when.wholeMatch(of: #/(?i)(?:new\s+)?files?\s+in(?:to)?\s+(.+?)(?:\s+named\s+(.+))?/#) {
+            isForFiles = true
+            folder = String(files.1)
+            let names = files.2.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " \"“”")) } ?? ""
+            fileNames = ["any", "none", "*"].contains(names.lowercased()) ? "" : names
+        } else {
+            read(when: when.lowercased(), now: now, calendar: calendar)
+        }
     }
 
     private mutating func read(when text: String, now: Date, calendar: Calendar) {

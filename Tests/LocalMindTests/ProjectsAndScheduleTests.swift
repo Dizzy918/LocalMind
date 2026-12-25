@@ -844,9 +844,65 @@ final class ScheduleServiceLifecycleTests: XCTestCase {
 
     func testTheStartersCanRun() {
         XCTAssertEqual(ScheduledRun.starters.first?.pagesToRead.count, 1)
-        for run in ScheduledRun.starters {
+        for run in ScheduledRun.starters where run.folder == nil {
             XCTAssertNotNil(ScheduleService.nextRun(run, after: monday(hour: 12), calendar: calendar), run.name)
         }
+    }
+
+    /// Invoices saved to a folder, each with an answer of its own.
+    func testARunTakesTheNewFilesOfItsFolder() async throws {
+        let mock = MockAIService()
+        mock.chunks = ["Done"]
+        aiManager.setServiceForTesting(mock)
+        dataStore.defaults.set(UUID().uuidString, forKey: "activeProfileID")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Arrivals-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func put(_ name: String, _ text: String) throws {
+            try Data(text.utf8).write(to: folder.appendingPathComponent(name))
+        }
+        try put("old invoice.txt", "There before.")
+        try await Task.sleep(for: .milliseconds(50))
+        var made = ScheduledRun(name: "Bills", prompt: "What's the total?")
+        made.folder = folder.path
+        made.fileNames = "invoice, .csv"
+        service.save(made)
+        XCTAssertNil(ScheduleService.nextRun(service.runs[0], after: Date(), calendar: .current), "it goes by no clock")
+
+        /// Looks, and waits for the answer there may be.
+        func look() async throws {
+            await service.lookInFolder(of: service.runs[0])
+            for _ in 0..<200 where service.isAnswering(service.runs[0]) { try await Task.sleep(for: .milliseconds(20)) }
+        }
+        try await look()
+        XCTAssertTrue(dataStore.conversations.isEmpty, "what was there isn't new")
+
+        let held = service.runs[0]
+        try put("notes.txt", "Not one of them.")
+        try put("Invoice 7.txt", "Total: 310 EUR")
+        try await look()
+        XCTAssertEqual(dataStore.conversations.count, 1)
+        let chat = try XCTUnwrap(service.lastChat(of: service.runs[0]))
+        XCTAssertTrue(chat.title.hasPrefix("Invoice 7.txt"))
+        let parts = ComposerAttachment.split(try XCTUnwrap(chat.messages.first?.content))
+        XCTAssertEqual(parts.text, "What's the total?")
+        XCTAssertEqual(parts.attachments.map(\.name), ["Invoice 7.txt"])
+
+        // An editor still holding it as it was doesn't make it new again.
+        service.save(held)
+        try await look()
+        XCTAssertEqual(dataStore.conversations.count, 1)
+
+        try FileManager.default.removeItem(at: folder)
+        try await look()
+        XCTAssertNotNil(service.folderProblems[made.id])
+    }
+
+    func testFileNamesToTake() {
+        XCTAssertTrue(FolderArrivals.isWanted("Scan.pdf", named: nil))
+        XCTAssertTrue(FolderArrivals.isWanted("Scan.PDF", named: "invoice, *.pdf"))
+        XCTAssertFalse(FolderArrivals.isWanted("Scan.png", named: "invoice, .pdf"))
+        XCTAssertTrue(FolderArrivals.isWanted("Scan.png", named: " , "))
     }
 
     /// "Every morning, summarize https://…" sent the address alone.

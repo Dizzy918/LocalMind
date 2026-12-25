@@ -34,7 +34,7 @@ struct AutomationsSettingsView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Automations")
                         .font(AppTheme.Typography.title2)
-                    Text("Prompts that run once or on a schedule while LocalMind is open (it lives in your menu bar, so that's most of the time). Results arrive as unread conversations.")
+                    Text("Prompts that run on a schedule, or for every file that comes into a folder, while LocalMind is open (it lives in your menu bar, so that's most of the time). Results arrive as unread conversations.")
                         .font(AppTheme.Typography.captionSecondary)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -129,10 +129,18 @@ struct AutomationsSettingsView: View {
     /// Shown while there are none.
     private var starters: some View {
         StarterList(starters: ScheduledRun.starters, name: \.name) { run in
-            "\(Self.timeLabel(hour: run.hour, minute: run.minute)) · \(run.frequencyDescription)\(run.pagesToRead.isEmpty ? "" : " · reads \(run.pagesToRead.map(PageAddresses.name).joined(separator: ", "))")"
+            "\(Self.whenLabel(run))\(run.pagesToRead.isEmpty ? "" : " · reads \(run.pagesToRead.map(PageAddresses.name).joined(separator: ", "))")"
         } setUp: {
             starter = $0
         }
+    }
+
+    /// "9:00 AM · Every day", or "When a file arrives in Downloads".
+    private static func whenLabel(_ run: ScheduledRun) -> String {
+        if let folder = run.folderURL {
+            return "When a file arrives in \(folder.lastPathComponent)" + (run.fileNames.map { " named \($0)" } ?? "")
+        }
+        return "\(timeLabel(hour: run.hour, minute: run.minute)) · \(run.frequencyDescription)"
     }
 
     /// The time of day as the Mac shows it, 9:00 AM or 09:00, like the "next"
@@ -179,7 +187,7 @@ struct AutomationsSettingsView: View {
                 Text(run.name)
                     .font(.system(size: 13, weight: .semibold))
                 HStack(spacing: AppTheme.Spacing.sm) {
-                    Text("\(Self.timeLabel(hour: run.hour, minute: run.minute)) · \(run.frequencyDescription)")
+                    Text(Self.whenLabel(run))
                         .font(AppTheme.Typography.captionSecondary)
                         .foregroundStyle(.secondary)
                     if let agent = dataStore.agent(withID: run.agentID) {
@@ -203,6 +211,12 @@ struct AutomationsSettingsView: View {
                             .font(AppTheme.Typography.captionSecondary)
                             .foregroundStyle(AppTheme.Colors.textTertiary)
                     }
+                }
+                if let problem = scheduleService.folderProblems[run.id] {
+                    Text(problem)
+                        .font(AppTheme.Typography.captionSecondary)
+                        .foregroundStyle(AppTheme.Colors.accentOrange)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
@@ -229,7 +243,8 @@ struct AutomationsSettingsView: View {
             .foregroundStyle(AppTheme.Colors.accentPrimary)
             .disabled(!scheduleService.canRunNow)
             .help(scheduleService.canRunNow
-                  ? "Run it once now — the answer arrives as an unread chat; the schedule is unchanged"
+                  ? run.folder != nil ? "Run it now for the file that came last — the answer arrives as an unread chat"
+                  : "Run it once now — the answer arrives as an unread chat; the schedule is unchanged"
                   : "Connect a model backend first")
             Button("Edit") { editingRun = run }
                 .accessibilityLabel("Edit \(run.name)")
@@ -266,6 +281,10 @@ struct ScheduledRunEditorView: View {
     @State private var onDate: Date
     @State private var archivesRead: Bool
     @State private var readsPages: Bool
+    /// Whether it's started by files, and by which: nil until one's chosen.
+    @State private var isForFiles: Bool
+    @State private var folder: String?
+    @State private var fileNames: String
 
     init(
         run: ScheduledRun?,
@@ -302,6 +321,9 @@ struct ScheduledRunEditorView: View {
         _onDate = State(initialValue: run?.onDate ?? Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date())
         // One already naming pages wasn't made to read them.
         _readsPages = State(initialValue: run?.readsPages ?? PageAddresses.find(in: run?.prompt ?? "").isEmpty)
+        _isForFiles = State(initialValue: run?.folder != nil)
+        _folder = State(initialValue: run?.folder.flatMap { $0.isEmpty ? nil : $0 })
+        _fileNames = State(initialValue: run?.fileNames ?? "")
         _archivesRead = State(initialValue: run.map { $0.archivesRead == true } ?? true)
     }
 
@@ -376,51 +398,16 @@ struct ScheduledRunEditorView: View {
                     .help("Its answers go in this project, and draw on the project\u{2019}s files and context")
                 }
 
-                DatePicker("Time", selection: $time, displayedComponents: .hourAndMinute)
-
-                Picker("Repeat", selection: $frequency) {
-                    ForEach(ScheduledRun.Frequency.allCases, id: \.self) { frequency in
-                        Text(frequency.displayName).tag(frequency)
-                    }
+                Picker("Starts", selection: $isForFiles) {
+                    Text("At a time").tag(false)
+                    Text("When a file arrives").tag(true)
                 }
                 .pickerStyle(.segmented)
 
-                if frequency == .once {
-                    DatePicker("On", selection: $onDate, displayedComponents: .date)
-                    if hasPassed {
-                        Text("That time has passed. Pick a later one.")
-                            .font(AppTheme.Typography.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                if frequency == .weekly {
-                    LabeledContent("On") {
-                        HStack(spacing: 4) {
-                            ForEach(Self.weekdayNames(calendar: .current), id: \.number) { day in
-                                dayToggle(day.number, name: day.name)
-                            }
-                        }
-                    }
-                }
-
-                if frequency == .monthly {
-                    Picker("On", selection: $dayOfMonth) {
-                        ForEach(1...30, id: \.self) { day in
-                            Text("Day \(day)").tag(day)
-                        }
-                        Text("Last day").tag(31)
-                    }
-                    if dayOfMonth == 29 || dayOfMonth == 30 {
-                        Text("A shorter month runs on its last day.")
-                            .font(AppTheme.Typography.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                if frequency != .once {
-                    Toggle("Archive the last answer, once read, when a new one arrives", isOn: $archivesRead)
-                        .help("Only if you\u{2019}ve read it, and haven\u{2019}t replied, pinned it or put it in a project")
+                if isForFiles {
+                    filesToTake
+                } else {
+                    schedule
                 }
             }
 
@@ -428,11 +415,94 @@ struct ScheduledRunEditorView: View {
                 Button("Cancel", action: onCancel)
                     .keyboardShortcut(.cancelAction)
                 Spacer()
-                SaveButton(isDisabled: prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || needsLaterTime) { save() }
+                SaveButton(isDisabled: prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                           || (isForFiles ? folder == nil : needsLaterTime)) { save() }
             }
         }
         .padding(AppTheme.Spacing.xl)
         .frame(width: 480)
+    }
+
+    @ViewBuilder
+    private var filesToTake: some View {
+        LabeledContent("Folder") {
+            HStack {
+                Text(folder.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? "None chosen")
+                    .foregroundStyle(folder == nil ? .secondary : .primary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(folder ?? "")
+                Button("Choose…", action: chooseFolder)
+                    .accessibilityLabel("Choose the folder")
+            }
+        }
+        TextField("Only files named", text: $fileNames, prompt: Text("Any. Or parts of names: invoice, .pdf"))
+            .help("One of these has to be in the file\u{2019}s name. Separate several with commas.")
+        Text("Each new file is read and sent with the prompt, and gets a chat of its own. Files already there are left alone.")
+            .font(AppTheme.Typography.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func chooseFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.prompt = "Choose"
+        panel.message = "The folder whose new files it runs for"
+        panel.directoryURL = folder.map { URL(fileURLWithPath: $0) }
+            ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        if panel.runModal() == .OK { folder = panel.url?.path }
+    }
+
+    @ViewBuilder
+    private var schedule: some View {
+        DatePicker("Time", selection: $time, displayedComponents: .hourAndMinute)
+
+        Picker("Repeat", selection: $frequency) {
+            ForEach(ScheduledRun.Frequency.allCases, id: \.self) { frequency in
+                Text(frequency.displayName).tag(frequency)
+            }
+        }
+        .pickerStyle(.segmented)
+
+        if frequency == .once {
+            DatePicker("On", selection: $onDate, displayedComponents: .date)
+            if hasPassed {
+                Text("That time has passed. Pick a later one.")
+                    .font(AppTheme.Typography.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+
+        if frequency == .weekly {
+            LabeledContent("On") {
+                HStack(spacing: 4) {
+                    ForEach(Self.weekdayNames(calendar: .current), id: \.number) { day in
+                        dayToggle(day.number, name: day.name)
+                    }
+                }
+            }
+        }
+
+        if frequency == .monthly {
+            Picker("On", selection: $dayOfMonth) {
+                ForEach(1...30, id: \.self) { day in
+                    Text("Day \(day)").tag(day)
+                }
+                Text("Last day").tag(31)
+            }
+            if dayOfMonth == 29 || dayOfMonth == 30 {
+                Text("A shorter month runs on its last day.")
+                    .font(AppTheme.Typography.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+
+        if frequency != .once {
+            Toggle("Archive the last answer, once read, when a new one arrives", isOn: $archivesRead)
+                .help("Only if you\u{2019}ve read it, and haven\u{2019}t replied, pinned it or put it in a project")
+        }
     }
 
     /// Sets the fields to what was asked for. Returns what it leaves to do.
@@ -441,6 +511,12 @@ struct ScheduledRunEditorView: View {
         prompt = wish.task
         name = wish.name
         readsPages = true
+        isForFiles = wish.isForFiles
+        if wish.isForFiles {
+            folder = wish.folder.flatMap(FolderArrivals.folder)?.path
+            fileNames = wish.fileNames
+            return folder == nil ? "Choose the folder below." : nil
+        }
         if let frequency = wish.frequency { self.frequency = frequency }
         if !wish.weekdays.isEmpty { weekdays = wish.weekdays }
         if let day = wish.dayOfMonth { dayOfMonth = day }
@@ -500,14 +576,18 @@ struct ScheduledRunEditorView: View {
         run.projectID = projectID
         run.hour = components.hour ?? 9
         run.minute = components.minute ?? 0
-        run.frequency = frequency
+        run.frequency = isForFiles ? .daily : frequency
+        run.folder = isForFiles ? folder : nil
+        let names = fileNames.trimmingCharacters(in: .whitespaces)
+        run.fileNames = isForFiles && !names.isEmpty ? names : nil
         run.weekday = frequency == .weekly ? weekdays.min() : nil
         run.weekdays = frequency == .weekly && weekdays.count > 1 ? weekdays.sorted() : nil
         run.dayOfMonth = frequency == .monthly ? dayOfMonth : nil
         run.onDate = frequency == .once ? Calendar.current.startOfDay(for: onDate) : nil
         // Given another time, one that's done is on again.
-        if existing?.isOver == true, !hasPassed { run.enabled = true }
-        run.archivesRead = archivesRead
+        if existing?.isOver == true, isForFiles || !hasPassed { run.enabled = true }
+        // Those are about different files: a new one isn't instead of the last.
+        run.archivesRead = isForFiles ? nil : archivesRead
         run.readsPages = PageAddresses.find(in: trimmedPrompt).isEmpty ? nil : readsPages
         onSave(run)
     }
