@@ -43,8 +43,15 @@ actor OllamaService: AIServiceProtocol {
     /// Models Ollama said can't use tools, so they aren't offered them again.
     private var modelsWithoutTools: Set<String> = []
 
-    private func canUseTools(_ model: String) -> Bool { !modelsWithoutTools.contains(model) }
-    private func noteNoTools(_ model: String) { modelsWithoutTools.insert(model) }
+    private func canUseTools(_ model: String) -> Bool { !modelsWithoutTools.contains(Self.listedName(model)) }
+    private func noteNoTools(_ model: String) { modelsWithoutTools.insert(Self.listedName(model)) }
+
+    /// "glimmer" as Ollama lists it, "glimmer:latest". What's known of a
+    /// model goes by that: asked for by the short name, one that thinks
+    /// wasn't told not to, and thought a chat's name over for a minute.
+    nonisolated static func listedName(_ model: String) -> String {
+        model.isEmpty || model.contains(":") ? model : model + ":latest"
+    }
     func offersTools(to model: String?) async -> Bool { canUseTools(model ?? selectedModel) }
 
     init(baseURL: URL? = nil, model: String = "qwen3.5:9b") {
@@ -84,7 +91,7 @@ actor OllamaService: AIServiceProtocol {
     /// request down to without a word. Counting on the rest, long chats had
     /// their beginning dropped, instructions and all.
     func contextLength(of model: String?, requested: Int) -> Int {
-        min(requested, longestContexts[model ?? selectedModel] ?? requested)
+        min(requested, longestContexts[Self.listedName(model ?? selectedModel)] ?? requested)
     }
 
     /// The longest context of each model that says, by name; known once
@@ -92,7 +99,7 @@ actor OllamaService: AIServiceProtocol {
     func contextLimits() -> [String: Int] { longestContexts }
     /// Models Ollama says think before answering.
     private var thinkingModels: Set<String> = []
-    private func thinks(_ model: String) -> Bool { thinkingModels.contains(model) }
+    private func thinks(_ model: String) -> Bool { thinkingModels.contains(Self.listedName(model)) }
 
     /// Models whose thinking has come in a field of its own. What they thought
     /// before calling a tool goes back to them the same way: it used to go
