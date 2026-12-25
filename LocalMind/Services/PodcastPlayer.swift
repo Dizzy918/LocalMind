@@ -36,7 +36,7 @@ final class PodcastMaker {
                     ))],
                     systemPrompt: PodcastWriting.instructions,
                     modelOverride: nil,
-                    parameters: aiManager.parameters(temperature: 0.7),
+                    parameters: aiManager.writingParameters(temperature: 0.7),
                     tools: nil,
                     shouldContinue: { !Task.isCancelled },
                     onDelta: {

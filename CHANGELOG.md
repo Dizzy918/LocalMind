@@ -272,6 +272,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Changed
+- Study cards, slides, podcasts, mind maps and the Reader’s answers come two to three times sooner from a model that thinks first: it writes them straight away.
 - Slides, podcasts, study cards and mind maps in Bulgarian, Greek and other alphabets are looked through for words that slipped into another language, and only those lines are written again.
 - Proofread tells misspellings from grammar in every language your Mac spells in, and shows words that change places as one correction.
 - The first word of an answer comes sooner in a long chat, or with tool servers on: a model on your Mac or network reads the chat while you type, instead of after you press Return.

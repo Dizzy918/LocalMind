@@ -75,7 +75,7 @@ final class MindMapMaker {
                     messages: [ChatMessage(role: .user, content: prompt)],
                     systemPrompt: MindMapWriting.instructions,
                     modelOverride: nil,
-                    parameters: aiManager.parameters(temperature: 0.4),
+                    parameters: aiManager.writingParameters(temperature: 0.4),
                     tools: nil,
                     shouldContinue: { !Task.isCancelled },
                     onDelta: {

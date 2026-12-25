@@ -164,6 +164,15 @@ final class AIServiceManager {
                      thinksFirst: aiParameters.thinksFirst)
     }
 
+    /// For what's written from a text at hand: cards, slides, a passage
+    /// explained. A model that thinks first took three times as long over
+    /// them and made them no better, so it does only where that was chosen.
+    func writingParameters(temperature: Double) -> AIParameters {
+        var parameters = parameters(temperature: temperature)
+        parameters.thinksFirst = parameters.thinksFirst ?? false
+        return parameters
+    }
+
     /// The active parameters for generation, persisted in `defaults`.
     ///
     /// Stored rather than computed over UserDefaults: Observation can't see a

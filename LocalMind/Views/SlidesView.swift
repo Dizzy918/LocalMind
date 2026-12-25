@@ -44,7 +44,7 @@ final class SlideMaker {
                     ))],
                     systemPrompt: SlideWriting.instructions,
                     modelOverride: nil,
-                    parameters: aiManager.parameters(temperature: 0.5),
+                    parameters: aiManager.writingParameters(temperature: 0.5),
                     tools: nil,
                     shouldContinue: { !Task.isCancelled },
                     onDelta: {
