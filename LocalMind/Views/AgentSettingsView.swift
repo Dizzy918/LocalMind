@@ -574,6 +574,16 @@ struct AgentEditorView: View {
                 }
             }
 
+            OutlineWriter(
+                aiManager: aiManager,
+                current: AgentOutline(name: name, emoji: emoji, tagline: tagline, instructions: systemPrompt)
+            ) { written in
+                name = written.name
+                emoji = written.emoji
+                tagline = written.tagline
+                systemPrompt = written.instructions
+            }
+
             ScrollView {
                 Form {
                     HStack(spacing: AppTheme.Spacing.sm) {
@@ -726,7 +736,7 @@ struct AgentEditorView: View {
         }
         .padding(AppTheme.Spacing.xl)
         // Low enough for a small screen, where Save was behind the Dock.
-        .frame(width: 540, height: 540)
+        .frame(width: 540, height: 570)
         .takesDroppedFiles($newFiles) { useKnowledgeBase = true }
         // Typing the name used to go into the emoji field, the first one.
         .onAppear { isNameFocused = true }

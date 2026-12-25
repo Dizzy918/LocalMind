@@ -18,6 +18,8 @@ Notable changes to LocalMind. Dates are release dates.
 - **Look into a bar in Tables** — click March in the chart to see it day by day, or a shop to see it month by month, and go Back; Copy Summary takes the figure of each month or shop to a spreadsheet
 - **Find in the Reader** (⌘F) — every place a word is in the book, with the line around it and its chapter. Looking ahead doesn’t lose your page or count as read: Back to My Page, or Read On from Here
 - Your Documents: ask about one document alone (Ask About It… in its menu), click a document to read its text, and click a collection’s name to see only what’s in it, in a larger window
+- Describe an agent or a tool in a sentence and your model writes it: name, emoji, tagline and instructions, there to change before you save. For one you have, say what to change.
+- Say a new automation in a sentence, “every weekday at 8, sum up bbc.com/news”, and the task, days and time are filled in.
 - A question in one language finds what your documents say in another: asked in Bulgarian about an English report, it’s looked up in English and answered in Bulgarian.
 - Right-click a value in Tables to look only at its rows, or to leave them out; what has the most is named above the chart; and a short question like “And in April?” goes on from the one before
 - ⌘K can delete the open chat, keep a temporary one, close its page, and opens a chat found by a message at those words

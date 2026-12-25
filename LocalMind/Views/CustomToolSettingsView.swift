@@ -10,6 +10,7 @@ import AppKit
 
 struct CustomToolSettingsView: View {
     let dataStore: DataStore
+    let aiManager: AIServiceManager
     
     @State private var showingAddTool = false
     @State private var toolBeingEdited: CustomTool?
@@ -73,15 +74,15 @@ struct CustomToolSettingsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .confirmsDeletion(of: $toolPendingDeletion, in: dataStore)
         .sheet(isPresented: $showingAddTool) {
-            AddCustomToolView(dataStore: dataStore) {
+            AddCustomToolView(dataStore: dataStore, aiManager: aiManager) {
                 showingAddTool = false
             }
         }
         .sheet(item: $starter) { tool in
-            AddCustomToolView(dataStore: dataStore, starter: tool) { starter = nil }
+            AddCustomToolView(dataStore: dataStore, aiManager: aiManager, starter: tool) { starter = nil }
         }
         .sheet(item: $toolBeingEdited) { tool in
-            AddCustomToolView(dataStore: dataStore, existing: tool) {
+            AddCustomToolView(dataStore: dataStore, aiManager: aiManager, existing: tool) {
                 toolBeingEdited = nil
             }
         }
@@ -136,6 +137,7 @@ struct ToolWelcome: View {
 /// Creates a tool, or edits one when `existing` is given.
 struct AddCustomToolView: View {
     let dataStore: DataStore
+    let aiManager: AIServiceManager
     var existing: CustomTool?
     let onSaved: (CustomTool) -> Void
     let onDismiss: () -> Void
@@ -144,8 +146,9 @@ struct AddCustomToolView: View {
     @State private var icon = "hammer"
     @State private var systemPrompt = ""
 
-    init(dataStore: DataStore, existing: CustomTool? = nil, starter: CustomTool? = nil, onSaved: @escaping (CustomTool) -> Void = { _ in }, onDismiss: @escaping () -> Void) {
+    init(dataStore: DataStore, aiManager: AIServiceManager, existing: CustomTool? = nil, starter: CustomTool? = nil, onSaved: @escaping (CustomTool) -> Void = { _ in }, onDismiss: @escaping () -> Void) {
         self.dataStore = dataStore
+        self.aiManager = aiManager
         self.existing = existing
         self.onSaved = onSaved
         self.onDismiss = onDismiss
@@ -190,8 +193,14 @@ struct AddCustomToolView: View {
                 .controlSize(.small)
             }
 
+            OutlineWriter(aiManager: aiManager, current: AgentOutline(name: name, instructions: systemPrompt)) { written in
+                name = written.name
+                systemPrompt = written.instructions
+            }
+
             Form {
                 TextField("Tool Name", text: $name)
+                    .accessibilityIdentifier("Tool Name")
                 if nameIsTaken {
                     Label("There's already a tool called \(trimmedName).", systemImage: "exclamationmark.triangle.fill")
                         .font(.caption)
@@ -234,6 +243,6 @@ struct AddCustomToolView: View {
             }
         }
         .padding(AppTheme.Spacing.xl)
-        .frame(width: 400)
+        .frame(width: 460)
     }
 }

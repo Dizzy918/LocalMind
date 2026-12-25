@@ -286,6 +286,7 @@ final class LocalMindUITests: XCTestCase {
         let icon = app.sheets.buttons["Icon: Hammer"].firstMatch
         XCTAssertTrue(icon.waitForExistence(timeout: 5))
         Thread.sleep(forTimeInterval: 0.5)
+        app.sheets.textFields["Tool Name"].firstMatch.click()
         app.typeText("Haiku")
         icon.click()
         let leaf = app.buttons["Leaf"].firstMatch

@@ -20,6 +20,7 @@ final class AutomationDraft {
 struct AutomationsSettingsView: View {
     let scheduleService: ScheduleService
     let dataStore: DataStore
+    let aiManager: AIServiceManager
 
     @State private var editingRun: ScheduledRun?
     @State private var isCreating = false
@@ -113,6 +114,7 @@ struct AutomationsSettingsView: View {
             run: nil,
             starter: starter,
             dataStore: dataStore,
+            aiManager: aiManager,
             onSave: { run in
                 scheduleService.save(run)
                 // Its answers arrive while the person is elsewhere: ask
@@ -246,6 +248,8 @@ struct AutomationsSettingsView: View {
 
 struct ScheduledRunEditorView: View {
     let dataStore: DataStore
+    /// To make a new one from a sentence.
+    var aiManager: AIServiceManager?
     let onSave: (ScheduledRun) -> Void
     let onCancel: () -> Void
 
@@ -267,12 +271,14 @@ struct ScheduledRunEditorView: View {
         run: ScheduledRun?,
         starter: ScheduledRun? = nil,
         dataStore: DataStore,
+        aiManager: AIServiceManager? = nil,
         onSave: @escaping (ScheduledRun) -> Void,
         onCancel: @escaping () -> Void
     ) {
         self.existing = run
         let run = run ?? starter
         self.dataStore = dataStore
+        self.aiManager = aiManager
         self.onSave = onSave
         self.onCancel = onCancel
         _name = State(initialValue: run?.name ?? "")
@@ -314,6 +320,16 @@ struct ScheduledRunEditorView: View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.lg) {
             Text(existing == nil ? "New Automation" : "Edit Automation")
                 .font(AppTheme.Typography.title2)
+
+            if existing == nil, let aiManager {
+                WishField(
+                    aiManager: aiManager, label: "The automation in a sentence",
+                    example: "Say it in a sentence: every weekday at 8, sum up bbc.com/news",
+                    button: "Fill In", help: "Your model fills in the fields below from it. Check them before you save.",
+                    instructions: AutomationWish.system, question: { AutomationWish.question($0) },
+                    receive: { reply, isAll in isAll ? fillIn(from: AutomationWish(reading: reply)) : nil }
+                )
+            }
 
             Form {
                 // The hint was the field's label, too long for the sheet: it
@@ -417,6 +433,23 @@ struct ScheduledRunEditorView: View {
         }
         .padding(AppTheme.Spacing.xl)
         .frame(width: 480)
+    }
+
+    /// Sets the fields to what was asked for. Returns what it leaves to do.
+    private func fillIn(from wish: AutomationWish) -> String? {
+        guard !wish.task.isEmpty else { return "The model couldn’t make an automation of that. Try again, or fill in the fields yourself." }
+        prompt = wish.task
+        name = wish.name
+        readsPages = true
+        if let frequency = wish.frequency { self.frequency = frequency }
+        if !wish.weekdays.isEmpty { weekdays = wish.weekdays }
+        if let day = wish.dayOfMonth { dayOfMonth = day }
+        if let date = wish.date { onDate = date }
+        if let hour = wish.hour, let at = Calendar.current.date(bySettingHour: hour, minute: wish.minute, second: 0, of: Date()) {
+            time = at
+        }
+        if wish.frequency == nil { return "It doesn’t say when. Set that below." }
+        return wish.hour == nil ? "It doesn’t say what time. Set that below." : nil
     }
 
     private var hasPassed: Bool {

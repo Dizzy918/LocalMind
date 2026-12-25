@@ -117,11 +117,11 @@ struct SettingsView: View {
                 .tabItem { Label(SettingsTab.agents.rawValue, systemImage: SettingsTab.agents.icon) }
                 .tag(SettingsTab.agents)
 
-            AutomationsSettingsView(scheduleService: scheduleService, dataStore: dataStore)
+            AutomationsSettingsView(scheduleService: scheduleService, dataStore: dataStore, aiManager: aiManager)
                 .tabItem { Label(SettingsTab.automations.rawValue, systemImage: SettingsTab.automations.icon) }
                 .tag(SettingsTab.automations)
 
-            CustomToolSettingsView(dataStore: dataStore)
+            CustomToolSettingsView(dataStore: dataStore, aiManager: aiManager)
                 .tabItem { Label(SettingsTab.customTools.rawValue, systemImage: SettingsTab.customTools.icon) }
                 .tag(SettingsTab.customTools)
             

@@ -566,13 +566,13 @@ struct SidebarView: View {
         }
         .padding(.bottom, AppTheme.Spacing.md)
         .sheet(isPresented: $isCreatingTool) {
-            AddCustomToolView(dataStore: dataStore, onSaved: { tool in
+            AddCustomToolView(dataStore: dataStore, aiManager: aiManager, onSaved: { tool in
                 selectedSelection = .customTool(tool.id)
                 selectedConversationID = nil
             }) { isCreatingTool = false }
         }
         .sheet(item: $toolBeingEdited) { tool in
-            AddCustomToolView(dataStore: dataStore, existing: tool) { toolBeingEdited = nil }
+            AddCustomToolView(dataStore: dataStore, aiManager: aiManager, existing: tool) { toolBeingEdited = nil }
         }
         .confirmsDeletion(of: $toolPendingDeletion, in: dataStore)
     }
