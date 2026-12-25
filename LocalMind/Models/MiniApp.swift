@@ -71,6 +71,7 @@ nonisolated extension MiniApp {
     private static let rules = """
     - It has to work without internet: no libraries, fonts, pictures or data from other addresses. Use emoji, SVG or canvas for pictures.
     - Right after <head>: <title>a name of one to three words</title> and <meta name="emoji" content="one emoji that fits">.
+    - Keep it small: one screen with what was asked for and nothing more, under 200 lines.
     - Everything on it works. No placeholders, no "coming soon", no buttons without a purpose.
     - Keep what the person enters in localStorage, and show it again the next time.
     - Make it calm and modern: font-family system-ui, one clear main button in var(--accent, #6B4EE6) with white text, rounded corners, plenty of room. Put ":root { color-scheme: light dark }" in the style and use light-dark(#fff, #1e1e1e) style colors, so it can be read in light and in dark. It has to fit a window 420 pixels wide, and wider ones.

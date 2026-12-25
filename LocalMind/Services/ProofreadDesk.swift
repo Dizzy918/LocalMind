@@ -206,17 +206,22 @@ final class ProofreadDesk {
         if text.unicodeScalars.contains(where: { (0x410...0x44F).contains($0.value) }) {
             likely += available.filter { ["bg", "ru", "uk"].contains(String($0.prefix(2))) && !likely.contains($0) }
         }
+        // Bulgarian can be on the list with no dictionary behind it, which
+        // finds nothing wrong with anything.
+        likely.removeAll { ["bg", "ru", "uk"].contains(String($0.prefix(2))) && !isUnknown("жшщъфц", in: $0) }
         guard likely.count > 1 else { return likely.first }
         // On a Mac set to English a sentence of Bulgarian was taken for
         // Russian, and each of its words for a misspelling. Its own dictionary
         // knows the most of them.
         let words = text.prefix(600).split { !$0.isLetter }.filter { $0.count > 1 }.prefix(40).map(String.init)
-        func unknown(in language: String) -> Int {
-            words.count { word in
-                NSSpellChecker.shared.checkSpelling(of: word, startingAt: 0, language: language, wrap: false, inSpellDocumentWithTag: 0, wordCount: nil).location != NSNotFound
-            }
-        }
-        return likely.map { ($0, unknown(in: $0)) }.min { $0.1 < $1.1 }?.0
+        let best = likely.map { language in (language, words.count { isUnknown($0, in: language) }) }.min { $0.1 < $1.1 }
+        // Bulgarian by the dictionary of Russian would be all mistakes.
+        guard let best, best.1 * 2 <= words.count else { return nil }
+        return best.0
+    }
+
+    private static func isUnknown(_ word: String, in language: String) -> Bool {
+        NSSpellChecker.shared.checkSpelling(of: word, startingAt: 0, language: language, wrap: false, inSpellDocumentWithTag: 0, wordCount: nil).location != NSNotFound
     }
 
     // MARK: - Files

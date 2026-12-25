@@ -33,7 +33,7 @@ struct MiniAppsView: View {
                     Text("What should your app do?")
                         .font(.system(size: 24, weight: .semibold, design: .serif))
                         .foregroundStyle(AppTheme.Colors.accentGradient)
-                    Text("Your model makes it. It works without internet, and keeps what you put in it on this Mac.")
+                    Text("Your model makes it: a small one manages simple apps, a larger one does better. It works without internet, and keeps what you put in it on this Mac.")
                         .font(AppTheme.Typography.callout)
                         .foregroundStyle(AppTheme.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)

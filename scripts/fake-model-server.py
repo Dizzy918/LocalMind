@@ -323,8 +323,6 @@ class Handler(BaseHTTPRequestHandler):
                 "finish_reason": "tool_calls"}]}))
             return event("[DONE]")
         reply = REPLY
-        if results and coder:
-            reply = "They come to " + str(results[-1].get("content")) + "."
         if last.get("content") == "Write me a program":
             reply = "Here it is:\n\n```javascript\nconst cities = [{ City: 'Sofia', People: 1280000 }, { City: 'Varna', People: 330000 }];\nconsole.log('Both:', cities.reduce((sum, city) => sum + city.People, 0));\nconsole.table(cities);\n```"
         if "of a long text:" in str(last.get("content")):
@@ -430,6 +428,8 @@ class Handler(BaseHTTPRequestHandler):
         if results:
             said = str(results[-1].get("content"))
             reply = "The shop says: " + said[max(said.find("sent to"), 0):].split("\n")[0]
+            if coder and "sent to" not in said:
+                reply = "They come to " + said + "."
 
         question = str((body.get("messages") or [{}])[-1].get("content"))
         if question == "Think first":
