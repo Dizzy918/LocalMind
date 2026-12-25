@@ -130,37 +130,66 @@ nonisolated enum UnitSums {
         options: .caseInsensitive
     )
 
+    /// The "5 feet" of "5 feet 10 inches in cm", and the "10 inches" of
+    /// "how many cm is 5 feet 10 inches".
+    private static let partBefore = try? NSRegularExpression(
+        pattern: #"(?<![\w.,/$€£-])(\d+(?:[.,]\d+)?)\s?\#(patternElsewhere)(?:,|\s+(?:and|und|et|y|e|i|и))?\s*$"#, options: .caseInsensitive
+    )
+    private static let partAfter = try? NSRegularExpression(
+        pattern: #"^(?:,|\s+(?:and|und|et|y|e|i|и))?\s*(\d+(?:[.,]\d+)?)\s?\#(patternElsewhere)(?![\w/²])"#, options: .caseInsensitive
+    )
+
     static func results(in text: String) -> [String] {
         guard text.count <= 2_000 else { return [] }
         let whole = NSRange(text.startIndex..., in: text)
         func group(_ match: NSTextCheckingResult, _ index: Int) -> String? {
             Range(match.range(at: index), in: text).map { String(text[$0]) }
         }
-        let converted = (conversion?.matches(in: text, range: whole) ?? []).compactMap { match in
-            result(group(match, 1), group(match, 2), into: group(match, 3))
+        func part(_ pattern: NSRegularExpression?, in rest: Substring) -> (amount: Decimal, unit: Unit)? {
+            let rest = String(rest)
+            guard let match = pattern?.firstMatch(in: rest, range: NSRange(rest.startIndex..., in: rest)),
+                  let amount = Range(match.range(at: 1), in: rest).flatMap({ Arithmetic.numberElsewhere(String(rest[$0])) }),
+                  let unit = Range(match.range(at: 2), in: rest).flatMap({ elsewhere[rest[$0].lowercased()] }) else { return nil }
+            return (amount, unit)
+        }
+        /// With the feet before the inches, or the inches after the feet.
+        func result(_ amount: Decimal?, _ from: String?, into to: String?, at match: NSTextCheckingResult) -> String? {
+            guard let amount, let from = from.flatMap({ elsewhere[$0.lowercased()] }), let to = to.flatMap({ elsewhere[$0.lowercased()] }),
+                  let range = Range(match.range, in: text) else { return nil }
+            if let before = part(partBefore, in: text[..<range.lowerBound]), let sum = together(before, (amount, from), into: to) { return sum }
+            if let after = part(partAfter, in: text[range.upperBound...]), let sum = together((amount, from), after, into: to) { return sum }
+            return converted(amount, from, into: to)
+        }
+        let conversions = (conversion?.matches(in: text, range: whole) ?? []).compactMap { match in
+            result(group(match, 1).flatMap { Arithmetic.number($0, in: text) }, group(match, 2), into: group(match, 3), at: match)
         }
         let counted = (count?.matches(in: text, range: whole) ?? []).compactMap { match in
-            result(group(match, 2) ?? "1", group(match, 3), into: group(match, 1))
+            result(Arithmetic.number(group(match, 2) ?? "1", in: text), group(match, 3), into: group(match, 1), at: match)
         }
-        if !(converted + counted).isEmpty { return converted + counted }
+        if !(conversions + counted).isEmpty { return conversions + counted }
 
         func number(_ text: String?) -> Decimal? {
             guard let text else { return nil }
             return text.hasPrefix("-") ? Arithmetic.numberElsewhere(String(text.dropFirst())).map { -$0 } : Arithmetic.numberElsewhere(text)
         }
         return (conversionElsewhere?.matches(in: text, range: whole) ?? []).compactMap { match in
-            result(number(group(match, 1)), group(match, 2), into: group(match, 3), among: elsewhere)
+            result(number(group(match, 1)), group(match, 2), into: group(match, 3), at: match)
         } + (countElsewhere?.matches(in: text, range: whole) ?? []).compactMap { match in
-            result(number(group(match, 2)), group(match, 3), into: group(match, 1), among: elsewhere)
+            result(number(group(match, 2)), group(match, 3), into: group(match, 1), at: match)
         }
     }
 
-    private static func result(_ amount: String?, _ from: String?, into to: String?) -> String? {
-        result(amount.flatMap { Arithmetic.signedNumber($0) }, from, into: to, among: byWord)
+    /// "5 feet 10 inches = 177.8 cm"; nil for "5 miles and 10 km", which are
+    /// two lengths.
+    private static func together(_ first: (amount: Decimal, unit: Unit), _ second: (amount: Decimal, unit: Unit), into to: Unit) -> String? {
+        guard first.unit.kind == second.unit.kind, first.unit.kind == to.kind, to.kind != .temperature,
+              second.amount >= 0, second.amount * second.unit.size < first.unit.size else { return nil }
+        let value = (first.amount * first.unit.size + second.amount * second.unit.size) / to.size
+        return "\(Arithmetic.plain(first.amount)) \(first.unit.name) \(Arithmetic.plain(second.amount)) \(second.unit.name) \(said(value, to))"
     }
 
-    private static func result(_ amount: Decimal?, _ from: String?, into to: String?, among units: [String: Unit]) -> String? {
-        guard let amount, var from = from.flatMap({ units[$0.lowercased()] }), var to = to.flatMap({ units[$0.lowercased()] }) else { return nil }
+    private static func converted(_ amount: Decimal, _ from: Unit, into to: Unit) -> String? {
+        var from = from, to = to
         // An ounce of a liquid is another ounce.
         if from.kind == .volume, to.name == "ounces" { to = byWord["fl oz"] ?? to }
         if to.kind == .volume, from.name == "ounces" { from = byWord["fl oz"] ?? from }
@@ -172,12 +201,16 @@ nonisolated enum UnitSums {
             guard amount >= 0 else { return nil }
             value = amount * from.size / to.size
         }
+        return "\(Arithmetic.plain(amount)) \(from.name) \(said(value, to))"
+    }
+
+    private static func said(_ value: Decimal, _ unit: Unit) -> String {
         // Four places are more than a kitchen or a road asks for, but a
         // small amount in a large unit needs its first digits.
         var places = 4, exact = value, rounded = Decimal()
         while places < 12, abs(value) > 0, abs(value) < Decimal(sign: .plus, exponent: 2 - places, significand: 1) { places += 1 }
         NSDecimalRound(&rounded, &exact, places, .plain)
         let sign = rounded == value ? "=" : "≈"
-        return "\(Arithmetic.plain(amount)) \(from.name) \(sign) \(Arithmetic.plain(rounded)) \(to.name)"
+        return "\(sign) \(Arithmetic.plain(rounded)) \(unit.name)"
     }
 }

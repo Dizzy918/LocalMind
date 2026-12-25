@@ -35,6 +35,25 @@ final class UnitSumsTests: XCTestCase {
         }
     }
 
+    /// Only the ten inches were converted, or only the five feet.
+    func testFeetAndInchesAreOneLength() {
+        for (question, answer) in [
+            ("5 feet 10 inches in cm", "5 feet 10 inches = 177.8 cm"),
+            ("How many cm is 5 feet 10 inches?", "5 feet 10 inches = 177.8 cm"),
+            ("6 lb 4 oz in kg", "6 pounds 4 ounces ≈ 2.835 kg"),
+            ("11 stone and 6 pounds in kg", "11 stone 6 pounds ≈ 72.5748 kg"),
+            ("5 Fuß 10 Zoll in cm", "5 feet 10 inches = 177.8 cm"),
+        ] {
+            XCTAssertEqual(UnitSums.results(in: question), [answer], question)
+        }
+        XCTAssertEqual(UnitSums.results(in: "What are 5 miles and 10 km in m?"), ["10 km = 10000 m"], "two lengths")
+    }
+
+    func testAThousandOrLittleOverOne() {
+        XCTAssertEqual(UnitSums.results(in: "convert 1.609 km to m"), ["1.609 km = 1609 m"])
+        XCTAssertEqual(UnitSums.results(in: "Wie viel sind 1.500 m in km?"), [])
+    }
+
     func testOtherTalkOfUnitsIsLeftAlone() {
         for text in [
             "I ran 5 miles in the rain", "5 miles in 40 minutes", "Drive 3 km to C street", "Add 2 cups to a bowl", "A 5 m to 10 m gap",
