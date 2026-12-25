@@ -913,6 +913,24 @@ final class ChatGenerationServiceTests: XCTestCase {
         XCTAssertLessThanOrEqual(try XCTUnwrap(apple?.parameters.contextLength), 4096)
     }
 
+    func testAChatInOtherLettersIsAnsweredSteadily() async throws {
+        func temperature(_ question: String, _ change: (inout Conversation) -> Void = { _ in }) async -> Double? {
+            var conversation = Conversation(messages: [ChatMessage(role: .user, content: question)])
+            change(&conversation)
+            return await generationService.prepare(conversation, agent: nil, backend: .ollama)?.parameters.temperature
+        }
+        aiManager.aiParameters.temperature = AIParameters.default.temperature
+        let bulgarian = await temperature("Защо котките мъркат?"), english = await temperature("Why do cats purr?")
+        let chosen = await temperature("Защо котките мъркат?") { $0.temperatureOverride = 0.9 }
+        XCTAssertEqual(bulgarian, StrayWords.steadyTemperature)
+        XCTAssertEqual(english, AIParameters.default.temperature)
+        XCTAssertEqual(chosen, 0.9)
+        aiManager.aiParameters.temperature = 1
+        let inSettings = await temperature("Защо котките мъркат?")
+        XCTAssertEqual(inSettings, 1, "what was chosen in Settings holds")
+        aiManager.aiParameters.temperature = AIParameters.default.temperature
+    }
+
     /// A follow-up asks about the file attached to the message before it.
     func testRowsAQuestionNamesInAnAttachedTableAreAddedUp() async throws {
         let table = try XCTUnwrap(SpreadsheetText.delimited("Shop,Amount\nLidl,10.5\nShell,60\nLidl,20\nCinema,12", named: "bank", fileExtension: "csv"))

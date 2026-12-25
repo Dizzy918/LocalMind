@@ -997,6 +997,10 @@ final class ChatGenerationService {
         var effectiveParameters = aiManager.aiParameters
         if let temperature = conversation.temperatureOverride ?? agent?.temperature {
             effectiveParameters.temperature = temperature
+        } else if effectiveParameters.temperature == AIParameters.default.temperature,
+                  StrayWords.isInOtherLetters(ComposerAttachment.split(lastUserMessage).text) {
+            // Nobody chose it.
+            effectiveParameters.temperature = StrayWords.steadyTemperature
         }
         if let thinksFirst = conversation.thinksFirstOverride { effectiveParameters.thinksFirst = thinksFirst }
         if let thinksBriefly = conversation.thinksBrieflyOverride { effectiveParameters.thinksBriefly = thinksBriefly }

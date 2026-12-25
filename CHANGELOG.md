@@ -278,6 +278,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Changed
+- A question in Bulgarian, Greek, Arabic or another alphabet is answered at a lower creativity, unless one was chosen: far fewer words of other languages get into the answer.
 - A model that can’t be told not to think is told to do it briefly where quick answers are wanted.
 - Study cards, slides, podcasts, mind maps and the Reader’s answers come two to three times sooner from a model that thinks first: it writes them straight away.
 - Slides, podcasts, study cards and mind maps in Bulgarian, Greek and other alphabets are looked through for words that slipped into another language, and only those lines are written again.

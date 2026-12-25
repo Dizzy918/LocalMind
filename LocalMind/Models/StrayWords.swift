@@ -14,6 +14,17 @@ import NaturalLanguage
 nonisolated enum StrayWords {
     static let instructions = "You correct lines of a text that has slipped into another language or alphabet. Reply with the corrected lines alone, each with its number."
 
+    /// What a chat in Bulgarian, Greek and the like is answered at. With the
+    /// usual 0.7, words of other languages got into two answers out of three
+    /// from a good model, and into one of five with this.
+    static let steadyTemperature = 0.3
+
+    /// Whether `text` is written mostly in letters other than Latin ones.
+    static func isInOtherLetters(_ text: String) -> Bool {
+        let letters = text.prefix(2_000).unicodeScalars.filter(\.properties.isAlphabetic)
+        return letters.count > 1 && letters.count(where: isLatin) * 2 < letters.count
+    }
+
     /// The numbers of the lines to put right; none in a text in Latin letters,
     /// where a foreign word can't be told by its letters.
     static func lines(in reply: String, source: String) -> [Int] {
