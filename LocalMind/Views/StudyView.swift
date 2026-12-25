@@ -263,7 +263,7 @@ struct StudyView: View {
         panel.allowedContentTypes = [.plainText, .commaSeparatedText, .tabSeparatedText]
         panel.message = "Choose a list of cards: questions and answers in two columns."
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        let text = (try? Data(contentsOf: url)).flatMap(KnowledgeBaseStore.decodeText) ?? ""
+        let text = (try? Data(contentsOf: url)).flatMap { DocumentImporter.decodeText($0) } ?? ""
         add(StudyCards.list(text), named: url.deletingPathExtension().lastPathComponent, else: "No cards were found in \u{201C}\(url.lastPathComponent)\u{201D}.")
     }
 
