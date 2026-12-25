@@ -124,6 +124,70 @@ nonisolated enum SlideWriting {
         """
     }
 
+    /// What can be asked for on one slide.
+    enum Change: CaseIterable, Sendable {
+        case shorter, fuller, simpler, notes
+
+        var name: String {
+            switch self {
+            case .shorter: "Shorter"
+            case .fuller: "More Detail"
+            case .simpler: "Simpler Words"
+            case .notes: "Write the Notes"
+            }
+        }
+
+        fileprivate var task: String {
+            switch self {
+            case .shorter: "Say it in fewer words: at most three points, each under eight words. Keep what matters most."
+            case .fuller: "Add what's missing: four or five points, each under fifteen words, with an example or a number where you're sure of it."
+            case .simpler: "Say the same in plain words anyone understands. Keep names and numbers."
+            case .notes: "Leave the title and the points as they are, and write new notes: three to five sentences to say aloud, which explain the points and don't repeat them."
+            }
+        }
+    }
+
+    static func prompt(_ change: Change, slide: Slide, in deck: Presentation) -> String {
+        """
+        A presentation, "\(deck.title)", has these slides:
+        \(deck.slides.prefix(40).enumerated().map { "\($0.offset + 1). \($0.element.title)" }.joined(separator: "\n"))
+
+        This is one of them:
+
+        ## \(slide.title)
+        \(slide.points.filter { !$0.isEmpty }.map { "- \($0)" }.joined(separator: "\n"))
+        Notes: \(slide.notes)
+
+        Change this slide alone. \(change.task) Write in its language, and reply with the slide in the same format and nothing else.
+        """
+    }
+
+    /// `slide` with what a reply changed; nil when there's nothing to use.
+    /// What wasn't asked for stays as it was: small models change it too.
+    static func changed(_ slide: Slide, _ change: Change, by reply: String) -> Slide? {
+        let found = read(reply).slides
+        var new = slide
+        if change == .notes {
+            // Some write the notes and nothing around them.
+            let notes = found.first { !$0.notes.isEmpty }?.notes
+                ?? (found.isEmpty ? after(Self.notes, in: joined(reply)) ?? joined(reply) : "")
+            guard !notes.isEmpty else { return nil }
+            new.notes = plain(notes)
+        } else {
+            guard let first = found.first(where: { !$0.points.isEmpty }) ?? found.first,
+                  !first.points.isEmpty || slide.points.isEmpty else { return nil }
+            if !first.title.isEmpty { new.title = first.title }
+            new.points = first.points
+            if !first.notes.isEmpty, !slide.notes.isEmpty { new.notes = first.notes }
+        }
+        return new
+    }
+
+    private static func joined(_ reply: String) -> String {
+        reply.strippingThinkBlocks.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && !$0.hasPrefix("```") }.joined(separator: " ")
+    }
+
     private static let numbered = try! NSRegularExpression(
         pattern: #"^(?:slide|слайд|folie|diapositive|diapositiva|dia|幻灯片|スライド|슬라이드)\s*\d{1,3}\s*(?:[:\uFF1A.–—-]\s*|$)"#, options: .caseInsensitive)
     private static let bullet = try! NSRegularExpression(pattern: #"^(?:[-*•–+]|\d{1,2}[.)])\s+"#)

@@ -20,6 +20,8 @@ Notable changes to LocalMind. Dates are release dates.
 - Study: choose how many cards to make, have more made for a deck without repeats, rename a deck, and save one for Anki
 - A long translation that was stopped or went wrong goes on from there with Continue, keeping what you corrected
 - “Make Flashcards” and “Make Slides” in a note’s menu, and a date for a to-do that names none
+- Slides: have the model make one slide shorter, fuller or simpler, or write its notes. ⌘Z takes that back, and brings back a slide, a point or a study card you removed
+- Compare Documents tells what only moved or was numbered anew from what changed, and compares text you copied
 - Try Again beside a deck, a talk, a podcast or a mind map that couldn’t be made
 - A new chat also offers the book you’re reading, the study cards that are due and your last note, to go on with
 - Reader (⌥⌘O): a shelf for books (EPUB and others), papers and web articles, set like a page of a book, with chapters and the time that’s left. Select a passage to have it explained, translated or highlighted, ask about the book without being told the end, and let “The Story So Far” remind you of what you’ve read. Or have it read aloud, with the words marked as they’re said. All your highlights and answers are kept beside the text and can be saved as a note
@@ -336,6 +338,7 @@ Notable changes to LocalMind. Dates are release dates.
 - With tabs, deleting the open chat shows the tab beside it, deleted chats leave no empty tabs, and a second window starts with its own.
 - A chat whose project or tool is gone is listed under Chat, a chat no longer appears twice after a force-quit, and one deleted twice can be brought back twice.
 - Searches find words however their apostrophe is written, and ⌘K finds short Chinese, Japanese and Korean words. Date headings change at midnight.
+- Compare Documents no longer takes a name or page number at the top of every page for changes in the text
 - Flashcards, slides, podcasts, mind maps, to-dos and translations are read however your model lays them out: as tables, JSON, numbered lists, bold headings, drawn trees or with remarks around them
 - Going through study cards before they’re due no longer puts them off for weeks
 - A meeting can be recorded while an earlier recording waits to be written up; before, nothing happened

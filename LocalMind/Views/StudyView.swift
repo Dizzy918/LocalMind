@@ -320,6 +320,7 @@ private struct DeckPage: View {
     let quiz: () -> Void
 
     @State private var failure: String?
+    @Environment(\.undoManager) private var undoManager
     private var maker: StudyMaker { .shared }
 
     var body: some View {
@@ -356,8 +357,9 @@ private struct DeckPage: View {
                     HStack(alignment: .top, spacing: AppTheme.Spacing.md) {
                         field("Question", text: binding(card, \.front)).fontWeight(.medium)
                         field("Answer", text: binding(card, \.back))
-                        HoverIconButton(systemName: "minus.circle", size: 12, helpText: "Remove this card") {
-                            change { $0.cards.removeAll { $0.id == card.id } }
+                        HoverIconButton(systemName: "minus.circle", size: 12, helpText: "Remove this card (⌘Z brings it back)") {
+                            Self.setCard(card, at: nil, in: deck.id, of: dataStore, undo: undoManager)
+                            undoManager?.setActionName("Remove Card")
                         }
                     }
                 }
@@ -382,6 +384,19 @@ private struct DeckPage: View {
         var changed = current
         edit(&changed)
         if changed != current { dataStore.saveDeck(changed) }
+    }
+
+    /// Takes the card out, and undone puts it back where it was.
+    private static func setCard(_ card: StudyCard, at place: Int?, in deck: UUID, of store: DataStore, undo: UndoManager?) {
+        guard var changed = store.studyDecks.first(where: { $0.id == deck }) else { return }
+        let was = changed.cards.firstIndex { $0.id == card.id }
+        let card = was.map { changed.cards[$0] } ?? card
+        changed.cards.removeAll { $0.id == card.id }
+        if let place { changed.cards.insert(card, at: min(place, changed.cards.count)) }
+        store.saveDeck(changed)
+        undo?.registerUndo(withTarget: store) { store in
+            MainActor.assumeIsolated { setCard(card, at: was, in: deck, of: store, undo: undo) }
+        }
     }
 
     private func save() {

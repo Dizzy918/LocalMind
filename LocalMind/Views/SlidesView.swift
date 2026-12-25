@@ -74,6 +74,48 @@ final class SlideMaker {
     }
 
     func stop() { task?.cancel() }
+
+    // MARK: One slide
+
+    /// The slide being changed.
+    private(set) var changing: UUID?
+    var changeFailure: String?
+    private var changeTask: Task<Void, Never>?
+
+    func change(_ slide: Slide, _ change: SlideWriting.Change, in deck: Presentation, aiManager: AIServiceManager, then: @escaping (Slide) -> Void) {
+        guard changing == nil else { return }
+        changeFailure = nil
+        guard let service = aiManager.currentService else {
+            changeFailure = ChatGenerationService.AutomationError.noBackend.localizedDescription
+            return
+        }
+        changing = slide.id
+        changeTask = Task {
+            defer { changing = nil }
+            do {
+                let reply = try await aiManager.streamChatWithTools(
+                    service: service,
+                    messages: [ChatMessage(role: .user, content: SlideWriting.prompt(change, slide: slide, in: deck))],
+                    systemPrompt: SlideWriting.instructions,
+                    modelOverride: nil,
+                    parameters: aiManager.parameters(temperature: 0.5),
+                    tools: nil,
+                    shouldContinue: { !Task.isCancelled },
+                    onDelta: { _ in }
+                ).text
+                try Task.checkCancellation()
+                guard let new = SlideWriting.changed(slide, change, by: reply) else {
+                    changeFailure = "The model didn't write the slide. Try again, or choose a larger model."
+                    return
+                }
+                then(new)
+            } catch {
+                if !Task.isCancelled { changeFailure = error.localizedDescription }
+            }
+        }
+    }
+
+    func stopChange() { changeTask?.cancel() }
 }
 
 struct SlidesCommandReceiver: ViewModifier {
@@ -119,7 +161,7 @@ struct SlidesView: View {
     var body: some View {
         VStack(spacing: 0) {
             if let deck {
-                SlideEditor(deck: deck, dataStore: dataStore, back: { deckID = nil }, close: close)
+                SlideEditor(deck: deck, dataStore: dataStore, aiManager: aiManager, back: { deckID = nil }, close: close)
                     .id(deck.id)
             } else {
                 HStack {
@@ -227,11 +269,14 @@ private struct SlideThumbnail: View {
 private struct SlideEditor: View {
     let deck: Presentation
     let dataStore: DataStore
+    let aiManager: AIServiceManager
     let back: () -> Void
     let close: () -> Void
 
     @State private var selected: UUID?
     @State private var failure: String?
+    @Environment(\.undoManager) private var undoManager
+    private var maker: SlideMaker { .shared }
 
     private var place: Int { deck.slides.firstIndex { $0.id == selected } ?? 0 }
 
@@ -245,7 +290,10 @@ private struct SlideEditor: View {
                 page
             }
         }
-        .onAppear { if selected == nil { selected = deck.slides.first?.id } }
+        .onAppear {
+            if selected == nil { selected = deck.slides.first?.id }
+            maker.changeFailure = nil
+        }
         .alert("Couldn’t Save It", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
             Button("OK") {}
         } message: {
@@ -329,12 +377,37 @@ private struct SlideEditor: View {
                 HStack(spacing: AppTheme.Spacing.md) {
                     Button("Add a Point", systemImage: "plus") { edited.wrappedValue.points.append("") }
                     if slide.points.count > 0 {
-                        Button("Remove the Last Point", systemImage: "minus") { edited.wrappedValue.points.removeLast() }
+                        Button("Remove the Last Point", systemImage: "minus") {
+                            var new = edited.wrappedValue
+                            guard !new.points.isEmpty else { return }
+                            new.points.removeLast()
+                            replace(with: new, "Remove Point")
+                        }
+                    }
+                    Spacer()
+                    if maker.changing != nil {
+                        ProgressView().controlSize(.small)
+                        Text("Changing the slide…").foregroundStyle(AppTheme.Colors.textSecondary)
+                        Button("Stop") { maker.stopChange() }
+                    } else {
+                        Menu {
+                            ForEach(SlideWriting.Change.allCases, id: \.self) { change in
+                                Button(change.name) {
+                                    maker.change(edited.wrappedValue, change, in: deck, aiManager: aiManager) { replace(with: $0, change.name) }
+                                }
+                            }
+                        } label: {
+                            Label("Change This Slide", systemImage: "wand.and.stars")
+                        }
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
+                        .help("Have the model change this slide. ⌘Z takes it back")
                     }
                 }
                 .buttonStyle(.roomy)
                 .font(AppTheme.Typography.caption)
                 .foregroundStyle(AppTheme.Colors.accentPrimary)
+                if let failure = maker.changeFailure { NotMadeRow(failure: failure) }
                 TextField("Notes", text: edited.notes, prompt: Text("Notes: what to say while this slide is up"), axis: .vertical)
                     .textFieldStyle(.plain)
                     .font(AppTheme.Typography.callout)
@@ -355,6 +428,37 @@ private struct SlideEditor: View {
         if changed != current { dataStore.savePresentation(changed) }
     }
 
+    /// Puts `new` in place of the slide it was made of, and can take it back.
+    private func replace(with new: Slide, _ name: String) {
+        Self.replace(with: new, in: deck.id, of: dataStore, undo: undoManager)
+        undoManager?.setActionName(name)
+    }
+
+    private static func replace(with new: Slide, in deck: UUID, of store: DataStore, undo: UndoManager?) {
+        guard var changed = store.presentations.first(where: { $0.id == deck }),
+              let index = changed.slides.firstIndex(where: { $0.id == new.id }) else { return }
+        let old = changed.slides[index]
+        changed.slides[index] = new
+        store.savePresentation(changed)
+        undo?.registerUndo(withTarget: store) { store in
+            MainActor.assumeIsolated { replace(with: old, in: deck, of: store, undo: undo) }
+        }
+    }
+
+    /// Takes the slide out, and undone puts it back where it was.
+    private static func setSlide(_ slide: Slide, at place: Int?, in deck: UUID, of store: DataStore, undo: UndoManager?) {
+        guard var changed = store.presentations.first(where: { $0.id == deck }) else { return }
+        let was = changed.slides.firstIndex { $0.id == slide.id }
+        // As it is now, with what was changed on it since.
+        let slide = was.map { changed.slides[$0] } ?? slide
+        changed.slides.removeAll { $0.id == slide.id }
+        if let place { changed.slides.insert(slide, at: min(place, changed.slides.count)) }
+        store.savePresentation(changed)
+        undo?.registerUndo(withTarget: store) { store in
+            MainActor.assumeIsolated { setSlide(slide, at: was, in: deck, of: store, undo: undo) }
+        }
+    }
+
     private func insert(_ slide: Slide, after index: Int) {
         change { $0.slides.insert(slide, at: min(index + 1, $0.slides.count)) }
         selected = slide.id
@@ -363,7 +467,8 @@ private struct SlideEditor: View {
     private func remove(_ slide: Slide) {
         let next = deck.slides.indices.contains(place + 1) ? deck.slides[place + 1].id : deck.slides.dropLast().last?.id
         if slide.id == selected { selected = next }
-        change { $0.slides.removeAll { $0.id == slide.id } }
+        Self.setSlide(slide, at: nil, in: deck.id, of: dataStore, undo: undoManager)
+        undoManager?.setActionName("Delete Slide")
     }
 
     private func save(as ext: String) {

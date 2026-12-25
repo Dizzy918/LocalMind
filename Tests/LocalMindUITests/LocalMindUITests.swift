@@ -716,6 +716,11 @@ final class LocalMindUITests: XCTestCase {
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(line.waitForNonExistence(timeout: 5), "Esc should end the show")
         XCTAssertTrue(show.exists, "and leave the presentation open")
+
+        app.sheets.menuButtons["Change This Slide"].firstMatch.click()
+        app.menuItems["Write the Notes"].firstMatch.click()
+        let notes = app.sheets.textFields.matching(NSPredicate(format: "value == 'Ask who had honey this morning.'")).firstMatch
+        XCTAssertTrue(notes.waitForExistence(timeout: 15), "the slide should have the new notes")
     }
 
     /// Back and forth between a chat's questions. The third one, near the end,

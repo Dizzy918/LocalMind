@@ -90,4 +90,26 @@ final class PresentationTests: XCTestCase {
             XCTAssertEqual(SlideWriting.read(reply).title, "Bees", reply)
         }
     }
+
+    func testOneSlideIsChanged() {
+        let slide = Slide(title: "Work", points: ["They fly far", "They carry a lot"], notes: "Say it slowly.")
+        let deck = Presentation(title: "Bees", slides: [Slide(title: "Bees"), slide])
+        XCTAssertTrue(SlideWriting.prompt(.shorter, slide: slide, in: deck).contains("## Work\n- They fly far\n- They carry a lot\nNotes: Say it slowly."))
+
+        let new = SlideWriting.changed(slide, .shorter, by: "Here it is:\n\n## Hard work\n- Far flights\nNotes: Say it.")
+        XCTAssertEqual(new?.title, "Hard work")
+        XCTAssertEqual(new?.points, ["Far flights"])
+        XCTAssertEqual(new?.id, slide.id)
+
+        // Only the notes were asked for.
+        let noted = SlideWriting.changed(slide, .notes, by: "## Other\n- Else\nNotes: Tell of the garden.")
+        XCTAssertEqual(noted?.title, "Work")
+        XCTAssertEqual(noted?.points, slide.points)
+        XCTAssertEqual(noted?.notes, "Tell of the garden.")
+        XCTAssertEqual(SlideWriting.changed(slide, .notes, by: "Tell of the garden.\nAnd the hive.")?.notes, "Tell of the garden. And the hive.")
+        XCTAssertEqual(SlideWriting.changed(slide, .notes, by: "Notes: Tell of it.")?.notes, "Tell of it.")
+
+        XCTAssertNil(SlideWriting.changed(slide, .fuller, by: "I can't do that."))
+        XCTAssertNil(SlideWriting.changed(slide, .notes, by: " "))
+    }
 }
