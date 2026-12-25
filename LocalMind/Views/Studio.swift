@@ -5,7 +5,7 @@ import SwiftUI
 struct StudioPanel: View {
     let choose: (Feature) -> Void
 
-    private static let order = ["Notes", "Write", "Reader", "Mind Maps", "Plans", "Tables", "Podcasts", "Slides", "Reports", "Study", "Practice", "Proofread",
+    private static let order = ["Today", "Notes", "Write", "Reader", "Mind Maps", "Plans", "Tables", "Podcasts", "Slides", "Reports", "Study", "Practice", "Proofread",
                                 "Translate", "Compare Documents", "Meeting Notes"]
 
     /// `Feature.all` has what each one is and how it starts.
@@ -15,7 +15,7 @@ struct StudioPanel: View {
     }
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.fixed(112), spacing: AppTheme.Spacing.sm), count: 3), spacing: AppTheme.Spacing.sm) {
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(112), spacing: AppTheme.Spacing.sm), count: 4), spacing: AppTheme.Spacing.sm) {
             ForEach(Array(Self.features.enumerated()), id: \.element.id) { index, feature in
                 StudioTile(feature: feature, color: SeriesColor.at(index, colorScheme)) { choose(feature) }
             }

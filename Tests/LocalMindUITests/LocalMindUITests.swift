@@ -899,6 +899,28 @@ final class LocalMindUITests: XCTestCase {
         wait(for: [expectation(for: isSorted, evaluatedWith: nil)], timeout: 10)
     }
 
+    /// The day's events and to-dos, a briefing on them, and one more typed.
+    @MainActor
+    func testTheDayIsShownAndAddedTo() throws {
+        let app = launchApp(settings: ["-uitestCalendar", "YES", "-usesMacCalendar", "NO", "-preferredBackend", "OpenAI Compatible", "-openAIServerURL", "http://localhost:1234"])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        app.typeKey("y", modifierFlags: [.command, .option])
+        let window = app.windows["Today"].firstMatch
+        XCTAssertTrue(window.buttons["Connect"].waitForExistence(timeout: 10))
+        window.buttons["Connect"].firstMatch.click()
+        XCTAssertTrue(window.staticTexts["Dentist"].waitForExistence(timeout: 10))
+        window.buttons["Not done: Pay the rent"].firstMatch.click()
+        XCTAssertTrue(window.buttons["Not done: Pay the rent"].waitForNonExistence(timeout: 5))
+        window.buttons["Brief Me"].firstMatch.click()
+        XCTAssertTrue(window.staticTexts.matching(NSPredicate(format: "value CONTAINS 'clash in the afternoon'")).firstMatch.waitForExistence(timeout: 20))
+        let add = window.textFields["Add to the day"].firstMatch
+        add.click()
+        add.typeText("buy milk\n")
+        XCTAssertTrue(window.buttons["Not done: Buy milk"].waitForExistence(timeout: 5) || window.buttons["Not done: buy milk"].exists)
+    }
+
     /// A goal becomes steps to tick off, and one of them smaller ones.
     @MainActor
     func testAPlanIsMadeAndTickedOff() throws {

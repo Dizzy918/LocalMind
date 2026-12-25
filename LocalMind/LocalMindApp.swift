@@ -832,6 +832,8 @@ struct LocalMindApp: App {
 
                     PlansButton()
 
+                    TodayButton()
+
                     TablesButton()
 
                     NotesButton()
@@ -980,6 +982,15 @@ struct LocalMindApp: App {
                 .tint(AppTheme.Colors.controlTint)
         }
         .defaultSize(width: 920, height: 560)
+        .commandsRemoved()
+
+        Window("Today", id: TodayView.windowID) {
+            TodayView(dataStore: sharedDataStore, aiManager: sharedAIManager, generationService: sharedGenerationService)
+                .frame(minWidth: 580, minHeight: 440)
+                .preferredColorScheme(appearance.colorScheme)
+                .tint(AppTheme.Colors.controlTint)
+        }
+        .defaultSize(width: 760, height: 660)
         .commandsRemoved()
 
         Window("Plans", id: PlansView.windowID) {

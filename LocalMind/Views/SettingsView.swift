@@ -560,6 +560,10 @@ struct SettingsView: View {
                 Toggle("Suggest follow-up questions", isOn: $suggestsFollowUps)
             }
 
+            Section(header: Text("Your Day"), footer: Text("“What do I have tomorrow?” or “When is my next dentist appointment?” is looked up in the Calendar and Reminders apps, on this Mac. Only what answers the question goes to the model. The Today window (⌥⌘Y) shows them too.")) {
+                CalendarSwitch()
+            }
+
             Section(header: Text("Memory"), footer: Text("Recalls relevant exchanges from your other conversations when you chat, so the AI remembers what you've discussed before. They are found by the words they share with your message, on your Mac.")) {
                 Toggle("Remember past conversations", isOn: $rememberPastChats)
                 if rememberPastChats {

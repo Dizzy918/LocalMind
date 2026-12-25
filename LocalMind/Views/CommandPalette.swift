@@ -190,6 +190,7 @@ struct CommandPalette: View {
             command("report", "Write a Report", "doc.richtext", "⌥⌘E", words: "essay paper long document research write article"),
             command("translate", "Translate", "translate", "⌥⌘L", words: "translation language translator text file"),
             command("practice", "Practice a Conversation", "theatermasks", words: "practise roleplay interview language speak negotiation exam rehearse"),
+            command("today", "Today", "sun.max", "⌥⌘Y", words: "calendar agenda events reminders day briefing appointments schedule meetings"),
             command("plans", "Plans", "checklist", "⌥⌘S", words: "goal steps tasks deadline project todo planner schedule"),
             command("letter", "Write an Email or Letter", "square.and.pencil", "⌥⌘K", words: "compose reply answer mail message post speech draft"),
             command("proofread", "Proofread", "text.badge.checkmark", "⌥⌘G", words: "correct spelling grammar mistakes typos rewrite clearer shorter formal text"),
@@ -315,6 +316,7 @@ struct CommandPalette: View {
         case "record": post(.recordMeeting)
         case "search": post(.searchChats)
         case "translate": openWindow(id: TranslateView.windowID)
+        case "today": openWindow(id: TodayView.windowID)
         case "plans": openWindow(id: PlansView.windowID)
         case "letter": openWindow(id: LetterView.windowID)
         case "proofread": openWindow(id: ProofreadView.windowID)

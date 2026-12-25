@@ -65,6 +65,12 @@ nonisolated enum CalendarQuestions {
         return Array((found + empty).prefix(6))
     }
 
+    /// Whether a question is one for a calendar, before all of the Mac's is
+    /// read for it.
+    static func isAsking(_ question: String, after earlier: [String] = [], today: Date = Date()) -> Bool {
+        asked(question, after: earlier.suffix(4), attached: false, today: today, timeZone: .current, firstWeekday: Calendar.current.firstWeekday) != nil
+    }
+
     /// The documents with a calendar that has something to say to a question.
     /// `context` is what was said before it, a line each, and the question.
     static func documents(with question: String, context: String? = nil, in chunks: [KnowledgeChunk], today: Date = Date()) -> [UUID] {

@@ -78,6 +78,8 @@ struct Feature: Identifiable {
                     text: "A subject, an answer or a document drawn as branches. Click one to go deeper or ask about it.", shortcut: "⌥⌘I", start: .window(MindMapsView.windowID)),
             Feature(symbol: "headphones", title: "Podcasts",
                     text: "Two voices talk through a subject, an answer or a document. Listen here, or take the sound along.", shortcut: "⌥⌘A", start: .window(PodcastsView.windowID)),
+            Feature(symbol: "sun.max", title: "Today",
+                    text: "Your calendar, reminders and plans for the day, summed up by your model. Ask about them in any chat too.", shortcut: "⌥⌘Y", start: .window(TodayView.windowID)),
             Feature(symbol: "flag.checkered", title: "Plans",
                     text: "A goal becomes steps with a day for each, to tick off. Fall behind, and the rest moves along.", shortcut: "⌥⌘S", start: .window(PlansView.windowID)),
             Feature(symbol: "square.and.pencil", title: "Write",
@@ -198,7 +200,7 @@ private struct FeatureCard: View {
 /// more to show.
 struct FeaturesLink: View {
     static let key = "seenFeaturesEdition"
-    static let edition = 5
+    static let edition = 6
     @AppStorage(FeaturesLink.key) private var seen = 0
 
     init() {}

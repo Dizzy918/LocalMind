@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- Today: File → Today… (⌥⌘Y) shows your day from the Calendar and Reminders apps with the steps of your plans, and Brief Me has your model sum it up, clashes included, to read or to listen to. Tick things off, join a call, have the model help you prepare for a meeting, or type “lunch with Ana tomorrow at 1pm” to add it. Once connected, any chat answers “What do I have on Friday?” and “When is my next dentist appointment?” from your own calendar.
 - Plans: File → Plans… (⌥⌘S) turns a goal into steps with a day for each, spread until the day it has to be done. Tick them off, have one broken down or ask for help with it, move them by dragging, and choose Catch Up when you fall behind. The next step shows up in a new chat, and a plan can go to Reminders.
 - Write: File → Write an Email or Letter… (⌥⌘K) turns a few words into an email, a reply to what you paste, a message, a letter, a post or a speech, in the tone, length and language you choose. Change the draft yourself, have it shorter or friendlier, or say what should be different; every version stays, and a finished one can be copied or opened in Mail. Reply with LocalMind in any app’s Services menu starts from the message you selected, and Proofread in LocalMind checks a selected text.
 - A question in one language finds what your documents say in another: asked in Bulgarian about an English report, it’s looked up in English and answered in Bulgarian.

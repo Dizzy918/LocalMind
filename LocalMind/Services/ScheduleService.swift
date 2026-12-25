@@ -131,6 +131,11 @@ nonisolated struct ScheduledRun: Identifiable, Codable, Sendable, Hashable {
         var starters = [
             news,
             ScheduledRun(
+                name: "The day ahead",
+                prompt: "What do I have today? Sum it up in a few sentences: what matters most, what clashes, and what I shouldn't forget.",
+                hour: 7
+            ),
+            ScheduledRun(
                 name: "Something to learn",
                 prompt: "Explain one idea from science, history or art that most people don't know, in about 150 words. Pick it with today's date, {{date}}, so it's a different one each day. End with a question to think about.",
                 hour: 9, frequency: .weekdays

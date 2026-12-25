@@ -1042,6 +1042,13 @@ final class ChatGenerationService {
     ) async -> (figures: [String], plans: [String], emails: [String]) {
         let attached = conversation.messages.reversed().filter { $0.role == .user }.map(\.content)
         let passages = KnowledgeBaseStore.shared.passages(ofDocuments: Set(hits.compactMap(\.documentID)))
+        var own: [String] = []
+        if MacCalendar.shared.isConnected, CalendarQuestions.isAsking(ComposerAttachment.split(question).text, after: earlier), var agenda = await MacCalendar.wholeAgenda() {
+            agenda.tasks += dataStore.plansForActiveProfile.flatMap { plan in
+                plan.steps.filter { !$0.isDone }.map { Agenda.Task(id: $0.id.uuidString, title: "\($0.title) (\(plan.goal))", due: $0.due) }
+            }
+            own = [agenda.text(named: "")]
+        }
         return await Task.detached(priority: .userInitiated) {
             let typed = ComposerAttachment.split(question).text
             let files = attached.filter { TableQuestions.hasTables($0) || CalendarQuestions.hasCalendar($0) || MailboxQuestions.hasMailbox($0) || ChatLogQuestions.hasChat($0) }
@@ -1050,7 +1057,7 @@ final class ChatGenerationService {
             return (
                 TableQuestions.results(for: typed, after: earlier, in: files + documents),
                 CalendarQuestions.results(for: typed, after: earlier, in: files, attached: true)
-                    + CalendarQuestions.results(for: typed, after: earlier, in: documents),
+                    + CalendarQuestions.results(for: typed, after: earlier, in: own + documents),
                 MailboxQuestions.results(for: typed, after: earlier, in: files + documents)
                     + ChatLogQuestions.results(for: typed, after: earlier, in: files + documents)
             )
