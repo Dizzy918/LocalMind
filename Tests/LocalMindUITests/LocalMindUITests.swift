@@ -854,6 +854,20 @@ final class LocalMindUITests: XCTestCase {
         let page = window.textViews["Text of the book"].firstMatch
         XCTAssertTrue(page.waitForExistence(timeout: 10))
         XCTAssertTrue((page.value as? String)?.contains("forty lamps of Harrow Quay") == true)
+        // A word further on is found, and the page isn't lost.
+        window.typeKey("f", modifierFlags: .command)
+        let find = window.textFields["Find in the book"].firstMatch
+        XCTAssertTrue(find.waitForExistence(timeout: 5))
+        find.typeText("slippers")
+        let back = window.buttons["Back to My Page"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 10))
+        XCTAssertTrue(window.staticTexts["1 of 1"].firstMatch.exists)
+        XCTAssertTrue((page.value as? String)?.contains("She came out in her slippers") == true)
+        back.click()
+        XCTAssertTrue(back.waitForNonExistence(timeout: 5))
+        XCTAssertTrue((page.value as? String)?.contains("forty lamps of Harrow Quay") == true)
+        window.buttons["Done"].firstMatch.click()
+        XCTAssertTrue(find.waitForNonExistence(timeout: 5))
         page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).doubleClick()
         let explain = window.buttons["Explain"].firstMatch
         XCTAssertTrue(explain.waitForExistence(timeout: 5), "words selected should offer what to do with them")

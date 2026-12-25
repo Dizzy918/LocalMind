@@ -9,6 +9,7 @@ Notable changes to LocalMind. Dates are release dates.
 
 ### Added
 - **Think Briefly**: for a model that can be told how long to think, such as Qwen4 or Glimmer, the light bulb beside the message box offers as long as it needs, briefly, or not at all. Settings → Chat has the same for every chat.
+- **Find in the Reader** (⌘F) — every place a word is in the book, with the line around it and its chapter. Looking ahead doesn’t lose your page or count as read: Back to My Page, or Read On from Here
 - Your Documents: ask about one document alone (Ask About It… in its menu), click a document to read its text, and click a collection’s name to see only what’s in it, in a larger window
 - A question in one language finds what your documents say in another: asked in Bulgarian about an English report, it’s looked up in English and answered in Bulgarian.
 - Right-click a value in Tables to look only at its rows, or to leave them out; what has the most is named above the chart; and a short question like “And in April?” goes on from the one before
