@@ -20,7 +20,8 @@ final class ProofreadingTests: XCTestCase {
 
     @MainActor func testMisspellingsInOtherLanguagesAreToldFromGrammar() throws {
         let text = "Вчера отидохме в библеотеката и взехме две книги за децата."
-        guard let language = ProofreadDesk.spellingLanguage(of: text) else { throw XCTSkip("no Bulgarian dictionary on this Mac") }
+        try XCTSkipUnless(NSSpellChecker.shared.availableLanguages.contains("bg"), "no Bulgarian dictionary on this Mac")
+        let language = try XCTUnwrap(ProofreadDesk.spellingLanguage(of: text))
         XCTAssertEqual(language, "bg")
         func kind(_ old: String, _ new: String) -> Proofreading.Kind {
             ProofreadDesk.kind(of: .init(range: NSRange(location: 0, length: 0), old: old, new: new), in: language)
