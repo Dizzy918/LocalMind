@@ -178,7 +178,7 @@ final class MacCalendar {
               let match = detector.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
               var date = match.date, let range = Range(match.range, in: text) else {
             let title = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            return title.count > 1 ? QuickEntry(title: title, date: calendar.startOfDay(for: day), hasTime: false) : nil
+            return title.count > 1 ? QuickEntry(title: title.prefix(1).uppercased() + title.dropFirst(), date: calendar.startOfDay(for: day), hasTime: false) : nil
         }
         let said = text[range].lowercased()
         let hasTime = said.range(of: #"\d[:.h]\d\d|\d\s*(am|pm|a\.m|p\.m|uhr|ч)|\bat \d|noon|midnight"#, options: .regularExpression) != nil

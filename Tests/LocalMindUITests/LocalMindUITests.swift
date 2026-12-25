@@ -918,7 +918,7 @@ final class LocalMindUITests: XCTestCase {
         let add = window.textFields["Add to the day"].firstMatch
         add.click()
         add.typeText("buy milk\n")
-        XCTAssertTrue(window.buttons["Not done: Buy milk"].waitForExistence(timeout: 5) || window.buttons["Not done: buy milk"].exists)
+        XCTAssertTrue(window.buttons["Not done: Buy milk"].waitForExistence(timeout: 5))
     }
 
     /// A goal becomes steps to tick off, and one of them smaller ones.
