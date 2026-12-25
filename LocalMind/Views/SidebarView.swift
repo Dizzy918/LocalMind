@@ -929,42 +929,47 @@ struct SidebarView: View {
                                 grouper.group(lastActive: $0.updatedAt, isPinned: !hasSearchWords && $0.isPinned)
                             }
                             ForEach(Array(conversations.enumerated()), id: \.element.id) { index, conversation in
-                                if !isCompact, index == 0 || groups[index] != groups[index - 1] {
-                                    Text(groups[index].uppercased())
-                                        .font(AppTheme.Typography.captionSecondary)
-                                        .foregroundStyle(AppTheme.Colors.textTertiary)
-                                        .tracking(1.2)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                        .padding(.horizontal, AppTheme.Spacing.lg)
-                                        .padding(.top, index == 0 ? AppTheme.Spacing.xs : AppTheme.Spacing.md)
-                                        .padding(.bottom, AppTheme.Spacing.xxs)
-                                        .accessibilityAddTraits(.isHeader)
-                                }
-                                VStack(alignment: .leading, spacing: 2) {
-                                    ConversationRow(
-                                        conversation: conversation,
-                                        isSelected: chosenChats.isEmpty
-                                            ? selectedConversationID == conversation.id
-                                            : chosenChats.contains(conversation.id),
-                                        isCompact: isCompact,
-                                        isGeneratingResponse: generationService.isStreaming(conversation.id),
-                                        hasUnseenReply: generationService.hasUnseenReply(conversation.id)
-                                    ) {
-                                        clicked(conversation)
+                                // One view for each chat, header and all, known by the
+                                // chat's id as ForEach has it. With the header beside the
+                                // row, or an `.id` on it, SwiftUI made every row of a long
+                                // history to count them, each time a chat was opened.
+                                VStack(spacing: AppTheme.Spacing.xxs) {
+                                    if !isCompact, index == 0 || groups[index] != groups[index - 1] {
+                                        Text(groups[index].uppercased())
+                                            .font(AppTheme.Typography.captionSecondary)
+                                            .foregroundStyle(AppTheme.Colors.textTertiary)
+                                            .tracking(1.2)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            .padding(.horizontal, AppTheme.Spacing.lg)
+                                            .padding(.top, index == 0 ? AppTheme.Spacing.xs : AppTheme.Spacing.md)
+                                            .padding(.bottom, AppTheme.Spacing.xxs)
+                                            .accessibilityAddTraits(.isHeader)
                                     }
-                                    if !isCompact, hasSearchWords,
-                                       let snippet = dataStore.searchSnippet(for: conversation, query: searchQuery) {
-                                        SearchSnippetView(snippet: snippet, term: searchQuery)
-                                            .padding(.leading, AppTheme.Spacing.lg)
-                                            .padding(.trailing, AppTheme.Spacing.sm)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        ConversationRow(
+                                            conversation: conversation,
+                                            isSelected: chosenChats.isEmpty
+                                                ? selectedConversationID == conversation.id
+                                                : chosenChats.contains(conversation.id),
+                                            isCompact: isCompact,
+                                            isGeneratingResponse: generationService.isStreaming(conversation.id),
+                                            hasUnseenReply: generationService.hasUnseenReply(conversation.id)
+                                        ) {
+                                            clicked(conversation)
+                                        }
+                                        if !isCompact, hasSearchWords,
+                                           let snippet = dataStore.searchSnippet(for: conversation, query: searchQuery) {
+                                            SearchSnippetView(snippet: snippet, term: searchQuery)
+                                                .padding(.leading, AppTheme.Spacing.lg)
+                                                .padding(.trailing, AppTheme.Spacing.sm)
+                                        }
                                     }
+                                    .modifier(ReturnOpensOutline(isOn: conversation.id == returnOpens))
+                                    .padding(.horizontal, AppTheme.Spacing.sm)
+                                    // Drag onto a project to move it there.
+                                    .draggable(dragPayload(for: conversation))
+                                    .contextMenu { rowMenu(for: conversation, in: conversations) }
                                 }
-                                .modifier(ReturnOpensOutline(isOn: conversation.id == returnOpens))
-                                .id(conversation.id)
-                                .padding(.horizontal, AppTheme.Spacing.sm)
-                                // Drag onto a project to move it there.
-                                .draggable(dragPayload(for: conversation))
-                                .contextMenu { rowMenu(for: conversation, in: conversations) }
                             }
                         }
 

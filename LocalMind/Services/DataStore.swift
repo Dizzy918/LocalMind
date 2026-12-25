@@ -635,37 +635,40 @@ final class DataStore {
     }
 
     func conversationsForSelection(_ selection: SidebarSelection, includeArchived: Bool = false, tag: String? = nil) -> [Conversation] {
+        // Pinned conversations always sort first; within each group, sort by updatedAt.
+        ownConversations(pinnedFirst: true) {
+            (includeArchived || !$0.isArchived) && (tag.map($0.tags.contains) ?? true) && Self.isListed($0, under: selection)
+        }
+    }
+
+    /// The active profile's chats that fit, newest first. Hides those owned
+    /// by other profiles; orphans (profileID == nil) are visible only when
+    /// there's no active profile, and get claimed on first profile creation.
+    ///
+    /// Goes through them once and sorts their places: with a long history,
+    /// copying whole chats from one list to the next held up every click.
+    private func ownConversations(pinnedFirst: Bool = false, where fits: (Conversation) -> Bool) -> [Conversation] {
         let activeID = activeProfileID()
-        return conversations
-            .filter { !$0.messages.isEmpty }
-            .filter { includeArchived || !$0.isArchived }
-            .filter { tag.map($0.tags.contains) ?? true }
-            // Hide conversations owned by other profiles. Orphan conversations
-            // (profileID == nil) are visible only when there's no active
-            // profile — they get claimed on first profile creation.
-            .filter { convo in
-                if let active = activeID {
-                    return convo.profileID == active
-                } else {
-                    return convo.profileID == nil
-                }
-            }
-            .filter {
-                switch selection {
-                case .chat:
-                    // Loose chats only — project conversations live under their project.
-                    return $0.toolType == .chat && $0.customToolID == nil && $0.projectID == nil
-                case .customTool(let id):
-                    return $0.toolType == .chat && $0.customToolID == id && $0.projectID == nil
-                case .project(let id):
-                    return $0.projectID == id
-                }
-            }
-            .sorted { lhs, rhs in
-                // Pinned conversations always sort first; within each group, sort by updatedAt.
-                if lhs.isPinned != rhs.isPinned { return lhs.isPinned }
-                return lhs.updatedAt > rhs.updatedAt
-            }
+        let all = conversations
+        var found: [(place: Int, isPinned: Bool, updatedAt: Date)] = []
+        for (place, conversation) in all.enumerated()
+        where conversation.profileID == activeID && !conversation.messages.isEmpty && fits(conversation) {
+            found.append((place, pinnedFirst && conversation.isPinned, conversation.updatedAt))
+        }
+        found.sort { $0.isPinned != $1.isPinned ? $0.isPinned : $0.updatedAt > $1.updatedAt }
+        return found.map { all[$0.place] }
+    }
+
+    private static func isListed(_ conversation: Conversation, under selection: SidebarSelection) -> Bool {
+        switch selection {
+        case .chat:
+            // Loose chats only — project conversations live under their project.
+            conversation.toolType == .chat && conversation.customToolID == nil && conversation.projectID == nil
+        case .customTool(let id):
+            conversation.toolType == .chat && conversation.customToolID == id && conversation.projectID == nil
+        case .project(let id):
+            conversation.projectID == id
+        }
     }
 
     /// How many chats the sidebar lists under a project. Counted rather than
@@ -685,18 +688,7 @@ final class DataStore {
     /// the tab layout needs the flat list — a tab strip spans projects and
     /// tools, and so do its history menu and tab picker.
     func conversationsForActiveProfile(includeArchived: Bool = false) -> [Conversation] {
-        let activeID = activeProfileID()
-        return conversations
-            .filter { !$0.messages.isEmpty }
-            .filter { includeArchived || !$0.isArchived }
-            .filter { convo in
-                if let active = activeID {
-                    return convo.profileID == active
-                } else {
-                    return convo.profileID == nil
-                }
-            }
-            .sorted { $0.updatedAt > $1.updatedAt }
+        ownConversations { includeArchived || !$0.isArchived }
     }
 
     /// Whether a saved chat is the signed-in profile's, as the sidebar
@@ -713,27 +705,7 @@ final class DataStore {
 
     /// Returns archived conversations for the given selection.
     func archivedConversations(for selection: SidebarSelection) -> [Conversation] {
-        let activeID = activeProfileID()
-        return conversations
-            .filter { !$0.messages.isEmpty && $0.isArchived }
-            .filter { convo in
-                if let active = activeID {
-                    return convo.profileID == active
-                } else {
-                    return convo.profileID == nil
-                }
-            }
-            .filter {
-                switch selection {
-                case .chat:
-                    return $0.toolType == .chat && $0.customToolID == nil && $0.projectID == nil
-                case .customTool(let id):
-                    return $0.toolType == .chat && $0.customToolID == id && $0.projectID == nil
-                case .project(let id):
-                    return $0.projectID == id
-                }
-            }
-            .sorted { $0.updatedAt > $1.updatedAt }
+        ownConversations { $0.isArchived && Self.isListed($0, under: selection) }
     }
 
     /// Merges `source` into `target`, then deletes source. The combined
