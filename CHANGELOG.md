@@ -23,6 +23,7 @@ Notable changes to LocalMind. Dates are release dates.
 - Podcasts: change the words by hand and have them recorded again, and rename one
 - Slides: have the model make one slide shorter, fuller or simpler, or write its notes. ⌘Z takes that back, and brings back a slide, a point or a study card you removed
 - Compare Documents tells what only moved or was numbered anew from what changed, and compares text you copied
+- Mind maps: drag a thought onto another to move it there, with all that hangs from it; Tab adds one under it, Return beside it, Delete removes it and ⌥↑ and ⌥↓ change the order. Save a map for other mind map apps, or make flashcards or slides from it. One stopped halfway keeps what’s drawn
 - Try Again beside a deck, a talk, a podcast or a mind map that couldn’t be made
 - A new chat also offers the book you’re reading, the study cards that are due and your last note, to go on with
 - Reader (⌥⌘O): a shelf for books (EPUB and others), papers and web articles, set like a page of a book, with chapters and the time that’s left. Select a passage to have it explained, translated or highlighted, ask about the book without being told the end, and let “The Story So Far” remind you of what you’ve read. Or have it read aloud, with the words marked as they’re said. All your highlights and answers are kept beside the text and can be saved as a note

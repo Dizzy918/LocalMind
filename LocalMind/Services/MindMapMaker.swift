@@ -37,13 +37,19 @@ final class MindMapMaker {
         draft = nil
         let source = text.map { StudyCards.sample(of: $0, limit: max(3_000, min(aiManager.contextWindow * 3 / 2, 40_000))) }
         let heading = title.prefix(1).uppercased() + title.dropFirst()
+        func keep(_ root: MindMap.Node) {
+            let map = MindMap(root: MindMapWriting.folded(root), source: source)
+            dataStore.saveMindMap(map)
+            then(map)
+        }
         write(MindMapWriting.prompt(topic: title, text: source), aiManager: aiManager) { reply in
             self.draft = MindMapWriting.read(reply, title: heading)
         } then: { reply in
             guard let root = MindMapWriting.read(reply, title: heading), root.count > 1 else { throw Unreadable() }
-            let map = MindMap(root: MindMapWriting.folded(root), source: source)
-            dataStore.saveMindMap(map)
-            then(map)
+            keep(root)
+        } stopped: {
+            // Enough of it to go on from isn't thrown away.
+            if let root = self.draft, root.count >= 4 { keep(root) }
         }
     }
 
@@ -64,7 +70,7 @@ final class MindMapMaker {
         }
     }
 
-    private func write(_ prompt: String, aiManager: AIServiceManager, asItComes: @escaping (String) -> Void, then: @escaping (String) throws -> Void) {
+    private func write(_ prompt: String, aiManager: AIServiceManager, asItComes: @escaping (String) -> Void, then: @escaping (String) throws -> Void, stopped: @escaping () -> Void = {}) {
         failure = nil
         guard let service = aiManager.currentService else {
             failure = ChatGenerationService.AutomationError.noBackend.localizedDescription
@@ -101,7 +107,11 @@ final class MindMapMaker {
                 guard profile == UserDefaults.standard.string(forKey: "activeProfileID") else { return }
                 try then(await aiManager.withoutStrayWords(reply, source: prompt))
             } catch {
-                if !Task.isCancelled { failure = error.localizedDescription }
+                if !Task.isCancelled {
+                    failure = error.localizedDescription
+                } else if profile == UserDefaults.standard.string(forKey: "activeProfileID") {
+                    stopped()
+                }
             }
         }
     }

@@ -199,7 +199,7 @@ private struct MindMapBeingDrawn: View {
             .padding(.vertical, AppTheme.Spacing.md)
             Divider().overlay(AppTheme.Colors.divider)
             if let root {
-                MindMapCanvas(root: root, zoom: .constant(nil), selected: .constant(nil), growing: nil, fold: nil)
+                MindMapCanvas(root: root, zoom: .constant(nil), selected: .constant(nil), growing: nil, actions: nil)
             } else {
                 Spacer()
             }
@@ -222,6 +222,8 @@ private struct MindMapPage: View {
     /// Nil shows all of it.
     @State private var zoom: Double?
     @State private var failure: String?
+    /// Counts up to have the map take the keys again.
+    @State private var backToMap = 0
     @FocusState private var isNaming: Bool
     @Environment(\.undoManager) private var undoManager
     @Environment(\.colorScheme) private var colorScheme
@@ -237,13 +239,9 @@ private struct MindMapPage: View {
             Divider().overlay(AppTheme.Colors.divider)
             MindMapCanvas(
                 root: map.root, zoom: $zoom, selected: $selected,
-                growing: maker.growing.flatMap { $0.map == map.id ? $0.node : nil }
-            ) { id in
-                // Not something to undo, but it stays as it's left.
-                var changed = map
-                changed.root.change(id) { $0.isFolded.toggle() }
-                dataStore.saveMindMap(changed)
-            }
+                growing: maker.growing.flatMap { $0.map == map.id ? $0.node : nil },
+                takesKeys: backToMap, actions: actions
+            )
             Divider().overlay(AppTheme.Colors.divider)
             VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
                 if let failure = maker.failure { NotMadeRow(failure: failure, tryAgain: maker.again) }
@@ -290,6 +288,18 @@ private struct MindMapPage: View {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(map.outline, forType: .string)
                 }
+                Button("Save for Other Mind Map Apps…", action: saveOutline)
+                Divider()
+                Button("Make Flashcards") {
+                    StudyMaker.shared.make(map.title, from: map.outline, dataStore: dataStore, aiManager: aiManager)
+                    FrontWindow.send(.showStudy)
+                }
+                .disabled(StudyMaker.shared.making != nil)
+                Button("Make Slides") {
+                    SlideMaker.shared.make(map.title, from: map.outline, dataStore: dataStore, aiManager: aiManager)
+                    FrontWindow.send(.showSlides)
+                }
+                .disabled(SlideMaker.shared.making != nil)
                 Divider()
                 Button("Unfold Everything") { foldAll(false) }
                 Button("Fold to the Branches") { foldAll(true) }
@@ -314,7 +324,10 @@ private struct MindMapPage: View {
                 TextField("Thought", text: $words, prompt: Text(Self.unnamed))
                     .textFieldStyle(.roundedBorder)
                     .focused($isNaming)
-                    .onSubmit { rename(node.id) }
+                    .onSubmit {
+                        rename(node.id)
+                        backToMap += 1
+                    }
                 if maker.growing != nil {
                     Button { maker.stop() } label: { Label("Stop", systemImage: "stop.fill") }
                 } else {
@@ -325,14 +338,14 @@ private struct MindMapPage: View {
                 Button { ask(map.question(about: node.id) ?? node.text, node.text) } label: { Label("Ask", systemImage: "bubble.left") }
                     .help("Ask about it in a new chat")
                 Button { add(under: node.id) } label: { Label("Add", systemImage: "plus") }
-                    .help("Hang a thought of your own from it")
+                    .help("Hang a thought of your own from it (Tab), or press Return for one beside it")
                 Button { remove(node.id) } label: { Label("Remove", systemImage: "trash") }
                     .disabled(node.id == map.root.id)
-                    .help("Remove it and all that hangs from it")
+                    .help("Remove it and all that hangs from it (⌫)")
             }
             .fixedSize(horizontal: false, vertical: true)
         } else {
-            Text("Click a thought to go deeper, ask about it or change it.")
+            Text("Click a thought to go deeper, ask about it or change it. Drag it onto another to move it there.")
                 .font(AppTheme.Typography.callout)
                 .foregroundStyle(AppTheme.Colors.textTertiary)
                 .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
@@ -340,6 +353,31 @@ private struct MindMapPage: View {
     }
 
     // MARK: Changes
+
+    private var actions: MindMapActions {
+        MindMapActions(
+            fold: { id in
+                // Not something to undo, but it stays as it's left.
+                var changed = map
+                changed.root.change(id) { $0.isFolded.toggle() }
+                dataStore.saveMindMap(changed)
+            },
+            canMove: { map.canMove($0, under: $1) },
+            move: { id, target in
+                var changed = map
+                if changed.move(id, under: target) { change("Move", changed) }
+            },
+            shift: { id, way in
+                var changed = map
+                if changed.move(id, by: way) { change("Move", changed) }
+            },
+            add: { add(under: $0) },
+            addBeside: { add(beside: $0) },
+            remove: { if $0 != map.root.id { remove($0) } },
+            goDeeper: { if !maker.isBusy { goDeeper($0) } },
+            ask: { id in if let node = map.root.find(id) { ask(map.question(about: id) ?? node.text, node.text) } }
+        )
+    }
 
     private func change(_ name: String, _ changed: MindMap) {
         guard changed != map else { return }
@@ -372,7 +410,7 @@ private struct MindMapPage: View {
         rename(id)
         let current = dataStore.mindMaps.first { $0.id == map.id } ?? map
         maker.grow(id, in: current, aiManager: aiManager) { found in
-            guard var now = dataStore.mindMaps.first(where: { $0.id == current.id }) else { return }
+            guard var now = dataStore.mindMaps.first(where: { $0.id == current.id }), now.root.find(id) != nil else { return }
             let before = now
             now.add(found, under: id)
             Self.save(now, over: before, in: dataStore, undo: undoManager)
@@ -381,10 +419,20 @@ private struct MindMapPage: View {
     }
 
     private func add(under id: Int) {
-        rename(id)
+        add(from: id) { $0.add([MindMap.Node(id: 0, text: Self.unnamed)], under: id) }
+    }
+
+    /// Nothing's beside the subject itself: there it hangs from it.
+    private func add(beside id: Int) {
+        guard id != map.root.id else { return add(under: id) }
+        add(from: id) { $0.add(MindMap.Node(id: 0, text: Self.unnamed), beside: id) }
+    }
+
+    private func add(from id: Int, _ adding: (inout MindMap) -> Int?) {
+        if selected == id { rename(id) }
         guard var changed = dataStore.mindMaps.first(where: { $0.id == map.id }) else { return }
         let before = changed
-        guard let new = changed.add([MindMap.Node(id: 0, text: Self.unnamed)], under: id) else { return }
+        guard let new = adding(&changed) else { return }
         Self.save(changed, over: before, in: dataStore, undo: undoManager)
         undoManager?.setActionName("Add")
         selected = new
@@ -422,10 +470,17 @@ private struct MindMapPage: View {
     }
 
     private func savePicture() {
-        guard let data = picture() else { return }
+        if let data = picture() { save(data, as: .png, "png") }
+    }
+
+    private func saveOutline() {
+        save(Data(map.opml.utf8), as: UTType(filenameExtension: "opml") ?? .xml, "opml")
+    }
+
+    private func save(_ data: Data, as type: UTType, _ ending: String) {
         let panel = NSSavePanel()
-        panel.allowedContentTypes = [.png]
-        panel.nameFieldStringValue = "\(ConversationExport.fileName(for: map.title)).png"
+        panel.allowedContentTypes = [type]
+        panel.nameFieldStringValue = "\(ConversationExport.fileName(for: map.title)).\(ending)"
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
             do {
@@ -437,14 +492,30 @@ private struct MindMapPage: View {
     }
 }
 
+/// What can be done with a thought right on the map.
+private struct MindMapActions {
+    let fold: (Int) -> Void
+    let canMove: (_ id: Int, _ target: Int) -> Bool
+    let move: (_ id: Int, _ target: Int) -> Void
+    /// Up or down among those beside it.
+    let shift: (_ id: Int, _ way: Int) -> Void
+    let add: (Int) -> Void
+    let addBeside: (Int) -> Void
+    let remove: (Int) -> Void
+    let goDeeper: (Int) -> Void
+    let ask: (Int) -> Void
+}
+
 /// A map to scroll about in. All of it is shown until it's zoomed.
 private struct MindMapCanvas: View {
     let root: MindMap.Node
     @Binding var zoom: Double?
     @Binding var selected: Int?
     let growing: Int?
+    /// Has the map take the keys when it changes.
+    var takesKeys = 0
     /// Nil while it's being drawn, when nothing in it takes a click.
-    let fold: ((Int) -> Void)?
+    let actions: MindMapActions?
 
     @State private var pinchedFrom: Double?
     @FocusState private var isFocused: Bool
@@ -477,10 +548,10 @@ private struct MindMapCanvas: View {
             // than shown too small to read.
             let scale = zoom ?? min(max(fit, 0.6), 1.15)
             ScrollView([.horizontal, .vertical]) {
-                MindMapDrawing(layout: layout, scale: scale, selected: selected, growing: growing, select: fold == nil ? nil : { id in
+                MindMapDrawing(layout: layout, scale: scale, selected: selected, growing: growing, select: actions == nil ? nil : { id in
                     selected = selected == id ? nil : id
                     isFocused = true
-                }, fold: fold)
+                }, actions: actions)
                     .animation(AppTheme.Animations.spring, value: layout)
                     .frame(minWidth: window.size.width, minHeight: window.size.height)
                     .background {
@@ -498,11 +569,16 @@ private struct MindMapCanvas: View {
                 }
                 .onEnded { _ in pinchedFrom = nil })
         }
-        .focusable(fold != nil)
+        .focusable(actions != nil)
         .focusEffectDisabled()
         .focused($isFocused)
+        .onChange(of: takesKeys) { isFocused = true }
         .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
             guard let selected else { return .ignored }
+            if press.modifiers.contains(.option), press.key == .upArrow || press.key == .downArrow {
+                actions?.shift(selected, press.key == .upArrow ? -1 : 1)
+                return .handled
+            }
             let direction: MindMapLayout.Direction = switch press.key {
             case .leftArrow: .left
             case .rightArrow: .right
@@ -513,8 +589,18 @@ private struct MindMapCanvas: View {
             return .handled
         }
         .onKeyPress(.space) {
-            guard let selected, let fold, layout.places.first(where: { $0.id == selected })?.hasChildren == true else { return .ignored }
-            fold(selected)
+            guard let selected, let actions, layout.places.first(where: { $0.id == selected })?.hasChildren == true else { return .ignored }
+            actions.fold(selected)
+            return .handled
+        }
+        // As other mind map apps have it.
+        .onKeyPress(keys: [.tab, .return, .delete, .deleteForward]) { press in
+            guard let selected, let actions else { return .ignored }
+            switch press.key {
+            case .tab: actions.add(selected)
+            case .return: actions.addBeside(selected)
+            default: actions.remove(selected)
+            }
             return .handled
         }
     }
@@ -528,8 +614,12 @@ private struct MindMapDrawing: View {
     var selected: Int?
     var growing: Int?
     var select: ((Int) -> Void)?
-    var fold: ((Int) -> Void)?
+    var actions: MindMapActions?
     @Environment(\.colorScheme) private var colorScheme
+    /// The one being dragged, and how far.
+    @State private var dragged: (id: Int, by: CGSize)?
+    /// The one it would hang from.
+    @State private var target: Int?
 
     static func fontSize(_ depth: Int) -> CGFloat { depth == 0 ? 17 : depth == 1 ? 14 : 12.5 }
 
@@ -545,14 +635,38 @@ private struct MindMapDrawing: View {
             ForEach(layout.places) { place in
                 MindMapThought(
                     place: place, scale: scale, color: SeriesColor.at(place.branch, colorScheme),
-                    isSelected: place.id == selected, isGrowing: place.id == growing, select: select, fold: fold
+                    isSelected: place.id == selected, isTarget: place.id == target, isGrowing: place.id == growing,
+                    select: select, actions: actions
                 )
                 .frame(width: place.frame.width * scale, height: place.frame.height * scale)
+                .opacity(dragged?.id == place.id ? 0.7 : 1)
+                .offset(dragged?.id == place.id ? dragged?.by ?? .zero : .zero)
+                .simultaneousGesture(drag(place), isEnabled: actions != nil && place.depth > 0)
                 .position(scaled(CGPoint(x: place.frame.midX, y: place.frame.midY)))
+                .zIndex(dragged?.id == place.id ? 1 : 0)
                 .transition(.opacity)
             }
         }
         .frame(width: layout.size.width * scale, height: layout.size.height * scale)
+        .coordinateSpace(.named(Self.space))
+    }
+
+    private static let space = "mind map"
+
+    /// Dropped on another, it hangs from that one from then on.
+    private func drag(_ place: MindMapLayout.Place) -> some Gesture {
+        DragGesture(minimumDistance: 6, coordinateSpace: .named(Self.space))
+            .onChanged { drag in
+                dragged = (place.id, drag.translation)
+                let point = CGPoint(x: drag.location.x / scale, y: drag.location.y / scale)
+                let under = layout.places.first { $0.id != place.id && $0.frame.insetBy(dx: -4, dy: -4).contains(point) }
+                target = under.flatMap { actions?.canMove(place.id, $0.id) == true ? $0.id : nil }
+            }
+            .onEnded { _ in
+                if let target { actions?.move(place.id, target) }
+                withAnimation(AppTheme.Animations.spring) { dragged = nil }
+                target = nil
+            }
     }
 
     private func scaled(_ point: CGPoint) -> CGPoint { CGPoint(x: point.x * scale, y: point.y * scale) }
@@ -585,9 +699,11 @@ private struct MindMapThought: View {
     let scale: Double
     let color: Color
     let isSelected: Bool
+    /// What's dragged would hang from it.
+    let isTarget: Bool
     let isGrowing: Bool
     let select: ((Int) -> Void)?
-    let fold: ((Int) -> Void)?
+    let actions: MindMapActions?
     @State private var isHovering = false
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: (place.depth == 0 ? 16 : 9) * scale) }
@@ -599,13 +715,14 @@ private struct MindMapThought: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel(place.text)
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
+                    .contextMenu { if let actions { menu(actions) } }
             } else {
                 face
             }
         }
         .overlay(alignment: place.isLeft ? .leading : .trailing) {
-            if let fold, place.hasChildren, place.depth > 0, place.hidden > 0 || isHovering || isSelected {
-                Button { fold(place.id) } label: {
+            if let actions, place.hasChildren, place.depth > 0, place.hidden > 0 || isHovering || isSelected {
+                Button { actions.fold(place.id) } label: {
                     Text(place.hidden > 0 ? "\(place.hidden)" : "−")
                         .font(.system(size: 10 * scale, weight: .bold))
                         .foregroundStyle(AppTheme.Colors.backgroundPrimary)
@@ -624,6 +741,23 @@ private struct MindMapThought: View {
         .onHover { isHovering = $0 }
     }
 
+    @ViewBuilder
+    private func menu(_ actions: MindMapActions) -> some View {
+        Button("Go Deeper") { actions.goDeeper(place.id) }
+        Button("Ask About It") { actions.ask(place.id) }
+        Divider()
+        Button("Add Under It") { actions.add(place.id) }
+        if place.depth > 0 {
+            Button("Add Beside It") { actions.addBeside(place.id) }
+            Divider()
+            Button("Move Up") { actions.shift(place.id, -1) }
+            Button("Move Down") { actions.shift(place.id, 1) }
+            if place.hasChildren { Button(place.hidden > 0 ? "Unfold" : "Fold") { actions.fold(place.id) } }
+            Divider()
+            Button("Remove", role: .destructive) { actions.remove(place.id) }
+        }
+    }
+
     private var face: some View {
         Text(place.text)
             .font(.system(size: MindMapDrawing.fontSize(place.depth) * scale, weight: place.depth < 2 ? .semibold : .regular))
@@ -634,7 +768,7 @@ private struct MindMapThought: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(fill, in: shape)
             .overlay {
-                shape.strokeBorder(isSelected ? AppTheme.Colors.accentPrimary : color.opacity(place.depth == 0 ? 0 : place.depth == 1 ? 0.8 : isHovering ? 0.8 : 0.3), lineWidth: isSelected ? 2.5 : 1)
+                shape.strokeBorder(isSelected || isTarget ? AppTheme.Colors.accentPrimary : color.opacity(place.depth == 0 ? 0 : place.depth == 1 ? 0.8 : isHovering ? 0.8 : 0.3), lineWidth: isTarget ? 3.5 : isSelected ? 2.5 : 1)
                     .padding(isSelected && place.depth == 0 ? -4 : 0)
                     .allowsHitTesting(false)
             }

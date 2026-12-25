@@ -73,6 +73,66 @@ nonisolated struct MindMap: Codable, Identifiable, Equatable, Sendable {
         return new[0].id
     }
 
+    /// Hangs `added` right after the one with `id`, from the same thought.
+    @discardableResult
+    mutating func add(_ added: Node, beside id: Int) -> Int? {
+        guard let parent = root.path(to: id)?.dropLast().last?.id, let new = add([added], under: parent) else { return nil }
+        root.change(parent) { above in
+            guard let node = above.children.popLast(), let place = above.children.firstIndex(where: { $0.id == id }) else { return }
+            above.children.insert(node, at: place + 1)
+        }
+        return new
+    }
+
+    /// Whether the one with `id` could hang from `target`: not from itself,
+    /// from what hangs from it, or from where it is already.
+    func canMove(_ id: Int, under target: Int) -> Bool {
+        guard id != root.id, let node = root.find(id), node.find(target) == nil, root.find(target) != nil else { return false }
+        return root.path(to: id)?.dropLast().last?.id != target
+    }
+
+    /// Takes the one with `id`, and all that hangs from it, to `target`.
+    @discardableResult
+    mutating func move(_ id: Int, under target: Int) -> Bool {
+        guard canMove(id, under: target), let node = root.find(id) else { return false }
+        root.remove(id)
+        root.change(target) {
+            $0.children.append(node)
+            $0.isFolded = false
+        }
+        return true
+    }
+
+    /// Up or down among those it hangs beside.
+    @discardableResult
+    mutating func move(_ id: Int, by way: Int) -> Bool {
+        guard let parent = root.path(to: id)?.dropLast().last, let place = parent.children.firstIndex(where: { $0.id == id }),
+              parent.children.indices.contains(place + way) else { return false }
+        root.change(parent.id) { $0.children.swapAt(place, place + way) }
+        return true
+    }
+
+    /// As the outline other mind map apps open.
+    var opml: String {
+        func safe(_ text: String) -> String {
+            var text = text.filter { $0.unicodeScalars.allSatisfy { $0.value >= 32 } }
+            for (mark, name) in [("&", "&amp;"), ("<", "&lt;"), (">", "&gt;"), ("\"", "&quot;")] {
+                text = text.replacingOccurrences(of: mark, with: name)
+            }
+            return text
+        }
+        func lines(_ node: Node, _ depth: Int) -> [String] {
+            let space = String(repeating: "  ", count: depth)
+            let start = "\(space)<outline text=\"\(safe(node.text))\""
+            guard !node.children.isEmpty else { return [start + "/>"] }
+            return [start + ">"] + node.children.flatMap { lines($0, depth + 1) } + [space + "</outline>"]
+        }
+        return ([
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>", "<opml version=\"2.0\">",
+            "  <head><title>\(safe(title))</title></head>", "  <body>"
+        ] + lines(root, 2) + ["  </body>", "</opml>"]).joined(separator: "\n") + "\n"
+    }
+
     /// As a list any notes app takes.
     var outline: String {
         func lines(_ nodes: [Node], _ depth: Int) -> [String] {

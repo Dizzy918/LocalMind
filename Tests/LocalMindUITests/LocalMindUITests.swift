@@ -815,6 +815,24 @@ final class LocalMindUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         app.typeText("Sealing wax\n")
         XCTAssertTrue(window.buttons["Sealing wax"].firstMatch.waitForExistence(timeout: 5), "one's own is named as it's typed")
+        // The map has the keys again: one more beside it, without a click.
+        app.typeKey(.return, modifierFlags: [])
+        Thread.sleep(forTimeInterval: 1)
+        app.typeText("Royal jelly\n")
+        let jelly = window.buttons["Royal jelly"].firstMatch
+        XCTAssertTrue(jelly.waitForExistence(timeout: 5), "Return should add one beside it")
+        app.typeKey(.delete, modifierFlags: [])
+        XCTAssertTrue(jelly.waitForNonExistence(timeout: 5), "and Delete remove it")
+        let sealing = window.buttons["Sealing wax"].firstMatch
+        let before = sealing.frame
+        let honey = window.buttons["Honey, from two million flowers a jar"].firstMatch
+        XCTAssertTrue(honey.exists)
+        sealing.click(forDuration: 0.3, thenDragTo: honey)
+        let isMoved = NSPredicate { _, _ in sealing.exists && sealing.frame != before }
+        wait(for: [expectation(for: isMoved, evaluatedWith: nil)], timeout: 5)
+        app.typeKey("z", modifierFlags: .command)
+        let isBack = NSPredicate { _, _ in sealing.frame == before }
+        wait(for: [expectation(for: isBack, evaluatedWith: nil)], timeout: 5)
     }
 
     /// A note written, gone on with, found again and let into the documents.

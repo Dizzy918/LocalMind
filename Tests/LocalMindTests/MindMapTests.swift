@@ -1,4 +1,7 @@
 import XCTest
+#if canImport(FoundationXML)
+import FoundationXML
+#endif
 @testable import LocalMind
 
 final class MindMapTests: XCTestCase {
@@ -48,6 +51,32 @@ final class MindMapTests: XCTestCase {
         let whole = try XCTUnwrap(MindMapWriting.read(reply, title: "bees"))
         XCTAssertEqual(early.children[0].id, whole.children[0].id)
         XCTAssertEqual(early.children[0].children[0].id, whole.children[0].children[0].id)
+    }
+
+    func testAThoughtIsMovedWithAllThatHangsFromIt() throws {
+        var map = MindMap(root: try XCTUnwrap(MindMapWriting.read(reply, title: "")))
+        let make = map.root.children[0].id, talk = map.root.children[1].id
+        let honey = map.root.children[0].children[0].id, flowers = map.root.children[0].children[0].children[0].id
+        XCTAssertFalse(map.move(honey, under: flowers), "not from what hangs from it")
+        XCTAssertFalse(map.move(honey, under: make), "it's there already")
+        XCTAssertFalse(map.move(0, under: make), "the subject stays in the middle")
+        XCTAssertTrue(map.move(honey, under: talk))
+        XCTAssertEqual(map.root.children[1].children.map(\.text), ["The waggle dance", "Honey"])
+        XCTAssertEqual(map.root.find(honey)?.children.map(\.id), [flowers])
+        XCTAssertTrue(map.move(honey, by: -1))
+        XCTAssertFalse(map.move(honey, by: -1), "it's the first")
+        let new = try XCTUnwrap(map.add(MindMap.Node(id: 0, text: "Pollen"), beside: honey))
+        XCTAssertEqual(map.root.children[1].children.map(\.text), ["Honey", "Pollen", "The waggle dance"])
+        XCTAssertEqual(map.root.find(new)?.text, "Pollen")
+        XCTAssertNil(map.add(MindMap.Node(id: 0, text: "x"), beside: 0))
+        XCTAssertEqual(map.root.count, 7)
+    }
+
+    func testOtherAppsCanOpenIt() throws {
+        let map = MindMap(root: MindMap.Node(id: 0, text: "Q&A <\"x\">", children: [MindMap.Node(id: 1, text: "One", children: [MindMap.Node(id: 2, text: "Two")])]))
+        XCTAssertTrue(map.opml.contains("<outline text=\"Q&amp;A &lt;&quot;x&quot;&gt;\">"))
+        XCTAssertTrue(map.opml.contains("<outline text=\"Two\"/>\n      </outline>\n    </outline>"))
+        XCTAssertEqual(XMLParser(data: Data(map.opml.utf8)).parse(), true)
     }
 
     func testAMapIsAddedToAndCutBack() throws {
