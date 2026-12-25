@@ -439,6 +439,7 @@ final class ChatGenerationService {
     /// - Parameter wish: what should be different from the answer before.
     /// - Parameter isBookmarked: the answer it takes the place of was.
     /// - Parameter shownVariant: which of `carryVariants` was showing.
+    /// - Parameter pipeline: answers instead, with a message for each step.
     func start(
         conversationID: UUID,
         oneShotModel: String? = nil,
@@ -448,7 +449,8 @@ final class ChatGenerationService {
         quietly: Bool = false,
         aloud: Bool = false,
         wish: AnswerWish? = nil,
-        isBookmarked: Bool = false
+        isBookmarked: Bool = false,
+        pipeline: AgentPipeline? = nil
     ) {
         guard !isStreaming(conversationID) else { return }
         if isBookmarked {
@@ -485,7 +487,11 @@ final class ChatGenerationService {
         runIDs[conversationID] = runID
         tasks[conversationID] = Task {
             await CodeRunner.$files.withValue(tablesForCode(in: conversationID)) {
-                await run(conversationID: conversationID, oneShotModel: oneShotModel ?? wish?.model, assistant: assistant, wish: wish)
+                if let pipeline {
+                    await run(pipeline, in: conversationID)
+                } else {
+                    await run(conversationID: conversationID, oneShotModel: oneShotModel ?? wish?.model, assistant: assistant, wish: wish)
+                }
             }
             guard runIDs[conversationID] == runID else { return }
             if waiting[conversationID] != nil {
@@ -1440,6 +1446,94 @@ final class ChatGenerationService {
         } catch {
             if !Task.isCancelled { fail(with: error) }
         }
+    }
+
+    /// Answers a chat's question with a pipeline: a message for each step, as
+    /// a run saved from its sheet has. Only the last is announced.
+    private func run(_ pipeline: AgentPipeline, in id: UUID) async {
+        guard let question = dataStore.conversations.first(where: { $0.id == id })?.messages.last(where: { $0.role == .user }) else {
+            return endLive(id)
+        }
+        let personalContext = ProfileStore.currentBackground()
+        var outputs: [String] = []
+
+        /// Puts a step's message in the chat. False when that's gone.
+        func add(_ message: ChatMessage, isLast: Bool) -> Bool {
+            guard var conversation = dataStore.conversations.first(where: { $0.id == id }) else { return false }
+            conversation.messages.append(message)
+            conversation.updatedAt = Date()
+            dataStore.saveConversation(conversation)
+            if isLast, !quietConversations.contains(id) {
+                unseenFinished.insert(id)
+                onAnswerFinished?(conversation, message.content)
+            }
+            return true
+        }
+
+        for index in pipeline.steps.indices {
+            let agent = dataStore.agent(withID: pipeline.steps[index].agentID)
+            var message = ChatMessage(role: .assistant, content: "")
+            // "LocalMind" for the default assistant, as the chat names it.
+            message.agentName = "\(agent?.name ?? "LocalMind") (step \(index + 1))"
+            message.agentEmoji = agent?.emoji
+            var state = LiveGeneration()
+            state.agentName = message.agentName
+            state.agentEmoji = message.agentEmoji
+            live[id] = state
+            liveText[id] = ""
+
+            /// Ends it here, saying why in the chat.
+            func fail(_ text: String) {
+                message.content = text
+                _ = add(message, isLast: true)
+                endLive(id)
+            }
+            guard let asked = await PipelineStepRequest(
+                step: index, of: pipeline, request: question.content, images: question.images, earlier: outputs,
+                personalContext: personalContext, dataStore: dataStore, aiManager: aiManager
+            ) else {
+                if !Task.isCancelled { fail(Self.notice(for: AIServiceError.noBackendAvailable)) }
+                return
+            }
+            let model = asked.model ?? aiManager.defaultModelLabel(for: asked.service.backend)
+            live[id]?.details.modelUsed = model
+            if !asked.sources.isEmpty { live[id]?.details.sources = asked.sources }
+            let started = Date()
+            do {
+                let outcome = try await asked.answer(with: aiManager, onToolRuns: { runs in
+                    guard !Task.isCancelled, !runs.isEmpty else { return }
+                    live[id]?.details.toolRuns = (live[id]?.details.toolRuns ?? []) + runs
+                }, onDelta: { delta in
+                    if !Task.isCancelled { pacers[id]?.add(delta) }
+                })
+                guard !Task.isCancelled else { return }
+                pacers[id]?.flush()
+                let (reasoning, text) = outcome.text.separatingThinkBlocks
+                message.reasoning = reasoning
+                if !outcome.toolRuns.isEmpty { message.toolRuns = outcome.toolRuns }
+                guard !text.isEmpty else { return fail(Self.emptyAnswerNotice(hadReasoning: reasoning != nil)) }
+                message.content = text
+                message.modelUsed = model
+                if !asked.sources.isEmpty { message.sources = asked.sources }
+                let seconds = Date().timeIntervalSince(started)
+                message.generationSeconds = seconds
+                message.promptTokens = outcome.usage?.promptTokens
+                message.completionTokens = outcome.usage?.completionTokens
+                if outcome.usage?.reachedLengthLimit == true { message.stoppedAtLengthLimit = true }
+                message.tokensPerSecond = Self.tokensPerSecond(
+                    usage: outcome.usage, wallSeconds: seconds - outcome.toolSeconds, displayText: outcome.displayText
+                )
+                outputs.append(text)
+                guard add(message, isLast: index == pipeline.steps.count - 1) else { break }
+            } catch {
+                if !Task.isCancelled {
+                    pacers[id]?.flush()
+                    fail(Self.notice(for: error))
+                }
+                return
+            }
+        }
+        endLive(id)
     }
 
     private nonisolated static func notice(for error: Error) -> String {

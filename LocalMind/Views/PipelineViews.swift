@@ -52,7 +52,7 @@ struct PipelineEditorView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(existing == nil ? "New Pipeline" : "Edit Pipeline")
                     .font(AppTheme.Typography.title2)
-                Text("Each step receives the previous step's output — e.g. Writer drafts → Critic reviews → Writer revises.")
+                Text("Each step receives what the ones before it wrote — e.g. Writer drafts → Critic reviews → Writer revises.")
                     .font(AppTheme.Typography.captionSecondary)
                     .foregroundStyle(.secondary)
             }
@@ -544,90 +544,28 @@ struct PipelineRunnerView: View {
         let personalContext = ProfileStore.currentBackground()
 
         runTask = Task {
-            for (index, step) in pipeline.steps.enumerated() where index >= start {
+            for index in pipeline.steps.indices where index >= start {
                 if Task.isCancelled || activeRunID != runID { break }
                 currentStep = index
 
-                let agent = dataStore.agent(withID: step.agentID)
-                guard let service = await aiManager.service(matching: agent?.backend) else {
-                    if activeRunID == runID {
+                guard let asked = await PipelineStepRequest(
+                    step: index, of: pipeline, request: request, images: askedImages, earlier: Array(stepOutputs.prefix(index)),
+                    personalContext: personalContext, dataStore: dataStore, aiManager: aiManager
+                ) else {
+                    if activeRunID == runID, !Task.isCancelled {
                         runError = AIServiceError.noBackendAvailable.localizedDescription
                     }
                     break
                 }
-
-                var systemPrompt = agent.flatMap { $0.systemPrompt.isEmpty ? nil : $0.systemPrompt }
-                    ?? AgentPipeline.defaultStepSystemPrompt
-                if !personalContext.isEmpty {
-                    systemPrompt = personalContext + "\n\n---\n\n" + systemPrompt
-                }
-                // An agent that answers from the user's documents does so
-                // here too. Steps used to run without them, so a pipeline
-                // built around one made up what the documents say.
-                var sources: [MessageSource] = []
-                let documentsOn = UserDefaults.standard.bool(forKey: "useKnowledgeBase")
-                if AgentPipeline.looksInDocuments(step: index, agent: agent, documentsOn: documentsOn) {
-                    let hits = await KnowledgeBaseStore.shared.retrieve(
-                        AgentPipeline.stepSearch(request: request, instruction: step.instruction),
-                        collections: agent?.knowledgeCollections,
-                        onlyIfAbout: agent?.useKnowledgeBase == true ? nil : DocumentTalk.subject(of: request)
-                    )
-                    if Task.isCancelled || activeRunID != runID { break }
-                    systemPrompt = KnowledgeHit.grounding(systemPrompt, in: hits)
-                    sources = hits.map(\.source)
-                }
-                // A long draft with the request before it and the task after
-                // could be more than the model reads, which lost the request.
-                let model = aiManager.model(for: agent, on: service)
-                let loadedWindow = await aiManager.loadedWindow(of: model, on: service)
-                let window = loadedWindow ?? aiManager.knownWindow(of: service.backend, model: model)
-                let fixed = TokenEstimator.estimate(systemPrompt) + TokenEstimator.estimate(step.instruction) + 50
-                // The files of the request make room for the draft first.
-                let earlier = Array(stepOutputs.prefix(index))
-                let draft = min(earlier.reduce(0) { $0 + TokenEstimator.estimate($1) }, (window ?? 0) / 2)
-                let given = ToolResultFitting.fittingFiles(in: request, promptTokens: fixed + draft, window: window)
-                let handedOn = ToolResultFitting.sharing(
-                    earlier, promptTokens: fixed + TokenEstimator.estimate(given), window: window
-                )
-                let userContent = AgentPipeline.stepPrompt(
-                    index: index,
-                    request: given,
-                    earlierOutputs: handedOn,
-                    instruction: step.instruction
-                )
-                stepInputs[index] = userContent
-                var message = ChatMessage(role: .user, content: userContent)
-                // The first step looks at the pictures; the rest have what it wrote.
-                if index == 0 { message.images = askedImages }
+                if Task.isCancelled || activeRunID != runID { break }
+                stepInputs[index] = asked.message.content
                 let started = Date()
                 let pacer = TextPacer { text in
                     if activeRunID == runID { stepOutputs[index] += text }
                 }
 
-                let parameters: AIParameters = {
-                    var params = aiManager.aiParameters
-                    if let temperature = agent?.temperature {
-                        params.temperature = temperature
-                    }
-                    return params
-                }()
-
                 do {
-                    // Steps run agents, and agents carry tool settings — so a
-                    // step has to honour them. Passing no tools here meant a
-                    // pipeline built around a web-search agent quietly did no
-                    // searching.
-                    let outcome = try await aiManager.streamChatWithTools(
-                        service: service,
-                        messages: [message],
-                        systemPrompt: systemPrompt,
-                        modelOverride: model,
-                        parameters: parameters,
-                        tools: aiManager.tools(for: agent),
-                        serverWindow: loadedWindow,
-                        shouldContinue: { !Task.isCancelled },
-                        onDelta: { pacer.add($0) }
-                    )
+                    let outcome = try await asked.answer(with: aiManager, onDelta: { pacer.add($0) })
                     pacer.flush()
                     // Stopped mid-step: that's the user's doing, not an empty step.
                     if Task.isCancelled || activeRunID != runID { break }
@@ -637,11 +575,11 @@ struct PipelineRunnerView: View {
                     stepOutputs[index] = parts.answer
                     stepReasoning[index] = parts.reasoning
                     stepToolRuns[index] = outcome.toolRuns
-                    stepSources[index] = sources
+                    stepSources[index] = asked.sources
                     let seconds = Date().timeIntervalSince(started)
                     stepStats[index] = StepStats(
                         seconds: seconds,
-                        model: model ?? aiManager.defaultModelLabel(for: service.backend),
+                        model: asked.model ?? aiManager.defaultModelLabel(for: asked.service.backend),
                         usage: outcome.usage,
                         tokensPerSecond: ChatGenerationService.tokensPerSecond(
                             usage: outcome.usage, wallSeconds: seconds - outcome.toolSeconds, displayText: outcome.displayText

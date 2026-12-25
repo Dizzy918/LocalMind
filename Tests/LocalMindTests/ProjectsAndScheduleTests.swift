@@ -905,6 +905,32 @@ final class ScheduleServiceLifecycleTests: XCTestCase {
         XCTAssertNotNil(service.folderProblems[made.id])
     }
 
+    /// Every step's message in the chat, each with what was written before.
+    func testAPipelineAnswersAnAutomation() async throws {
+        let mock = MockAIService()
+        mock.scriptedRounds = [[.text("The draft")], [.text("Too short")], [.text("The final")]]
+        aiManager.setServiceForTesting(mock)
+        dataStore.defaults.set(UUID().uuidString, forKey: "activeProfileID")
+        let pipeline = AgentPipeline(name: "Write", steps: [
+            PipelineStep(instruction: "Draft it."), PipelineStep(instruction: "Review it."), PipelineStep(instruction: "Finish it."),
+        ])
+        dataStore.savePipeline(pipeline)
+        var made = ScheduledRun(name: "Post", prompt: "A post about ferries")
+        made.pipelineID = pipeline.id
+        service.save(made)
+        service.runNow(service.runs[0])
+        let id = try XCTUnwrap(service.runs[0].lastChatID)
+        await generationService.waitUntilFinished(id)
+
+        let messages = try XCTUnwrap(service.lastChat(of: service.runs[0])).messages
+        XCTAssertEqual(messages.map(\.content), ["A post about ferries", "The draft", "Too short", "The final"])
+        XCTAssertEqual(messages.last?.agentName, "LocalMind (step 3)")
+        let last = try XCTUnwrap(mock.streamCalls.last?.messageContents.last)
+        XCTAssertTrue(last.contains("The draft") && last.contains("Too short") && last.hasSuffix("Your task: Finish it."), last)
+        XCTAssertTrue(generationService.hasUnseenReply(id))
+        XCTAssertFalse(generationService.isStreaming(id))
+    }
+
     func testFileNamesToTake() {
         XCTAssertTrue(FolderArrivals.isWanted("Scan.pdf", named: nil))
         XCTAssertTrue(FolderArrivals.isWanted("Scan.PDF", named: "invoice, *.pdf"))

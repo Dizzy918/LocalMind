@@ -190,7 +190,11 @@ struct AutomationsSettingsView: View {
                     Text(Self.whenLabel(run))
                         .font(AppTheme.Typography.captionSecondary)
                         .foregroundStyle(.secondary)
-                    if let agent = dataStore.agent(withID: run.agentID) {
+                    if let pipeline = dataStore.pipelines.first(where: { $0.id == run.pipelineID }) {
+                        Text("\(pipeline.emoji) \(pipeline.name)")
+                            .font(AppTheme.Typography.captionSecondary)
+                            .foregroundStyle(AppTheme.Colors.textTertiary)
+                    } else if let agent = dataStore.agent(withID: run.agentID) {
                         Text("\(agent.emoji) \(agent.name)")
                             .font(AppTheme.Typography.captionSecondary)
                             .foregroundStyle(AppTheme.Colors.textTertiary)
@@ -273,6 +277,8 @@ struct ScheduledRunEditorView: View {
     @State private var name: String
     @State private var prompt: String
     @State private var agentID: UUID?
+    /// Answers instead of the agent.
+    @State private var pipelineID: UUID?
     @State private var projectID: UUID?
     @State private var time: Date
     @State private var frequency: ScheduledRun.Frequency
@@ -309,6 +315,9 @@ struct ScheduledRunEditorView: View {
         // actually answer, the default assistant.
         _agentID = State(initialValue: run?.agentID.flatMap { id in
             dataStore.agents.contains { $0.id == id } ? id : nil
+        })
+        _pipelineID = State(initialValue: run?.pipelineID.flatMap { id in
+            dataStore.pipelines.contains { $0.id == id } ? id : nil
         })
         _projectID = State(initialValue: run?.projectID.flatMap { id in
             dataStore.projectsForActiveProfile.contains { $0.id == id } ? id : nil
@@ -385,11 +394,19 @@ struct ScheduledRunEditorView: View {
                         .help("Downloads what\u{2019}s at \(pages.formatted(.list(type: .and))) then, and puts its text with the prompt. The model sees only the address otherwise.")
                 }
 
-                Picker("Agent", selection: $agentID) {
+                Picker("Answered by", selection: answerer) {
                     // What the project's own chats get, too.
                     Text(projectAgent.map { "The project\u{2019}s: \($0.name)" } ?? "Default assistant").tag(UUID?.none)
                     ForEach(dataStore.agents) { agent in
                         Text("\(agent.emoji) \(agent.name)").tag(Optional(agent.id))
+                    }
+                    let pipelines = dataStore.pipelines.filter { !$0.steps.isEmpty }
+                    if !pipelines.isEmpty {
+                        Section("Pipelines") {
+                            ForEach(pipelines) { pipeline in
+                                Text("\(pipeline.emoji) \(pipeline.name)").tag(Optional(pipeline.id))
+                            }
+                        }
                     }
                 }
 
@@ -438,6 +455,16 @@ struct ScheduledRunEditorView: View {
         }
         .padding(AppTheme.Spacing.xl)
         .frame(width: 480)
+    }
+
+    /// An agent or a pipeline, by its id.
+    private var answerer: Binding<UUID?> {
+        Binding {
+            pipelineID ?? agentID
+        } set: { id in
+            pipelineID = dataStore.pipelines.contains { $0.id == id } ? id : nil
+            agentID = pipelineID == nil ? id : nil
+        }
     }
 
     @ViewBuilder
@@ -596,6 +623,7 @@ struct ScheduledRunEditorView: View {
         }
         run.prompt = trimmedPrompt
         run.agentID = agentID
+        run.pipelineID = pipelineID
         run.projectID = projectID
         run.hour = components.hour ?? 9
         run.minute = components.minute ?? 0

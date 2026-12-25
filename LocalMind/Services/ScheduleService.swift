@@ -80,6 +80,8 @@ nonisolated struct ScheduledRun: Identifiable, Codable, Sendable, Hashable {
     var fileNames: String?
     /// The files it was run for that are still in the folder.
     var filesTaken: [String]?
+    /// The pipeline that answers instead of an agent.
+    var pipelineID: UUID?
     /// The folder each answer is saved in as well, and as what: "docx" or
     /// "md". nil to keep it in its chat alone.
     var savesTo: String?
@@ -597,7 +599,8 @@ final class ScheduleService {
             projectID: dataStore.project(withID: run.projectID)?.id
         )
         dataStore.saveConversation(conversation)
-        generationService.start(conversationID: conversation.id)
+        // One since deleted leaves the agent, or the default assistant.
+        generationService.start(conversationID: conversation.id, pipeline: dataStore.pipelines.first { $0.id == run.pipelineID && !$0.steps.isEmpty })
         if run.savesTo != nil { Task { await saveAnswer(in: conversation.id, of: run) } }
         guard let index = runs.firstIndex(where: { $0.id == run.id }) else { return }
         let previous = lastChat(of: runs[index])

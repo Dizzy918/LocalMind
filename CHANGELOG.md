@@ -18,6 +18,7 @@ Notable changes to LocalMind. Dates are release dates.
 - **Look into a bar in Tables** — click March in the chart to see it day by day, or a shop to see it month by month, and go Back; Copy Summary takes the figure of each month or shop to a spreadsheet
 - **Find in the Reader** (⌘F) — every place a word is in the book, with the line around it and its chapter. Looking ahead doesn’t lose your page or count as read: Back to My Page, or Read On from Here
 - Your Documents: ask about one document alone (Ask About It… in its menu), click a document to read its text, and click a collection’s name to see only what’s in it, in a larger window
+- A pipeline can answer an automation: draft, review and finish the week’s post every Monday, each step a message in its chat.
 - An automation can save each answer as a Word or Markdown file in a folder you choose, besides its chat.
 - Automations can start when a file arrives in a folder: every invoice saved to Downloads, say, is read and answered in a chat of its own. Choose which by their names.
 - Describe an agent or a tool in a sentence and your model writes it: name, emoji, tagline and instructions, there to change before you save. For one you have, say what to change.
