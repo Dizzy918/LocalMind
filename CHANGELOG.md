@@ -20,6 +20,7 @@ Notable changes to LocalMind. Dates are release dates.
 - Study: choose how many cards to make, have more made for a deck without repeats, rename a deck, and save one for Anki
 - A long translation that was stopped or went wrong goes on from there with Continue, keeping what you corrected
 - “Make Flashcards” and “Make Slides” in a note’s menu, and a date for a to-do that names none
+- Podcasts: change the words by hand and have them recorded again, and rename one
 - Slides: have the model make one slide shorter, fuller or simpler, or write its notes. ⌘Z takes that back, and brings back a slide, a point or a study card you removed
 - Compare Documents tells what only moved or was numbered anew from what changed, and compares text you copied
 - Try Again beside a deck, a talk, a podcast or a mind map that couldn’t be made

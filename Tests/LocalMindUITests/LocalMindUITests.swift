@@ -776,6 +776,16 @@ final class LocalMindUITests: XCTestCase {
         topic.typeText("bees\n")
         XCTAssertTrue(window.buttons["Play"].firstMatch.waitForExistence(timeout: 90), "it should be ready to play once it's spoken")
         XCTAssertTrue(window.buttons["Coffee too? Then I'm listening."].firstMatch.exists, "with what's said beside it")
+
+        window.menuButtons["More"].firstMatch.click()
+        app.menuItems["Change the Words"].firstMatch.click()
+        let words = window.textViews.firstMatch
+        XCTAssertTrue(words.waitForExistence(timeout: 5))
+        words.click()
+        app.typeKey("a", modifierFlags: .command)
+        app.typeText("A: Why bees?\nB: They feed us.")
+        window.buttons["Save and Record"].firstMatch.click()
+        XCTAssertTrue(window.buttons["They feed us."].firstMatch.waitForExistence(timeout: 10), "the new words should be in it")
     }
 
     /// A mind map drawn, gone deeper into, and changed back.

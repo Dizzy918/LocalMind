@@ -45,4 +45,16 @@ final class PodcastTests: XCTestCase {
         ] { XCTAssertEqual(shown(reply), expected, reply) }
         XCTAssertEqual(shown("A: Hi.\nB: Hello.\nRemember This: bees matter."), ["0 Hi.", "1 Hello. Remember This: bees matter."])
     }
+
+    /// What's shown to be changed by hand is read back as it was.
+    func testTheWordsAreReadBack() {
+        let podcast = Podcast(title: "Bees", lines: [
+            .init(speaker: 0, text: "Why bees?"), .init(speaker: 1, text: "Remember this: they feed us."),
+            .init(speaker: 0, text: "So: what now?"), .init(speaker: 0, text: "Really."), .init(speaker: 1, text: "Plant something.")
+        ])
+        XCTAssertEqual(PodcastWriting.read(podcast.transcript), podcast.lines)
+        // Beginning with B, B is still B.
+        let turned = Podcast(title: "Bees", lines: [.init(speaker: 1, text: "Hello."), .init(speaker: 0, text: "Hi."), .init(speaker: 1, text: "So.")])
+        XCTAssertEqual(PodcastWriting.read(turned.transcript), turned.lines)
+    }
 }

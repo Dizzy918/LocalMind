@@ -1508,14 +1508,17 @@ final class DataStore {
         return podcasts.filter { $0.profileID == profile }
     }
 
-    func addPodcast(_ podcast: Podcast) {
+    func savePodcast(_ podcast: Podcast) {
         var podcast = podcast
-        podcast.profileID = activeProfileID()
-        podcasts.insert(podcast, at: 0)
+        if let index = podcasts.firstIndex(where: { $0.id == podcast.id }) {
+            podcasts[index] = podcast
+        } else {
+            podcast.profileID = activeProfileID()
+            podcasts.insert(podcast, at: 0)
+        }
         if let data = try? JSONEncoder().encode(podcast) { writeOrLog(data, to: podcastURL(for: podcast.id)) }
     }
 
-    /// Its sound goes with it.
     func deletePodcast(_ podcast: Podcast) {
         podcasts.removeAll { $0.id == podcast.id }
         try? fileManager.removeItem(at: podcastURL(for: podcast.id))

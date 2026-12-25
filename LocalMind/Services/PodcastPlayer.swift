@@ -55,7 +55,7 @@ final class PodcastMaker {
                     return
                 }
                 let podcast = Podcast(title: title.prefix(1).uppercased() + title.dropFirst(), lines: written)
-                dataStore.addPodcast(podcast)
+                dataStore.savePodcast(podcast)
                 then(podcast)
             } catch {
                 if !Task.isCancelled { failure = error.localizedDescription }

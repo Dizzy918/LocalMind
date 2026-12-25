@@ -22,7 +22,7 @@ struct PodcastsView: View {
     var body: some View {
         VStack(spacing: 0) {
             if let opened {
-                PodcastPage(podcast: opened, player: player, back: { openID = nil }) { pendingDeletion = opened }
+                PodcastPage(podcast: opened, player: player, back: { openID = nil }, change: dataStore.savePodcast) { pendingDeletion = opened }
                     .id(opened.id)
             } else {
                 all
@@ -160,9 +160,12 @@ private struct PodcastPage: View {
     let podcast: Podcast
     let player: PodcastPlayer
     let back: () -> Void
+    let change: (Podcast) -> Void
     let delete: () -> Void
 
     @State private var failure: String?
+    /// The words while they're being changed.
+    @State private var words: String?
     @State private var soundsPlain = false
 
     /// Another one can be playing while this is only looked at.
@@ -172,10 +175,21 @@ private struct PodcastPage: View {
         VStack(spacing: 0) {
             header
             Divider().overlay(AppTheme.Colors.divider)
-            transcript
+            if words == nil { transcript } else { editor }
             Divider().overlay(AppTheme.Colors.divider)
             Group {
-                if !isLoaded {
+                if words != nil {
+                    HStack(spacing: AppTheme.Spacing.md) {
+                        Text("Each line begins with A: or B:, who says it.")
+                            .font(AppTheme.Typography.caption)
+                            .foregroundStyle(AppTheme.Colors.textSecondary)
+                        Spacer(minLength: 0)
+                        Button("Cancel") { words = nil }.keyboardShortcut(.cancelAction)
+                        Button("Save and Record", action: saveWords)
+                            .buttonStyle(.borderedProminent)
+                            .keyboardShortcut(.return, modifiers: .command)
+                    }
+                } else if !isLoaded {
                     Button("Listen to This One") {
                         player.open(podcast)
                         // At once, unless it has to be spoken first.
@@ -206,7 +220,7 @@ private struct PodcastPage: View {
         }
         .onAppear { if !player.isPlaying { player.open(podcast) } }
         .task { soundsPlain = await Self.soundsPlain(podcast) }
-        .alert("Couldn’t Save It", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+        .alert(words == nil ? "Couldn’t Save It" : "Something’s Missing", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
             Button("OK") {}
         } message: {
             Text(failure ?? "")
@@ -221,9 +235,15 @@ private struct PodcastPage: View {
     private var header: some View {
         HStack(spacing: AppTheme.Spacing.sm) {
             HoverIconButton(systemName: "chevron.left", size: 14, helpText: "All podcasts", action: back)
-            Text(podcast.title).font(AppTheme.Typography.headline).lineLimit(1)
-            Spacer(minLength: 0)
+            TextField("Title", text: Binding { podcast.title } set: { new in
+                var changed = podcast
+                changed.title = new
+                if changed != podcast { change(changed) }
+            })
+            .textFieldStyle(.plain)
+            .font(AppTheme.Typography.headline)
             Menu {
+                Button("Change the Words") { words = podcast.transcript }.disabled(words != nil)
                 Button("Save the Sound…", action: save).disabled(!isLoaded || player.track == nil)
                 Button("Copy the Words") {
                     NSPasteboard.general.clearContents()
@@ -243,6 +263,31 @@ private struct PodcastPage: View {
         }
         .padding(.horizontal, AppTheme.Spacing.lg)
         .padding(.vertical, AppTheme.Spacing.md)
+    }
+
+    private var editor: some View {
+        TextEditor(text: Binding { words ?? "" } set: { if words != nil { words = $0 } })
+            .font(.system(size: 14))
+            .lineSpacing(4)
+            .scrollContentBackground(.hidden)
+            .padding(AppTheme.Spacing.md)
+            .accessibilityLabel("The words")
+    }
+
+    private func saveWords() {
+        guard let words else { return }
+        let lines = PodcastWriting.read(words)
+        guard !lines.isEmpty else {
+            failure = "Both voices have to say something. Begin their lines with A: and B:."
+            return
+        }
+        self.words = nil
+        guard lines != podcast.lines else { return }
+        var changed = podcast
+        changed.lines = lines
+        change(changed)
+        // What was recorded says the old words.
+        player.open(changed, again: true)
     }
 
     private var transcript: some View {
