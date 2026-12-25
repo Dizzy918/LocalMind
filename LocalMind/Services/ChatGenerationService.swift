@@ -270,20 +270,121 @@ final class ChatGenerationService {
     func warmUp(for conversation: Conversation, at now: Date = Date(), memoryIsShort: Bool? = nil) {
         // Loading one model can push out another that's in the middle of an
         // answer, and with memory short, neither has room.
-        guard activeGenerationCount == 0, !(memoryIsShort ?? MemoryPressureMonitor.shared.isUnderPressure) else { return }
+        guard activeGenerationCount == 0 else { return }
+        guard !(memoryIsShort ?? MemoryPressureMonitor.shared.isUnderPressure) else {
+            readAhead(conversation, onlyIfLoaded: true, at: now)
+            return
+        }
         // Who answers is decided by the question where that's automatic.
         let agent = conversation.autoRouteAgent ? nil : assignedAgent(for: conversation)
         let chosen = conversation.modelOverride.flatMap { aiManager.allAvailableModelIDs.contains($0) ? $0 : nil }
         let backend = chosen == nil ? agent?.backend : nil
         let answering = backend ?? aiManager.currentBackend
         let key = "\(answering.rawValue) \(chosen ?? agent?.modelID ?? aiManager.defaultModelLabel(for: answering) ?? "")"
+        defer { readAhead(conversation, onlyIfLoaded: false, at: now) }
         if let last = warmedUp[key], now.timeIntervalSince(last) < 120 { return }
         warmedUp[key] = now
         let contextLength = aiManager.aiParameters.contextLength
-        Task {
+        gettingReady = Task {
             guard let service = await aiManager.service(matching: backend) else { return }
             await service.warmUp(model: chosen ?? aiManager.model(for: agent, on: service), contextLength: contextLength)
         }
+    }
+
+    @ObservationIgnored private var gettingReady: Task<Void, Never>?
+    /// What's being read ahead of its next question.
+    @ObservationIgnored private var readingAhead: (what: String, task: Task<Void, Never>)?
+    /// What was read ahead last, and when.
+    @ObservationIgnored private var lastRead: (what: String, at: Date)?
+    /// Shorter ones are read in the time it takes to send them.
+    nonisolated static let worthReadingAhead = 500
+
+    /// Has the model read the chat so far while the question is typed. A
+    /// server keeps what it has read, and goes on from there: on a Mac a long
+    /// chat, or a few tool servers' descriptions, took twenty seconds before
+    /// the first word, every second of it after pressing Return.
+    var isReadingAhead: Bool { readingAhead != nil }
+
+    private func readAhead(_ conversation: Conversation, onlyIfLoaded: Bool, at now: Date) {
+        let what = Self.whatIsRead(before: nil, in: conversation)
+        guard !conversation.autoRouteAgent, readingAhead?.what != what else { return }
+        if let lastRead, lastRead.what == what, now.timeIntervalSince(lastRead.at) < 600 { return }
+        // Another chat's isn't needed any more.
+        readingAhead?.task.cancel()
+        lastRead = (what, now)
+        let loading = gettingReady
+        let task = Task {
+            if !onlyIfLoaded { await loading?.value }
+            let isRead = Task.isCancelled ? false : await read(conversation, onlyIfLoaded: onlyIfLoaded)
+            guard !Task.isCancelled else { return }
+            readingAhead = nil
+            if !isRead, lastRead?.what == what { lastRead = nil }
+        }
+        readingAhead = (what, task)
+    }
+
+    /// Stands for all a server reads before the question. New chats have an
+    /// id of their own with every key pressed in the quick panel, and all
+    /// begin the same.
+    nonisolated static func whatIsRead(before question: Int?, in conversation: Conversation) -> String {
+        let count = question ?? conversation.messages.count
+        let chat = count == 0 ? "new" : "\(conversation.id) \(count)"
+        return [
+            chat, conversation.modelOverride ?? "", conversation.agentID?.uuidString ?? "", conversation.projectID?.uuidString ?? "",
+            conversation.customToolID ?? "", conversation.systemPromptOverride ?? "",
+        ].joined(separator: "\n")
+    }
+
+    /// False when it failed.
+    private func read(_ conversation: Conversation, onlyIfLoaded: Bool) async -> Bool {
+        let agent = assignedAgent(for: conversation)
+        let chosen = conversation.modelOverride.flatMap { aiManager.allAvailableModelIDs.contains($0) ? $0 : nil }
+        guard let service = await aiManager.service(matching: chosen == nil ? agent?.backend : nil) else { return true }
+        let model = chosen ?? aiManager.model(for: agent, on: service)
+        guard await service.canReadAhead(model: model) else { return true }
+        let serverWindow = await aiManager.loadedWindow(of: model, on: service)
+        if onlyIfLoaded, serverWindow == nil { return false }
+        let tools = aiManager.tools(for: agent)
+        var toolTokens = 0
+        if let tools, service.backend != .openAICompatible || serverWindow != nil, await service.offersTools(to: model) {
+            toolTokens = ToolResultFitting.cost(of: tools)
+        }
+        // The question isn't known yet. One that needs nothing looked up
+        // stands in for it, so that all before it is sent as it will be.
+        var conversation = conversation
+        conversation.messages.append(ChatMessage(role: .user, content: "Hi"))
+        guard var request = await prepare(
+            conversation, agent: agent, backend: service.backend, toolTokens: toolTokens, serverWindow: serverWindow
+        ), !Task.isCancelled else { return false }
+        if service.backend == aiManager.currentBackend, aiManager.isKnownNotToSeePictures(model) {
+            request.messages = Self.withoutEarlierPictures(request.messages)
+        }
+        request.messages = Self.takingTurns(request.messages)
+        let length = toolTokens + TokenEstimator.estimate(request.systemPrompt)
+            + request.messages.reduce(0) { $0 + TokenEstimator.estimate($1.content) }
+        guard length >= Self.worthReadingAhead else { return true }
+        request.parameters.maxTokens = 1
+        aiManager.beginRequest()
+        defer { aiManager.endRequest() }
+        // What it answers is of no use, and a tool it asks for isn't run.
+        do {
+            for try await _ in service.streamChat(
+                messages: request.messages, systemPrompt: request.systemPrompt, modelOverride: model, parameters: request.parameters, tools: tools
+            ) {}
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// Before a question is sent: if its chat is still being read, that's
+    /// waited for, since a server throws away what was read of a request
+    /// that's broken off. Another chat's is stopped, to be out of the way.
+    private func finishReadingAhead(of what: String) async {
+        guard let reading = readingAhead else { return }
+        readingAhead = nil
+        if reading.what != what { reading.task.cancel() }
+        await withTaskCancellationHandler { await reading.task.value } onCancel: { reading.task.cancel() }
     }
 
     /// Whether a detected backend can serve a generation right now. Lets
@@ -1141,10 +1242,14 @@ final class ChatGenerationService {
         if !retrievedSources.isEmpty { live[conversationID]?.details.sources = retrievedSources }
         if !request.figures.isEmpty { live[conversationID]?.details.figures = request.figures }
 
-        let generationStart = Date()
         live[conversationID]?.asked = Asked(
             service: service, model: effectiveModel, contextLength: request.parameters.contextLength
         )
+        await finishReadingAhead(of: Self.whatIsRead(
+            before: conversation.messages.lastIndex { $0.role == .user }, in: conversation
+        ))
+        if Task.isCancelled { return }
+        let generationStart = Date()
 
         do {
             // Streams the answer and runs any MCP tools the model calls,

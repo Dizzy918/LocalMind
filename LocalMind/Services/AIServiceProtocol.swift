@@ -145,6 +145,10 @@ protocol AIServiceProtocol: Sendable {
     /// will load it, and say what's wrong.
     func warmUp(model: String?, contextLength: Int?) async
 
+    /// Whether `model` can be given a chat to read before the question is
+    /// sent: it costs nothing here, and what it has read is kept.
+    func canReadAhead(model: String?) async -> Bool
+
     /// Returns true once `model`, already asked something, is in memory;
     /// false when the server doesn't say.
     func waitUntilLoaded(model: String?, contextLength: Int?) async -> Bool
@@ -153,6 +157,7 @@ protocol AIServiceProtocol: Sendable {
 extension AIServiceProtocol {
     func offersTools(to model: String?) async -> Bool { true }
     func warmUp(model: String?, contextLength: Int?) async {}
+    func canReadAhead(model: String?) async -> Bool { false }
     func waitUntilLoaded(model: String?, contextLength: Int?) async -> Bool { false }
 }
 

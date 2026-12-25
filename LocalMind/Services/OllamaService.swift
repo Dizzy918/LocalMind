@@ -494,6 +494,10 @@ actor OllamaService: AIServiceProtocol {
 
     /// Asked for no words, Ollama only loads the model. With the window the
     /// question will ask for: another size would load it twice.
+    func canReadAhead(model: String?) async -> Bool {
+        !OllamaModel.isCloudName(model ?? selectedModel) && baseURL.host.map(WebPageImporter.isOnLocalNetwork) == true
+    }
+
     func warmUp(model: String?, contextLength: Int?) async {
         _ = await waitUntilLoaded(model: model, contextLength: contextLength)
     }

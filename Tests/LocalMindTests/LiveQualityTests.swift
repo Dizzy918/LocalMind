@@ -111,6 +111,42 @@ final class LiveQualityTests: XCTestCase {
         XCTAssertTrue(log.components(separatedBy: "Q: What did I ask").last?.contains("sky is blue") == true)
     }
 
+    /// The wait for the first word in a long chat, as it is and with the chat
+    /// read while the question is typed.
+    func testTheFirstWordOfALongChat() async throws {
+        try await begin()
+        UserDefaults.standard.set(false, forKey: "useKnowledgeBase")
+        var log = ""
+        let start = Date()
+        for isReadAhead in [false, true] {
+            var chat = Conversation(title: "Long", messages: [])
+            for part in 1...5 {
+                chat.messages.append(ChatMessage(role: .user, content: "Part \(part) of \(chat.id):\n\(Self.article)"))
+                chat.messages.append(ChatMessage(role: .assistant, content: "Noted, part \(part)."))
+            }
+            store.saveConversation(chat)
+            let typing = Date()
+            if isReadAhead {
+                generation.warmUp(for: chat, memoryIsShort: false)
+                try await Task.sleep(for: .seconds(1))
+                while generation.isReadingAhead { try await Task.sleep(for: .milliseconds(100)) }
+            }
+            let typed = Date().timeIntervalSince(typing)
+            chat.messages.append(ChatMessage(role: .user, content: "How many sensors were there? One number."))
+            store.saveConversation(chat)
+            let asked = Date()
+            generation.start(conversationID: chat.id, quietly: true)
+            while generation.isStreaming(chat.id), generation.streamingText(chat.id).isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+            let first = Date().timeIntervalSince(asked)
+            await generation.waitUntilFinished(chat.id)
+            let answer = store.conversations.first { $0.id == chat.id }?.messages.last
+            log += "\(isReadAhead ? "read ahead for \(String(format: "%.1f", typed)) s" : "as it was"): first word after \(String(format: "%.1f", first)) s, \(answer?.promptTokens ?? 0) tokens, “\(answer?.content ?? "")”\n"
+            XCTAssertTrue(answer?.content.contains("38") == true)
+            if isReadAhead { XCTAssertLessThan(first, 3) }
+        }
+        keep("first-word", log, since: start)
+    }
+
     func testAnswersFromADocument() async throws {
         try await begin()
         _ = await KnowledgeBaseStore.shared.addDocument(name: "Vitosha water.txt", text: Self.article)
