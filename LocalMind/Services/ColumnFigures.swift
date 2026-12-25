@@ -36,7 +36,7 @@ nonisolated enum ColumnFigures {
         guard header.contains(where: { !$0.isEmpty && number($0, decimal: ".") == nil }),
               header.allSatisfy({ $0.isEmpty || number($0, decimal: ".") == nil || isYear($0) }) else { return [] }
         // A total that is already in the table would be counted twice.
-        let body = rows.dropFirst(top + 1).filter { !isTotal($0) }
+        let body = withoutTotals(Array(rows.dropFirst(top + 1)))
         guard body.count >= fewestValues else { return [] }
 
         let columns = header.indices.map { column in body.map { $0.indices.contains(column) ? $0[column] : "" } }
@@ -49,6 +49,7 @@ nonisolated enum ColumnFigures {
         }
 
         let directions = directions(in: columns)
+        let currencies = currencies(in: columns)
         var figures: [String] = []
         var added: [Int] = []
         for column in header.indices where !header[column].isEmpty && figures.count < mostColumns {
@@ -59,6 +60,10 @@ nonisolated enum ColumnFigures {
             // Percentages don't add up to anything.
             let isShare = columns[column].contains { $0.contains("%") }
             let places = min(4, max(2, values.map { max(0, -$0.exponent) }.max() ?? 0))
+            if let currencies, !isShare {
+                figures.append("\(header[column]): total " + totals(of: found, by: currencies, kinds: directions) + ", not to be added together")
+                continue
+            }
             func said(_ value: Decimal) -> String { text(value) + (isShare ? "%" : "") }
             func place(_ value: Decimal) -> String {
                 let at = found.indices.filter { found[$0] == value }
@@ -76,8 +81,43 @@ nonisolated enum ColumnFigures {
         guard !figures.isEmpty else { return [] }
         return ["\(opening)\(body.count) rows, so there is no need to add them up:"]
             + figures
-            + groups(header: header, columns: columns, numbers: numbers, directions: directions, adding: Array(added.prefix(2)))
+            + (currencies == nil ? groups(header: header, columns: columns, numbers: numbers, directions: directions, adding: Array(added.prefix(2))) : [])
     }
+
+    /// "EUR 312.4 (12 rows), USD 20 (1 row)"
+    static func totals(of values: [Decimal?], by currencies: [String], kinds: [String]?) -> String {
+        var found: [String: (values: [Decimal], kinds: [String])] = [:]
+        for (index, value) in values.enumerated() {
+            guard let value else { continue }
+            found[currencies[index], default: ([], [])].values.append(value)
+            found[currencies[index]]?.kinds.append(kinds?[index] ?? "")
+        }
+        let sorted = found.sorted { $0.value.values.count == $1.value.values.count ? $0.key < $1.key : $0.value.values.count > $1.value.values.count }
+        return sorted.map { currency, those in
+            let count = those.values.count
+            let sides = sides(of: those.values, kinds: kinds == nil ? nil : those.kinds).map { ", \($0)" } ?? ""
+            return "\(currency.isEmpty ? "without a currency" : currency) \(text(those.values.reduce(Decimal(0), +))) (\(count) row\(count == 1 ? "" : "s")\(sides))"
+        }.joined(separator: ", ")
+    }
+
+    /// The column that says which currency each amount is in, where that's
+    /// more than one: euros and dollars in a column of plain numbers were
+    /// added up as if they were the same.
+    static func currencies(in columns: [[String]]) -> [String]? {
+        columns.first { cells in
+            var kinds: Set<String> = []
+            for cell in cells where !cell.isEmpty {
+                guard cell.count == 3 && codes.contains(cell.uppercased()) || ["€", "$", "£", "лв", "лв."].contains(cell) else { return false }
+                kinds.insert(cell)
+            }
+            return kinds.count > 1
+        }
+    }
+
+    private static let codes = Set("""
+        EUR USD GBP BGN CHF JPY CNY CNH AUD CAD NZD SEK NOK DKK ISK PLN CZK HUF RON RSD HRK MKD ALL BAM MDL UAH RUB BYN GEL AMD AZN TRY ILS AED SAR QAR KWD BHD OMR JOD EGP MAD TND DZD ZAR NGN KES GHS \
+        INR PKR BDT LKR NPR THB VND IDR MYR SGD PHP HKD TWD KRW KZT UZS MNT BRL ARS CLP COP PEN UYU PYG BOB MXN CRC GTQ DOP JMD TTD XAF XOF XPF XAU XAG DEM FRF ITL ESP ATS NLG BEF GRD BTC ETH LTC USDT USDC
+        """.split(whereSeparator: \.isWhitespace).map(String.init))
 
     /// What came in and what went out, where a column has both: a month's
     /// total was the salary less the groceries, and was given as what was
@@ -236,6 +276,9 @@ nonisolated enum ColumnFigures {
         guard let match = shape?.firstMatch(in: text, range: plain),
               let digits = Range(match.range(at: 2), in: text) else { return nil }
         let signs = text[..<digits.lowerBound] + text[digits.upperBound...]
+        // "INV 1023" is no amount.
+        let letters = signs.filter { $0.isASCII && $0.isUppercase }
+        guard letters.count < 3 || codes.contains(letters) else { return nil }
         if signs.contains("-") { isNegative.toggle() }
         let group: Character = decimal == "." ? "," : "."
         var body = String(text[digits]).filter { !$0.isWhitespace && $0 != "'" && $0 != "’" }
@@ -270,10 +313,31 @@ nonisolated enum ColumnFigures {
         let words = first.lowercased().split { !$0.isLetter }.map(String.init)
         guard let start = words.first, let end = words.last else { return false }
         if totals.contains(start) || totals.contains(end) { return true }
+        // The average under a column isn't one more of its numbers.
+        if words.count <= 2, averages.contains(start) { return true }
         // "Balance at start of period" and nothing else but its amount,
         // in the column of the money that came in.
         return row.count >= 4 && row.lazy.filter { !isBlank($0) }.count <= 2 && words.contains(where: balances.contains)
     }
+
+    /// The rows of a table that are its own, without those that add up others.
+    static func withoutTotals(_ rows: [[String]]) -> [[String]] {
+        var rows = rows.filter { !isTotal($0) }
+        // A sum at the bottom that nobody gave a name counted everything twice.
+        guard rows.count > fewestValues, let last = rows.last else { return rows }
+        let places = last.indices.filter { !isBlank(last[$0]) }
+        guard !places.isEmpty, places.count < rows[rows.count - 2].filter({ !isBlank($0) }).count,
+              places.allSatisfy({ last[$0].contains(where: \.isNumber) }) else { return rows }
+        let isSum = places.contains { place in
+            guard let found = values(in: rows.map { $0.indices.contains(place) ? $0[place] : "" }, commaGroups: true), let sum = found.last ?? nil else { return false }
+            let above = found.dropLast().compactMap { $0 }
+            return above.count > 1 && sum != 0 && abs(above.reduce(Decimal(0), +) - sum) < Decimal(sign: .plus, exponent: -2, significand: 1)
+        }
+        if isSum { rows.removeLast() }
+        return rows
+    }
+
+    private static let averages: Set<String> = ["average", "averages", "avg", "mean", "median", "durchschnitt", "mittelwert", "moyenne", "promedio", "gemiddelde", "średnia", "средно", "среднее"]
 
     private static let balances: Set<String> = [
         "balance", "saldo", "solde", "kontostand", "sald", "zůstatek", "zostatok", "egyenleg", "bakiye", "салдо", "баланс", "остаток", "υπόλοιπο", "残高", "余额",

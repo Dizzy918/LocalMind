@@ -138,6 +138,21 @@ final class TableQuestionsTests: XCTestCase {
         }
     }
 
+    /// Euros and dollars used to be added up as if they were the same.
+    func testCurrenciesAreNotAddedTogether() throws {
+        let text = try XCTUnwrap(SpreadsheetText.delimited("""
+        Date,Description,Amount,Currency
+        2026-03-01,Lidl,-10.50,EUR
+        2026-03-02,Amazon,-20.00,USD
+        2026-03-05,Lidl,-5.50,EUR
+        2026-04-05,From Ana,50,EUR
+        """, named: "card", fileExtension: "csv"))
+        XCTAssertTrue(text.contains("Amount: total EUR 34 (3 rows, 50 above zero, -16 below), USD -20 (1 row), not to be added together"), text)
+        XCTAssertFalse(text.contains("Total Amount by"), text)
+        XCTAssertEqual(TableQuestions.results(for: "How much did I spend in March?", in: [text]),
+                       ["In card, 3 rows in March: Amount total EUR -16 (2 rows), USD -20 (1 row)"])
+    }
+
     func testTheBiggestOfThem() {
         let march = "In bank, 4 rows in March: Amount total 97.25, average 24.31, highest 60 (2026-03-20, Shell, Car), lowest 10 (2026-03-01, Lidl, Food)"
         for question in ["What was my biggest expense in March?", "Коя е най-голямата ми покупка през март?", "Was war meine größte Ausgabe im März?", "Quelle a été ma plus grosse dépense en mars ?"] {

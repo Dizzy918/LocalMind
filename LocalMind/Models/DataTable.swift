@@ -36,7 +36,7 @@ nonisolated struct DataTable: Sendable {
         self.name = name
         let width = max(header.count, 1)
         // A row of totals would count everything twice.
-        let rows = all.filter { row in row.contains { !$0.isEmpty } && !ColumnFigures.isTotal(row) }.map { row in
+        let rows = ColumnFigures.withoutTotals(all.filter { row in row.contains { !$0.isEmpty } }).map { row in
             Array(row.prefix(width)) + Array(repeating: "", count: max(0, width - row.count))
         }
         self.rows = rows

@@ -174,7 +174,7 @@ nonisolated enum TableQuestions {
             header = next
             rows.removeFirst()
         }
-        rows = rows.filter { !ColumnFigures.isTotal($0) }
+        rows = ColumnFigures.withoutTotals(rows)
         guard rows.count >= ColumnFigures.fewestValues, table.expected == nil || table.expected == rows.count else { return [] }
         let columns = header.indices.map { column in rows.map { $0.indices.contains(column) ? $0[column] : "" } }
         var numbers: [Int: [Decimal?]] = [:]
@@ -232,10 +232,15 @@ nonisolated enum TableQuestions {
         // Not to be taken for the month's, or for last summer's.
         let always = asked.time.isEmpty && !asked.time.isUnclear ? "" : " at any time"
         let directions = ColumnFigures.directions(in: columns)
+        let currencies = ColumnFigures.currencies(in: columns)
         func said(_ place: Set<Int>, _ what: String) -> String? {
             let figures = numbers.keys.sorted().compactMap { column -> String? in
                 let values = place.compactMap { numbers[column]?[$0] }
                 guard !values.isEmpty else { return nil }
+                if let currencies {
+                    let rows = place.sorted()
+                    return "\(header[column]) total \(ColumnFigures.totals(of: rows.map { numbers[column]?[$0] ?? nil }, by: rows.map { currencies[$0] }, kinds: directions.map { ways in rows.map { ways[$0] } }))"
+                }
                 let total = values.reduce(Decimal(0), +)
                 var ends = ""
                 if asked.isForMost, values.count > 1, let least = values.min(), let most = values.max(), least != most {
