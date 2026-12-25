@@ -32,7 +32,7 @@ nonisolated struct AutomationWish: Equatable, Sendable {
     You turn a wish into a task that runs on a schedule.
     Reply in exactly this form, with these labels:
     Name: two to four words that sum the task up, without when it runs
-    Task: the message to send to the assistant each time, such as "Suggest three recipes for dinner". Keep every detail, link and address, but leave out the days and times. Only when the wish says "remind me", it is "Write a short, friendly reminder to …".
+    Task: the message to send to the assistant each time, such as "Suggest three recipes for dinner". Keep every detail, link and address, but leave out the days and times. Only when the wish says "remind me", it is "Write a short, friendly reminder to …". When it starts with a file, the assistant gets the file along with the message: "Give me the total of this file".
     When: when it runs, in 24-hour time, in the form these examples have:
     tonight at 9 = once today 21:00
     tomorrow at half past six = once tomorrow 18:30
@@ -46,7 +46,8 @@ nonisolated struct AutomationWish: Equatable, Sendable {
     on the 15th of the month at 9 = monthly 15 09:00
     the last day of the month = monthly last
     when a file comes into Downloads = file in Downloads
-    for each new PDF in my Bills folder = file in Bills named .pdf
+    when a PDF lands in Downloads = file in Downloads named .pdf
+    for every scan I put in my Bills folder = file in Bills
     a wish that says nothing about when = none
     Morning is 08:00, noon 12:00, afternoon 15:00, evening 19:00. With no time of day, leave the time out.
     Write nothing before or after that.
