@@ -908,6 +908,9 @@ final class LocalMindUITests: XCTestCase {
         }
         app.typeKey("s", modifierFlags: [.command, .option])
         let window = app.windows["Plans"].firstMatch
+        XCTAssertTrue(window.waitForExistence(timeout: 10))
+        // Another run's plans are listed first.
+        if window.buttons["New Plan"].firstMatch.waitForExistence(timeout: 2) { window.buttons["New Plan"].firstMatch.click() }
         let goal = window.descendants(matching: .any)["Goal"].firstMatch
         XCTAssertTrue(goal.waitForExistence(timeout: 10))
         goal.click()
