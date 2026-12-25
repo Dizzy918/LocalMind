@@ -1341,6 +1341,9 @@ final class LocalMindUITests: XCTestCase {
         app.typeKey("k", modifierFlags: .command)
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         Thread.sleep(forTimeInterval: 1)
+        app.typeText("1240*0.2")
+        XCTAssertTrue(app.buttons["1240 * 0.2 = 248"].waitForExistence(timeout: 5), "a sum should be worked out as it's typed")
+        app.typeKey("a", modifierFlags: .command)
         app.typeText("library")
         let row = app.buttons["Your Documents"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))

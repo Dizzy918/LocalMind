@@ -4,7 +4,7 @@ import Foundation
 nonisolated struct PaletteItem: Identifiable, Equatable {
     /// In the order they're listed when a search finds them equally well.
     enum Kind: Int, CaseIterable {
-        case command, chat, project, agent, tool, note, document, setting
+        case command, chat, project, agent, tool, note, book, deck, podcast, mindMap, document, setting
 
         var label: String {
             switch self {
@@ -14,6 +14,10 @@ nonisolated struct PaletteItem: Identifiable, Equatable {
             case .agent: "Agent"
             case .tool: "Tool"
             case .note: "Note"
+            case .book: "Book"
+            case .deck: "Flashcards"
+            case .podcast: "Podcast"
+            case .mindMap: "Mind Map"
             case .document: "Document"
             case .setting: "Settings"
             }
@@ -52,6 +56,21 @@ nonisolated enum PaletteSearch {
                 return $0.place < $1.place
             }
             .prefix(limit).map(\.item)
+    }
+
+    /// What a sum, a conversion, or a question about days or the time comes to,
+    /// answered as it's typed: "1240 * 0.2 = 248".
+    static func workedOut(_ query: String, now: Date = Date()) -> String? {
+        guard query.count <= 200 else { return nil }
+        return Arithmetic.figures(for: query, today: now).first ?? WorldClock.results(in: query, now: now).last
+    }
+
+    /// The part of it worth copying: 248.
+    static func answer(in workedOut: String) -> String {
+        guard let sign = workedOut.range(of: #" [=≈] (?=[^=≈]+$)"#, options: .regularExpression) else { return workedOut }
+        let answer = String(workedOut[sign.upperBound...])
+        // "12, which taken off leaves 68" is two answers.
+        return answer.contains(", ") ? workedOut : answer
     }
 
     static func score(_ item: PaletteItem, words: [String], phrase: String) -> Int? {

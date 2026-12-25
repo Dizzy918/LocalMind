@@ -143,7 +143,7 @@ struct CommandPalette: View {
         })
         .onChange(of: query) { _, _ in search() }
         .onAppear {
-            items = commands + chats + notes + places + documents + settings
+            items = commands + chats + notes + made + places + documents + settings
             search()
         }
         .task {
@@ -179,10 +179,14 @@ struct CommandPalette: View {
         }
         // Last, so Return on a long question that matches nothing asks it.
         found.append(PaletteItem(id: Self.askID, kind: .command, title: "Ask \u{201C}\(asked)\u{201D}", symbol: "sparkles"))
+        if let result = PaletteSearch.workedOut(asked) {
+            found.insert(PaletteItem(id: Self.resultID, kind: .command, title: result, symbol: "equal.circle", shortcut: "Copy"), at: 0)
+        }
         shown = found
     }
 
     private static let askID = "ask"
+    private static let resultID = "result"
 
     private nonisolated static func item(for chat: Conversation) -> PaletteItem {
         PaletteItem(id: "chat." + chat.id.uuidString, kind: .chat, title: chat.title, emoji: chat.displayEmoji)
@@ -264,6 +268,17 @@ struct CommandPalette: View {
         }
     }
 
+    /// From the Reader, Study, Podcasts and Mind Maps.
+    private var made: [PaletteItem] {
+        func items(_ kind: PaletteItem.Kind, _ symbol: String, _ all: [(id: UUID, title: String)]) -> [PaletteItem] {
+            all.map { PaletteItem(id: "made." + $0.id.uuidString, kind: kind, title: $0.title, symbol: symbol) }
+        }
+        return items(.book, "book", dataStore.readingBooksForActiveProfile.map { ($0.id, $0.title) })
+            + items(.deck, "rectangle.on.rectangle.angled", dataStore.decksForActiveProfile.map { ($0.id, $0.title) })
+            + items(.podcast, "headphones", dataStore.podcastsForActiveProfile.map { ($0.id, $0.title) })
+            + items(.mindMap, "point.3.connected.trianglepath.dotted", dataStore.mindMapsForActiveProfile.map { ($0.id, $0.title) })
+    }
+
     private var documents: [PaletteItem] {
         guard KnowledgeBaseStore.shared.isAvailable else { return [] }
         return KnowledgeBaseStore.shared.documents.map {
@@ -309,6 +324,18 @@ struct CommandPalette: View {
             begin(chat)
         case .note:
             if let subjectID { post(.openNote, subjectID) }
+        case .book:
+            guard let book = dataStore.readingBooks.first(where: { $0.id == subjectID }) else { return }
+            ReadingDesk.shared.open(book, in: dataStore)
+            openWindow(id: ReaderView.windowID)
+        case .deck:
+            NotificationCenter.default.post(name: .showStudy, object: subjectID, userInfo: ["chosen": true])
+        case .podcast:
+            PodcastMaker.shared.chosenID = subjectID
+            openWindow(id: PodcastsView.windowID)
+        case .mindMap:
+            MindMapMaker.shared.chosenID = subjectID
+            openWindow(id: MindMapsView.windowID)
         case .document:
             openDocument(subjectID)
         case .setting:
@@ -326,6 +353,10 @@ struct CommandPalette: View {
             dataStore.saveConversation(chat)
             post(.openConversation, chat.id)
             generationService.start(conversationID: chat.id)
+        case Self.resultID:
+            guard let result = PaletteSearch.workedOut(asked) else { return }
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(PaletteSearch.answer(in: result), forType: .string)
         case "new": FrontWindow.startNewChat()
         case "temporary":
             FrontWindow.nextChatIsTemporary = true

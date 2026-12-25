@@ -15,6 +15,17 @@ final class PaletteSearchTests: XCTestCase {
         XCTAssertEqual(titles("photo", items), ["Photo trip", "Rename the photos", "My photo album", "Telephoto lens"])
     }
 
+    func testASumIsWorkedOutAsItsTyped() {
+        for (typed, answer) in [("1240*0.2", "248"), ("15% of 80", "12"), ("5 miles in km", "8.0467 km")] {
+            let result = PaletteSearch.workedOut(typed)
+            XCTAssertEqual(result.map(PaletteSearch.answer), answer, "\(typed): \(result ?? "nothing")")
+        }
+        let off = PaletteSearch.workedOut("20% off 50")
+        XCTAssertEqual(off.map(PaletteSearch.answer), off, "both figures are kept")
+        XCTAssertNotNil(PaletteSearch.workedOut("what time is it in Tokyo"))
+        for typed in ["budget", "2026", "report 12", "gpt-4"] { XCTAssertNil(PaletteSearch.workedOut(typed), typed) }
+    }
+
     func testEveryWordHasToBeFoundInAnyOrder() {
         let items = [item("Python Sorting Help"), item("Python basics")]
         XCTAssertEqual(titles("sort pyth", items), ["Python Sorting Help"])

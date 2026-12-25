@@ -9,6 +9,7 @@ Notable changes to LocalMind. Dates are release dates.
 
 ### Added
 - **Think Briefly**: for a model that can be told how long to think, such as Qwen4 or Glimmer, the light bulb beside the message box offers as long as it needs, briefly, or not at all. Settings → Chat has the same for every chat.
+- **⌘K works things out** — a sum, a percentage, a unit conversion, the days until a date or the time in another city is answered as you type, and Return copies it. It also finds books, flashcards, podcasts and mind maps by name
 - **Look into a bar in Tables** — click March in the chart to see it day by day, or a shop to see it month by month, and go Back; Copy Summary takes the figure of each month or shop to a spreadsheet
 - **Find in the Reader** (⌘F) — every place a word is in the book, with the line around it and its chapter. Looking ahead doesn’t lose your page or count as read: Back to My Page, or Read On from Here
 - Your Documents: ask about one document alone (Ask About It… in its menu), click a document to read its text, and click a collection’s name to see only what’s in it, in a larger window
