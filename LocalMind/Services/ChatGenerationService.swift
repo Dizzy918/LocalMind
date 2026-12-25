@@ -13,8 +13,7 @@ nonisolated enum AgentRouter {
     /// Builds the classification prompt listing every agent.
     static func routingPrompt(question: String, agents: [Agent]) -> String {
         let menu = agents.map { agent in
-            let blurb = agent.tagline.isEmpty ? String(agent.systemPrompt.prefix(60)) : agent.tagline
-            return "- \(agent.name): \(blurb)"
+            "- \(agent.name): \(about(agent))"
         }.joined(separator: "\n")
         return """
         Pick the single best specialist to answer the user's message.
@@ -26,6 +25,15 @@ nonisolated enum AgentRouter {
 
         Reply with EXACTLY one specialist name from the list, nothing else.
         """
+    }
+
+    /// The tagline and how the instructions begin. By taglines alone, "why
+    /// does my loop skip every second element" went to the Researcher.
+    private static func about(_ agent: Agent) -> String {
+        let instructions = agent.systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        let sentence = instructions.prefix { !".!?\n".contains($0) }.prefix(100)
+        return [agent.tagline.trimmingCharacters(in: CharacterSet(charactersIn: " .")), String(sentence)]
+            .filter { !$0.isEmpty }.joined(separator: ". ")
     }
 
     /// Maps the model's (possibly chatty) reply back to an agent.

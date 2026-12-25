@@ -1660,6 +1660,8 @@ final class AgentRouterTests: XCTestCase {
             XCTAssertTrue(prompt.contains(agent.name))
         }
         XCTAssertTrue(prompt.contains("help me"))
+        let coder = Agent(name: "Coder", tagline: "Code first.", systemPrompt: "You are an engineer. Be brief.")
+        XCTAssertTrue(AgentRouter.routingPrompt(question: "?", agents: [coder]).contains("- Coder: Code first. You are an engineer\n"))
     }
 }
 

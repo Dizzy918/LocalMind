@@ -544,7 +544,6 @@ struct PipelineRunnerView: View {
         let personalContext = ProfileStore.currentBackground()
 
         runTask = Task {
-            var previousOutput = start > 0 ? stepOutputs[start - 1] : request
             for (index, step) in pipeline.steps.enumerated() where index >= start {
                 if Task.isCancelled || activeRunID != runID { break }
                 currentStep = index
@@ -584,17 +583,16 @@ struct PipelineRunnerView: View {
                 let window = loadedWindow ?? aiManager.knownWindow(of: service.backend, model: model)
                 let fixed = TokenEstimator.estimate(systemPrompt) + TokenEstimator.estimate(step.instruction) + 50
                 // The files of the request make room for the draft first.
-                let draft = index == 0 ? 0 : min(TokenEstimator.estimate(previousOutput), (window ?? 0) / 2)
+                let earlier = Array(stepOutputs.prefix(index))
+                let draft = min(earlier.reduce(0) { $0 + TokenEstimator.estimate($1) }, (window ?? 0) / 2)
                 let given = ToolResultFitting.fittingFiles(in: request, promptTokens: fixed + draft, window: window)
-                let handedOn = index == 0 ? previousOutput : ToolResultFitting.sharing(
-                    [previousOutput],
-                    promptTokens: fixed + TokenEstimator.estimate(given),
-                    window: window
-                )[0]
+                let handedOn = ToolResultFitting.sharing(
+                    earlier, promptTokens: fixed + TokenEstimator.estimate(given), window: window
+                )
                 let userContent = AgentPipeline.stepPrompt(
                     index: index,
                     request: given,
-                    previousOutput: handedOn,
+                    earlierOutputs: handedOn,
                     instruction: step.instruction
                 )
                 stepInputs[index] = userContent
@@ -662,7 +660,6 @@ struct PipelineRunnerView: View {
                     runError = Self.emptyStep(index + 1, thought: stepReasoning[index] != nil)
                     break
                 }
-                previousOutput = stepOutputs[index]
             }
             guard activeRunID == runID else { return }
             // A step that failed part-way still has its thinking and the

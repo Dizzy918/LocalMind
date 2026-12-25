@@ -653,7 +653,7 @@ struct AgentTeamView: View {
 
             Point out where the other panelists are wrong — or concede where their \
             arguments are stronger — then give your single revised final answer. \
-            Be direct, and change your position if a better argument exists.
+            Be direct, and change your position if a better argument exists.\(Self.language(of: question))
             """
             launchAgentTask(agent: agent, userContent: debatePrompt, searchedWith: question, revising: runs[agent.id])
         }
@@ -833,7 +833,7 @@ struct AgentTeamView: View {
     private func moderatorVerdict() {
         guard let service = aiManager.currentService, !isJudging else { return }
         let question = Self.shortened(askedQuestion, beside: runs.values.map(\.text), window: aiManager.knownWindow(of: nil))
-        let answers = quotedAnswers(to: question).map { "[\($0.name)]:\n\($0.text)" }
+        let answers = quotedAnswers(to: question).map { "<answer from=\"\($0.name)\">\n\($0.text)\n</answer>" }
         guard answers.count >= 2 else { return }
 
         isJudging = true
@@ -844,8 +844,9 @@ struct AgentTeamView: View {
         The panelists' answers:
         \(answers.joined(separator: "\n\n"))
 
-        Declare the single best answer. Start with "Winner: <name>", then justify \
-        the call in under 100 words, noting anything the winner still got wrong.
+        Declare the single best answer.\(Self.language(of: askedQuestion)) The first line is "🏆 " \
+        and the name of whoever gave it. Then justify the call in under 100 words, \
+        noting anything the winner still got wrong.
         """
 
         let pacer = TextPacer { verdictText += $0 }
@@ -876,6 +877,12 @@ struct AgentTeamView: View {
             verdictText = Self.finished(verdictText)
             isJudging = false
         }
+    }
+
+    /// " Write in Bulgarian." With the task in English, and nothing said of
+    /// it, a verdict on answers in Bulgarian came in English.
+    private static func language(of question: String) -> String {
+        AgentOutline.languageName(of: question).map { " Write in \($0)." } ?? ""
     }
 
     /// A verdict or synthesis as it's kept. One that came back empty, or was
@@ -924,7 +931,7 @@ struct AgentTeamView: View {
         Combine their answers into one final answer that keeps the best of each. Where \
         they disagree, say so explicitly and state which position is better supported and why. \
         Do not mention the agents' names or that multiple answers existed — just produce \
-        the single best answer.
+        the single best answer.\(Self.language(of: askedQuestion))
 
         Question: \(question)
 

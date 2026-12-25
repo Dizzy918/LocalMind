@@ -203,14 +203,14 @@ final class PipelinePersistenceTests: XCTestCase {
 
     func testPipelineStepPromptsChainTheRequestAndPreviousOutput() {
         XCTAssertEqual(
-            AgentPipeline.stepPrompt(index: 0, request: "Plan a trip", previousOutput: "Plan a trip", instruction: " Draft it "),
+            AgentPipeline.stepPrompt(index: 0, request: "Plan a trip", earlierOutputs: [], instruction: " Draft it "),
             "Plan a trip\n\nYour task: Draft it"
         )
         XCTAssertEqual(
-            AgentPipeline.stepPrompt(index: 0, request: "Plan a trip", previousOutput: "", instruction: ""),
+            AgentPipeline.stepPrompt(index: 0, request: "Plan a trip", earlierOutputs: [], instruction: ""),
             "Plan a trip\n\nYour task: Complete the request."
         )
-        let second = AgentPipeline.stepPrompt(index: 1, request: "Plan a trip", previousOutput: "Day 1: Rome", instruction: "")
+        let second = AgentPipeline.stepPrompt(index: 1, request: "Plan a trip", earlierOutputs: ["Day 1: Rome"], instruction: "")
         XCTAssertEqual(second, """
         Original request:
         Plan a trip
@@ -220,6 +220,14 @@ final class PipelinePersistenceTests: XCTestCase {
 
         Your task: Improve on the previous step's output.
         """)
+    }
+
+    /// "Fix what the review found" had the review, and not the code.
+    func testALaterPipelineStepHasAllThatWasWritten() {
+        XCTAssertEqual(
+            AgentPipeline.stepPrompt(index: 2, request: "Sort a list", earlierOutputs: ["list.sort()", "Fails on nil."], instruction: "Fix it."),
+            "Original request:\nSort a list\n\nOutput from step 1:\nlist.sort()\n\nOutput from the previous step:\nFails on nil.\n\nYour task: Fix it."
+        )
     }
 
     func testAPipelineStepSearchesWithItsInstructionAndTheRequest() {

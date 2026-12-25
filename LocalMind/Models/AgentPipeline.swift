@@ -70,24 +70,22 @@ extension AgentPipeline {
     /// The system prompt a step runs with when its agent has none.
     nonisolated static let defaultStepSystemPrompt = "You are a capable assistant executing one stage of a multi-step workflow."
 
-    /// What step `index` is sent: the request, then (after the first step)
-    /// the previous step's output, then its instruction. A blank instruction
-    /// falls back to drafting first and improving after.
-    nonisolated static func stepPrompt(index: Int, request: String, previousOutput: String, instruction: String) -> String {
+    /// What step `index` is sent: the request, then what the steps before it
+    /// wrote, then its instruction. With only the last of them, "fix what the
+    /// review found" had the review and not the text it's about, and the
+    /// model wrote another. A blank instruction falls back to drafting first
+    /// and improving after.
+    nonisolated static func stepPrompt(index: Int, request: String, earlierOutputs: [String], instruction: String) -> String {
         let trimmed = instruction.trimmingCharacters(in: .whitespacesAndNewlines)
         let task = trimmed.isEmpty
             ? (index == 0 ? "Complete the request." : "Improve on the previous step's output.")
             : trimmed
         guard index > 0 else { return "\(request)\n\nYour task: \(task)" }
-        return """
-        Original request:
-        \(request)
-
-        Output from the previous step:
-        \(previousOutput)
-
-        Your task: \(task)
-        """
+        let outputs = earlierOutputs.enumerated().map { number, output in
+            number == earlierOutputs.count - 1
+                ? "Output from the previous step:\n\(output)" : "Output from step \(number + 1):\n\(output)"
+        }
+        return (["Original request:\n\(request)"] + outputs + ["Your task: \(task)"]).joined(separator: "\n\n")
     }
 
     /// Whether a step looks in the user's documents: its agent does, or

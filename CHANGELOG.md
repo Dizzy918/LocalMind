@@ -302,6 +302,8 @@ Notable changes to LocalMind. Dates are release dates.
 ### Changed
 - A question in Bulgarian, Greek, Arabic or another alphabet is answered at a lower creativity, unless one was chosen: far fewer words of other languages get into the answer.
 - A model that can’t be told not to think is told to do it briefly where quick answers are wanted.
+- Every step of a pipeline has what all the steps before it wrote, not only the last: a final version is made from the draft and its review, where it had the review alone.
+- A team’s verdict and combined answer come in the language of the question, and say whose answer won. Automatic choice of an agent picks the right one more often.
 - With tool servers on, a model looks in your files and data before it asks you where things are, and finishes jobs of many steps: it was cut off after five. It’s told when it calls a tool that isn’t there, and stopped from making the same call over and over.
 - Study cards, slides, podcasts, mind maps and the Reader’s answers come two to three times sooner from a model that thinks first: it writes them straight away.
 - Slides, podcasts, study cards and mind maps in Bulgarian, Greek and other alphabets are looked through for words that slipped into another language, and only those lines are written again.
