@@ -288,6 +288,7 @@ Notable changes to LocalMind. Dates are release dates.
 
 ### Fixed
 - An Ollama model asked for by its short name, as by an agent that was imported, is told not to think where that was chosen; and one that can’t see pictures says so.
+- “Read All of It” is remembered with files waiting in a chat, and a project clicked during a search shows its chats rather than the results
 - Calendars are looked up for “the week after next” and “in two weeks”, and an event called “Choir” when asked about choir practice; 5'10" is converted too
 - LM Studio, or another server, with no model that can chat says so, in the status and in the first-run setup, instead of “Connected” and “You’re ready”; LocalMind notices when one is there
 - The SQLite server from the MCP list starts again: it was run with a newer library than it works with. Ones already installed are put right

@@ -287,11 +287,21 @@ struct ChatView: View {
             }
         }
         .onChange(of: pendingAttachments) { _, newValue in
+            if newValue.isEmpty { readsAll = false }
             let key = DataStore.draftAttachmentsKey(for: conversation.id)
             if newValue.isEmpty || conversation.isTemporary {
                 UserDefaults.standard.removeObject(forKey: key)
             } else if let data = try? JSONEncoder().encode(newValue) {
                 UserDefaults.standard.set(data, forKey: key)
+            }
+        }
+        .onChange(of: readsAll) { _, newValue in
+            // Kept with the files it's about.
+            let key = DataStore.draftReadsAllKey(for: conversation.id)
+            if newValue, !pendingAttachments.isEmpty, !conversation.isTemporary {
+                UserDefaults.standard.set(true, forKey: key)
+            } else {
+                UserDefaults.standard.removeObject(forKey: key)
             }
         }
         .onChange(of: attachedImages) { _, newValue in
@@ -2414,6 +2424,7 @@ struct ChatView: View {
         if let data = UserDefaults.standard.data(forKey: DataStore.draftAttachmentsKey(for: conversation.id)),
            let saved = try? JSONDecoder().decode([ComposerAttachment].self, from: data) {
             pendingAttachments = saved
+            readsAll = UserDefaults.standard.bool(forKey: DataStore.draftReadsAllKey(for: conversation.id))
         }
         switch UserDefaults.standard.object(forKey: DataStore.draftImageKey(for: conversation.id)) {
         case let pictures as [Data]: attachedImages = pictures
@@ -2447,6 +2458,7 @@ struct ChatView: View {
         UserDefaults.standard.removeObject(forKey: DataStore.draftKey(for: conversation.id))
         UserDefaults.standard.removeObject(forKey: DataStore.draftAttachmentsKey(for: conversation.id))
         UserDefaults.standard.removeObject(forKey: DataStore.draftImageKey(for: conversation.id))
+        UserDefaults.standard.removeObject(forKey: DataStore.draftReadsAllKey(for: conversation.id))
     }
 
     /// Files waiting to go with the next message, each removable.

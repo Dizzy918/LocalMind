@@ -405,6 +405,11 @@ final class DataStore {
         "draft_attachments_\(conversationID.uuidString)"
     }
 
+    /// Whether the files waiting there are to be read to the end.
+    nonisolated static func draftReadsAllKey(for conversationID: UUID) -> String {
+        "draft_reads_all_\(conversationID.uuidString)"
+    }
+
     /// Where a picture waiting in a chat's message box is kept until it's sent.
     nonisolated static func draftImageKey(for conversationID: UUID) -> String {
         "draft_image_\(conversationID.uuidString)"
@@ -756,7 +761,7 @@ final class DataStore {
     }
 
     private static func draftKeys(for id: UUID) -> [String] {
-        [draftKey(for: id), draftAttachmentsKey(for: id), draftImageKey(for: id)]
+        [draftKey(for: id), draftAttachmentsKey(for: id), draftImageKey(for: id), draftReadsAllKey(for: id)]
     }
 
     func hasDraft(_ id: UUID) -> Bool {

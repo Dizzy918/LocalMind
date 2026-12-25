@@ -231,6 +231,7 @@ struct SidebarView: View {
                     dataStore.saveProject(project)
                     isCreatingProject = false
                     withAnimation(AppTheme.Animations.quick) {
+                        leaveSearchForList()
                         selectedSelection = .project(project.id)
                         selectedConversationID = nil
                     }
@@ -525,6 +526,7 @@ struct SidebarView: View {
                 unread: unread(in: .chat)
             ) {
                 withAnimation(AppTheme.Animations.spring) {
+                    leaveSearchForList()
                     selectedSelection = .chat
                     selectedConversationID = nil
                 }
@@ -549,6 +551,7 @@ struct SidebarView: View {
                     unread: unread(in: .customTool(customTool.id))
                 ) {
                     withAnimation(AppTheme.Animations.spring) {
+                        leaveSearchForList()
                         selectedSelection = .customTool(customTool.id)
                         selectedConversationID = nil
                     }
@@ -668,6 +671,7 @@ struct SidebarView: View {
         let newReplies = unread(in: .project(project.id))
         return Button {
             withAnimation(AppTheme.Animations.spring) {
+                leaveSearchForList()
                 selectedSelection = .project(project.id)
                 selectedConversationID = nil
             }
@@ -1458,6 +1462,12 @@ struct SidebarView: View {
         }
         if moved { chosenChats.clear() }
         return moved
+    }
+
+    /// A list that's clicked during a search is what's wanted next: it was
+    /// chosen, and the search's results stayed in front of its chats.
+    private func leaveSearchForList() {
+        if hasSearchWords { exitSearch() }
     }
 
     /// Collapses the search bar back to the "RECENT" header. Used by both
