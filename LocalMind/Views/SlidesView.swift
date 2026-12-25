@@ -92,7 +92,7 @@ final class SlideMaker {
 
     /// The slide being changed.
     private(set) var changing: UUID?
-    private(set) var change: SlideWriting.Change?
+    private(set) var changeAsked: SlideWriting.Change?
     var changeFailure: String?
     private var changeTask: Task<Void, Never>?
 
@@ -104,7 +104,7 @@ final class SlideMaker {
             return
         }
         changing = slide.id
-        self.change = change
+        changeAsked = change
         changeTask = Task {
             defer { changing = nil }
             do {
@@ -408,7 +408,7 @@ private struct SlideEditor: View {
                     }
                     if maker.changing != nil {
                         ProgressView().controlSize(.small)
-                        Text(maker.change == .write ? "Writing the slide…" : "Changing the slide…").foregroundStyle(AppTheme.Colors.textSecondary)
+                        Text(maker.changeAsked == .write ? "Writing the slide…" : "Changing the slide…").foregroundStyle(AppTheme.Colors.textSecondary)
                         Button("Stop") { maker.stopChange() }
                     } else {
                         Menu {
