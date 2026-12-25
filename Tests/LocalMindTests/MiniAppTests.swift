@@ -22,6 +22,12 @@ final class MiniAppTests: XCTestCase {
         XCTAssertEqual(MiniApp(code: "<p>", wish: "Count down to the days I’m looking forward to").name, "Count down to the days I’m…")
     }
 
+    func testTheReadyMadeOnesAreThere() {
+        let ready = MiniApp.readyMade
+        XCTAssertEqual(ready.map(\.name), ["Bill Splitter", "Habits", "Rounds", "Countdown", "Packing List", "Say It Better", "Pick for Me", "Scoreboard"])
+        XCTAssertTrue(ready.allSatisfy { $0.emoji != nil && !$0.code.contains("http") })
+    }
+
     func testChangesCanBeTakenBack() {
         var app = MiniApp(code: "1", wish: "a")
         app.data = ["kept": "yes"]

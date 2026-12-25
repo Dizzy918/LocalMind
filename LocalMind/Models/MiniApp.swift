@@ -92,15 +92,20 @@ nonisolated extension MiniApp {
     }
 
     static let ideas = [
-        "Split a bill between friends, with a tip",
-        "Tick off my habits for each day of the week",
-        "A workout timer with rounds and rests",
         "Scale a recipe to more or fewer people",
-        "Count down to the days I’m looking forward to",
-        "Turn my rough notes into a polite email",
-        "Keep score in a card game",
-        "Quiz me on the capitals of the world"
+        "Quiz me on the capitals of the world",
+        "Keep track of what I spend, by category",
+        "Play tic-tac-toe against the computer"
     ]
+
+    /// Those that come with LocalMind, to use as they are or have changed.
+    static let readyMade: [MiniApp] = {
+        let files = ["bill", "habits", "rounds", "countdown", "packing", "reword", "wheel", "score"]
+        return files.compactMap { name in
+            guard let url = Bundle.main.url(forResource: "miniapp-" + name, withExtension: "html"), let code = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+            return MiniApp(code: code, wish: "Came with LocalMind")
+        }
+    }()
 }
 
 // MARK: - Reading what comes back

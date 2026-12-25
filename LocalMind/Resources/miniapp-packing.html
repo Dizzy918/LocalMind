@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Packing List</title>
+<meta name="emoji" content="🧳">
+<style>
+:root { color-scheme: light dark; --back: light-dark(#fbfbfd, #1c1c1f); --card: light-dark(#ffffff, #29292d); --line: light-dark(#e4e4ea, #3b3b41); --soft: light-dark(#6d6d78, #a3a3ad); --text: light-dark(#1d1d22, #f2f2f5); }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 24px; font: 15px/1.45 system-ui, sans-serif; background: var(--back); color: var(--text); }
+main { max-width: 560px; margin: 0 auto; }
+h1 { font-size: 22px; margin: 0 0 16px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-bottom: 14px; }
+.row { display: flex; align-items: center; gap: 10px; }
+.grow { flex: 1; min-width: 0; }
+.soft { color: var(--soft); font-size: 13px; }
+label { display: block; color: var(--soft); font-size: 13px; margin-bottom: 4px; }
+input, textarea, select { width: 100%; font: inherit; color: inherit; background: var(--back); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; }
+input:focus, textarea:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent, #6B4EE6); outline-offset: 1px; }
+button { font: inherit; font-weight: 600; color: inherit; background: var(--back); border: 1px solid var(--line); border-radius: 10px; padding: 9px 14px; cursor: pointer; }
+button:active { transform: scale(.98); }
+button:disabled { opacity: .5; cursor: default; }
+button.main, button.on { background: var(--accent, #6B4EE6); border-color: transparent; color: white; }
+button.quiet { background: none; border: 0; color: var(--soft); padding: 6px 8px; }
+.empty { text-align: center; color: var(--soft); padding: 28px 12px; }
+.item { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); }
+.item:first-child { border-top: 0; }
+.item input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent, #6B4EE6); flex: none; }
+.item label { margin: 0; color: inherit; font-size: 15px; }
+.done label { text-decoration: line-through; color: var(--soft); }
+progress { width: 100%; height: 8px; accent-color: var(--accent, #6B4EE6); }
+</style>
+</head>
+<body>
+<main>
+<h1>Packing List</h1>
+<form class="card" id="trip">
+  <label for="where">Where are you going, for how long, and what for?</label>
+  <div class="row"><input id="where" class="grow" placeholder="Four days in Vienna in winter, with a concert"><button class="main" id="ask">Suggest</button></div>
+  <div class="soft" id="said" style="margin-top: 8px" hidden></div>
+</form>
+<div class="card"><progress id="progress" max="1" value="0"></progress><div class="soft" id="count" style="margin-bottom: 8px"></div><div id="all"></div></div>
+<form class="row" id="form"><input id="name" class="grow" placeholder="Something else to take"><button>Add</button><button type="button" id="again">Untick All</button></form>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const load = (key, other) => { try { return JSON.parse(localStorage.getItem(key)) ?? other; } catch { return other; } };
+const save = (key, value) => localStorage.setItem(key, JSON.stringify(value));
+const make = (tag, props = {}, ...inside) => { const it = Object.assign(document.createElement(tag), props); it.append(...inside); return it; };
+let items = load("items", ["Passport or ID card", "Phone charger", "Toothbrush"].map(name => ({ name, isDone: false })));
+$("where").value = load("where", "");
+function keep() { save("items", items); show(); }
+function show() {
+    const done = items.filter(item => item.isDone).length;
+    $("progress").value = items.length ? done / items.length : 0;
+    $("count").textContent = !items.length ? "Nothing on the list yet." : done === items.length ? "All packed. Have a good trip!" : `${done} of ${items.length} packed`;
+    $("again").disabled = !done;
+    $("all").replaceChildren(...items.map((item, place) => {
+        const box = make("input", { type: "checkbox", id: "item" + place, checked: item.isDone, onchange: () => { item.isDone = !item.isDone; keep(); } });
+        return make("div", { className: "item" + (item.isDone ? " done" : "") }, box, make("label", { htmlFor: box.id, className: "grow", textContent: item.name }),
+            make("button", { className: "quiet", textContent: "×", ariaLabel: `Remove ${item.name}`, onclick: () => { items.splice(place, 1); keep(); } }));
+    }));
+}
+function add(names) {
+    const have = new Set(items.map(item => item.name.toLowerCase()));
+    for (const name of names) if (name && !have.has(name.toLowerCase())) { items.push({ name, isDone: false }); have.add(name.toLowerCase()); }
+    keep();
+}
+const say = words => { $("said").hidden = !words; $("said").textContent = words; };
+$("trip").onsubmit = async event => {
+    event.preventDefault();
+    const trip = $("where").value.trim();
+    if (!trip) return $("where").focus();
+    save("where", trip);
+    if (!window.localmind) return say("Open this in LocalMind to have your model suggest things.");
+    $("ask").disabled = true; say("Thinking about what you’ll need…");
+    try {
+        const answer = await localmind.ask(`List what to pack for this trip: ${trip}\n\nAbout 15 things, one on each line, two or three words each, no numbers and no headings. Write in the language the trip is described in. Leave these out: ${items.map(item => item.name).join(", ")}`);
+        const names = answer.split("\n").map(line => line.replace(/^[\s\-*•\d.)]+/, "").replace(/\*\*/g, "").trim()).filter(name => name && name.length < 60 && !name.endsWith(":"));
+        add(names.slice(0, 25)); say("");
+    } catch (error) { say(`That didn’t work: ${error.message ?? error}`); }
+    $("ask").disabled = false;
+};
+$("form").onsubmit = event => { event.preventDefault(); add([$("name").value.trim()]); $("name").value = ""; };
+$("again").onclick = () => { items.forEach(item => item.isDone = false); keep(); };
+show();
+</script>
+</body>
+</html>

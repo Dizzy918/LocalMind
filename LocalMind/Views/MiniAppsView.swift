@@ -20,6 +20,11 @@ struct MiniAppsView: View {
 
     private var apps: [MiniApp] { dataStore.miniAppsForActiveProfile }
     private var asked: String { wish.trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// Those that weren't taken yet.
+    private var readyMade: [MiniApp] {
+        let taken = Set(apps.compactMap(\.versions.first?.code))
+        return MiniApp.readyMade.filter { !taken.contains($0.code) }
+    }
 
     var body: some View {
         ScrollView {
@@ -41,6 +46,7 @@ struct MiniAppsView: View {
                 if maker.failedApp == nil, let failure = maker.failure { MiniAppFailure(text: failure) }
                 if let fileFailure { MiniAppFailure(text: fileFailure) }
                 if !apps.isEmpty { mine }
+                if !readyMade.isEmpty { ready }
             }
             .frame(maxWidth: 720, alignment: .leading)
             .padding(AppTheme.Spacing.xl)
@@ -90,7 +96,7 @@ struct MiniAppsView: View {
             .padding(AppTheme.Spacing.md)
             .background(RoundedRectangle(cornerRadius: 12).fill(AppTheme.Colors.backgroundSecondary))
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(AppTheme.Colors.border, lineWidth: 1).allowsHitTesting(false))
-            if apps.count < 4 {
+            if apps.isEmpty {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: AppTheme.Spacing.sm)], spacing: AppTheme.Spacing.sm) {
                     ForEach(MiniApp.ideas, id: \.self) { idea in
                         MiniAppIdea(text: idea) {
@@ -118,6 +124,30 @@ struct MiniAppsView: View {
                 }
             }
         }
+    }
+
+    private var ready: some View {
+        VStack(alignment: .leading, spacing: AppTheme.Spacing.md) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Ready to Use").font(AppTheme.Typography.headline)
+                Text("Open one to make it yours, and have it changed as you like.")
+                    .font(AppTheme.Typography.caption)
+                    .foregroundStyle(AppTheme.Colors.textSecondary)
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 116), spacing: AppTheme.Spacing.md, alignment: .top)], spacing: AppTheme.Spacing.md) {
+                ForEach(readyMade) { app in
+                    MiniAppTile(app: app, isChanging: false) { take(app) }
+                }
+            }
+        }
+    }
+
+    private func take(_ ready: MiniApp) {
+        var app = ready
+        app.id = UUID()
+        app.createdAt = Date()
+        dataStore.saveMiniApp(app)
+        openWindow(id: MiniAppView.windowID, value: app.id)
     }
 
     private func make() {
@@ -217,7 +247,7 @@ private struct MiniAppTile: View {
     @Environment(\.colorScheme) private var colorScheme
 
     /// Its own for good, whatever is made or deleted around it.
-    private var color: Color { SeriesColor.at(Int(app.id.uuid.0), colorScheme) }
+    private var color: Color { SeriesColor.at(app.name.unicodeScalars.reduce(0) { $0 + Int($1.value) }, colorScheme) }
 
     var body: some View {
         Button(action: open) {

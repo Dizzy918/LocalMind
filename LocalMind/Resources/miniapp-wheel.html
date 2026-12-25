@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pick for Me</title>
+<meta name="emoji" content="🎡">
+<style>
+:root { color-scheme: light dark; --back: light-dark(#fbfbfd, #1c1c1f); --card: light-dark(#ffffff, #29292d); --line: light-dark(#e4e4ea, #3b3b41); --soft: light-dark(#6d6d78, #a3a3ad); --text: light-dark(#1d1d22, #f2f2f5); }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 24px; font: 15px/1.45 system-ui, sans-serif; background: var(--back); color: var(--text); }
+main { max-width: 560px; margin: 0 auto; }
+h1 { font-size: 22px; margin: 0 0 16px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-bottom: 14px; }
+.row { display: flex; align-items: center; gap: 10px; }
+.grow { flex: 1; min-width: 0; }
+.soft { color: var(--soft); font-size: 13px; }
+label { display: block; color: var(--soft); font-size: 13px; margin-bottom: 4px; }
+input, textarea, select { width: 100%; font: inherit; color: inherit; background: var(--back); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; }
+input:focus, textarea:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent, #6B4EE6); outline-offset: 1px; }
+button { font: inherit; font-weight: 600; color: inherit; background: var(--back); border: 1px solid var(--line); border-radius: 10px; padding: 9px 14px; cursor: pointer; }
+button:active { transform: scale(.98); }
+button:disabled { opacity: .5; cursor: default; }
+button.main, button.on { background: var(--accent, #6B4EE6); border-color: transparent; color: white; }
+button.quiet { background: none; border: 0; color: var(--soft); padding: 6px 8px; }
+.empty { text-align: center; color: var(--soft); padding: 28px 12px; }
+.wheel { position: relative; width: min(320px, 82vw); margin: 0 auto 8px; }
+canvas { width: 100%; display: block; transition: transform 4s cubic-bezier(.12, .8, .12, 1); }
+.wheel::before { content: "▼"; position: absolute; top: -12px; left: 50%; transform: translateX(-50%); font-size: 26px; z-index: 1; text-shadow: 0 0 3px var(--back); }
+#won { text-align: center; font-size: 26px; font-weight: 700; min-height: 38px; margin: 8px 0; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<main>
+<div class="wheel"><canvas id="wheel" width="640" height="640"></canvas></div>
+<div id="won" aria-live="polite"></div>
+<div style="text-align: center; margin-bottom: 18px"><button class="main" id="spin" style="min-width: 140px">Spin</button></div>
+<div class="card"><label for="names">One on each line</label><textarea id="names" rows="6"></textarea></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const load = (key, other) => { try { return JSON.parse(localStorage.getItem(key)) ?? other; } catch { return other; } };
+const save = (key, value) => localStorage.setItem(key, JSON.stringify(value));
+const make = (tag, props = {}, ...inside) => { const it = Object.assign(document.createElement(tag), props); it.append(...inside); return it; };
+const colors = ["#6B4EE6", "#E8643C", "#1F9E78", "#D99A00", "#D94F86", "#2F7DD1", "#7A8B2A", "#9C4DB8"];
+let turned = 0;
+$("names").value = load("names", "Pizza\nSushi\nPasta\nSalad\nBurgers\nSoup");
+const names = () => $("names").value.split("\n").map(name => name.trim()).filter(Boolean).slice(0, 40);
+function draw() {
+    const all = names(), pen = $("wheel").getContext("2d"), slice = 2 * Math.PI / Math.max(1, all.length);
+    pen.clearRect(0, 0, 640, 640);
+    pen.save(); pen.translate(320, 320); pen.rotate(-Math.PI / 2);
+    all.forEach((name, place) => {
+        const isLikeFirst = place === all.length - 1 && place > 0 && place % colors.length === 0;
+        pen.beginPath(); pen.moveTo(0, 0); pen.arc(0, 0, 312, place * slice, (place + 1) * slice); pen.closePath();
+        pen.fillStyle = colors[isLikeFirst ? 3 : place % colors.length]; pen.fill();
+        pen.save(); pen.rotate((place + .5) * slice); pen.fillStyle = "white"; pen.textAlign = "right"; pen.textBaseline = "middle";
+        pen.font = `600 ${Math.max(14, Math.min(32, 260 / all.length + 8))}px system-ui`;
+        pen.fillText(name.length > 18 ? name.slice(0, 17) + "…" : name, 292, 0); pen.restore();
+    });
+    pen.restore();
+    $("spin").disabled = all.length < 2;
+}
+$("names").oninput = () => { save("names", $("names").value); $("won").textContent = ""; draw(); };
+$("spin").onclick = () => {
+    const all = names(), chosen = Math.floor(Math.random() * all.length), slice = 360 / all.length;
+    const within = slice * (.15 + .7 * Math.random());
+    // To the top, where the arrow is, after five times round.
+    turned += 1800 + (720 - (turned % 360) - chosen * slice - within) % 360;
+    $("wheel").style.transform = `rotate(${turned}deg)`;
+    $("won").textContent = "…"; $("spin").disabled = $("names").disabled = true;
+    setTimeout(() => { $("won").textContent = all[chosen]; $("spin").disabled = $("names").disabled = false; }, 4050);
+};
+draw();
+</script>
+</body>
+</html>
