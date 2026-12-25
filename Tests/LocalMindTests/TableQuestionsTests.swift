@@ -153,6 +153,21 @@ final class TableQuestionsTests: XCTestCase {
                        ["In card, 3 rows in March: Amount total EUR -16 (2 rows), USD -20 (1 row)"])
     }
 
+    func testRowsLeftOut() {
+        XCTAssertEqual(result("How much did I spend without Lidl?"), ["In bank, 4 rows without “Lidl”: Amount total 112, average 28"])
+        XCTAssertEqual(result("How much did I spend on food in March except at Lidl?"), [])
+        XCTAssertEqual(result("Wie viel habe ich im März ohne Shell ausgegeben?"), ["In bank, 3 rows in March without “Shell”: Amount total 37.25, average 12.42"])
+    }
+
+    /// The month's total was given for a shop that's nowhere in the table.
+    func testAShopThatIsNotThere() {
+        XCTAssertEqual(result("How much did I spend at Tesco in March?"),
+                       ["In bank, 4 rows in March, none of which mentions “Tesco”: Amount total 97.25, average 24.31"])
+        XCTAssertEqual(result("Wie viel habe ich im März bei Tesco ausgegeben?"),
+                       ["In bank, 4 rows in March, none of which mentions “Tesco”: Amount total 97.25, average 24.31"])
+        XCTAssertEqual(result("Колко похарчих в Лидл?"), ["In bank, 3 rows mention “Лидл”: Amount total 45.75, average 15.25"])
+    }
+
     func testTheBiggestOfThem() {
         let march = "In bank, 4 rows in March: Amount total 97.25, average 24.31, highest 60 (2026-03-20, Shell, Car), lowest 10 (2026-03-01, Lidl, Food)"
         for question in ["What was my biggest expense in March?", "Коя е най-голямата ми покупка през март?", "Was war meine größte Ausgabe im März?", "Quelle a été ma plus grosse dépense en mars ?"] {

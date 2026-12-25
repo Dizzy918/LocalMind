@@ -50,6 +50,10 @@ nonisolated enum TableQuestions {
         /// The columns it may name.
         var words: Set<String>
         var isForMost: Bool
+        /// What it gives a capital letter, a shop or a person as like as not.
+        var names: [Term] = []
+        /// Those after "without", which name the rows to leave out.
+        var excluded: Set<String> = []
         var hasToNameRows = false
     }
 
@@ -61,6 +65,10 @@ nonisolated enum TableQuestions {
             terms: [terms(of: question)], time: AskedTime(in: question, today: today), words: Set(words(of: question)),
             isForMost: question.range(of: mostWords, options: [.regularExpression, .caseInsensitive]) != nil
         )
+        asked.names = names(in: question)
+        if let without = question.range(of: withoutWords, options: [.regularExpression, .caseInsensitive]) {
+            asked.excluded = Set(terms(of: String(question[without.upperBound...])).map(\.stem))
+        }
         guard let previous = earlier.last, previous.count <= 1_000, !asksForFigures(question),
               question.split(whereSeparator: \.isWhitespace).count <= 7 else { return asked }
         let before = self.asked(previous, after: earlier.dropLast(), today: today)
@@ -74,6 +82,17 @@ nonisolated enum TableQuestions {
         asked.words.formUnion(before.words)
         asked.isForMost = before.isForMost
         return asked
+    }
+
+    /// The words of a question that are names of something, as like as not.
+    /// Every noun has a capital in German, where a shop follows "bei".
+    private static func names(in question: String) -> [Term] {
+        let words = question.split { !$0.isLetter && !$0.isNumber }.map(String.init)
+        let isGerman = !Set(words.map { $0.lowercased() }).isDisjoint(with: ["wie", "habe", "ich", "bei", "war", "haben", "wir", "welche", "im", "für"])
+        let capital = Set(words.enumerated().filter { index, word in
+            index > 0 && word.first?.isUppercase == true && !AskedTime.isTime(word) && (!isGerman || words[index - 1].lowercased() == "bei")
+        }.map(\.element))
+        return terms(of: question).filter { capital.contains($0.written) }
     }
 
     /// The documents with a table that has rows a question names. None for a
@@ -100,6 +119,9 @@ nonisolated enum TableQuestions {
     private static let figureWords = #"\b(?:how (?:much|many|often)|totals?|sum|average|mean|spen[dt]|spending|cost|paid|earn(?:ed)?|sold|"#
         + #"wie ?viele?|insgesamt|combien|total[ei]?|cu[aá]nt[oa]s?|quant[oaie]s?|hoeveel|ile|колко|общо|сколько|всего|скільки|"#
         + #"колико|koliko|kolik|πόσ[αοη]|συνολικά|mennyit?|összesen|hur mycket|hvor m[ey]get|hvor mye|kuinka paljon|ne kadar|toplam|c[âa]t|berapa)\b"#
+
+    private static let withoutWords = #"\b(?:without|except|excluding|excepting|(?:apart|aside) from|other than|besides|not (?:counting|including|at|on|for)|outside(?: of)?|ohne|außer|ausser|abgesehen von|sans|sauf|hormis|"#
+        + #"sin|excepto|salvo|senza|tranne|sem|exceto|zonder|behalve|bez|oprócz|без|освен|кроме|окрім)\b"#
 
     /// "What was my biggest expense last month?" is after a row.
     private static let mostWords = #"\b(?:biggest|largest|highest|most expensive|smallest|lowest|cheapest|най-?\s?(?:голям|висок|скъп|малк|ниск|евтин)\p{L}*|"#
@@ -197,17 +219,30 @@ nonisolated enum TableQuestions {
         }
         let known = Set(header.flatMap { words(of: $0) })
         var groups: [(words: [String], rows: Set<Int>)] = []
+        var leftOut: (words: [String], rows: Set<Int>) = ([], [])
         if !texts.isEmpty {
-            let wanted = Set(asked.terms.joined().map(\.stem)).subtracting(known)
+            // "Лидл" is LIDL on the statement.
+            var latin: [String: String] = [:]
+            for term in asked.terms.joined() {
+                guard term.stem.unicodeScalars.contains(where: { (0x400..<0x530).contains($0.value) }),
+                      let name = term.stem.applyingTransform(.toLatin, reverse: false).flatMap({ words(of: $0).first }) else { continue }
+                latin[name] = term.stem
+            }
+            let wanted = Set(asked.terms.joined().map(\.stem)).subtracting(known).union(latin.keys)
             var places: [String: Set<Int>] = [:]
             for row in rows.indices {
                 for column in texts {
-                    for word in words(of: columns[column][row]) where wanted.contains(word) { places[word, default: []].insert(row) }
+                    for word in words(of: columns[column][row]) where wanted.contains(word) { places[latin[word] ?? word, default: []].insert(row) }
                 }
             }
             let naming = asked.terms.prefix(asked.hasToNameRows ? 1 : asked.terms.count).first { $0.contains { places[$0.stem].map { $0.count < rows.count } ?? false } } ?? []
             for term in naming {
                 guard let place = places.removeValue(forKey: term.stem) else { continue }
+                if asked.excluded.contains(term.stem) {
+                    leftOut.words.append(term.written)
+                    leftOut.rows.formUnion(place)
+                    continue
+                }
                 // "Whole Foods" is one shop.
                 if let same = groups.firstIndex(where: { $0.rows == place }) {
                     groups[same].words.append(term.written)
@@ -220,6 +255,11 @@ nonisolated enum TableQuestions {
         // out, a question about it got the figures of all the others too.
         groups = groups.filter { $0.rows.count < rows.count }
         guard !asked.hasToNameRows || !groups.isEmpty else { return [] }
+
+        let missing = asked.names.filter { name in
+            guard !known.contains(name.stem) else { return false }
+            return groups.isEmpty && !texts.contains { column in columns[column].contains { words(of: $0).contains(name.stem) } }
+        }.map { "“\($0.written)”" }.joined(separator: " or ")
 
         let days = asked.time.isEmpty ? nil : columns.lazy.compactMap { ColumnFigures.days(in: $0) }.first
         var inPeriods: [(name: String, rows: Set<Int>)] = []
@@ -263,6 +303,15 @@ nonisolated enum TableQuestions {
         }
 
         var lines: [String] = []
+        // "How much did I spend without the rent?" got what the rent was.
+        if !leftOut.rows.isEmpty {
+            let kept = groups.reduce(Set(rows.indices).subtracting(leftOut.rows)) { $0.intersection($1.rows) }
+            let naming = groups.map { "“\($0.words.joined(separator: " "))”" }.joined(separator: " and ")
+            let what = (naming.isEmpty ? "" : "with \(naming) ") + "without " + leftOut.words.map { "“\($0)”" }.joined(separator: " or ")
+            lines += inPeriods.compactMap { said(kept.intersection($0.rows), "\($0.name) \(what)") }
+            if inPeriods.isEmpty, let line = said(kept, what + always) { lines.append(line) }
+            return Array(lines.prefix(4))
+        }
         for period in inPeriods {
             var narrowed = false
             for group in groups {
@@ -276,7 +325,9 @@ nonisolated enum TableQuestions {
                     lines.append(line)
                 }
             }
-            if !narrowed, let line = said(period.rows, period.name) { lines.append(line) }
+            // What was spent in March isn't what was spent at a shop that's
+            // nowhere in it.
+            if !narrowed, let line = said(period.rows, period.name + (missing.isEmpty ? "" : (period.rows.count == 1 ? ", which doesn't mention " : ", none of which mentions ") + missing)) { lines.append(line) }
         }
         if groups.count > 1 {
             let all = groups.dropFirst().reduce(groups[0].rows) { $0.intersection($1.rows) }
@@ -317,6 +368,7 @@ nonisolated enum TableQuestions {
     }
 
     private static let common: Set<String> = [
+        "without", "except", "excluding", "apart", "aside", "besides", "counting", "including", "outside", "everything", "other", "else",
         "about", "add", "all", "and", "any", "are", "average", "been", "between", "bought", "buy", "can", "cost", "count", "did", "doe",
         "each", "entrie", "entry", "expense", "file", "find", "for", "from", "get", "give", "had", "has", "have", "highest", "how", "item",
         "its", "least", "list", "lowest", "made", "make", "many", "mean", "median", "month", "more", "most", "much", "not", "number", "our",
