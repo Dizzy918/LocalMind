@@ -14,22 +14,27 @@ import NaturalLanguage
 nonisolated enum QuestionLanguage {
     static let instructions = "You translate questions for a search. Reply with the translation alone."
 
-    /// The language to search `texts`, the beginnings of documents, in; nil
-    /// when one of them is in the question's own, or it's too short to tell.
-    static func toSearchIn(for question: String, texts: [String]) -> String? {
+    /// The language most of `texts`, the beginnings of documents, are in that
+    /// aren't in the question's own, and whether some are in that too. nil
+    /// when all of them are, or it's too short to tell.
+    static func toSearchIn(for question: String, texts: [String]) -> (language: String, isBesides: Bool)? {
         let letters = question.unicodeScalars.count(where: \.properties.isAlphabetic)
         guard letters >= 8, let own = script(of: question) else { return nil }
         let asked = own == .latin ? language(of: question, atLeast: 0.8) : nil
         var counts: [NLLanguage: Int] = [:]
+        var isBesides = false
         for text in texts {
             guard let written = script(of: text), let language = language(of: text, atLeast: 0.5) else { continue }
             // A few words of Bulgarian could as well be Russian: the same
             // letters are near enough.
-            if written == own, own == .other || asked == nil || asked == language { return nil }
+            if written == own, own == .other || asked == nil || asked == language {
+                isBesides = true
+                continue
+            }
             counts[language, default: 0] += 1
         }
         guard let most = counts.max(by: { ($0.value, $1.key.rawValue) < ($1.value, $0.key.rawValue) })?.key else { return nil }
-        return Translating.nameForModel(most.rawValue)
+        return (Translating.nameForModel(most.rawValue), isBesides)
     }
 
     static func prompt(_ question: String, before: String?, into language: String) -> String {

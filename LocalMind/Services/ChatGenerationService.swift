@@ -952,17 +952,23 @@ final class ChatGenerationService {
         if knowledgeEnabled, !searchQuery.isEmpty {
             let collections = agent?.knowledgeCollections ?? project?.knowledgeCollections
             let translated = await inDocumentsLanguage(searchQuery, asked: original, collections: collections, service: service, model: model)
+            var inTheirs: [KnowledgeHit] = []
             if let translated {
-                hits = await KnowledgeBaseStore.shared.retrieve(
-                    translated, collections: collections, onlyIfAbout: isMadeForDocuments ? nil : translated
+                inTheirs = await KnowledgeBaseStore.shared.retrieve(
+                    translated.question, topK: translated.isBesides ? 3 : 4, collections: collections,
+                    onlyIfAbout: isMadeForDocuments ? nil : translated.question
                 )
             }
-            if hits.isEmpty {
+            // Some are in the question's own language: both are looked
+            // through, or a Bulgarian lease hid the English insurance.
+            if inTheirs.isEmpty || translated?.isBesides == true {
                 hits = await KnowledgeBaseStore.shared.retrieve(
                     searchQuery, context: Self.followUpQuery(in: conversation.messages), collections: collections,
                     onlyIfAbout: isMadeForDocuments ? nil : DocumentTalk.subject(of: lastUserMessage)
                 )
             }
+            hits = inTheirs + hits.filter { hit in !inTheirs.contains { $0.documentID == hit.documentID && $0.text == hit.text } }
+            if !inTheirs.isEmpty { hits = Array(hits.prefix(6)) }
         }
         if Task.isCancelled { return nil }
 
@@ -1056,14 +1062,14 @@ final class ChatGenerationService {
         )
     }
 
-    /// The question as the documents would put it, where all of them are in
-    /// another language; nil otherwise.
+    /// The question as the documents would put it that are in another
+    /// language, and whether there are others; nil when none is.
     private func inDocumentsLanguage(
         _ query: String, asked conversation: Conversation, collections: [String]?, service: (any AIServiceProtocol)?, model: String?
-    ) async -> String? {
+    ) async -> (question: String, isBesides: Bool)? {
         guard let service, query.count <= 600 else { return nil }
         let beginnings = KnowledgeBaseStore.shared.beginnings(in: collections)
-        guard let language = await Task.detached(priority: .userInitiated, operation: {
+        guard let (language, isBesides) = await Task.detached(priority: .userInitiated, operation: {
             QuestionLanguage.toSearchIn(for: query, texts: beginnings)
         }).value else { return nil }
         var parameters = aiManager.parameters(temperature: 0)
@@ -1073,7 +1079,7 @@ final class ChatGenerationService {
             prompt: QuestionLanguage.prompt(query, before: before, into: language), systemPrompt: QuestionLanguage.instructions,
             modelOverride: model, parameters: parameters, tools: nil
         )
-        return reply.flatMap(QuestionLanguage.read)
+        return reply.flatMap(QuestionLanguage.read).map { ($0, isBesides) }
     }
 
     /// The few questions before the last, as they were typed.
