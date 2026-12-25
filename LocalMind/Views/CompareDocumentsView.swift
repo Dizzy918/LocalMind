@@ -186,6 +186,7 @@ struct CompareDocumentsView: View {
             ScrollViewReader { proxy in
                 HStack(spacing: AppTheme.Spacing.md) {
                     Text(Self.count(of: changes)).foregroundStyle(AppTheme.Colors.textSecondary)
+                        .help("Red was removed, green was added. Orange is as it was, but stood elsewhere, where it’s grey")
                     Spacer()
                     HoverIconButton(systemName: "chevron.up", size: 13, helpText: "Previous change") { go(-1, proxy) }
                     HoverIconButton(systemName: "chevron.down", size: 13, helpText: "Next change") { go(1, proxy) }
@@ -238,11 +239,17 @@ struct CompareDocumentsView: View {
     }
 
     static func count(of changes: [DocumentComparison.Sentence]) -> String {
-        func number(_ kind: DocumentComparison.Sentence.Kind, _ word: String) -> String? {
-            let count = changes.filter { $0.kind == kind }.count
+        func number(_ word: String, _ fits: (DocumentComparison.Sentence) -> Bool) -> String? {
+            let count = changes.filter(fits).count
             return count == 0 ? nil : "\(count) \(word)"
         }
-        return [number(.added, "added"), number(.removed, "removed"), number(.reworded, "changed")].compactMap { $0 }.joined(separator: ", ")
+        return [
+            number("added") { $0.kind == .added && !$0.isMoved },
+            number("removed") { $0.kind == .removed && !$0.isMoved },
+            number("changed") { $0.kind == .reworded && !$0.isRenumbered },
+            number("moved") { $0.kind == .added && $0.isMoved },
+            number("renumbered") { $0.isRenumbered }
+        ].compactMap { $0 }.joined(separator: ", ")
     }
 
     private func go(_ step: Int, _ proxy: ScrollViewProxy) {
@@ -294,6 +301,15 @@ private struct VersionWell: View {
             } else {
                 Menu("Choose") {
                     Button("File…", action: choose)
+                    Button("Copied Text") {
+                        guard let text = NSPasteboard.general.string(forType: .string),
+                              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                            desk.failure = "There’s no copied text. Copy it first, then choose this again."
+                            return
+                        }
+                        desk.failure = nil
+                        desk.set(.init(name: "Copied text", text: text), as: side)
+                    }
                     let documents = KnowledgeBaseStore.shared.documents
                     if !documents.isEmpty {
                         Section("Your Documents") {
@@ -372,6 +388,14 @@ private struct ComparedParagraph: View {
                 var part = AttributedString(piece.text)
                 switch piece.kind {
                 case .same: if !paragraph.isChanged { part.foregroundColor = AppTheme.Colors.textSecondary }
+                // What only moved isn't lost: it's in grey, and struck where
+                // it was.
+                case .removed where sentence.isMoved:
+                    part.foregroundColor = AppTheme.Colors.textTertiary
+                    part.strikethroughStyle = .single
+                case .added where sentence.isMoved:
+                    part.foregroundColor = AppTheme.Colors.statusWarning
+                    part.underlineStyle = .single
                 case .removed:
                     part.foregroundColor = AppTheme.Colors.statusOffline
                     part.strikethroughStyle = .single
@@ -390,8 +414,8 @@ private struct ComparedParagraph: View {
         paragraph.sentences.map { sentence in
             switch sentence.kind {
             case .same: sentence.later
-            case .added: "Added: \(sentence.later)"
-            case .removed: "Removed: \(sentence.earlier)"
+            case .added: "\(sentence.isMoved ? "Moved here" : "Added"): \(sentence.later)"
+            case .removed: "\(sentence.isMoved ? "Moved from here" : "Removed"): \(sentence.earlier)"
             case .reworded: "Changed from: \(sentence.earlier) To: \(sentence.later)"
             }
         }.joined(separator: " ")

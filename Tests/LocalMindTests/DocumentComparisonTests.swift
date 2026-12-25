@@ -86,4 +86,39 @@ final class DocumentComparisonTests: XCTestCase {
         XCTAssertEqual(DocumentComparison(earlier: old.joined(separator: "\n"), later: new.joined(separator: "\n")).changes.count, 42)
         XCTAssertLessThan(Date().timeIntervalSince(start), 20)
     }
+
+    func testWhatMovedIsntAddedAndRemoved() {
+        let pets = "Pets are allowed in the flat.", rent = "The rent is 800 euros a month.", keys = "Lost keys are replaced by the tenant."
+        let changes = DocumentComparison(earlier: [pets, rent, keys].joined(separator: "\n"), later: [rent, keys, pets].joined(separator: "\n"))
+        XCTAssertEqual(changes.changes.map(\.kind), [.removed, .added])
+        XCTAssertTrue(changes.changes.allSatisfy(\.isMoved))
+        XCTAssertEqual(changes.list, "MOVED, WORDS UNCHANGED: \(pets)")
+        XCTAssertFalse(DocumentComparison(earlier: "Yes.\n\(rent)", later: "\(rent)\nYes.").changes.contains(where: \.isMoved))
+    }
+
+    func testClausesNumberedAnewAreOneLine() {
+        let changes = DocumentComparison(
+            earlier: "1. The rent is 800 euros.\n2. Pets are allowed in the flat.\n3. The lease runs for a year.",
+            later: "1. The rent is 800 euros.\n2. The owner has a key.\n3. Pets are allowed in the flat.\n4. The lease runs for a year."
+        )
+        XCTAssertEqual(changes.changes.filter(\.isRenumbered).count, 2)
+        XCTAssertEqual(changes.list, "ADDED: 2. The owner has a key.\n\nONLY RENUMBERED: 2. is now 3., 3. is now 4.")
+        // An amount isn't a clause's number.
+        XCTAssertFalse(DocumentComparison(earlier: "It costs 5 euros a day.", later: "It costs 6 euros a day.").changes[0].isRenumbered)
+    }
+
+    func testNamesOnEveryPageAreLeftOut() {
+        let words = (1...120).map { "Clause \($0) binds the tenant and the owner of the flat alike." }
+        func pages(_ size: Int) -> String {
+            stride(from: 0, to: words.count, by: size).enumerated().map { page, start in
+                "Lease of 12 May\n" + words[start..<min(start + size, words.count)].joined(separator: "\n") + "\nHome Ltd., page \(page + 1) of 9"
+            }.joined(separator: DocumentPages.mark)
+        }
+        XCTAssertEqual(DocumentComparison(earlier: pages(20), later: pages(15)).changes, [])
+        // What pages end with isn't left out for being worded alike.
+        XCTAssertTrue(DocumentComparison.withoutRunningHeads(pages(20)).contains("Clause 40 "))
+        // Three slides that start alike keep their words.
+        let short = "Costs\nRent" + DocumentPages.mark + "Costs\nFood" + DocumentPages.mark + "Costs\nHeat"
+        XCTAssertEqual(DocumentComparison.withoutRunningHeads(short), short)
+    }
 }
