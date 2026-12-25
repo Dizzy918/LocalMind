@@ -282,6 +282,17 @@ nonisolated enum MathText {
         guard !content.isEmpty else { return false }
         if delimiter == .dollar, content.contains(where: { "€£¥".contains($0) }) { return false }
         if content.range(of: #"\\[A-Za-z{}|]"#, options: .regularExpression) != nil { return true }
+        if delimiter == .dollar {
+            // "$[0, 1)$", which closes as it didn't open.
+            if content.range(of: #"^[\[(][^\[\](),]{1,15},[^\[\](),]{1,15}[\])]$"#, options: .regularExpression) != nil { return true }
+            // From one bracket into the next: "Q1 ($) | Q2 ($)", the header
+            // of a table, which came apart when the pipe went with it.
+            var open = 0
+            for character in content {
+                if character == "(" { open += 1 } else if character == ")" { open -= 1 }
+                if open < 0 { return false }
+            }
+        }
         // Words make it a sentence between two prices: "$5 now or 10$".
         if delimiter != .display,
            content.range(of: #"[A-Za-z]{4,}|\b(or|and|to|for|the|is|of|per|vs|now|but)\b"#, options: .regularExpression) != nil { return false }

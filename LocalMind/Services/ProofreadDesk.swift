@@ -199,8 +199,13 @@ final class ProofreadDesk {
         recognizer.processString(String(text.prefix(2_000)))
         guard let code = recognizer.dominantLanguage?.rawValue, code != "en" else { return nil }
         let available = NSSpellChecker.shared.availableLanguages
-        let likely = recognizer.languageHypotheses(withMaximum: 5).filter { $0.value > 0.01 }.sorted { $0.value > $1.value }
+        var likely = recognizer.languageHypotheses(withMaximum: 5).filter { $0.value > 0.01 }.sorted { $0.value > $1.value }
             .compactMap { guess in available.first { $0 == guess.key.rawValue || $0.hasPrefix(guess.key.rawValue + "_") } }
+        // The recognizer was so sure of Russian that Bulgarian wasn't even
+        // among its guesses.
+        if text.unicodeScalars.contains(where: { (0x410...0x44F).contains($0.value) }) {
+            likely += available.filter { ["bg", "ru", "uk"].contains(String($0.prefix(2))) && !likely.contains($0) }
+        }
         guard likely.count > 1 else { return likely.first }
         // On a Mac set to English a sentence of Bulgarian was taken for
         // Russian, and each of its words for a misspelling. Its own dictionary

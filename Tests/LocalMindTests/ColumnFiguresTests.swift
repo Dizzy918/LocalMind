@@ -129,4 +129,20 @@ final class ColumnFiguresTests: XCTestCase {
         XCTAssertTrue(text.contains("total 1250.5"), text)
         XCTAssertTrue(text.hasSuffix("\n\n## Table: Budget\nItem | Cost\nRent | 900,5\nFood | 300\nBus | 50"), text)
     }
+
+    /// A sum nobody gave a name, at the bottom, counted everything twice, and
+    /// a row of averages was one more pupil.
+    func testRowsThatAddUpTheOthers() {
+        let items = [["Item", "Qty", "Price"], ["Apples", "2", "3.50"], ["Pears", "1", "2.25"], ["Milk", "4", "1.10"], ["", "", "6.85"]]
+        XCTAssertTrue(ColumnFigures.lines(rows: items).contains { $0.hasPrefix("Price: total 6.85,") })
+        // Only a number, but not their sum.
+        XCTAssertEqual(ColumnFigures.withoutTotals([["Apples", "3.50"], ["Pears", "2.25"], ["Milk", "1.10"], ["", "9"]]).count, 4)
+        let marks = [["Pupil", "Maths"], ["Ana", "80"], ["Boris", "70"], ["Max", "90"], ["Average", "80"]]
+        XCTAssertTrue(ColumnFigures.lines(rows: marks).contains { $0.hasPrefix("Maths: total 240, average 80,") })
+    }
+
+    func testNumbersOfInvoicesAreNotAddedUp() {
+        XCTAssertNil(ColumnFigures.number("INV 1023", decimal: "."))
+        XCTAssertEqual(ColumnFigures.number("EUR 1023", decimal: "."), 1023)
+    }
 }

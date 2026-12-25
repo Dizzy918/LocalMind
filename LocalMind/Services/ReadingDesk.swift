@@ -9,6 +9,7 @@ final class ReadingDesk {
     /// To be added and opened by the window.
     enum Wanted {
         case file(URL)
+        case page(URL)
         case text(title: String, text: String, source: String?)
     }
 
@@ -29,6 +30,8 @@ final class ReadingDesk {
     private(set) var unanswered: ReadingBook.Mark?
     let speaker = BookSpeaker()
     var failure: String?
+    /// Why each of those added together that can't be read can't.
+    @ObservationIgnored private var missed: [String] = []
     @ObservationIgnored private var saving: Task<Void, Never>?
     @ObservationIgnored private var asking: Task<Void, Never>?
 
@@ -38,7 +41,22 @@ final class ReadingDesk {
 
     func addWanted(to dataStore: DataStore) {
         guard !isAdding, !wanted.isEmpty else { return }
+        failure = nil
+        missed = []
+        addNext(to: dataStore)
+    }
+
+    private func addNext(to dataStore: DataStore) {
         switch wanted.removeFirst() {
+        // A link saved to the desktop: its page, not the link's own code.
+        case .file(let url) where WebPageImporter.address(inLinkFile: url) != nil:
+            if let page = WebPageImporter.address(inLinkFile: url) { wanted.insert(.page(page), at: 0) }
+            addNext(to: dataStore)
+        case .page(let url):
+            add(dataStore) {
+                let page = try await WebPageImporter.fetch(url, marksHeadings: true)
+                return (page.name, nil, page.text, url.absoluteString)
+            }
         case .file(let url):
             add(dataStore) {
                 let name = url.deletingPathExtension().lastPathComponent
@@ -51,38 +69,32 @@ final class ReadingDesk {
         }
     }
 
-    func add(page url: URL, to dataStore: DataStore) {
-        add(dataStore) {
-            let page = try await WebPageImporter.fetch(url, marksHeadings: true)
-            return (page.name, nil, page.text, url.absoluteString)
-        }
-    }
-
     private struct Unreadable: LocalizedError {
         let text: String
         var errorDescription: String? { text }
     }
 
     private func add(_ dataStore: DataStore, reading: @escaping () async throws -> (title: String, author: String?, text: String, source: String?)) {
-        guard !isAdding else { return }
-        failure = nil
         isAdding = true
         let profile = UserDefaults.standard.string(forKey: "activeProfileID")
         Task {
             defer {
                 isAdding = false
-                addWanted(to: dataStore)
+                // Opening the ones that could be read took these away.
+                if !missed.isEmpty { failure = missed.joined(separator: "\n") }
+                if !wanted.isEmpty { addNext(to: dataStore) }
             }
             do {
                 let read = try await reading()
-                if let source = read.source, let known = dataStore.readingBooksForActiveProfile.first(where: { $0.source == source }) {
-                    open(known, in: dataStore)
-                    return
-                }
                 let tidied = await Self.tidied(read.text.replacingOccurrences(of: DocumentPages.mark, with: "\n"))
                 guard !tidied.book.text.isEmpty else { throw Unreadable(text: "There’s nothing to read in \u{201C}\(read.title)\u{201D}.") }
                 // Kept from another profile, were they to change meanwhile.
                 guard profile == UserDefaults.standard.string(forKey: "activeProfileID") else { return }
+                if let source = read.source, let known = dataStore.readingBooksForActiveProfile.first(where: { $0.source == source }) {
+                    try update(known, to: tidied, in: dataStore)
+                    open(known, in: dataStore)
+                    return
+                }
                 let book = ReadingBook(
                     title: read.title, author: read.author, source: read.source,
                     length: tidied.book.text.utf16.count, words: tidied.words, headings: tidied.book.headings
@@ -90,8 +102,21 @@ final class ReadingDesk {
                 guard dataStore.addReadingBook(book, text: tidied.book.text) else { throw Unreadable(text: "It couldn’t be saved. Is the disk full?") }
                 open(book, in: dataStore)
             } catch {
-                failure = error.localizedDescription
+                missed.append(error.localizedDescription)
             }
+        }
+    }
+
+    /// Added again after its file or page changed, the old text opened.
+    private func update(_ known: ReadingBook, to new: (book: BookText.Tidied, words: Int), in dataStore: DataStore) throws {
+        let old = dataStore.readingText(of: known)
+        guard old != new.book.text else { return }
+        // What's open is kept first, and opened again with the new text.
+        if book?.id == known.id { close(in: dataStore) }
+        guard let latest = dataStore.readingBooks.first(where: { $0.id == known.id }) else { return }
+        let updated = latest.updated(from: old ?? "", to: new.book.text, words: new.words, headings: new.book.headings)
+        guard dataStore.replaceReadingBook(updated, text: new.book.text) else {
+            throw Unreadable(text: "It couldn’t be saved. Is the disk full?")
         }
     }
 
@@ -110,6 +135,9 @@ final class ReadingDesk {
     // MARK: - Reading
 
     func open(_ wanted: ReadingBook, in dataStore: DataStore) {
+        // Asked for from a new chat while it's open: an answer on its way
+        // and the reading aloud were stopped.
+        guard book?.id != wanted.id else { return }
         close(in: dataStore)
         guard var book = dataStore.readingBooks.first(where: { $0.id == wanted.id }) else { return }
         guard let text = dataStore.readingText(of: book) else {
@@ -124,11 +152,16 @@ final class ReadingDesk {
         go(to: book.place)
     }
 
+    /// Now, rather than in a second.
+    func save(in dataStore: DataStore) {
+        saving?.cancel()
+        if let book { dataStore.saveReadingBook(book) }
+    }
+
     func close(in dataStore: DataStore) {
         stop()
         speaker.stop()
-        if let book { dataStore.saveReadingBook(book) }
-        saving?.cancel()
+        save(in: dataStore)
         book = nil
         chapters = []
         jump = nil
@@ -167,7 +200,7 @@ final class ReadingDesk {
 
     func readAloud(from place: Int?) {
         guard let book else { return }
-        if speaker.isSpeaking { speaker.pauseOrGoOn() } else { speaker.start(text, from: place ?? book.place) }
+        if speaker.isSpeaking { speaker.pauseOrGoOn() } else { speaker.start(text, from: BookSpeaker.wordStart(at: place ?? book.place, in: text)) }
     }
 
     /// The first and the last letter on the screen.
@@ -220,6 +253,14 @@ final class ReadingDesk {
         step = nil
     }
 
+    /// Stopped by hand, or for something else asked: a question goes back to
+    /// where it was typed.
+    func putBack() {
+        let left = pending
+        stop()
+        unanswered = left
+    }
+
     /// As far as they've read, for a question that mustn't give the rest
     /// away.
     private var readSoFar: String {
@@ -231,9 +272,11 @@ final class ReadingDesk {
         guard let book else { return }
         let passage = words(at: range)
         let from = max(0, range.location - 1_200)
-        let around = words(at: text.rangeOfComposedCharacterSequences(for: NSRange(location: from, length: min(text.length, NSMaxRange(range) + 600) - from)))
+        // A chapter selected whole was put in twice, more than a model takes.
+        let to = min(text.length, range.location + min(range.length, 4_000) + 600)
+        let around = words(at: text.rangeOfComposedCharacterSequences(for: NSRange(location: from, length: to - from)))
         start(.init(kind: .explained, start: range.location, length: range.length, quote: passage), dataStore: dataStore, aiManager: aiManager) { write in
-            try await write(BookQuestion.instructions, BookQuestion.explain(String(passage.prefix(4_000)), in: around, of: book.title))
+            try await write(BookQuestion.instructions, BookQuestion.explain(String(passage.prefix(4_000)), in: around, of: book.title), "")
         }
     }
 
@@ -243,10 +286,26 @@ final class ReadingDesk {
         let language = NLLanguageRecognizer.dominantLanguage(for: passage)?.rawValue
         let target = Translating.target(chosen: home, detected: language, recent: [], home: home)
         start(.init(kind: .translated, start: range.location, length: range.length, quote: passage), dataStore: dataStore, aiManager: aiManager) { write in
-            Translating.read(try await write(
-                Translating.instructions(tone: .asIs), Translating.prompt(part: String(passage.prefix(6_000)), into: target, after: "")
-            ))
+            // Only the beginning of a long passage was translated.
+            var done = ""
+            for part in await Self.partsToTranslate(passage, window: aiManager.contextWindow) {
+                let around = Translating.surroundings(of: part)
+                done += around.before
+                guard around.before.count < part.count else { continue }
+                let reply = try await write(
+                    Translating.instructions(tone: .asIs), Translating.prompt(part: part, into: target, after: Translating.context(from: done)), done
+                )
+                let translation = Translating.read(reply)
+                // With a hole in it, it isn't one.
+                guard !translation.isEmpty else { return "" }
+                done += translation + around.after
+            }
+            return done.trimmingCharacters(in: .whitespacesAndNewlines)
         }
+    }
+
+    @concurrent private nonisolated static func partsToTranslate(_ passage: String, window: Int) async -> [String] {
+        WholeReading.parts(of: passage, tokens: Translating.partTokens(window: window), estimate: TokenEstimator.estimate)
     }
 
     func ask(_ question: String, about range: NSRange?, isSoFar: Bool, dataStore: DataStore, aiManager: AIServiceManager) {
@@ -261,7 +320,7 @@ final class ReadingDesk {
             let excerpts = await Self.excerpts(for: question + " " + passage.prefix(300), in: known, limit: limit)
             return try await write(BookQuestion.instructions, BookQuestion.ask(
                 question, about: book.title, excerpts: excerpts, passage: String(passage.prefix(4_000)), isSoFar: isSoFar && book.progress < 1
-            ))
+            ), "")
         }
     }
 
@@ -288,7 +347,7 @@ final class ReadingDesk {
                 let words = words(at: NSRange(location: part.range.location, length: min(part.end, book.reached) - part.range.location))
                 let recap = try await write(BookQuestion.instructions, BookQuestion.recap(
                     chapter: StudyCards.sample(of: words, limit: limit), titled: part.title, of: book.title
-                ))
+                ), "")
                 recaps.append("\(part.title): \(recap)")
                 if isWhole, self.book?.id == book.id {
                     self.book?.recaps[part.id] = recaps[recaps.count - 1]
@@ -297,7 +356,7 @@ final class ReadingDesk {
                 if parts.count == 1 { return recap }
             }
             step = nil
-            return try await write(BookQuestion.instructions, BookQuestion.soFar(Self.fitting(recaps, limit: limit), of: book.title))
+            return try await write(BookQuestion.instructions, BookQuestion.soFar(Self.fitting(recaps, limit: limit), of: book.title), "")
         }
     }
 
@@ -315,19 +374,19 @@ final class ReadingDesk {
         return kept.reversed()
     }
 
-    private typealias Write = (_ instructions: String, _ prompt: String) async throws -> String
+    /// `before` is what's written already, shown with what comes.
+    private typealias Write = (_ instructions: String, _ prompt: String, _ before: String) async throws -> String
 
     private func start(_ mark: ReadingBook.Mark, dataStore: DataStore, aiManager: AIServiceManager, working: @escaping (Write) async throws -> String) {
-        stop()
+        putBack()
         failure = nil
-        unanswered = nil
         guard let service = aiManager.currentService else {
             failure = ChatGenerationService.AutomationError.noBackend.localizedDescription
             unanswered = mark
             return
         }
         pending = mark
-        let write: Write = { [weak self] instructions, prompt in
+        let write: Write = { [weak self] instructions, prompt, before in
             var reply = ""
             _ = try await aiManager.streamChatWithTools(
                 service: service, messages: [ChatMessage(role: .user, content: prompt)], systemPrompt: instructions,
@@ -335,7 +394,7 @@ final class ReadingDesk {
                 shouldContinue: { !Task.isCancelled },
                 onDelta: {
                     reply += $0
-                    if self?.pending?.id == mark.id { self?.pending?.answer = reply.strippingThinkBlocks }
+                    if self?.pending?.id == mark.id { self?.pending?.answer = before + reply.strippingThinkBlocks }
                 }
             )
             try Task.checkCancellation()

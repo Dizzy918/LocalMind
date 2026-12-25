@@ -60,6 +60,75 @@ nonisolated struct ReadingBook: Codable, Identifiable, Equatable, Sendable {
         return "\(minutes / 60) h" + (left > 0 ? " \(left) min" : "")
     }
 
+    /// The same book when its file or page says something else by now: where
+    /// you were, and what you marked, is found again by the words there.
+    func updated(from old: String, to new: String, words: Int, headings: [Heading]) -> ReadingBook {
+        let old = old as NSString, new = new as NSString
+        /// Where the words at `start` are in the new text, the nearest to
+        /// where they'd be if everything had grown or shrunk alike.
+        func found(_ range: NSRange) -> Int? {
+            guard range.location >= 0, range.length > 0, NSMaxRange(range) <= old.length else { return nil }
+            let words = old.substring(with: range)
+            let guess = shifted(range.location)
+            var best: Int?
+            var rest = NSRange(location: 0, length: new.length)
+            while case let next = new.range(of: words, options: .literal, range: rest), next.location != NSNotFound {
+                if let best, abs(best - guess) <= abs(next.location - guess) { break }
+                best = next.location
+                rest = NSRange(location: next.location + 1, length: new.length - next.location - 1)
+            }
+            return best
+        }
+        func shifted(_ place: Int) -> Int {
+            min(new.length, max(0, Int(Double(place) / Double(old.length) * Double(new.length))))
+        }
+        func moved(_ place: Int) -> Int {
+            // The very start stays the start, whatever was put there.
+            guard place > 0 else { return 0 }
+            guard place < old.length else { return new.length }
+            for length in [120, 40] {
+                if let place = found(NSRange(location: place, length: min(length, old.length - place))) { return place }
+            }
+            return shifted(place)
+        }
+
+        var book = self
+        book.length = new.length
+        book.words = words
+        book.headings = headings
+        // Its text was lost, and is most likely the same.
+        guard old.length > 0 else {
+            book.place = min(place, new.length)
+            book.reached = min(reached, new.length)
+            book.marks = marks.filter { NSMaxRange($0.range) <= new.length }
+            return book
+        }
+        book.place = moved(place)
+        book.reached = max(book.place, moved(reached))
+        book.marks = marks.map { mark in
+            var mark = mark
+            // By what comes after them first: a few words can be in many places.
+            let start = moved(mark.start)
+            let place = NSRange(location: start, length: mark.length)
+            if NSMaxRange(mark.range) <= old.length, NSMaxRange(place) <= new.length,
+               new.substring(with: place) == old.substring(with: mark.range) {
+                mark.start = start
+            } else if let start = found(mark.range) {
+                mark.start = start
+            } else {
+                // Its words are gone. The card still quotes them.
+                mark.start = start
+                mark.length = 0
+            }
+            return mark
+        }
+        // Only of the chapters that still start the same.
+        book.recaps = Dictionary(recaps.compactMap { start, recap in
+            found(NSRange(location: start, length: min(120, old.length - start))).map { ($0, recap) }
+        }, uniquingKeysWith: { first, _ in first })
+        return book
+    }
+
     /// The marks in the order of the text, as a page to keep.
     func marksAsPage() -> String {
         let kept = marks.sorted { $0.start != $1.start ? $0.start < $1.start : $0.createdAt < $1.createdAt }
@@ -78,7 +147,24 @@ nonisolated enum BookText {
     static func headingMark(_ level: Int) -> String { "@@h\(level)@@ " }
 
     static func markingHeadings(_ html: String) -> String {
-        html.replacingOccurrences(of: #"(?i)<h([1-4])\b[^>]*>"#, with: "$0@@h$1@@ ", options: .regularExpression)
+        onOneLine(html).replacingOccurrences(of: #"(?i)<h([1-4])\b[^>]*>"#, with: "$0@@h$1@@ ", options: .regularExpression)
+    }
+
+    /// Each heading with its line breaks taken out: "CHAPTER I" and its name
+    /// often have one between them, and the name became the first sentence.
+    /// With one before the words, the chapter wasn't found at all.
+    private static func onOneLine(_ html: String) -> String {
+        guard let regex = try? NSRegularExpression(pattern: #"(?is)<h([1-4])\b[^>]*>(?:(?!<h[1-6]\b).){0,2000}?</h\1\s*>"#) else { return html }
+        let source = html as NSString
+        var result = ""
+        var end = 0
+        for match in regex.matches(in: html, range: NSRange(location: 0, length: source.length)) {
+            result += source.substring(with: NSRange(location: end, length: match.range.location - end))
+            result += source.substring(with: match.range)
+                .replacingOccurrences(of: #"(?i)</?(br|hr|p|div)\b[^>]*>"#, with: " ", options: .regularExpression)
+            end = NSMaxRange(match.range)
+        }
+        return result + source.substring(from: end)
     }
 
     struct Tidied: Equatable, Sendable {
@@ -92,9 +178,12 @@ nonisolated enum BookText {
             .components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: "\u{feff}\u{ad}"))) }
         // Project Gutenberg's licence around the book.
-        if let start = lines.firstIndex(where: { $0.hasPrefix("*** START OF") }) { lines.removeSubrange(...start) }
-        if let end = lines.lastIndex(where: { $0.hasPrefix("*** END OF") }) { lines.removeSubrange(end...) }
-        lines = joiningWrapped(lines)
+        // Its older books have no space after the stars.
+        if let start = lines.firstIndex(where: { $0.hasPrefix("*** START OF") || $0.hasPrefix("***START OF") }) { lines.removeSubrange(...start) }
+        if let end = lines.lastIndex(where: { $0.hasPrefix("*** END OF") || $0.hasPrefix("***END OF") }) { lines.removeSubrange(end...) }
+        // A web page's and an EPUB's lines end where they should: those of a
+        // poem were run together.
+        if !lines.contains(where: { $0.hasPrefix("@@h") }) { lines = joiningWrapped(lines) }
 
         let isMarked = lines.contains { level(marked: $0) != nil }
         var tidied = Tidied()
@@ -150,11 +239,19 @@ nonisolated enum BookText {
             return isNumbered || line == line.uppercased() || [":", ".", "—", "-"].contains(words[0].suffix(1).description) ? 2 : nil
         }
         // "第三章"
-        if first.first == "第", first.contains(where: { "章回节節部".contains($0) }) { return 2 }
+        if isNumberedInChinese(first) { return 2 }
         let letters = line.filter(\.isLetter)
         guard next.isEmpty, letters.count >= 4, words.count <= 10, letters.contains(where: { $0.isCased }), line == line.uppercased() else { return nil }
         // "VII. THE BLUE CARBUNCLE"
         return words[0].last == "." && words[0].dropLast().allSatisfy { "IVXLC0123456789".contains($0) } ? 2 : 3
+    }
+
+    /// "第三章", but not "第二天他回家了": the next day, he went home.
+    private static func isNumberedInChinese(_ word: String) -> Bool {
+        guard word.first == "第" else { return false }
+        let number = word.dropFirst().prefix { $0.isNumber || "〇零百千两兩".contains($0) }
+        guard !number.isEmpty, let kind = word.dropFirst(1 + number.count).first else { return false }
+        return "章回节節部卷話话".contains(kind)
     }
 
     /// Books typed for a screen of 80 letters end their lines anywhere.
@@ -168,13 +265,14 @@ nonisolated enum BookText {
         var joined: [String] = []
         var isOpen = false
         for line in lines {
-            if isOpen, !line.isEmpty, let last = joined.last {
+            let isHeading = level(marked: line) != nil
+            if isOpen, !isHeading, !line.isEmpty, let last = joined.last {
                 joined[joined.count - 1] = last + " " + line
             } else {
                 joined.append(line)
             }
             // A short line is the end of one, or a poem's.
-            isOpen = line.count >= 45
+            isOpen = line.count >= 45 && !isHeading
         }
         return joined
     }
@@ -226,11 +324,23 @@ nonisolated enum BookText {
         var start = chapter.range.location
         while start < chapter.end {
             var end = min(start + longest, chapter.end)
-            if end < chapter.end { end = NSMaxRange(text.lineRange(for: NSRange(location: end, length: 0))) }
+            if end < chapter.end {
+                let line = NSMaxRange(text.lineRange(for: NSRange(location: end, length: 0)))
+                // A text all on one line would be one endless page.
+                end = line - start <= longest * 3 / 2 ? line : wordEnd(before: end, in: text)
+            }
             parts.append(Chapter(title: parts.isEmpty ? chapter.title : "\(chapter.title) (\(parts.count + 1))", range: NSRange(location: start, length: end - start)))
             start = end
         }
         return parts
+    }
+
+    /// The last place before `end` between two words, or two letters where
+    /// there are no spaces.
+    private static func wordEnd(before end: Int, in text: NSString) -> Int {
+        let near = NSRange(location: max(0, end - 200), length: min(200, end))
+        let space = text.rangeOfCharacter(from: .whitespacesAndNewlines, options: .backwards, range: near)
+        return space.location == NSNotFound ? text.rangeOfComposedCharacterSequence(at: end).location : NSMaxRange(space)
     }
 
     static func wordCount(_ text: String) -> Int {
@@ -307,6 +417,19 @@ nonisolated enum BookQuestion {
         """
     }
 
+    /// A long paragraph in pieces: whole, it had no room among the excerpts,
+    /// and what it says was never found.
+    private static func shorter(_ line: Substring) -> [Substring] {
+        var pieces: [Substring] = []
+        var rest = line
+        while let limit = rest.index(rest.startIndex, offsetBy: 1_000, limitedBy: rest.endIndex), limit < rest.endIndex {
+            let end = rest[..<limit].lastIndex(of: " ").map { rest.index(after: $0) } ?? limit
+            pieces.append(rest[..<end])
+            rest = rest[end...]
+        }
+        return pieces + [rest]
+    }
+
     /// The parts of what's been read that a question is about, and the last
     /// of it, in the order they're read.
     static func excerpts(for question: String, in text: String, limit: Int) -> String {
@@ -314,7 +437,7 @@ nonisolated enum BookQuestion {
         let last = String(text.suffix(limit / 3))
         var pieces: [(id: UUID, text: String)] = []
         var piece = ""
-        for line in text.dropLast(last.count).split(separator: "\n") {
+        for line in text.dropLast(last.count).split(separator: "\n").flatMap(shorter) {
             piece += (piece.isEmpty ? "" : "\n") + line
             guard piece.count >= 700 else { continue }
             pieces.append((UUID(), piece))

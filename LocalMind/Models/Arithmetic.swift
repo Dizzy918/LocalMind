@@ -89,7 +89,7 @@ nonisolated enum Arithmetic {
 
     /// "15% of 80", "a 20% tip on 86.40", "30% off 59.99".
     private static let share = try? NSRegularExpression(
-        pattern: #"(?<![\w.,])\#(amount)\s?(?:%|percent|per cent)\s+(?:([a-z]+)\s+)?(of|on|off)\s+(?:the\s+|a\s+)?(?:\p{Sc}\s?)?\#(amount)(?![\w%]|[.,]\d)(?!\s?(?:%|percent)|\s\d{3}\b)"#,
+        pattern: #"(?<![\w.,])\#(amount)\s?(?:%|percent|per cent)\s+(?:([a-z]+)\s+)?(of|on|off)\s+(?:the\s+|a\s+)?(?:\p{Sc}\s?)?\#(amount)(?![\w%]|[.,]\d)(?!\s?(?:%|percent|thousand\b|million|billion|bn\b)|\s\d{3}\b)"#,
         options: .caseInsensitive
     )
 
@@ -99,7 +99,9 @@ nonisolated enum Arithmetic {
             guard let percent = group(1).flatMap(number), let whole = group(4).flatMap(number),
                   let part = exact(percent * whole / 100) else { return nil }
             let said = "\(written(percent))% of \(written(whole)) = \(written(part))"
-            switch group(3)?.lowercased() {
+            // "A 20% discount on 50" is taken off as well.
+            let isTakenOff = ["discount", "reduction", "rebate", "saving"].contains(group(2)?.lowercased() ?? "")
+            switch isTakenOff ? "off" : group(3)?.lowercased() {
             case "off": return said + ", which taken off leaves \(written(whole - part))"
             case "on": return said + ", which added on makes \(written(whole + part))"
             default: return said
@@ -120,7 +122,7 @@ nonisolated enum Arithmetic {
         (sum?.matches(in: text, range: NSRange(text.startIndex..., in: text)) ?? []).compactMap { match in
             guard let range = Range(match.range, in: text) else { return nil }
             let candidate = String(text[range])
-            guard let tokens = tokens(of: candidate), tokens.contains(where: \.isOperator) else { return nil }
+            guard let tokens = tokens(of: candidate, in: text), tokens.contains(where: \.isOperator) else { return nil }
             // "24/7", "10-12", "1920x1080" and "3 / 4 cup" aren't questions:
             // without spaces and a times or plus, something has to ask.
             let before = text[..<range.lowerBound]
@@ -146,7 +148,8 @@ nonisolated enum Arithmetic {
             // A dash that begins the line is a list's.
             return line.filter { !$0.isWhitespace }.count > 1
         }
-        return after.first.map { "+-*/^×÷·\u{2212}".contains($0) } ?? false
+        // "3 + 4 million" isn't 7.
+        return after.range(of: #"^(?:[-+*/^×÷·\x{2212}]|(?:thousand|million|billion|bn)\b)"#, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
     private static func isDate(_ text: String) -> Bool {
@@ -171,14 +174,16 @@ nonisolated enum Arithmetic {
         }
     }
 
-    private static func tokens(of text: String) -> [Token]? {
+    private static func tokens(of text: String, in message: String) -> [Token]? {
+        // With a decimal comma in it, "1,250 + 3,4" may have another.
+        let hasDecimalComma = text.range(of: #"(?<![\d,.])(?:\d+,(?!\d{3}(?!\d))\d|0,\d|\d{1,3}(?:\.\d{3})+,\d)"#, options: .regularExpression) != nil
         var tokens: [Token] = []
         var rest = text[...]
         while let next = rest.first {
             if next.isWhitespace { rest.removeFirst(); continue }
             if next.isNumber {
                 let digits = rest.prefix { $0.isNumber || $0 == "." || $0 == "," }
-                guard let value = number(String(digits)) else { return nil }
+                guard let value = hasDecimalComma ? numberElsewhere(String(digits)) : number(String(digits), in: message) else { return nil }
                 // Two numbers in a row are a phone number or a list.
                 if case .number = tokens.last { return nil }
                 tokens.append(.number(value))
@@ -217,6 +222,19 @@ nonisolated enum Arithmetic {
         guard text.count <= 30, text.range(of: #"^\d+(\.\d+)?$"#, options: .regularExpression) != nil else { return nil }
         return Decimal(string: text, locale: Locale(identifier: "en_US_POSIX"))
     }
+
+    /// A number in a message: 1250 for the "1.250" of "Was ist 1.250,50 + 3",
+    /// and nil for the "1.250" of "Was ist 1.250 + 3" or of no words at all.
+    /// Only in English is it surely little over one.
+    static func number(_ text: String, in message: String) -> Decimal? {
+        if message.range(of: english, options: .regularExpression) != nil { return signedNumber(text) }
+        let isElsewhere = message.range(of: notEnglish, options: .regularExpression) != nil
+        if text.range(of: isElsewhere ? #"^-?[1-9]\d{0,2}[.,]\d{3}$"# : #"^-?[1-9]\d{0,2}\.\d{3}$"#, options: .regularExpression) != nil { return nil }
+        return signedNumber(text) ?? numberElsewhere(text)
+    }
+
+    private static let english = #"(?i)\b(?:what|whats|how|the|convert|calculate|compute|evaluate|solve|please|to|into|and)\b"#
+    private static let notEnglish = #"(?i)[\p{L}&&[^\x00-\x7F]]|\b(?:wie|was|ist|sind|und|berechne|rechne|combien|font|fait|calcule|calcula|calcular|cuanto|cuantos|quanto|quanti|es|son|hoeveel|ile|jest)\b"#
 
     /// "-40" and "1,200" as numbers.
     static func signedNumber(_ text: String) -> Decimal? {

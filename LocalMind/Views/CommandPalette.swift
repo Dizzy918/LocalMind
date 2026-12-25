@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 extension Notification.Name {
@@ -75,7 +76,13 @@ struct CommandPalette: View {
     @State private var query = ""
     @State private var items: [PaletteItem] = []
     @State private var shown: [PaletteItem] = []
+    /// The chats found by their messages, not their name.
+    @State private var foundInside: Set<String> = []
     @State private var highlighted = 0
+    /// Where the pointer was as the list last changed or scrolled. A row that
+    /// comes to lie under it isn't being pointed at, and Return would open it
+    /// in place of the best find.
+    @State private var restingPointer = NSEvent.mouseLocation
     @FocusState private var isFocused: Bool
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openSettings) private var openSettings
@@ -111,7 +118,9 @@ struct CommandPalette: View {
                         ForEach(Array(shown.enumerated()), id: \.element.id) { index, item in
                             PaletteRow(item: item, isHighlighted: index == highlighted) { run(item) }
                                 .id(item.id)
-                                .onHover { if $0 { highlighted = index } }
+                                .onHover { isOver in
+                                    if isOver, NSEvent.mouseLocation != restingPointer { highlighted = index }
+                                }
                         }
                     }
                     .padding(AppTheme.Spacing.sm)
@@ -129,6 +138,7 @@ struct CommandPalette: View {
         .overlay { RoundedRectangle(cornerRadius: 14).stroke(AppTheme.Colors.border, lineWidth: 1).allowsHitTesting(false) }
         .shadow(color: .black.opacity(0.35), radius: 30, y: 12)
         .modifier(SearchResultKeys(isOn: isFocused && !shown.isEmpty) { step in
+            restingPointer = NSEvent.mouseLocation
             highlighted = min(max(highlighted + step, 0), shown.count - 1)
         })
         .onChange(of: query) { _, _ in search() }
@@ -148,17 +158,24 @@ struct CommandPalette: View {
 
     private func search() {
         highlighted = 0
+        restingPointer = NSEvent.mouseLocation
+        foundInside = []
         let asked = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !asked.isEmpty else {
-            shown = Array(chats.prefix(5)) + commands
+            // Not those put away in the archive, which only a search finds.
+            let recent = dataStore.conversationsForActiveProfile().filter { $0.id != conversation?.id }
+            shown = recent.prefix(5).map(Self.item) + commands
             return
         }
         var found = PaletteSearch.results(for: asked, in: items)
         // Then the chats that have it in a message.
-        if asked.count > 2 {
+        if PaletteSearch.looksInsideChats(for: asked) {
             let titled = Set(found.map(\.id))
-            found += dataStore.searchConversations(query: asked).lazy
+            let inside = dataStore.searchConversations(query: asked)
+                .filter { $0.id != conversation?.id }
                 .map(Self.item).filter { !titled.contains($0.id) }.prefix(5)
+            foundInside = Set(inside.map(\.id))
+            found += inside
         }
         // Last, so Return on a long question that matches nothing asks it.
         found.append(PaletteItem(id: Self.askID, kind: .command, title: "Ask \u{201C}\(asked)\u{201D}", symbol: "sparkles"))
@@ -213,16 +230,23 @@ struct CommandPalette: View {
                                words: "microphone transcribe transcript lecture memo notes minutes"), at: 2)
         }
         if let conversation {
-            all.insert(contentsOf: [
-                command("page", "Open a Page Beside This Chat", "rectangle.righthalf.inset.filled", words: "canvas write document edit text"),
+            let hasPageOpen = OpenPages.shared.chats.contains(conversation.id)
+            var about = [
+                command("page", hasPageOpen ? "Close the Page Beside This Chat" : "Open a Page Beside This Chat",
+                        "rectangle.righthalf.inset.filled", words: "canvas write document edit text"),
                 command("rename", "Rename This Chat", "pencil", words: "title"),
                 command("pin", conversation.isPinned ? "Unpin This Chat" : "Pin This Chat", conversation.isPinned ? "pin.slash" : "pin"),
                 command("archive", conversation.isArchived ? "Unarchive This Chat" : "Archive This Chat", "archivebox"),
                 command("duplicate", "Duplicate This Chat", "plus.square.on.square", words: "copy"),
                 command("export.pdf", "Export This Chat as PDF", "doc.richtext", words: "save share"),
                 command("export.word", "Export This Chat as Word", "doc", words: "save share docx"),
-                command("export.markdown", "Export This Chat as Markdown", "doc.text", words: "save share md")
-            ], at: 2)
+                command("export.markdown", "Export This Chat as Markdown", "doc.text", words: "save share md"),
+                command("delete", "Delete This Chat\u{2026}", "trash", words: "remove")
+            ]
+            if conversation.isTemporary {
+                about.insert(command("keep", "Keep This Chat", "hourglass", words: "save temporary"), at: 0)
+            }
+            all.insert(contentsOf: about, at: 2)
         }
         return all
     }
@@ -272,7 +296,10 @@ struct CommandPalette: View {
         let subjectID = UUID(uuidString: subject)
         switch item.kind {
         case .chat:
-            if let subjectID { post(.openConversation, subjectID) }
+            guard let subjectID else { return }
+            // It opens at the words, as one found in the sidebar does.
+            if foundInside.contains(item.id) { PendingChatFind.queries[subjectID] = asked }
+            post(.openConversation, subjectID)
         case .project:
             if let subjectID { begin(SidebarSelection.project(subjectID).newConversation()) }
         case .tool:
@@ -333,7 +360,9 @@ struct CommandPalette: View {
             let values = AppAppearance.opposite(of: colorScheme).storedValues(currentDarkMode: isDarkMode)
             matchSystem = values.matchSystem
             isDarkMode = values.isDarkMode
-        case "page": if let conversation { OpenPages.shared.chats.insert(conversation.id) }
+        case "page": if let conversation { OpenPages.shared.chats.formSymmetricDifference([conversation.id]) }
+        case "keep": if let conversation { dataStore.keepConversation(conversation) }
+        case "delete": if let conversation { post(.deleteConversation, conversation.id) }
         case "rename": post(.renameConversation)
         case "pin": if let conversation { dataStore.togglePin(conversation) }
         case "archive": if let conversation { dataStore.toggleArchive(conversation) }

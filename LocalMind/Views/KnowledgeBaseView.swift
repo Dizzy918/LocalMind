@@ -33,6 +33,8 @@ struct KnowledgeBaseView: View {
     @State private var collectionPromptDocuments: [KnowledgeDocument] = []
     @State private var newCollectionName = ""
     @State private var documentFilter = ""
+    /// The one collection to show, picked by its name on a document.
+    @State private var pickedCollection: String?
     /// The documents with the filter's words in them, and for which filter
     /// they were looked up.
     @State private var foundInText: (filter: String, documents: [UUID: DocumentWords.Found]) = ("", [:])
@@ -67,7 +69,8 @@ struct KnowledgeBaseView: View {
     /// newest-first so recent imports are visible without scrolling. Those
     /// that only have the words in their text come after.
     private var visibleDocuments: [KnowledgeDocument] {
-        let sorted = store.documents.sorted { $0.addedAt > $1.addedAt }
+        let only = shownCollection
+        let sorted = store.documents.filter { only == nil || $0.collection == only }.sorted { $0.addedAt > $1.addedAt }
         let named = sorted.filter { Self.document($0, matches: documentFilter) }
         guard foundInText.filter == documentFilter, !foundInText.documents.isEmpty else { return named }
         let ids = Set(named.map(\.id))
@@ -104,7 +107,7 @@ struct KnowledgeBaseView: View {
             }
         }
         .padding(AppTheme.Spacing.lg)
-        .frame(width: 520, height: 480)
+        .frame(width: 600, height: 600)
         .overlay {
             if isDropTargeted {
                 RoundedRectangle(cornerRadius: 10)
@@ -174,6 +177,11 @@ struct KnowledgeBaseView: View {
         }
     }
 
+    /// `pickedCollection`, unless it was renamed or deleted meanwhile.
+    private var shownCollection: String? {
+        pickedCollection.flatMap { store.collections.contains($0) ? $0 : nil }
+    }
+
     /// "3 collections · 2 ungrouped"
     private var collectionSummary: String {
         let count = store.collections.count
@@ -187,6 +195,7 @@ struct KnowledgeBaseView: View {
         Menu {
             ForEach(store.collections, id: \.self) { name in
                 Menu("\(name) (\(store.documentCount(inCollection: name)))") {
+                    Button("Show Only These") { pickedCollection = name }
                     Button("Rename…") {
                         collectionRenameText = name
                         collectionBeingRenamed = name
@@ -338,8 +347,10 @@ struct KnowledgeBaseView: View {
         panel.message = "Supported files in this folder are indexed now and kept in sync as they change."
         guard panel.runModal() == .OK, let url = panel.url else { return }
         Task {
-            await store.addWatchedFolder(url)
+            // Before the first files are read: with many, chats answered
+            // without them until the last one was in.
             useKnowledgeBase = true
+            await store.addWatchedFolder(url)
         }
         #endif
     }
@@ -592,9 +603,20 @@ struct KnowledgeBaseView: View {
         VStack(spacing: AppTheme.Spacing.sm) {
             if !store.collections.isEmpty {
                 HStack {
-                    Text(collectionSummary)
+                    if let shownCollection {
+                        Button { pickedCollection = nil } label: {
+                            Label("Only \(shownCollection)", systemImage: "xmark.circle.fill")
+                                .lineLimit(1)
+                        }
+                        .buttonStyle(.roomy)
                         .font(AppTheme.Typography.captionSecondary)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.Colors.accentPrimary)
+                        .help("Show all documents again")
+                    } else {
+                        Text(collectionSummary)
+                            .font(AppTheme.Typography.captionSecondary)
+                            .foregroundStyle(.secondary)
+                    }
                     Spacer()
                     collectionsMenu
                 }
@@ -702,6 +724,16 @@ struct KnowledgeBaseView: View {
     @ViewBuilder
     private func actions(for document: KnowledgeDocument) -> some View {
         Button("Show Text") { show(document) }
+        // About it alone, where a question in any chat draws on them all.
+        // Longer ones don't fit in a message: Reader answers about those.
+        if let dataStore, document.chunkCount <= 150 {
+            Button("Ask About It…") {
+                let file = ComposerAttachment(name: document.name, fullText: store.text(of: document))
+                let chat = dataStore.unsentChat(with: [file])
+                onClose()
+                NotificationCenter.default.post(name: .openUnsentChat, object: chat.id)
+            }
+        }
         if let dataStore {
             Button("Summarize All of It") {
                 var chat = dataStore.newChat(
@@ -790,13 +822,18 @@ struct KnowledgeBaseView: View {
                                     .foregroundStyle(AppTheme.Colors.textPrimary)
                                     .lineLimit(1)
                                 if let collection = document.collection {
-                                    Text(collection)
-                                        .lineLimit(1)
-                                        .font(.system(size: 10, weight: .medium))
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 1)
-                                        .background(Capsule().fill(AppTheme.Colors.accentPrimary.opacity(0.15)))
-                                        .foregroundStyle(AppTheme.Colors.accentPrimary)
+                                    Button { pickedCollection = collection } label: {
+                                        Text(collection)
+                                            .lineLimit(1)
+                                            .font(.system(size: 10, weight: .medium))
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 1)
+                                            .background(Capsule().fill(AppTheme.Colors.accentPrimary.opacity(0.15)))
+                                            .foregroundStyle(AppTheme.Colors.accentPrimary)
+                                            .contentShape(Capsule())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .help("Show only “\(collection)”")
                                 }
                                 if let path = document.sourcePath {
                                     Image(systemName: "folder.badge.gearshape")
@@ -847,6 +884,8 @@ struct KnowledgeBaseView: View {
                         RoundedRectangle(cornerRadius: 6)
                             .fill(AppTheme.Colors.backgroundSecondary.opacity(0.5))
                     )
+                    .contentShape(Rectangle())
+                    .onTapGesture { show(document) }
                     .contextMenu { actions(for: document) }
                 }
             }

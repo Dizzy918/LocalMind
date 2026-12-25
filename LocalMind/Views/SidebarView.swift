@@ -5,6 +5,7 @@
 //  Created by Radoslav Slavov on 20.06.26.
 //
 
+import Combine
 import SwiftUI
 import UniformTypeIdentifiers
 import AppKit
@@ -100,6 +101,8 @@ struct SidebarView: View {
     @State private var conversationPendingDeletion: Conversation?
     /// Whether the archived chats under the list are showing.
     @State private var showsArchived = false
+    /// When the list was last drawn again for a new day.
+    @State private var dayBegan = Date.distantPast
     /// The archived chats Delete All Archived… is asking about.
     @State private var archivedPendingDeletion: [Conversation] = []
     @State private var showingProfileMenu = false
@@ -109,9 +112,10 @@ struct SidebarView: View {
     @State private var projectPendingDeletion: Project?
     /// A tag waiting on "Delete everywhere?".
     @State private var tagPendingDeletion: String?
-    /// The deleted chat whose Undo bar has had its time. ⌘Z still brings it
-    /// back until another chat is deleted.
-    @State private var undoBarDismissedID: UUID?
+    /// When the chat was deleted whose Undo bar has had its time. ⌘Z still
+    /// brings it back until another chat is deleted. Not which chat: one
+    /// brought back and deleted again was offered no Undo.
+    @State private var undoBarDismissedFor: Date?
     @State private var isCreatingProject = false
     @State private var isStudioShown = false
     /// Tools could only be made and changed in Settings, two steps from the
@@ -199,7 +203,7 @@ struct SidebarView: View {
 
             chosenBar
 
-            if let deleted = dataStore.recentlyDeletedToOffer, deleted.id != undoBarDismissedID {
+            if let deleted = dataStore.recentlyDeletedToOffer, deleted.deletedAt != undoBarDismissedFor {
                 undoDeleteBar(deleted)
             }
 
@@ -227,6 +231,7 @@ struct SidebarView: View {
                     dataStore.saveProject(project)
                     isCreatingProject = false
                     withAnimation(AppTheme.Animations.quick) {
+                        leaveSearchForList()
                         selectedSelection = .project(project.id)
                         selectedConversationID = nil
                     }
@@ -275,9 +280,7 @@ struct SidebarView: View {
             Button("Delete", role: .destructive) {
                 dataStore.deleteConversation(conversation, undoable: true)
                 registerUndo(ofDeleting: conversation.id)
-                if selectedConversationID == conversation.id {
-                    selectedConversationID = nil
-                }
+                leaveDeleted([conversation])
             }
         } message: { _ in
             Text("The chat and everything LocalMind remembers from it are removed. Edit → Undo brings it back.")
@@ -422,10 +425,17 @@ struct SidebarView: View {
     private func deleteArchivedPendingDeletion() {
         let doomed = archivedPendingDeletion
         archivedPendingDeletion = []
-        if let selected = selectedConversationID, doomed.contains(where: { $0.id == selected }) {
-            selectedConversationID = nil
-        }
         dataStore.deleteConversations(doomed)
+        leaveDeleted(doomed)
+    }
+
+    /// A new chat takes the place of the open one when it's deleted. With
+    /// tabs, the next tab does as its own goes: from here, a new empty one
+    /// was opened instead.
+    private func leaveDeleted(_ deleted: [Conversation]) {
+        guard layout != .tabbed, let open = selectedConversationID,
+              deleted.contains(where: { $0.id == open }) else { return }
+        selectedConversationID = nil
     }
 
     // MARK: - App Header
@@ -516,6 +526,7 @@ struct SidebarView: View {
                 unread: unread(in: .chat)
             ) {
                 withAnimation(AppTheme.Animations.spring) {
+                    leaveSearchForList()
                     selectedSelection = .chat
                     selectedConversationID = nil
                 }
@@ -540,6 +551,7 @@ struct SidebarView: View {
                     unread: unread(in: .customTool(customTool.id))
                 ) {
                     withAnimation(AppTheme.Animations.spring) {
+                        leaveSearchForList()
                         selectedSelection = .customTool(customTool.id)
                         selectedConversationID = nil
                     }
@@ -659,6 +671,7 @@ struct SidebarView: View {
         let newReplies = unread(in: .project(project.id))
         return Button {
             withAnimation(AppTheme.Animations.spring) {
+                leaveSearchForList()
                 selectedSelection = .project(project.id)
                 selectedConversationID = nil
             }
@@ -771,8 +784,18 @@ struct SidebarView: View {
                 activeTag = nil
                 chosenChats.clear()
             }
+            // A project deleted in another window while it was showing: a new
+            // chat would have been made in it.
+            .onChange(of: dataStore.projectsForActiveProfile.map(\.id)) { _, projects in
+                if case .project(let id) = selectedSelection, !projects.contains(id) { selectedSelection = .chat }
+            }
             // Opened some other way, a chat has to show as the open one.
             .onChange(of: selectedConversationID) { _, _ in chosenChats.clear() }
+            // In a window left open overnight, yesterday's chats were still
+            // under Today. It isn't always said on the main thread.
+            .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
+                dayBegan = Date()
+            }
             // Tags and search words are the last profile's own.
             .onChange(of: profileStore.currentProfileID) { _, _ in
                 activeTag = nil
@@ -901,7 +924,7 @@ struct SidebarView: View {
                         } else {
                             // Headed by when each was last active; search results
                             // aren't pinned first, so they're grouped by date alone.
-                            let grouper = Conversation.ListGrouper()
+                            let grouper = Conversation.ListGrouper(now: max(Date(), dayBegan))
                             let groups = conversations.map {
                                 grouper.group(lastActive: $0.updatedAt, isPinned: !hasSearchWords && $0.isPinned)
                             }
@@ -1053,6 +1076,7 @@ struct SidebarView: View {
             NotificationCenter.default.post(name: .findInConversation, object: conversation.id)
         }
         withAnimation(AppTheme.Animations.quick) {
+            if hasSearchWords { showList(of: conversation.id) }
             selectedConversationID = conversation.id
         }
     }
@@ -1081,10 +1105,8 @@ struct SidebarView: View {
         chosenChats.clear()
         guard let first = doomed.first else { return }
         dataStore.deleteConversations(doomed, undoable: true)
-        registerUndo(ofDeleting: first.id)
-        if let open = selectedConversationID, doomed.contains(where: { $0.id == open }) {
-            selectedConversationID = nil
-        }
+        registerUndo(ofDeleting: first.id, count: doomed.count)
+        leaveDeleted(doomed)
     }
 
     @ViewBuilder
@@ -1253,10 +1275,10 @@ struct SidebarView: View {
         }
         .transition(.opacity)
         // Offered for a while; after that, Edit → Undo is the way back.
-        .task(id: deleted.id) {
+        .task(id: deleted.deletedAt) {
             try? await Task.sleep(for: .seconds(DataStore.undoOfferPeriod))
             guard !Task.isCancelled else { return }
-            withAnimation(AppTheme.Animations.quick) { undoBarDismissedID = deleted.id }
+            withAnimation(AppTheme.Animations.quick) { undoBarDismissedFor = deleted.deletedAt }
         }
     }
 
@@ -1265,8 +1287,18 @@ struct SidebarView: View {
         undoManager?.removeAllActions(withTarget: dataStore)
         guard let id = dataStore.undoDelete() else { return }
         withAnimation(AppTheme.Animations.quick) {
+            showList(of: id)
             selectedConversationID = id
         }
+    }
+
+    /// The list a chat is in, as wherever else one is opened: found by a
+    /// search in another project, it wasn't among those listed once the search
+    /// was closed, and the next new chat wasn't made in its project.
+    private func showList(of id: UUID) {
+        guard let conversation = dataStore.conversations.first(where: { $0.id == id }) else { return }
+        let list = SidebarSelection(for: conversation)
+        if selectedSelection != list { selectedSelection = list }
     }
 
     /// Puts "Undo Merge" in the Edit menu: both chats come back as they were.
@@ -1285,12 +1317,14 @@ struct SidebarView: View {
 
     /// Puts "Undo Delete Chat" in the Edit menu. It opens the chat it brings
     /// back in the front window, as the Undo button does.
-    private func registerUndo(ofDeleting id: UUID) {
-        Self.registerUndo(ofDeleting: id, in: dataStore, with: undoManager)
+    private func registerUndo(ofDeleting id: UUID, count: Int = 1) {
+        Self.registerUndo(ofDeleting: id, count: count, in: dataStore, with: undoManager)
     }
 
     /// Edit → Undo Delete Chat, for the chat just deleted with `undoable`.
-    static func registerUndo(ofDeleting id: UUID, in dataStore: DataStore, with undoManager: UndoManager?) {
+    static func registerUndo(
+        ofDeleting id: UUID, count: Int = 1, in dataStore: DataStore, with undoManager: UndoManager?
+    ) {
         guard let undoManager else { return }
         // Only the latest delete can be undone.
         undoManager.removeAllActions(withTarget: dataStore)
@@ -1300,7 +1334,7 @@ struct SidebarView: View {
                 NotificationCenter.default.post(name: .openConversation, object: restored)
             }
         }
-        undoManager.setActionName("Delete Chat")
+        undoManager.setActionName(count == 1 ? "Delete Chat" : "Delete \(count) Chats")
     }
 
     private var statusFooter: some View {
@@ -1428,6 +1462,12 @@ struct SidebarView: View {
         }
         if moved { chosenChats.clear() }
         return moved
+    }
+
+    /// A list that's clicked during a search is what's wanted next: it was
+    /// chosen, and the search's results stayed in front of its chats.
+    private func leaveSearchForList() {
+        if hasSearchWords { exitSearch() }
     }
 
     /// Collapses the search bar back to the "RECENT" header. Used by both
@@ -1757,6 +1797,12 @@ struct MergeTargetPicker: View {
     let allConversations: [Conversation]
     let onPick: (Conversation) -> Void
     let onCancel: () -> Void
+    @State private var search = ""
+
+    private var found: [Conversation] {
+        let words = search.split(whereSeparator: \.isWhitespace)
+        return candidates.filter { chat in words.allSatisfy { chat.title.localizedStandardContains($0) } }
+    }
 
     private var candidates: [Conversation] {
         allConversations
@@ -1787,9 +1833,18 @@ struct MergeTargetPicker: View {
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding()
             } else {
+                TextField("Search conversations…", text: $search)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("Search conversations")
+                if found.isEmpty {
+                    Text("No matches for \"\(search)\"")
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding()
+                }
                 ScrollView {
                     LazyVStack(spacing: 4) {
-                        ForEach(candidates) { target in
+                        ForEach(found) { target in
                             Button {
                                 onPick(target)
                             } label: {
@@ -1848,9 +1903,8 @@ struct SearchSnippetView: View {
     /// and lowercasing can make a string longer ("İ" in Turkish), which put
     /// the highlight on the wrong letters or past the end of the snippet.
     nonisolated static func highlight(in snippet: String, term: String) -> Range<Int>? {
-        let ranges = term.split(whereSeparator: \.isWhitespace).lazy.compactMap {
-            snippet.range(of: String($0), options: .caseInsensitive, range: nil, locale: .current)
-        }
+        let spellings = term.split(whereSeparator: \.isWhitespace).flatMap { DataStore.spellings(of: String($0)) }
+        let ranges = spellings.lazy.compactMap { PlainSearch.range(of: $0, in: snippet) }
         guard let range = ranges.first else { return nil }
         let start = snippet.distance(from: snippet.startIndex, to: range.lowerBound)
         let length = snippet.distance(from: range.lowerBound, to: range.upperBound)

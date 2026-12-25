@@ -36,6 +36,10 @@ final class DataStore {
     /// Tools' new names by their old ones since launch. A chat being
     /// answered, or not sent yet, is saved with a copy that has the old one.
     @ObservationIgnored private var renamedTools: [String: String] = [:]
+    /// Tools and projects deleted since launch, which such a copy, or a chat
+    /// deleted before them, still names.
+    @ObservationIgnored private var deletedTools: Set<String> = []
+    @ObservationIgnored private var deletedProjects: Set<UUID> = []
     private(set) var agents: [Agent] = []
     private(set) var promptSnippets: [PromptSnippet] = []
     private(set) var projects: [Project] = []
@@ -49,6 +53,8 @@ final class DataStore {
     private(set) var notes: [Note] = []
     /// New chats typed in and never sent, the latest last; see `noteUnsent`.
     private(set) var unsentChats: [Conversation] = []
+    /// Chats deleted since launch, and not brought back; see `noteUnsent`.
+    @ObservationIgnored private(set) var deletedChatIDs: Set<UUID> = []
     /// The chats each window has open: on screen, or in a tab.
     var openChatIDs: [UUID: Set<UUID>] = [:]
     /// The chat last deleted from the sidebar, kept so Undo can bring it back.
@@ -337,9 +343,7 @@ final class DataStore {
            let uuid = UUID(uuidString: raw) {
             stamped.profileID = uuid
         }
-        if let toolID = stamped.customToolID, let renamed = renamedTools[toolID] {
-            stamped.customToolID = renamed
-        }
+        stamped = inAListThatExists(stamped)
         if let index = conversations.firstIndex(where: { $0.id == stamped.id }) {
             // Kept while an answer was coming in, it stays kept: the answer
             // is saved with the copy it began from.
@@ -357,10 +361,23 @@ final class DataStore {
             conversations[index] = stamped
         } else {
             conversations.insert(stamped, at: 0)
+            deletedChatIDs.remove(stamped.id)
             forgetUnsent([stamped.id])
         }
 
         enqueueWrite(stamped)
+    }
+
+    /// The chat under its tool's present name, and out of a tool or project
+    /// that's gone: named by it alone, the chat was in no list at all.
+    func inAListThatExists(_ conversation: Conversation) -> Conversation {
+        var conversation = conversation
+        if let toolID = conversation.customToolID, let renamed = renamedTools[toolID] {
+            conversation.customToolID = renamed
+        }
+        if let toolID = conversation.customToolID, deletedTools.contains(toolID) { conversation.customToolID = nil }
+        if let projectID = conversation.projectID, deletedProjects.contains(projectID) { conversation.projectID = nil }
+        return conversation
     }
 
     /// One-time migration: when the user creates their first profile, claim
@@ -388,6 +405,11 @@ final class DataStore {
     /// Where files waiting in a chat's message box are kept until it's sent.
     nonisolated static func draftAttachmentsKey(for conversationID: UUID) -> String {
         "draft_attachments_\(conversationID.uuidString)"
+    }
+
+    /// Whether the files waiting there are to be read to the end.
+    nonisolated static func draftReadsAllKey(for conversationID: UUID) -> String {
+        "draft_reads_all_\(conversationID.uuidString)"
     }
 
     /// Where a picture waiting in a chat's message box is kept until it's sent.
@@ -452,6 +474,7 @@ final class DataStore {
             recentlyDeleted = nil
         }
         conversations.removeAll { ids.contains($0.id) }
+        deletedChatIDs.formUnion(ids)
         for id in ids {
             // Unsent text typed into a deleted chat shouldn't outlive it.
             removeDraft(of: id)
@@ -561,6 +584,7 @@ final class DataStore {
             }
         }
         conversations.insert(contentsOf: new.reversed(), at: 0)
+        deletedChatIDs.subtract(new.map(\.id))
         new.forEach(enqueueWrite)
         return added
     }
@@ -569,6 +593,7 @@ final class DataStore {
         recentlyDeleted = nil
         let deletedIDs = conversations.map(\.id)
         conversations.removeAll()
+        deletedChatIDs.formUnion(deletedIDs)
         setUnsentChats([])
         for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("draft_") {
             defaults.removeObject(forKey: key)
@@ -738,7 +763,7 @@ final class DataStore {
     }
 
     private static func draftKeys(for id: UUID) -> [String] {
-        [draftKey(for: id), draftAttachmentsKey(for: id), draftImageKey(for: id)]
+        [draftKey(for: id), draftAttachmentsKey(for: id), draftImageKey(for: id), draftReadsAllKey(for: id)]
     }
 
     func hasDraft(_ id: UUID) -> Bool {
@@ -928,6 +953,7 @@ final class DataStore {
     /// every keystroke in the sidebar's search, over every message, so a
     /// long history is searched on all cores.
     nonisolated static func matching(_ conversations: [Conversation], terms: [String]) -> [Conversation] {
+        let terms = terms.map(spellings(of:))
         guard conversations.count > 64 else {
             return conversations.filter { matches($0, terms: terms) }
         }
@@ -936,6 +962,14 @@ final class DataStore {
             if matches(conversations[index], terms: terms) { hits.mark(index) }
         }
         return hits.indices.map { conversations[$0] }
+    }
+
+    /// A word as typed, and with its apostrophe the other way: names and
+    /// answers have "it’s", and the keyboard types "it's".
+    nonisolated static func spellings(of term: String) -> [String] {
+        let straight = term.replacingOccurrences(of: "\u{2019}", with: "'")
+        guard straight.contains("'") else { return [term] }
+        return [straight, straight.replacingOccurrences(of: "'", with: "\u{2019}")]
     }
 
     /// Which conversations matched, marked from many threads at once.
@@ -964,7 +998,9 @@ final class DataStore {
         // Only the first word was looked for, so when the title was what held
         // it, nothing showed where the other words were found.
         for term in query.split(whereSeparator: \.isWhitespace) {
-            if let snippet = snippet(around: String(term), in: conversation) { return snippet }
+            for spelling in Self.spellings(of: String(term)) {
+                if let snippet = snippet(around: spelling, in: conversation) { return snippet }
+            }
         }
         return nil
     }
@@ -972,12 +1008,10 @@ final class DataStore {
     private func snippet(around term: String, in conversation: Conversation) -> String? {
         for message in conversation.messages {
             let content = message.content
-            // Found in the text itself, the way `matches` compares (localized,
-            // case-insensitive). Offsets measured in a lowercased copy were
+            // Found in the text itself, the way `matches` compares. Offsets measured in a lowercased copy were
             // applied to the original, and lowercasing can change a string's
             // length — enough to step past its end and crash.
-            guard let range = content.range(of: term, options: .caseInsensitive,
-                                            range: nil, locale: .current) else { continue }
+            guard let range = PlainSearch.range(of: term, in: content) else { continue }
             let radius = 40
             var start = content.index(range.lowerBound, offsetBy: -radius, limitedBy: content.startIndex)
                 ?? content.startIndex
@@ -1005,7 +1039,7 @@ final class DataStore {
             }
             var excerpt = MarkdownPlainText.oneLine(source, limit: .max)
             // What was found can be a mark itself, such as a block's language.
-            if excerpt.range(of: term, options: .caseInsensitive, range: nil, locale: .current) == nil {
+            if PlainSearch.range(of: term, in: excerpt) == nil {
                 excerpt = source.replacingOccurrences(of: "\n", with: " ")
             }
             return prefix + excerpt.trimmingCharacters(in: .whitespaces) + suffix
@@ -1021,21 +1055,21 @@ final class DataStore {
     /// conversation permanently in memory — a full second copy of the user's
     /// history — and searching it still took ~420ms across a heavy library.
     ///
-    /// `localizedCaseInsensitiveContains` is measurably the fastest option
-    /// here: ~130ms for the same corpus, against ~2.3s for
-    /// `range(of:options:)` with case and diacritic folding, which was the
-    /// obvious-looking choice and is catastrophically slower per call. So this
-    /// is both less memory than the index and faster than it.
-    ///
-    /// Diacritic insensitivity is deliberately not used: it costs that 16×
-    /// and the app never had it — the lowercased index didn't fold accents
-    /// either, so "cafe" never matched "café" and still doesn't (see
-    /// DataStoreTests).
-    nonisolated private static func matches(_ conversation: Conversation, terms: [String]) -> Bool {
-        terms.allSatisfy { term in
-            if conversation.title.localizedCaseInsensitiveContains(term) { return true }
-            return conversation.messages.contains { $0.content.localizedCaseInsensitiveContains(term) }
+    /// A word typed without accents is looked for by `PlainSearch`, which
+    /// finds "café" for "cafe". For the others,
+    /// `localizedCaseInsensitiveContains` is measurably the fastest option:
+    /// ~130ms for the same corpus, against ~2.3s for `range(of:options:)`
+    /// with case and diacritic folding.
+    nonisolated private static func matches(_ conversation: Conversation, terms: [[String]]) -> Bool {
+        terms.allSatisfy { spellings in
+            spellings.contains { term in
+                holds(conversation.title, term) || conversation.messages.contains { holds($0.content, term) }
+            }
         }
+    }
+
+    nonisolated private static func holds(_ text: String, _ term: String) -> Bool {
+        PlainSearch.contains(term, in: text) ?? text.localizedCaseInsensitiveContains(term)
     }
 
     // MARK: - Focus Sessions
@@ -1091,13 +1125,13 @@ final class DataStore {
 
         focusSessions = loadItems(from: "focus_sessions")
         customTools = Self.sortedByName(loadItems(from: "custom_tools"))
-        freeChatsOfDeletedTools()
         agents = loadItems(from: "agents")
         agents.sort { $0.createdAt < $1.createdAt }
         promptSnippets = loadItems(from: "prompt_snippets")
         promptSnippets.sort { $0.createdAt < $1.createdAt }
         projects = loadItems(from: "projects")
         projects.sort { $0.createdAt < $1.createdAt }
+        freeChatsOfDeletedLists()
         pipelines = loadItems(from: "pipelines")
         pipelines.sort { $0.createdAt < $1.createdAt }
         studyDecks = loadItems(from: "study_decks")
@@ -1135,7 +1169,26 @@ final class DataStore {
         DispatchQueue.concurrentPerform(iterations: urls.count) { index in
             results.set(loadConversation(at: urls[index]), at: index)
         }
-        return results.all
+        return eachOnce(results.all, from: urls)
+    }
+
+    /// A long chat's file has another name than a short one's, and the old
+    /// one is removed once the new one is written. With a force-quit in
+    /// between both are there: the one saved last counts. The other goes with
+    /// the chat's next save.
+    private nonisolated static func eachOnce(_ loaded: [Conversation?], from urls: [URL]) -> [Conversation] {
+        func saved(_ index: Int) -> Date {
+            (try? urls[index].resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+        }
+        var places: [UUID: Int] = [:]
+        for (index, chat) in loaded.enumerated() {
+            guard let id = chat?.id else { continue }
+            if let other = places[id], saved(other) >= saved(index) { continue }
+            places[id] = index
+        }
+        return loaded.enumerated().compactMap { index, chat in
+            chat.flatMap { places[$0.id] == index ? $0 : nil }
+        }
     }
 
     private nonisolated static func loadConversation(at url: URL) -> Conversation? {
@@ -1158,10 +1211,10 @@ final class DataStore {
             lock.unlock()
         }
 
-        var all: [Conversation] {
+        var all: [Conversation?] {
             lock.lock()
             defer { lock.unlock() }
-            return slots.compactMap { $0 }
+            return slots
         }
     }
 
@@ -1201,6 +1254,7 @@ final class DataStore {
 
     func saveCustomTool(_ tool: CustomTool) {
         renamedTools[tool.id] = nil
+        deletedTools.remove(tool.id)
         if let index = customTools.firstIndex(where: { $0.id == tool.id }) {
             customTools[index] = tool
         } else {
@@ -1228,6 +1282,7 @@ final class DataStore {
         for conversation in conversations where conversation.customToolID == old.id {
             saveConversation(conversation)
         }
+        if !unsentChats.isEmpty { setUnsentChats(unsentChats.map(inAListThatExists)) }
     }
 
     /// The tool that `gone` became, when `tools` differ from `before` by a
@@ -1243,6 +1298,7 @@ final class DataStore {
     /// only a search could find them.
     func deleteCustomTool(_ tool: CustomTool) {
         customTools.removeAll { $0.id == tool.id }
+        deletedTools.insert(tool.id)
         try? fileManager.removeItem(at: customToolURL(for: tool.id))
 
         for conversation in conversations where conversation.customToolID == tool.id {
@@ -1250,18 +1306,29 @@ final class DataStore {
             freed.customToolID = nil
             saveConversation(freed)
         }
+        if !unsentChats.isEmpty { setUnsentChats(unsentChats.map(inAListThatExists)) }
     }
 
-    /// Brings back the chats of tools deleted before that freed them. One
-    /// whose file is there but can't be read keeps its chats.
-    private func freeChatsOfDeletedTools() {
-        let known = Set(customTools.map(\.id))
-        var gone: [String: Bool] = [:]
+    /// Brings back the chats of tools and projects that are gone, which
+    /// earlier versions could leave under them. One whose file is there but
+    /// can't be read keeps its chats.
+    private func freeChatsOfDeletedLists() {
+        let tools = Set(customTools.map(\.id))
+        let known = Set(projects.map(\.id))
+        // Each looked for once.
+        var goneTools: [String: Bool] = [:]
+        var goneProjects: [UUID: Bool] = [:]
         for index in conversations.indices {
-            guard let toolID = conversations[index].customToolID, !known.contains(toolID) else { continue }
-            let isGone = gone[toolID] ?? !fileManager.fileExists(atPath: customToolURL(for: toolID).path)
-            gone[toolID] = isGone
-            if isGone { conversations[index].customToolID = nil }
+            if let toolID = conversations[index].customToolID, !tools.contains(toolID) {
+                let isGone = goneTools[toolID] ?? !fileManager.fileExists(atPath: customToolURL(for: toolID).path)
+                goneTools[toolID] = isGone
+                if isGone { conversations[index].customToolID = nil }
+            }
+            if let projectID = conversations[index].projectID, !known.contains(projectID) {
+                let isGone = goneProjects[projectID] ?? !fileManager.fileExists(atPath: projectURL(for: projectID).path)
+                goneProjects[projectID] = isGone
+                if isGone { conversations[index].projectID = nil }
+            }
         }
     }
 
@@ -1375,6 +1442,7 @@ final class DataStore {
 
     func saveProject(_ project: Project) {
         var project = project
+        deletedProjects.remove(project.id)
         if let index = projects.firstIndex(where: { $0.id == project.id }) {
             projects[index] = project
         } else {
@@ -1382,11 +1450,8 @@ final class DataStore {
             if project.profileID == nil { project.profileID = activeProfileID() }
             projects.append(project)
         }
-        let url = baseDirectory
-            .appendingPathComponent("projects")
-            .appendingPathComponent("\(project.id.uuidString).json")
         if let data = try? JSONEncoder().encode(project) {
-            writeOrLog(data, to: url)
+            writeOrLog(data, to: projectURL(for: project.id))
         }
     }
 
@@ -1394,16 +1459,19 @@ final class DataStore {
     /// loose conversations again (visible under Chat).
     func deleteProject(_ project: Project) {
         projects.removeAll { $0.id == project.id }
-        let url = baseDirectory
-            .appendingPathComponent("projects")
-            .appendingPathComponent("\(project.id.uuidString).json")
-        try? fileManager.removeItem(at: url)
+        deletedProjects.insert(project.id)
+        try? fileManager.removeItem(at: projectURL(for: project.id))
 
         for conversation in conversations where conversation.projectID == project.id {
             var freed = conversation
             freed.projectID = nil
             saveConversation(freed)
         }
+        if !unsentChats.isEmpty { setUnsentChats(unsentChats.map(inAListThatExists)) }
+    }
+
+    private func projectURL(for id: UUID) -> URL {
+        baseDirectory.appendingPathComponent("projects").appendingPathComponent("\(id.uuidString).json")
     }
 
     // MARK: - Presentations
@@ -1549,6 +1617,18 @@ final class DataStore {
             return false
         }
         readingBooks.append(book)
+        saveReadingBook(book)
+        return true
+    }
+
+    /// A book already on the shelf with another text. False when that
+    /// couldn't be written.
+    func replaceReadingBook(_ book: ReadingBook, text: String) -> Bool {
+        do {
+            try Data(text.utf8).write(to: readingTextURL(for: book.id), options: .atomic)
+        } catch {
+            return false
+        }
         saveReadingBook(book)
         return true
     }

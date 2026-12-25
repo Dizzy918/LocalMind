@@ -16,6 +16,8 @@ final class TableDesk {
     private(set) var answer = DataAnswer()
     /// The question the query comes from, while it's still that one.
     private(set) var asked: (question: String, query: DataQuery)?
+    /// Asked of this table before, for "And in April?"
+    @ObservationIgnored private var lastQuestion: String?
     private(set) var isReading = false
     private(set) var isThinking = false
     var failure: String?
@@ -23,6 +25,7 @@ final class TableDesk {
     private(set) var isUnclear = false
     @ObservationIgnored private var working: Task<Void, Never>?
     @ObservationIgnored private var thinking: Task<Void, Never>?
+    @ObservationIgnored private var reading: Task<Void, Never>?
 
     var table: DataTable? { tables.indices.contains(tableIndex) ? tables[tableIndex] : nil }
 
@@ -32,10 +35,13 @@ final class TableDesk {
     func open(_ url: URL) {
         failure = nil
         isReading = true
-        Task {
-            defer { isReading = false }
+        reading?.cancel()
+        reading = Task {
             let text = await DocumentImporter.extractTextInBackground(from: url)
             let tables = await Self.tables(in: text ?? "", file: url.deletingPathExtension().lastPathComponent)
+            // Of two files dropped one after the other, the last counts.
+            guard !Task.isCancelled else { return }
+            isReading = false
             guard !tables.isEmpty else {
                 failure = text?.contains("more rows not imported") == true
                     ? "\u{201C}\(url.lastPathComponent)\u{201D} has more than \(SpreadsheetText.maxRowsPerSheet.formatted()) rows, too many to work with here."
@@ -58,6 +64,7 @@ final class TableDesk {
     func open(_ table: MarkdownTable) {
         let rows = TableExport.rows(of: table)
         guard let header = rows.first else { return }
+        stopReading()
         file = "From a chat"
         // Models write 1,240 for a thousand and more.
         tables = [DataTable(name: "Table", header: header, rows: Array(rows.dropFirst()), counted: Set(header))]
@@ -65,7 +72,13 @@ final class TableDesk {
         begin()
     }
 
+    private func stopReading() {
+        reading?.cancel()
+        isReading = false
+    }
+
     func openExample() {
+        stopReading()
         file = "Example household"
         tables = [DataTable.example()]
         tableIndex = 0
@@ -78,7 +91,10 @@ final class TableDesk {
 
     /// Something to see at once: the first amount by month or by name.
     private func begin() {
+        // A question still being read was about the other table's columns.
+        thinking?.cancel()
         asked = nil
+        lastQuestion = nil
         isUnclear = false
         failure = nil
         var first = DataQuery()
@@ -122,6 +138,8 @@ final class TableDesk {
         failure = nil
         isUnclear = false
         isThinking = true
+        // As it stands now, with what was changed by hand.
+        let earlier = lastQuestion.map { (question: $0, query: query) }
         thinking = Task {
             aiManager.beginRequest()
             defer {
@@ -130,7 +148,7 @@ final class TableDesk {
             }
             do {
                 let reply = try await service.generateOnce(
-                    prompt: DataQuestion.prompt(question, about: table), systemPrompt: DataQuestion.instructions,
+                    prompt: DataQuestion.prompt(question, about: table, after: earlier), systemPrompt: DataQuestion.instructions,
                     modelOverride: nil, parameters: aiManager.parameters(temperature: 0), tools: nil
                 )
                 guard !Task.isCancelled else { return }
@@ -140,6 +158,7 @@ final class TableDesk {
                 }
                 query = read
                 asked = (question, read)
+                lastQuestion = question
             } catch {
                 if !Task.isCancelled { failure = error.localizedDescription }
             }

@@ -667,6 +667,18 @@ final class UnreadableFileTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: copies[0]), garbage)
     }
 
+    /// A folder in its place can't be opened as a file, like one without
+    /// permission to read it.
+    @MainActor
+    func testADocumentLibraryThatCannotBeOpenedIsKeptAside() async throws {
+        let url = dir.appendingPathComponent("knowledge-base.json")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+
+        let store = KnowledgeBaseStore(directoryOverride: dir)
+        XCTAssertTrue(store.documents.isEmpty)
+        XCTAssertEqual(asideCopies(of: url).count, 1)
+    }
+
     func testSecondFailureDoesNotReplaceFirstCopy() throws {
         let url = dir.appendingPathComponent("runs.json")
         let when = Date(timeIntervalSince1970: 1_700_000_000)

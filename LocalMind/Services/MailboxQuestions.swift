@@ -68,17 +68,17 @@ nonisolated enum MailboxQuestions {
 
     private static func results(for asked: Asked, in emails: [Email]) -> [String] {
         guard !emails.isEmpty else { return [] }
-        let senders = emails.map { stems($0.from) }
-        let receivers = emails.map { stems($0.to) }
-        let named = asked.terms.filter { term in (senders + receivers).contains { $0.contains(term.stem) } }
+        let senders = emails.map { names(in: $0.from) }
+        let receivers = emails.map { names(in: $0.to) }
+        let named = asked.terms.filter { term in (senders + receivers).contains { has($0, term) } }
         guard asked.namesEmails || !named.isEmpty else { return [] }
 
         /// Those with the most of the names: "Ana Petrova" isn't every Ana.
         func having(_ words: [Set<String>]) -> (names: String, places: [Int]) {
-            let counts = words.map { words in named.filter { words.contains($0.stem) }.count }
+            let counts = words.map { words in named.filter { has(words, $0) }.count }
             guard let most = counts.max(), most > 0 else { return ("", []) }
             let places = counts.indices.filter { counts[$0] == most }
-            let said = named.filter { term in places.contains { words[$0].contains(term.stem) } }.map(\.written)
+            let said = named.filter { term in places.contains { has(words[$0], term) } }.map(\.written)
             return (said.joined(separator: most > 1 ? " " : " or "), places)
         }
         var groups: [(about: String, places: [Int])] = []
@@ -199,6 +199,17 @@ nonisolated enum MailboxQuestions {
     }
 
     static func stems(_ text: String) -> Set<String> { Set(TableQuestions.terms(of: text).map(\.stem)) }
+
+    /// The words of a name, and how they're in Latin letters: "Ана" writes
+    /// as Ana from most addresses.
+    static func names(in text: String) -> Set<String> {
+        let words = stems(text)
+        return words.union(words.map(TableQuestions.inLatin))
+    }
+
+    static func has(_ names: Set<String>, _ term: TableQuestions.Term) -> Bool {
+        names.contains(term.stem) || names.contains(TableQuestions.inLatin(term.stem))
+    }
 
     // MARK: - Words
 

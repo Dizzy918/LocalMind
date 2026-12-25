@@ -263,7 +263,81 @@ final class DataStoreTests: XCTestCase {
         XCTAssertNil(defaults.string(forKey: DataStore.draftKey(for: first.id)))
     }
 
+    /// Its view saves what was typed once more as it goes.
+    func testWhatWasTypedInADeletedChatIsNotOfferedAsUnsent() {
+        let chat = Conversation(title: "Gone", messages: [ChatMessage(role: .user, content: "Hello")])
+        let key = DataStore.draftKey(for: chat.id)
+        dataStore.saveConversation(chat)
+        dataStore.deleteConversation(chat, undoable: true)
+
+        dataStore.defaults.set("half a thought", forKey: key)
+        dataStore.noteUnsent(Conversation(id: chat.id))
+        XCTAssertTrue(dataStore.unsentChatsToOffer.isEmpty)
+        XCTAssertNil(dataStore.defaults.string(forKey: key))
+        XCTAssertEqual(dataStore.undoDelete(), chat.id)
+        XCTAssertEqual(dataStore.conversations.map(\.title), ["Gone"])
+    }
+
+    // MARK: - Lists that are gone
+
+    /// A chat deleted, being answered or not sent when its project or tool
+    /// went still names it. Saved like that, it was in no list at all.
+    func testAChatOfADeletedProjectOrToolGoesToChats() {
+        let project = Project(name: "House")
+        let tool = CustomTool(name: "Cook", icon: "leaf", systemPrompt: "Cook.")
+        dataStore.saveProject(project)
+        dataStore.saveCustomTool(tool)
+        let hello = [ChatMessage(role: .user, content: "Hello")]
+        let inProject = Conversation(title: "Roof", messages: hello, projectID: project.id)
+        let withTool = Conversation(title: "Soup", messages: hello, customToolID: tool.id)
+        let unsent = Conversation(projectID: project.id)
+        dataStore.saveConversation(inProject)
+        dataStore.saveConversation(withTool)
+        dataStore.defaults.set("half a thought", forKey: DataStore.draftKey(for: unsent.id))
+        dataStore.noteUnsent(unsent)
+
+        dataStore.deleteConversations([inProject, withTool], undoable: true)
+        dataStore.deleteProject(project)
+        dataStore.deleteCustomTool(tool)
+        dataStore.undoDelete()
+        XCTAssertEqual(Set(dataStore.conversationsForSelection(.chat).map(\.title)), ["Roof", "Soup"])
+
+        XCTAssertEqual(dataStore.unsentChatsToOffer.map(\.projectID), [nil])
+        // Its window has the copy from before.
+        dataStore.noteUnsent(unsent)
+        XCTAssertEqual(dataStore.unsentChatsToOffer.map(\.projectID), [nil])
+
+        dataStore.saveCustomTool(tool)
+        dataStore.saveConversation(withTool)
+        XCTAssertEqual(dataStore.conversationsForSelection(.customTool(tool.id)).map(\.title), ["Soup"], "made again")
+    }
+
+    func testAChatLeftInAProjectThatIsGoneIsListedAtLaunch() throws {
+        let kept = Project(name: "House"), unreadable = Project(name: "Garden")
+        dataStore.saveProject(kept)
+        dataStore.saveProject(unreadable)
+        let hello = [ChatMessage(role: .user, content: "Hello")]
+        dataStore.saveConversation(Conversation(title: "Lost", messages: hello, projectID: UUID()))
+        dataStore.saveConversation(Conversation(title: "Roof", messages: hello, projectID: kept.id))
+        dataStore.saveConversation(Conversation(title: "Roses", messages: hello, projectID: unreadable.id))
+        DataStore.waitForPendingSaves()
+        try Data("not json".utf8).write(to: testDir.appendingPathComponent("projects/\(unreadable.id.uuidString).json"))
+
+        let reopened = DataStore(baseDirectoryOverride: testDir)
+        XCTAssertEqual(reopened.conversationsForSelection(.chat).map(\.title), ["Lost"])
+        XCTAssertEqual(reopened.conversationsForSelection(.project(kept.id)).map(\.title), ["Roof"])
+        XCTAssertEqual(reopened.conversationsForSelection(.project(unreadable.id)).map(\.title), ["Roses"])
+    }
+
     /// Only so many are kept, and the text of the oldest goes with them.
+    func testANewChatWaitsWithADocumentToAskAbout() throws {
+        let chat = dataStore.unsentChat(with: [ComposerAttachment(name: "Lease.pdf", fullText: "The rent is 900.")])
+        defer { dataStore.discardUnsent(chat.id) }
+        XCTAssertTrue(dataStore.unsentChatsToOffer.contains { $0.id == chat.id })
+        XCTAssertEqual(dataStore.unsentPreview(of: chat.id), "Lease.pdf")
+        XCTAssertFalse(dataStore.conversations.contains { $0.id == chat.id })
+    }
+
     func testOnlyTheLatestUnsentChatsAreKept() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -378,6 +452,40 @@ final class DataStoreTests: XCTestCase {
         let loaded = DataStore.loadConversations(in: folder)
         XCTAssertEqual(Set(loaded.map(\.id)), Set(saved))
         XCTAssertEqual(loaded.first { $0.id == saved[0] }?.messages.first?.content.count, 72_000)
+    }
+
+    /// A long chat is saved under another name than a short one, and the old
+    /// file goes only once the new one is there. Force-quit in between, both
+    /// were left: the chat was listed twice, and the old one could win.
+    func testAChatLeftInTwoFilesIsLoadedOnceAsLastSaved() throws {
+        let folder = testDir.appendingPathComponent("conversations")
+        var chat = Conversation(title: "Old", messages: [ChatMessage(role: .user, content: "Hello")])
+        let long = ChatMessage(role: .assistant, content: String(repeating: "long answer ", count: 6_000))
+        let plain = folder.appendingPathComponent("\(chat.id.uuidString).json")
+        let old = try JSONEncoder().encode(chat)
+        chat.title = "New"
+        chat.messages.append(long)
+        dataStore.saveConversation(chat)
+        DataStore.waitForPendingSaves()
+
+        for (age, title) in [(-60.0, "New"), (60.0, "Old")] {
+            try old.write(to: plain)
+            try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(age)], ofItemAtPath: plain.path)
+            XCTAssertEqual(DataStore.loadConversations(in: folder).map(\.title), [title])
+        }
+    }
+
+    /// Names and answers have curly ones, and the keyboard types straight ones.
+    func testAnApostropheIsFoundHoweverItIsWritten() throws {
+        let curly = Conversation(title: "Hamlet", messages: [ChatMessage(role: .assistant, content: "It’s Shakespeare’s longest play")])
+        let straight = Conversation(title: "l'été", messages: [ChatMessage(role: .user, content: "Hello")])
+        dataStore.saveConversation(curly)
+        dataStore.saveConversation(straight)
+        XCTAssertEqual(dataStore.searchConversations(query: "shakespeare's").map(\.title), ["Hamlet"])
+        XCTAssertEqual(dataStore.searchConversations(query: "l’été").map(\.title), ["l'été"])
+        let snippet = try XCTUnwrap(dataStore.searchSnippet(for: curly, query: "shakespeare's"))
+        let range = try XCTUnwrap(SearchSnippetView.highlight(in: snippet, term: "shakespeare's"))
+        XCTAssertEqual(String(Array(snippet)[range]), "Shakespeare’s")
     }
 
     func testSearchingAManyChatsFindsTheSameAsOneByOne() {
@@ -673,16 +781,17 @@ final class DataStoreTests: XCTestCase {
         XCTAssertTrue(dataStore.searchConversations(query: "kotlin").isEmpty)
     }
 
-    func testSearchIsCaseInsensitiveButNotAccentFolding() {
+    func testSearchFindsAccentedWordsTypedWithoutAccents() {
         var convo = Conversation(title: "Trip notes")
         convo.messages.append(ChatMessage(role: .user, content: "lunch at the café"))
         dataStore.saveConversation(convo)
 
         XCTAssertFalse(dataStore.searchConversations(query: "CAFÉ").isEmpty, "case is folded")
-        // Accent folding is deliberately not done: it costs ~16x in the search
-        // primitive, and the app never had it — the old lowercased index didn't
-        // fold accents either. Pinned so it's a decision, not a silent drift.
-        XCTAssertTrue(dataStore.searchConversations(query: "cafe").isEmpty)
+        XCTAssertFalse(dataStore.searchConversations(query: "Cafe").isEmpty)
+        XCTAssertTrue(dataStore.searchConversations(query: "cafes").isEmpty)
+        XCTAssertTrue(dataStore.searchConversations(query: "càfe").isEmpty, "an accent that's typed is meant")
+        XCTAssertEqual(dataStore.searchSnippet(for: convo, query: "cafe"), "lunch at the café")
+        XCTAssertEqual(SearchSnippetView.highlight(in: "lunch at the café", term: "cafe"), 13..<17)
     }
 
     func testSearchRequiresEveryTerm() {

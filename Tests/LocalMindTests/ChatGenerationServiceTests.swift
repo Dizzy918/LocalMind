@@ -47,6 +47,9 @@ final class MockAIService: AIServiceProtocol, @unchecked Sendable {
     var chunkDelayNanos: UInt64
     /// Reply for generateOnce (used by auto-routing).
     var generateOnceReply: String
+    /// Delay before that reply, or before `onceError` in its place.
+    var onceDelayNanos: UInt64 = 0
+    var onceError: Error?
     /// When set, streamChat fails with this error instead of yielding.
     var errorToThrow: Error?
     /// When set, streamChat fails with this error once `chunks` are out.
@@ -133,6 +136,8 @@ final class MockAIService: AIServiceProtocol, @unchecked Sendable {
 
     func generateOnce(prompt: String, systemPrompt: String?, modelOverride: String?, parameters: AIParameters?, tools: [AITool]?) async throws -> String {
         lock.withLock { _onceCalls.append(prompt) }
+        if onceDelayNanos > 0 { try? await Task.sleep(nanoseconds: onceDelayNanos) }
+        if let onceError { throw onceError }
         return generateOnceReply
     }
 }
@@ -1830,6 +1835,40 @@ extension ChatGenerationServiceTests {
         // The cancelled run must not add anything after the restore.
         try? await Task.sleep(nanoseconds: 300_000_000)
         XCTAssertEqual(storedConversation(conversation.id)?.messages.count, 2)
+
+        // The one that was showing, and not always the newest.
+        let other = makeConversation()
+        generationService.start(conversationID: other.id, carryVariants: [AnswerVersion(content: "first"), AnswerVersion(content: "second")], showing: 0)
+        generationService.stop(conversationID: other.id)
+        XCTAssertEqual(storedConversation(other.id)?.messages.last?.content, "first")
+        XCTAssertEqual(storedConversation(other.id)?.messages.last?.variants, ["first", "second"])
+    }
+
+    func testABookmarkStaysWhenTheAnswerIsWrittenAgain() async {
+        func isBookmarked(_ chat: Conversation) -> Bool? { storedConversation(chat.id)?.messages.last?.isBookmarked }
+        let earlier = [AnswerVersion(content: "old answer")]
+
+        let answered = makeConversation()
+        generationService.start(conversationID: answered.id, carryVariants: earlier, isBookmarked: true)
+        await waitForFinish(answered.id)
+        XCTAssertEqual(isBookmarked(answered), true)
+
+        let stopped = makeConversation()
+        generationService.start(conversationID: stopped.id, carryVariants: earlier, isBookmarked: true)
+        generationService.stop(conversationID: stopped.id)
+        XCTAssertEqual(isBookmarked(stopped), true)
+
+        mock.errorToThrow = AIServiceError.serverError("boom")
+        let failed = makeConversation()
+        generationService.start(conversationID: failed.id, carryVariants: earlier, isBookmarked: true)
+        await waitForFinish(failed.id)
+        XCTAssertEqual(isBookmarked(failed), true)
+
+        // Not the next answer's.
+        mock.errorToThrow = nil
+        generationService.start(conversationID: answered.id)
+        await waitForFinish(answered.id)
+        XCTAssertNil(isBookmarked(answered))
     }
 
     func testStoppingAFreshAnswerBeforeItWritesAddsNothing() async {
@@ -1905,6 +1944,41 @@ extension ChatGenerationServiceTests {
             XCTAssertTrue(error.localizedDescription.contains("Nobody By This Name"), error.localizedDescription)
         }
         XCTAssertEqual(dataStore.conversations.count, before, "nothing should be saved for a rejected ask")
+    }
+
+    /// A chat asking about a file that takes several parts to read.
+    private func makeLongReading() async throws -> Conversation {
+        let file = ComposerAttachment(name: "report.txt", fullText: String(repeating: "The ferry runs again. ", count: 6000))
+        var question = ChatMessage(role: .user, content: ComposerAttachment.message(text: "Sum it up", attachments: [file]))
+        question.wholeReading = WholeReading()
+        let conversation = Conversation(title: "Test", messages: [question])
+        dataStore.saveConversation(conversation)
+        mock.onceDelayNanos = 200_000_000
+        generationService.start(conversationID: conversation.id)
+        for _ in 0..<250 where mock.onceCalls.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertFalse(mock.onceCalls.isEmpty, "it's being read")
+        return conversation
+    }
+
+    func testDeletingTheQuestionWhileItsFileIsReadEndsTheAnswer() async throws {
+        let conversation = try await makeLongReading()
+        var changed = try XCTUnwrap(storedConversation(conversation.id))
+        changed.messages = []
+        dataStore.saveConversation(changed)
+        await waitForFinish(conversation.id, timeout: 20)
+        XCTAssertFalse(generationService.isStreaming(conversation.id))
+        XCTAssertEqual(storedConversation(conversation.id)?.messages.count, 0)
+    }
+
+    func testAChatRenamedWhileItsFileIsReadKeepsTheNameWhenThatFails() async throws {
+        mock.onceError = AIServiceError.serverError("boom")
+        let conversation = try await makeLongReading()
+        var changed = try XCTUnwrap(storedConversation(conversation.id))
+        changed.title = "Ferries"
+        dataStore.saveConversation(changed)
+        await waitForFinish(conversation.id)
+        XCTAssertEqual(storedConversation(conversation.id)?.title, "Ferries")
+        XCTAssertEqual(storedConversation(conversation.id)?.messages.last?.isFailureNotice, true)
     }
 
     func testDeletingAChatWhileItAnswersKeepsItDeleted() async throws {

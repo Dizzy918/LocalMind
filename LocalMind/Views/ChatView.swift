@@ -287,11 +287,21 @@ struct ChatView: View {
             }
         }
         .onChange(of: pendingAttachments) { _, newValue in
+            if newValue.isEmpty { readsAll = false }
             let key = DataStore.draftAttachmentsKey(for: conversation.id)
             if newValue.isEmpty || conversation.isTemporary {
                 UserDefaults.standard.removeObject(forKey: key)
             } else if let data = try? JSONEncoder().encode(newValue) {
                 UserDefaults.standard.set(data, forKey: key)
+            }
+        }
+        .onChange(of: readsAll) { _, newValue in
+            // Kept with the files it's about.
+            let key = DataStore.draftReadsAllKey(for: conversation.id)
+            if newValue, !pendingAttachments.isEmpty, !conversation.isTemporary {
+                UserDefaults.standard.set(true, forKey: key)
+            } else {
+                UserDefaults.standard.removeObject(forKey: key)
             }
         }
         .onChange(of: attachedImages) { _, newValue in
@@ -1498,7 +1508,8 @@ struct ChatView: View {
 
     @ViewBuilder
     private var starPromptBanner: some View {
-        if !didPromptForGitHubStar && dataStore.conversations.count >= 10 {
+        // Not below the welcome: two notes at once were most of the screen.
+        if !didPromptForGitHubStar && hasSeenWelcomeHint && dataStore.conversations.count >= 10 {
             HStack(spacing: AppTheme.Spacing.sm) {
                 Text("⭐")
                 Text("Enjoying LocalMind? A star on GitHub helps others find it.")
@@ -1925,11 +1936,18 @@ struct ChatView: View {
     }
 
     private func askFollowUp(_ question: String) {
-        // What was being written stays in the box, for after.
-        let typed = inputText, files = pendingAttachments, pictures = attachedImages
-        (inputText, pendingAttachments, attachedImages) = (question, [], [])
-        sendMessage()
-        (inputText, pendingAttachments, attachedImages) = (typed, files, pictures)
+        guard !isStreaming, aiManager.currentService != nil else { return }
+        voiceManager.stopSpeaking()
+        // Past the message box: what's being written there stays, for after.
+        // Sent through it, the question waited for a file still being read,
+        // and the files kept for the next message were gone after a switch
+        // of chats.
+        change {
+            $0.messages.append(ChatMessage(role: .user, content: question))
+            $0.isArchived = false
+        }
+        generationService.start(conversationID: conversation.id)
+        generationService.nameWhenAnswered(conversation.id)
     }
 
     /// Delete a single message from the conversation.
@@ -2004,10 +2022,14 @@ struct ChatView: View {
         if isStreaming { stopStreaming() }
 
         var carryVariants: [AnswerVersion]?
+        var isBookmarked = false
+        var shown: Int?
         if index == conversation.messages.count - 1 {
             // Re-rolling the latest answer: keep the existing answer(s) as
             // switchable variants of this turn (the ‹ i/n › navigator).
             carryVariants = message.versionsToKeep
+            shown = message.isFailureNotice ? nil : message.activeVariantIndex
+            isBookmarked = conversation.messages[index].isBookmarked == true
         }
         change { chat in
             // Mid-conversation: the tail below would be invalidated, so snapshot
@@ -2018,7 +2040,9 @@ struct ChatView: View {
             chat.messages = Array(chat.messages[..<index])
         }
 
-        generationService.start(conversationID: conversation.id, carryVariants: carryVariants, wish: wish)
+        generationService.start(
+            conversationID: conversation.id, carryVariants: carryVariants, showing: shown, wish: wish, isBookmarked: isBookmarked
+        )
     }
 
     /// ⌘R: another try at the answer the chat ends with.
@@ -2400,6 +2424,7 @@ struct ChatView: View {
         if let data = UserDefaults.standard.data(forKey: DataStore.draftAttachmentsKey(for: conversation.id)),
            let saved = try? JSONDecoder().decode([ComposerAttachment].self, from: data) {
             pendingAttachments = saved
+            readsAll = UserDefaults.standard.bool(forKey: DataStore.draftReadsAllKey(for: conversation.id))
         }
         switch UserDefaults.standard.object(forKey: DataStore.draftImageKey(for: conversation.id)) {
         case let pictures as [Data]: attachedImages = pictures
@@ -2433,6 +2458,7 @@ struct ChatView: View {
         UserDefaults.standard.removeObject(forKey: DataStore.draftKey(for: conversation.id))
         UserDefaults.standard.removeObject(forKey: DataStore.draftAttachmentsKey(for: conversation.id))
         UserDefaults.standard.removeObject(forKey: DataStore.draftImageKey(for: conversation.id))
+        UserDefaults.standard.removeObject(forKey: DataStore.draftReadsAllKey(for: conversation.id))
     }
 
     /// Files waiting to go with the next message, each removable.

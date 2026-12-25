@@ -11,7 +11,11 @@ Notable changes to LocalMind. Dates are release dates.
 - Today: File → Today… (⌥⌘Y) shows your day from the Calendar and Reminders apps with the steps of your plans, and Brief Me has your model sum it up, clashes included, to read or to listen to. Tick things off, join a call, have the model help you prepare for a meeting, or type “lunch with Ana tomorrow at 1pm” to add it. Once connected, any chat answers “What do I have on Friday?” and “When is my next dentist appointment?” from your own calendar.
 - Plans: File → Plans… (⌥⌘S) turns a goal into steps with a day for each, spread until the day it has to be done. Tick them off, have one broken down or ask for help with it, move them by dragging, and choose Catch Up when you fall behind. The next step shows up in a new chat, and a plan can go to Reminders.
 - Write: File → Write an Email or Letter… (⌥⌘K) turns a few words into an email, a reply to what you paste, a message, a letter, a post or a speech, in the tone, length and language you choose. Change the draft yourself, have it shorter or friendlier, or say what should be different; every version stays, and a finished one can be copied or opened in Mail. Reply with LocalMind in any app’s Services menu starts from the message you selected, and Proofread in LocalMind checks a selected text.
+- Your Documents: ask about one document alone (Ask About It… in its menu), click a document to read its text, and click a collection’s name to see only what’s in it, in a larger window
 - A question in one language finds what your documents say in another: asked in Bulgarian about an English report, it’s looked up in English and answered in Bulgarian.
+- Right-click a value in Tables to look only at its rows, or to leave them out; what has the most is named above the chart; and a short question like “And in April?” goes on from the one before
+- ⌘K can delete the open chat, keep a temporary one, close its page, and opens a chat found by a message at those words
+- Reader: add several pages at once, saved links too, and see which couldn’t be read; saved web pages and Kindle books have chapters
 - Practice: rehearse a job interview, a difficult talk, a negotiation or an oral exam, or speak a language you’re learning, with your model playing the other side. It stays in its part, gives a hint when you’re stuck, and says honestly how you did when you ask. In the Studio and in the File menu.
 - Proofread: File → Proofread… (⌥⌘G) opens a window that underlines what a model would change in a text, with each change beside it to apply or dismiss, and Why? to have it explained. It looks for mistakes, or makes a text clearer, shorter, more formal or friendlier, of any length. Nothing is changed by itself, ⌘Z takes a change back, and quotes, dashes and line breaks stay yours. Also in an answer’s, a note’s and a document’s menu.
 - Remote MCP servers whose sign-in service has apps registered by hand, such as GitHub’s or Google’s, can be signed in to with a client ID of your own
@@ -287,6 +291,8 @@ Notable changes to LocalMind. Dates are release dates.
 
 ### Fixed
 - An Ollama model asked for by its short name, as by an agent that was imported, is told not to think where that was chosen; and one that can’t see pictures says so.
+- “Read All of It” is remembered with files waiting in a chat, and a project clicked during a search shows its chats rather than the results
+- Calendars are looked up for “the week after next” and “in two weeks”, and an event called “Choir” when asked about choir practice; 5'10" is converted too
 - LM Studio, or another server, with no model that can chat says so, in the status and in the first-run setup, instead of “Connected” and “You’re ready”; LocalMind notices when one is there
 - The SQLite server from the MCP list starts again: it was run with a newer library than it works with. Ones already installed are put right
 - The menu bar panel and the bubble say what keeps them from answering, such as an API token that’s missing, and the bubble looks for a server as it opens
@@ -301,6 +307,29 @@ Notable changes to LocalMind. Dates are release dates.
 - A remote MCP server’s long-running tool that closes its connection meanwhile is asked for the rest of its answer, and its questions and changed tools arrive between requests
 - One MCP server that doesn’t answer no longer keeps the other servers’ tools away for a minute and a half after launch
 - With several tool servers on, a model with a small context window refused every message, in a new chat too. It’s now given the tools there is room for and the names of the others, and gets any of those when it asks.
+- Tables gives each currency its own total instead of adding euros and dollars together
+- Questions about a table can ask since, before, between or on a day; its euros and dollars aren’t added together, nor is its own total row; “without the rent” leaves the rent out, and a shop that isn’t in the table is said to be missing
+- Calendars and emails are looked up “since Monday”, “before the 20th”, “from Monday to Wednesday” and “last weekend”; people asked about in Cyrillic are found by their names in Latin letters
+- Days from one date to another are counted between those two; “1.250 + 3.400” isn’t guessed at, a discount is taken off, and 5 feet 10 inches is converted whole
+- Reader: FictionBook (.fb2) books and web pages saved as .mhtml have their chapters, title and author
+- Regenerate, stopped before it writes anything, goes back to the version of the answer that was showing
+- Searching chats without accents finds the words that have them: “cafe” finds “café”
+- If the file with Your Documents can’t be opened, it’s set aside instead of being replaced by an empty one
+- Reader: a file or page added again after it changed shows what it says now, with your place and marks kept; a mark’s Copy and Delete buttons can be reached with the keyboard and VoiceOver
+- Merging a chat: the list of chats to merge into can be searched
+- Your Documents: “recipes” typed for a collection when there’s a “Recipes” puts the files there; and answers use a watched folder from its first files on
+- Deleting several chats says so in Edit → Undo
+- Tables: “Food or Fun”, “from March to May” and “at least 100” are looked up as meant, and a question that’s only half understood says so. It was given the total of other rows. Tables of two rows in an answer have numbers too.
+- Source numbers beside prices, and ranges like [1-3], can be clicked, and two documents with one name are separate sources. A note opens from its source, and an open PDF shows the file’s new version.
+- A document read again after a change stays tied to its answers and chats, and what’s removed or renamed while a folder is being read stays so after quitting.
+- Watching a folder no longer doubles files added before, or drops zips and recordings. Links dropped during a download are added after it, and adding documents says when the document search isn’t answering.
+- Compare notices a changed figure that stands alone on a line, keeps the document dropped last, and says when one needs a password.
+- Reader: chapter names on two lines are read whole, texts without line breaks come in parts, poems keep their lines, long passages are translated to the end, and a stopped question goes back to the box. Your place is kept when you quit right after turning a page, and switching profiles closes the other profile’s book.
+- Tables headed “Q1 ($)” are drawn properly, a pipe inside code stays in its cell, and a README with code blocks in it is shown as one block.
+- Asking for an answer again keeps its bookmark, a suggested question leaves your draft and files alone, the waiting time counts on when you come back to a chat, and deleting a question while its file is read ends the answer.
+- With tabs, deleting the open chat shows the tab beside it, deleted chats leave no empty tabs, and a second window starts with its own.
+- A chat whose project or tool is gone is listed under Chat, a chat no longer appears twice after a force-quit, and one deleted twice can be brought back twice.
+- Searches find words however their apostrophe is written, and ⌘K finds short Chinese, Japanese and Korean words. Date headings change at midnight.
 - ⌘K, Your Documents, Slides, Study and the other commands that belong to a chat window work from Notes, Settings and every other window too; they did nothing there
 - A chat with a short question after a very long answer could freeze the app while scrolling, or on the way to a bookmark or a found word
 - With Dictation turned off on the Mac, Voice Mode and dictation say where to turn it on.

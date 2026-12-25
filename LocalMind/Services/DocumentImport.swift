@@ -44,6 +44,7 @@ final class DocumentImport {
     }
 
     @ObservationIgnored private var waiting: [Batch] = []
+    @ObservationIgnored private var waitingPages: [URL] = []
 
     /// "3 of 12" while files are being added for this project or agent.
     func label(forOwner id: UUID) -> String? {
@@ -60,14 +61,17 @@ final class DocumentImport {
     }
 
     /// Downloads and indexes pages one after another — typed in, or links
-    /// dragged in from a browser.
+    /// dragged in from a browser. More of them dropped meanwhile come after
+    /// those; they were dropped for nothing.
     func addWebPages(_ urls: [URL], to store: KnowledgeBaseStore) async {
-        guard !urls.isEmpty, !isFetchingWebPage else { return }
+        waitingPages += urls
+        guard !waitingPages.isEmpty, !isFetchingWebPage else { return }
         problem = nil
         isFetchingWebPage = true
         defer { isFetchingWebPage = false }
         var problems: [String] = []
-        for url in urls {
+        while !waitingPages.isEmpty {
+            let url = waitingPages.removeFirst()
             do {
                 guard let page = try await BuiltPage.fetchAsking(url) else { continue }
                 if await store.addDocument(name: page.name, text: page.text, webAddress: url.absoluteString) > 0 {
@@ -147,6 +151,8 @@ final class DocumentImport {
         var failures: [String] = []
         var unread: [String: Date] = [:]
         var wordlessPictures = 0
+        /// Those left when the search stopped answering.
+        var notReached: [String] = []
         for (index, (url, name)) in files.enumerated() {
             if isStopping { break }
             progress = (index + 1, files.count)
@@ -174,9 +180,19 @@ final class DocumentImport {
                 unread[url.path] = modified
                 continue
             }
-            guard let text,
-                  !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                  await store.addDocument(name: name, text: text, collection: batch.collection, fileModifiedAt: modified, addedFrom: url.path) > 0 else {
+            let isAdded: Bool
+            if let text, text.contains(where: { !$0.isWhitespace }) {
+                isAdded = await store.addDocument(name: name, text: text, collection: batch.collection, fileModifiedAt: modified, addedFrom: url.path) > 0
+                // With Ollama closed, every file of a folder was read to its
+                // end, scans too, and then only said to have failed.
+                if !isAdded, await !store.isSearchAnswering() {
+                    notReached = files[index...].map(\.name)
+                    break
+                }
+            } else {
+                isAdded = false
+            }
+            guard isAdded else {
                 failures.append(DocumentImporter.isTooLargeToRead(url) ? "\(name) (over 50 MB)"
                     : DocumentImporter.isPasswordProtected(url) ? "\(name) (needs a password)"
                     : DocumentImporter.isLockedBook(url) ? "\(name) (locked by its shop)" : name)
@@ -190,8 +206,8 @@ final class DocumentImport {
             if batch.owner == nil { Self.useDocumentsInChats() }
         }
         // A project's folder is followed from here on. Not one that was
-        // stopped: that would add the rest of it after all.
-        if !isStopping, let collection = batch.collection {
+        // stopped or cut short: that would add the rest of it after all.
+        if !isStopping, notReached.isEmpty, let collection = batch.collection {
             for folder in urls where DocumentImporter.isFolder(folder) {
                 await store.keepInStep(folder, with: collection, unread: unread)
             }
@@ -204,6 +220,10 @@ final class DocumentImport {
         if !failures.isEmpty {
             let shown = failures.prefix(3).joined(separator: ", ")
             problems.append("Couldn't index \(failures.count) file\(failures.count == 1 ? "" : "s"): \(shown)\(failures.count > 3 ? "…" : "")")
+        }
+        if let first = notReached.first {
+            let what = notReached.count == 1 ? first : "\(notReached.count) files"
+            problems.append("Couldn't add \(what): \(store.embedderLabel) isn't answering right now.")
         }
         return problems.isEmpty ? nil : problems.joined(separator: "\n")
     }

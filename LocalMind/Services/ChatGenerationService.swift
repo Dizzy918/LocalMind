@@ -82,6 +82,8 @@ final class ChatGenerationService {
     /// Streaming state for one conversation's in-flight generation.
     struct LiveGeneration {
         var isStreaming = true
+        /// When it was asked, for how long the first word has taken.
+        let started = Date()
         /// Attribution for the streaming bubble (set when an agent answers).
         var agentName: String?
         var agentEmoji: String?
@@ -153,6 +155,11 @@ final class ChatGenerationService {
     /// Earlier answers to carry into the next generation as per-turn variants
     /// (set when the user re-rolls the latest answer).
     private var pendingVariants: [UUID: [AnswerVersion]] = [:]
+    /// Which of them was showing, for a new try that's stopped at once.
+    private var shownVariants: [UUID: Int] = [:]
+    /// Chats answering anew what was bookmarked. The bookmark went with the
+    /// old answer, though that's still there as an earlier version.
+    private var bookmarkedConversations: Set<UUID> = []
     @ObservationIgnored private var partNotes: [UUID: PartNotes] = [:]
     /// Conversations with a rolling-summary refresh in flight.
     private var summaryTasks: Set<UUID> = []
@@ -421,16 +428,25 @@ final class ChatGenerationService {
     ///   so there's no notification and no unread dot.
     /// - Parameter aloud: the answer is one of a talk in Voice Mode.
     /// - Parameter wish: what should be different from the answer before.
+    /// - Parameter isBookmarked: the answer it takes the place of was.
+    /// - Parameter shownVariant: which of `carryVariants` was showing.
     func start(
         conversationID: UUID,
         oneShotModel: String? = nil,
         carryVariants: [AnswerVersion]? = nil,
+        showing shownVariant: Int? = nil,
         assistant: String? = nil,
         quietly: Bool = false,
         aloud: Bool = false,
-        wish: AnswerWish? = nil
+        wish: AnswerWish? = nil,
+        isBookmarked: Bool = false
     ) {
         guard !isStreaming(conversationID) else { return }
+        if isBookmarked {
+            bookmarkedConversations.insert(conversationID)
+        } else {
+            bookmarkedConversations.remove(conversationID)
+        }
         if aloud {
             spokenConversations.insert(conversationID)
         } else {
@@ -449,6 +465,7 @@ final class ChatGenerationService {
         if let carryVariants {
             pendingVariants[conversationID] = carryVariants
         }
+        shownVariants[conversationID] = shownVariant
         live[conversationID] = LiveGeneration()
         liveText[conversationID] = ""
         pacers.removeValue(forKey: conversationID)?.discard()
@@ -566,14 +583,19 @@ final class ChatGenerationService {
             partial.agentName = state.agentName
             partial.agentEmoji = state.agentEmoji
             partial.addEarlierVersions(pendingVariants[conversationID] ?? [])
+            if bookmarkedConversations.contains(conversationID) { partial.isBookmarked = true }
             conversation.messages.append(partial)
             conversation.updatedAt = Date()
             dataStore.saveConversation(conversation)
-        } else if let restored = ChatMessage.answer(from: pendingVariants[conversationID] ?? []),
+        } else if var restored = ChatMessage.answer(from: pendingVariants[conversationID] ?? []),
                   var conversation = dataStore.conversations.first(where: { $0.id == conversationID }) {
             // A re-roll stopped before it wrote anything. The answers it was
             // re-rolling were taken off the conversation when it started, so
             // without this they were simply gone.
+            if let shown = shownVariants[conversationID], restored.variants?.indices.contains(shown) == true {
+                restored.showVersion(at: shown)
+            }
+            if bookmarkedConversations.contains(conversationID) { restored.isBookmarked = true }
             conversation.messages.append(restored)
             conversation.updatedAt = Date()
             dataStore.saveConversation(conversation)
@@ -1096,11 +1118,14 @@ final class ChatGenerationService {
 
         func appendFailure(_ text: String, reasoning: String? = nil, toolRuns: [ToolRun] = []) {
             // Deleted while it ran: there's nothing to report the failure in.
-            guard dataStore.conversations.contains(where: { $0.id == conversationID }) else {
+            guard let fresh = dataStore.conversations.first(where: { $0.id == conversationID }) else {
                 endLive(conversationID)
                 pendingVariants[conversationID] = nil
                 return
             }
+            // As it is now: a chat renamed while a long text was read got its
+            // old name back with the failure.
+            conversation = fresh
             var failure = ChatMessage(role: .assistant, content: text)
             failure.reasoning = reasoning
             failure.agentName = live[conversationID]?.agentName
@@ -1110,6 +1135,7 @@ final class ChatGenerationService {
             // taken off the conversation when it started, and used to be lost
             // with the attempt; now they're a click away in the ‹ › navigator.
             failure.addEarlierVersions(pendingVariants[conversationID] ?? [])
+            if bookmarkedConversations.contains(conversationID) { failure.isBookmarked = true }
             conversation.messages.append(failure)
             conversation.updatedAt = Date()
             dataStore.saveConversation(conversation)
@@ -1182,9 +1208,6 @@ final class ChatGenerationService {
         /// An error that ended the answer, with what there was of it.
         func fail(with error: Error) {
             var description = Self.notice(for: error)
-            if let fresh = dataStore.conversations.first(where: { $0.id == conversationID }) {
-                conversation = fresh
-            }
             // What it had written before the connection dropped is kept as
             // the version before the failure; it used to vanish with it.
             pacers[conversationID]?.flush()
@@ -1208,6 +1231,7 @@ final class ChatGenerationService {
         func add(_ answer: ChatMessage) -> Bool {
             var answer = answer
             answer.addEarlierVersions(pendingVariants[conversationID] ?? [])
+            if bookmarkedConversations.contains(conversationID) { answer.isBookmarked = true }
             // Re-read the conversation: the user may have renamed it
             // (or the title/emoji tasks may have written) mid-stream.
             // Gone means deleted mid-answer — saving the copy taken at
@@ -1256,7 +1280,12 @@ final class ChatGenerationService {
             ).offered)
         }
         do {
-            guard try await readWhole(&conversation, service: service, model: effectiveModel, serverWindow: serverWindow) else { return }
+            guard try await readWhole(&conversation, service: service, model: effectiveModel, serverWindow: serverWindow) else {
+                // The question was deleted while its text was read. The chat
+                // went on answering, with nothing to end it.
+                if !Task.isCancelled { stop(conversationID: conversationID) }
+                return
+            }
         } catch {
             if !Task.isCancelled { appendFailure(Self.notice(for: error)) }
             return

@@ -74,4 +74,32 @@ final class DateSumsTests: XCTestCase {
             XCTAssertEqual(result(text), [], text)
         }
     }
+
+    /// Each day was the next there is: from 1 January to 31 December was
+    /// "1 day" in the last week of the year.
+    func testFromOneDayToAnother() {
+        let today = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 24, hour: 12)) ?? Date()
+        func first(_ question: String) -> String { DateSums.results(in: question, today: today).first ?? "" }
+        XCTAssertTrue(first("How many days from 1 January to 31 December?").contains(" is 364 days"))
+        XCTAssertTrue(first("How many days are there between 20 December and 5 January?").contains(" is 16 days"))
+        XCTAssertTrue(first("Колко дни има между 20 декември и 5 януари?").contains(" is 16 days"))
+        XCTAssertTrue(first("Combien de jours du 1 janvier au 5 juin ?").contains(" is 155 days"))
+        XCTAssertTrue(first("How many days to Christmas from 5 November?").contains(" is 50 days"))
+        // The first day was left out, and it was counted from today.
+        for question in ["How many days between 1 and 15 March?", "How many days from March 1 to 15?", "Wie viele Tage vom 1. bis 15. März?", "Колко дни от 1 до 15 март?"] {
+            XCTAssertEqual(first(question), "From Monday, 1 March 2027 to Monday, 15 March 2027 is 14 days, which is 2 weeks", question)
+        }
+    }
+
+    /// Holidays aren't known, and Monday isn't today.
+    func testDaysThatCannotBeCounted() {
+        for question in ["How many working days until 5 June?", "How many days from Monday to 5 June?", "Колко работни дни до 5 юни?", "Wie viele Arbeitstage bis zum 5. Juni?"] {
+            XCTAssertEqual(DateSums.results(in: question), [], question)
+        }
+    }
+
+    func testSoLongBeforeOrAfterADay() {
+        XCTAssertEqual(DateSums.results(in: "What's the date 100 days after 5 March 2027?"), ["100 days after Friday, 5 March 2027 is Sunday, 13 June 2027"])
+        XCTAssertEqual(DateSums.results(in: "What date is 6 weeks before 31 March 2027?"), ["6 weeks before Wednesday, 31 March 2027 is Wednesday, 17 February 2027"])
+    }
 }

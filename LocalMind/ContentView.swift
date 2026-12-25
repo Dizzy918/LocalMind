@@ -340,6 +340,8 @@ struct ContentView: View {
         }
         // For the Chat menu, which acts on the front window's chat.
         .focusedSceneValue(\.selectedConversationID, selectedConversationID)
+        // Another window closed: its tabs aren't kept for the next launch.
+        .onChange(of: dataStore.openChatIDs.count) { _, _ in persistOpenTabs() }
         .onReceive(NotificationCenter.default.publisher(for: .beginChat)) { note in
             guard isCommandTarget, let chat = note.object as? Conversation else { return }
             DispatchQueue.main.async {
@@ -494,6 +496,9 @@ struct ContentView: View {
             // Switching into the tabbed layout mid-session: the current chat
             // becomes the first tab, so the strip is never empty.
             select(selectedConversationID)
+            // Those deleted in the other layout were still in the strip's
+            // list, and ⌃Tab went to an empty chat.
+            pruneDeletedTabs()
             noteOpenChats()
         }
         // Menu commands reach us through NotificationCenter, which delivers
@@ -645,6 +650,9 @@ struct ContentView: View {
                     closing.forEach(closeTab)
                 },
                 onDropTab: { dragged, target in
+                    // A new chat of another window, not sent yet, is only there.
+                    guard draftConversations[dragged] != nil
+                        || dataStore.conversations.contains(where: { $0.id == dragged }) else { return }
                     withAnimation(AppTheme.Animations.tab) {
                         openTabIDs = ChatTabBar.moving(dragged, onto: target, in: openTabIDs)
                     }
@@ -905,6 +913,8 @@ struct ContentView: View {
     private func reopenLastClosedTab() {
         guard layout == .tabbed else { return }
         while let id = recentlyClosedIDs.popLast() {
+            // Opened again some other way: ⇧⌘T only went to its tab.
+            guard !openTabIDs.contains(id) else { continue }
             guard dataStore.conversations.contains(where: { $0.id == id }) else {
                 if openUnsent(id) { return }
                 continue
@@ -937,9 +947,13 @@ struct ContentView: View {
     /// from, so persisting its id would resurrect a tab pointing at nothing.
     private func persistOpenTabs() {
         guard layout == .tabbed else { return }
+        // The other windows' tabs after them: each window saved its own over
+        // the rest, and only those of the one changed last came back.
+        let others = dataStore.openChatIDs.filter { $0.key != windowToken }.values.reduce(into: Set<UUID>()) { $0.formUnion($1) }
+        let elsewhere = dataStore.conversations.map(\.id).filter { others.contains($0) && !openTabIDs.contains($0) }
         let saved = openTabIDs.filter { id in
             dataStore.conversations.contains { $0.id == id }
-        }
+        } + elsewhere
         UserDefaults.standard.set(saved.map(\.uuidString), forKey: Self.persistedTabsKey)
 
         let active = selectedConversationID.flatMap { id in
@@ -951,8 +965,10 @@ struct ContentView: View {
     /// Rebuilds last session's strip. Ids are filtered against what the *active
     /// profile* can see, so a profile switch between launches can't reopen
     /// someone else's chats.
+    ///
+    /// Not in a second window: it opened with every tab of the first.
     private func restoreOpenTabs() {
-        guard layout == .tabbed, openTabIDs.isEmpty else { return }
+        guard layout == .tabbed, openTabIDs.isEmpty, dataStore.openChatIDs.isEmpty else { return }
 
         let visible = Set(dataStore.conversationsForActiveProfile(includeArchived: true).map(\.id))
         let stored = (UserDefaults.standard.array(forKey: Self.persistedTabsKey) as? [String] ?? [])
@@ -983,11 +999,12 @@ struct ContentView: View {
         let survivors = openTabIDs.filter { live.contains($0) || draftConversations[$0] != nil }
         guard survivors.count != openTabIDs.count else { return }
 
+        let neighbour = selectedConversationID.flatMap { ChatTabBar.neighbour(of: $0, in: openTabIDs, among: survivors) }
         openTabIDs = survivors
         recentlyClosedIDs.removeAll { !live.contains($0) && draftConversations[$0] == nil }
 
         guard let selected = selectedConversationID, !survivors.contains(selected) else { return }
-        if let fallback = survivors.last {
+        if let fallback = neighbour ?? survivors.last {
             selectedConversationID = fallback
         } else {
             startNewConversation()

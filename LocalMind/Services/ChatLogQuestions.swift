@@ -37,12 +37,12 @@ nonisolated enum ChatLogQuestions {
 
     private static func results(for asked: MailboxQuestions.Asked, in messages: [ChatLogText.Message]) -> [String] {
         guard !messages.isEmpty else { return [] }
-        let names = Dictionary(uniqueKeysWithValues: Set(messages.map(\.sender)).map { ($0, MailboxQuestions.stems($0)) })
-        let named = asked.terms.filter { term in names.values.contains { $0.contains(term.stem) } }
+        let names = Dictionary(uniqueKeysWithValues: Set(messages.map(\.sender)).map { ($0, MailboxQuestions.names(in: $0)) })
+        let named = asked.terms.filter { term in names.values.contains { MailboxQuestions.has($0, term) } }
         guard asked.namesEmails || !named.isEmpty, !asked.periods.isEmpty || (asked.isForLatest && !named.isEmpty) else { return [] }
         let topics = asked.terms.filter { term in !named.contains { $0.stem == term.stem } }
         // "What did Ana say about the trip last week?"
-        let ofThem = named.isEmpty ? messages : messages.filter { message in named.contains { names[message.sender]?.contains($0.stem) == true } }
+        let ofThem = named.isEmpty ? messages : messages.filter { message in named.contains { term in names[message.sender].map { MailboxQuestions.has($0, term) } ?? false } }
         let who = named.isEmpty ? "" : " from " + named.map(\.written).joined(separator: " or ")
 
         guard !asked.periods.isEmpty else {

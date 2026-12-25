@@ -74,6 +74,36 @@ final class EmbedderSwitchTests: XCTestCase {
         XCTAssertEqual(store.embedderID, "ollama:test+task")
     }
 
+    /// A document that got a new version during a rebuild keeps that one.
+    func testANewVersionDuringARebuildStays() async throws {
+        let provider = PausingProvider()
+        let one = try XCTUnwrap(store.documents.first)
+        provider.onFirst = { [store] in
+            _ = await store?.addDocument(name: "one", text: "The boiler was replaced in May.", updating: one.id)
+        }
+        let summary = await store.reindexAll(with: provider)
+        XCTAssertFalse(summary.interrupted)
+        let now = try XCTUnwrap(store.documents.first { $0.id == one.id })
+        XCTAssertEqual(store.text(of: now), "The boiler was replaced in May.")
+        XCTAssertEqual(store.documents.count, 3)
+        XCTAssertEqual(store.embedderID, provider.id)
+    }
+
+    /// Does something else while it embeds its first text.
+    private final class PausingProvider: EmbeddingProvider, @unchecked Sendable {
+        let id = "ollama:pausing+task"
+        var onFirst: (@MainActor () async -> Void)?
+
+        func embed(_ text: String) async -> [Double]? {
+            let work = onFirst
+            onFirst = nil
+            await work?()
+            return [1, 0]
+        }
+
+        func probe() async -> Bool { true }
+    }
+
     func testALongDocumentIsNotAddedInPart() async {
         let provider = FlakyProvider(limit: 2)
         let half = await provider.embedPieces(["a", "b", "c", "d"], batchSize: 2)

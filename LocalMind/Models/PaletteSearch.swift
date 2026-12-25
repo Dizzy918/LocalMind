@@ -66,7 +66,7 @@ nonisolated enum PaletteSearch {
                 total += 60
             } else if others.contains(where: { $0.hasPrefix(word) }) {
                 total += 40
-            } else if word.count > 1, title.contains(word) {
+            } else if word.count > 1 || hasWordCharacter(word), title.contains(word) {
                 total += 20
             } else {
                 return nil
@@ -75,11 +75,30 @@ nonisolated enum PaletteSearch {
         return total / words.count
     }
 
+    /// Whether the chats' messages are searched too. One or two letters are in
+    /// nearly all of them, but "東京" is a whole word.
+    static func looksInsideChats(for query: String) -> Bool {
+        query.count > 2 || hasWordCharacter(query)
+    }
+
+    /// Chinese, Japanese and Korean: a character is a word or a syllable, and
+    /// words aren't set apart by spaces, so few of them begin a title's word.
+    private static func hasWordCharacter(_ text: String) -> Bool {
+        text.unicodeScalars.contains { scalar in
+            switch scalar.value {
+            case 0x1100...0x11FF, 0x3040...0x30FF, 0xAC00...0xD7AF: true
+            default: scalar.properties.isIdeographic
+            }
+        }
+    }
+
     private static func parts(of text: String) -> [Substring] {
         text.split { !$0.isLetter && !$0.isNumber }
     }
 
     private static func folded(_ text: String) -> String {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+            // Curly in names, straight from the keyboard.
+            .replacingOccurrences(of: "\u{2019}", with: "'")
     }
 }

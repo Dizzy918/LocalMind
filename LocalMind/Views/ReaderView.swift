@@ -9,6 +9,7 @@ struct ReaderView: View {
     let dataStore: DataStore
     let aiManager: AIServiceManager
 
+    @AppStorage("activeProfileID") private var profileID = ""
     @State private var desk = ReadingDesk.shared
     @State private var isTargeted = false
 
@@ -30,9 +31,7 @@ struct ReaderView: View {
                 .allowsHitTesting(false)
         }
         .dropDestination(for: URL.self) { urls, _ in
-            for url in urls {
-                if url.isFileURL { desk.wanted.append(.file(url)) } else { desk.add(page: url, to: dataStore) }
-            }
+            desk.wanted += urls.map { $0.isFileURL ? .file($0) : .page($0) }
             desk.addWanted(to: dataStore)
             return !urls.isEmpty
         } isTargeted: { isTargeted = $0 }
@@ -40,6 +39,11 @@ struct ReaderView: View {
         .onChange(of: desk.wanted.count) { desk.addWanted(to: dataStore) }
         // What was scrolled to in the last second isn't saved yet.
         .onDisappear { desk.close(in: dataStore) }
+        // Someone else's book stayed on the screen, and went on being read
+        // aloud.
+        .onChange(of: profileID) { desk.close(in: dataStore) }
+        // Quitting doesn't close the window first.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in desk.save(in: dataStore) }
     }
 }
 
@@ -134,7 +138,7 @@ private struct Shelf: View {
             return
         }
         address = ""
-        desk.add(page: url, to: dataStore)
+        desk.wanted.append(.page(url))
     }
 
     private func choose() {
@@ -235,6 +239,8 @@ private struct BookPage: View {
         VStack(spacing: 0) {
             header
                 .onChange(of: desk.speaker.word) { desk.follow($1, after: $0) }
+                // What went wrong is said there.
+                .onChange(of: desk.failure) { if desk.failure != nil { showsNotes = true } }
             Divider().overlay(AppTheme.Colors.divider)
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
@@ -374,7 +380,7 @@ private struct BookPage: View {
                             MarkCard(mark: mark, step: nil, go: { desk.go(to: mark.start) }) { desk.remove(mark, in: dataStore) }
                         }
                         if let pending = desk.pending {
-                            MarkCard(mark: pending, step: desk.step ?? "Thinking…", go: {}) { desk.stop() }
+                            MarkCard(mark: pending, step: desk.step ?? "Thinking…", go: {}) { desk.putBack() }
                         }
                         if let failure = desk.failure {
                             Label(failure, systemImage: "exclamationmark.triangle")
@@ -458,14 +464,18 @@ private struct MarkCard: View {
                 Spacer(minLength: 0)
                 if step != nil {
                     Button("Stop", action: remove).controlSize(.mini)
-                } else if isHovering {
-                    if !mark.answer.isEmpty {
-                        HoverIconButton(systemName: "doc.on.doc", size: 11, helpText: "Copy the answer") {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(mark.answer, forType: .string)
+                } else {
+                    // Always there, so the keyboard and VoiceOver reach them.
+                    HStack(spacing: 6) {
+                        if !mark.answer.isEmpty {
+                            HoverIconButton(systemName: "doc.on.doc", size: 11, helpText: "Copy the answer") {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(mark.answer, forType: .string)
+                            }
                         }
+                        HoverIconButton(systemName: "trash", size: 11, helpText: "Delete", action: remove)
                     }
-                    HoverIconButton(systemName: "trash", size: 11, helpText: "Delete", action: remove)
+                    .opacity(isHovering ? 1 : 0.4)
                 }
             }
             .frame(height: 18)

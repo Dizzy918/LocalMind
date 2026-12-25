@@ -28,12 +28,15 @@ extension DataStore {
     /// Called whenever a chat's draft is saved: a new chat is remembered
     /// while it has one. A temporary chat never is.
     func noteUnsent(_ chat: Conversation) {
+        // Deleted while it was open: its view saves what was typed once more
+        // as it goes, and the new chat after it offered that as unsent.
+        guard !deletedChatIDs.contains(chat.id) else { return discardUnsent(chat.id) }
         guard !chat.isTemporary, chat.messages.isEmpty, hasDraft(chat.id),
               !conversations.contains(where: { $0.id == chat.id }) else {
             forgetUnsent([chat.id])
             return
         }
-        var chat = chat
+        var chat = inAListThatExists(chat)
         if chat.profileID == nil {
             chat.profileID = defaults.string(forKey: "activeProfileID").flatMap(UUID.init(uuidString:))
         }
@@ -41,6 +44,16 @@ extension DataStore {
         kept.append(chat)
         for old in kept.dropLast(Self.unsentChatsLimit) { removeDraft(of: old.id) }
         setUnsentChats(Array(kept.suffix(Self.unsentChatsLimit)))
+    }
+
+    /// A new chat with files in its message box, waiting for a question.
+    func unsentChat(with files: [ComposerAttachment]) -> Conversation {
+        let chat = Conversation(title: "New Conversation")
+        if let data = try? JSONEncoder().encode(files) {
+            defaults.set(data, forKey: Self.draftAttachmentsKey(for: chat.id))
+        }
+        noteUnsent(chat)
+        return unsentChats.first { $0.id == chat.id } ?? chat
     }
 
     /// They were sent, or their tab or profile is gone for good.

@@ -273,14 +273,14 @@ struct MessageMarkdownView: View {
     nonisolated static func table(in lines: [String], at index: Int) -> (MarkdownTable, Int)? {
         guard index + 1 < lines.count, lines[index].contains("|"),
               let alignments = delimiterAlignments(lines[index + 1]) else { return nil }
-        let header = tableCells(lines[index]).map(breakingLines)
+        let header = tableCells(lines[index], columns: alignments.count).map(breakingLines)
         guard header.count == alignments.count else { return nil }
         var rows: [[String]] = []
         var next = index + 2
         while next < lines.count {
             let line = lines[next]
             guard line.contains("|"), !line.trimmingCharacters(in: .whitespaces).isEmpty else { break }
-            let cells = tableCells(line).map(breakingLines)
+            let cells = tableCells(line, columns: header.count).map(breakingLines)
             rows.append((0..<header.count).map { $0 < cells.count ? cells[$0] : "" })
             next += 1
         }
@@ -335,19 +335,37 @@ struct MessageMarkdownView: View {
     }
 
     /// A row's cells, split on pipes; the outer pipes are optional and `\|`
-    /// is a pipe inside a cell.
-    nonisolated static func tableCells(_ line: String) -> [String] {
+    /// is a pipe inside a cell. So is one in code when the row would have more
+    /// than `columns` cells: models write "`a || b`" without the escapes, and
+    /// what came after it was pushed out of the table.
+    nonisolated static func tableCells(_ line: String, columns: Int? = nil) -> [String] {
+        let cells = splitCells(line, keepingCode: false)
+        guard let columns, cells.count > columns, line.contains("`") else { return cells }
+        return splitCells(line, keepingCode: true)
+    }
+
+    private nonisolated static func splitCells(_ line: String, keepingCode: Bool) -> [String] {
         var row = Substring(line.trimmingCharacters(in: .whitespaces))
         if row.hasPrefix("|") { row = row.dropFirst() }
         if row.hasSuffix("|"), !row.hasSuffix("\\|") { row = row.dropLast() }
+        let characters = Array(row)
         var cells: [String] = []
         var current = ""
-        var characters = row.makeIterator()
-        while let character = characters.next() {
+        var index = 0
+        while index < characters.count {
+            let character = characters[index]
+            if keepingCode, character == "`" {
+                let end = endOfCode(in: characters, from: index)
+                current += String(characters[index..<end]).replacingOccurrences(of: "\\|", with: "|")
+                index = end
+                continue
+            }
+            index += 1
             if character == "\\" {
-                guard let following = characters.next() else { current.append(character); break }
-                if following != "|" { current.append(character) }
-                current.append(following)
+                guard index < characters.count else { current.append(character); break }
+                if characters[index] != "|" { current.append(character) }
+                current.append(characters[index])
+                index += 1
             } else if character == "|" {
                 cells.append(current.trimmingCharacters(in: .whitespaces))
                 current = ""
@@ -357,6 +375,22 @@ struct MessageMarkdownView: View {
         }
         cells.append(current.trimmingCharacters(in: .whitespaces))
         return cells
+    }
+
+    /// Where the code opening at `start` ends, or just its backticks when
+    /// it's never closed.
+    private nonisolated static func endOfCode(in characters: [Character], from start: Int) -> Int {
+        func endOfRun(at position: Int) -> Int {
+            characters[position...].firstIndex { $0 != "`" } ?? characters.count
+        }
+        let opened = endOfRun(at: start)
+        var index = opened
+        while let next = characters[index...].firstIndex(of: "`") {
+            let end = endOfRun(at: next)
+            if end - next == opened - start { return end }
+            index = end
+        }
+        return opened
     }
 
     /// A list item's indent, marker and text, or nil if the line isn't one.

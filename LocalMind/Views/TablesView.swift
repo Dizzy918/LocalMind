@@ -9,10 +9,7 @@ struct TablesView: View {
     let aiManager: AIServiceManager
 
     @State private var desk = TableDesk.shared
-    @State private var question = ""
-    @State private var order: [RowOrder] = []
     @State private var isTargeted = false
-    @FocusState private var isAsking: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -22,7 +19,9 @@ struct TablesView: View {
                 VSplitView {
                     result(table)
                         .frame(maxWidth: .infinity, minHeight: 330, maxHeight: .infinity)
-                    grid(table)
+                    TableRows(desk: desk)
+                        // Another file's columns aren't these ones moved about.
+                        .id("\(desk.file ?? "") \(desk.tableIndex)")
                         .frame(maxWidth: .infinity, minHeight: 120, maxHeight: .infinity)
                 }
             } else {
@@ -42,8 +41,6 @@ struct TablesView: View {
             desk.open(file)
             return true
         } isTargeted: { isTargeted = $0 }
-        .onChange(of: desk.file) { order = [] }
-        .onChange(of: desk.tableIndex) { order = [] }
     }
 
     private var empty: some View {
@@ -85,48 +82,13 @@ struct TablesView: View {
                 if desk.isReading { ProgressView().controlSize(.small) }
                 openMenu("Open…")
             }
-            HStack(spacing: AppTheme.Spacing.sm) {
-                Image(systemName: "sparkles").foregroundStyle(AppTheme.Colors.accentPrimary).accessibilityHidden(true)
-                TextField("Ask about it", text: $question, prompt: Text(Self.example(for: table)))
-                    .accessibilityLabel("Ask about it")
-                    .textFieldStyle(.plain)
-                    .focused($isAsking)
-                    .onSubmit(ask)
-                if desk.isThinking {
-                    ProgressView().controlSize(.small)
-                    Button("Stop") { desk.stop() }.controlSize(.small)
-                } else {
-                    Button("Ask", action: ask).disabled(question.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-            }
-            .padding(.horizontal, AppTheme.Spacing.md)
-            .padding(.vertical, AppTheme.Spacing.sm)
-            .background(AppTheme.Colors.backgroundSecondary, in: RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadius))
-            .overlay {
-                RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadius).stroke(AppTheme.Colors.border, lineWidth: 1).allowsHitTesting(false)
-            }
+            AskField(desk: desk, aiManager: aiManager, table: table)
             if let failure = desk.failure { Problem(text: failure) }
             if desk.isUnclear {
                 Problem(text: "That couldn’t be turned into something to look up. Name a column or a value, or set it below.")
             }
         }
         .padding(AppTheme.Spacing.lg)
-        .task(id: desk.file) {
-            try? await Task.sleep(for: .milliseconds(250))
-            isAsking = true
-        }
-    }
-
-    private static func example(for table: DataTable) -> String {
-        guard let amount = table.measures.first else { return "Ask about it: how many rows mention…?" }
-        if let group = table.columns.first(where: { $0.kind == .text }) { return "Ask about it: which \(group.name) has the largest total \(amount.name)?" }
-        return "Ask about it: what does \(amount.name) come to?"
-    }
-
-    private func ask() {
-        let asked = question.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !asked.isEmpty else { return }
-        desk.ask(asked, aiManager: aiManager)
     }
 
     private func openMenu(_ title: String) -> some View {
@@ -169,7 +131,7 @@ struct TablesView: View {
                         .foregroundStyle(AppTheme.Colors.textSecondary)
                 }
                 HStack(alignment: .firstTextBaseline, spacing: AppTheme.Spacing.sm) {
-                    Text(desk.answer.value.map(text) ?? "Nothing to add up")
+                    Text(desk.answer.currencies.isEmpty ? desk.answer.value.map(text) ?? "Nothing to add up" : inEachCurrency)
                         .font(.system(size: 28, weight: .semibold, design: .rounded))
                         .textSelection(.enabled)
                         .contentTransition(.numericText())
@@ -178,14 +140,34 @@ struct TablesView: View {
                         .foregroundStyle(AppTheme.Colors.textSecondary)
                 }
                 .accessibilityElement(children: .combine)
+                if let currency = table.currency, !desk.answer.currencies.isEmpty {
+                    HStack(spacing: AppTheme.Spacing.sm) {
+                        Text("Different currencies aren’t added together.")
+                            .foregroundStyle(AppTheme.Colors.textSecondary)
+                        ForEach(desk.answer.currencies.filter { !$0.name.isEmpty }.prefix(4)) { one in
+                            Button("Only \(one.name)") {
+                                desk.query.conditions.removeAll { $0.column == currency }
+                                desk.query.conditions.append(.init(column: currency, test: .is, value: one.name))
+                            }
+                            .controlSize(.small)
+                        }
+                    }
+                    .font(AppTheme.Typography.callout)
+                }
                 if let found = desk.answer.found, table.rows.indices.contains(found) {
                     Text(table.rows[found].filter { !$0.isEmpty }.joined(separator: "  ·  "))
                         .font(AppTheme.Typography.callout)
                         .textSelection(.enabled)
                 }
+                if let leader = table.leader(of: desk.query, in: desk.answer) {
+                    (Text(leaderWord + ": ").foregroundStyle(AppTheme.Colors.textSecondary)
+                        + Text("\(name(leader)), \(text(leader.value))").fontWeight(.medium))
+                        .font(AppTheme.Typography.callout)
+                        .textSelection(.enabled)
+                }
                 if let chart { TableChartView(chart: chart).id(chart.labels) } else if desk.answer.groups.count > 1 { names }
                 if hidden > 0 {
-                    Text("The first \(Self.mostBars) of \(desk.answer.groups.count.formatted()) are drawn. The rows below are all of them.")
+                    Text("The \(isByDate ? "latest" : "first") \(Self.mostBars) of \(desk.answer.groups.count.formatted()) are drawn. The rows below are all of them.")
                         .font(AppTheme.Typography.captionSecondary)
                         .foregroundStyle(AppTheme.Colors.textTertiary)
                 }
@@ -202,7 +184,8 @@ struct TablesView: View {
     }
     /// The latest days or months; of names, those with the most.
     private var drawn: [DataAnswer.Group] {
-        let groups = desk.answer.groups.filter { !$0.id.isEmpty }
+        // Rows without a date have no place in time.
+        let groups = desk.answer.groups.filter { !isByDate || !$0.id.isEmpty }
         return isByDate ? Array(groups.suffix(Self.mostBars)) : Array(groups.prefix(Self.mostBars))
     }
     private var hidden: Int { max(0, desk.answer.groups.count - Self.mostBars) }
@@ -211,6 +194,15 @@ struct TablesView: View {
         guard drawn.count > 1, let table = desk.table else { return nil }
         let value = desk.query.measure == .rows ? "Rows" : desk.query.measure.rawValue.capitalized + (desk.query.of.map { " " + table.columns[$0].name } ?? "")
         return TableChart(name: value, labels: drawn.map(name), values: drawn.map(\.value), texts: drawn.map { text($0.value) }, isTimeline: isByDate || drawn.allSatisfy { TableChart.isTime($0.name) })
+    }
+
+    private var leaderWord: String {
+        switch desk.query.measure {
+        case .smallest: "Smallest"
+        case .largest: "Largest"
+        case .average: "Highest"
+        case .rows, .total: "Most"
+        }
     }
 
     private func name(_ group: DataAnswer.Group) -> String {
@@ -222,6 +214,12 @@ struct TablesView: View {
     private func text(_ value: Decimal) -> String {
         guard desk.query.measure != .rows, let of = desk.query.of, let table = desk.table, table.columns.indices.contains(of) else { return DataAnswer.text(value) }
         return DataAnswer.text(value, cents: table.columns[of].hasCents)
+    }
+
+    /// "312.40 EUR · 20.00 USD"
+    private var inEachCurrency: String {
+        let measured = desk.answer.currencies.map { $0.name.isEmpty ? text($0.value) : "\(text($0.value)) \($0.name)" }
+        return measured.prefix(4).joined(separator: "  ·  ") + (measured.count > 4 ? "  ·  …" : "")
     }
 
     /// When there's nothing to draw of them.
@@ -246,8 +244,61 @@ struct TablesView: View {
         }
         return "\(desk.query.measure.rawValue) \(table.columns[of].name), \(rows == table.rows.count ? "all " : "")\(rows.formatted()) row\(rows == 1 ? "" : "s")"
     }
+}
 
-    // MARK: The rows
+private struct AskField: View {
+    let desk: TableDesk
+    let aiManager: AIServiceManager
+    let table: DataTable
+    @State private var question = ""
+    @FocusState private var isAsking: Bool
+
+    var body: some View {
+        HStack(spacing: AppTheme.Spacing.sm) {
+            Image(systemName: "sparkles").foregroundStyle(AppTheme.Colors.accentPrimary).accessibilityHidden(true)
+            TextField("Ask about it", text: $question, prompt: Text(Self.example(for: table)))
+                .accessibilityLabel("Ask about it")
+                .textFieldStyle(.plain)
+                .focused($isAsking)
+                .onSubmit(ask)
+            if desk.isThinking {
+                ProgressView().controlSize(.small)
+                Button("Stop") { desk.stop() }.controlSize(.small)
+            } else {
+                Button("Ask", action: ask).disabled(question.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+        .padding(.horizontal, AppTheme.Spacing.md)
+        .padding(.vertical, AppTheme.Spacing.sm)
+        .background(AppTheme.Colors.backgroundSecondary, in: RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadius))
+        .overlay {
+            RoundedRectangle(cornerRadius: AppTheme.Dimensions.cornerRadius).stroke(AppTheme.Colors.border, lineWidth: 1).allowsHitTesting(false)
+        }
+        .task(id: desk.file) {
+            try? await Task.sleep(for: .milliseconds(250))
+            isAsking = true
+        }
+    }
+
+    private static func example(for table: DataTable) -> String {
+        guard let amount = table.measures.first else { return "Ask about it: how many rows mention…?" }
+        if let group = table.columns.first(where: { $0.kind == .text }) { return "Ask about it: which \(group.name) has the largest total \(amount.name)?" }
+        return "Ask about it: what does \(amount.name) come to?"
+    }
+
+    private func ask() {
+        let asked = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !asked.isEmpty else { return }
+        desk.ask(asked, aiManager: aiManager)
+    }
+}
+
+/// The rows an answer is from. On its own, so a long table isn't sorted again
+/// with each letter of a question.
+private struct TableRows: View {
+    @Bindable var desk: TableDesk
+    @State private var order: [RowOrder] = []
+    @State private var didCopy = false
 
     private struct Row: Identifiable {
         let id: Int
@@ -281,6 +332,10 @@ struct TablesView: View {
         return rows.sorted(by: comesFirst).map { Row(id: $0, cells: table.rows[$0]) }
     }
 
+    var body: some View {
+        if let table = desk.table { grid(table) }
+    }
+
     private func grid(_ table: DataTable) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: AppTheme.Spacing.sm) {
@@ -288,7 +343,7 @@ struct TablesView: View {
                     .textFieldStyle(.roundedBorder)
                     .frame(maxWidth: 240)
                 Spacer()
-                Button("Copy These Rows") { copy(table) }
+                Button(didCopy ? "Copied" : "Copy These Rows") { copy(table) }
                 Button("Save as CSV…") { save(table) }
             }
             .controlSize(.small)
@@ -301,25 +356,56 @@ struct TablesView: View {
                             .monospacedDigit()
                             .lineLimit(1)
                             .frame(maxWidth: .infinity, alignment: column.kind == .number ? .trailing : .leading)
+                            .contentShape(Rectangle())
                             .help(row.cells[column.id])
+                            .contextMenu { narrowing(column, row.cells[column.id]) }
                     }
                 }
             } rows: {
                 ForEach(sorted(table)) { TableRow($0) }
             }
             .scrollContentBackground(.hidden)
-            // Another file's columns aren't these ones moved about.
-            .id("\(desk.file ?? "") \(desk.tableIndex)")
         }
+    }
+
+    /// Conditions could only be taken away: they were a question's to make.
+    @ViewBuilder
+    private func narrowing(_ column: DataTable.Column, _ cell: String) -> some View {
+        let short = cell.count > 30 ? String(cell.prefix(30)) + "…" : cell
+        if !cell.isEmpty {
+            Button("Only Where \(column.name) Is “\(short)”") { add(.is, cell, to: column) }
+            Button("Leave Out “\(short)”") { add(.isNot, cell, to: column) }
+            Divider()
+            Button("Copy") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(cell, forType: .string)
+            }
+        }
+    }
+
+    private func add(_ test: DataQuery.Test, _ cell: String, to column: DataTable.Column) {
+        let condition = DataQuery.Condition(column: column.id, test: test, value: cell)
+        guard !desk.query.conditions.contains(condition) else { return }
+        var changed = desk.query
+        // What was chosen before is the other way about.
+        changed.conditions.removeAll { $0.column == column.id && $0.value == cell }
+        changed.conditions.append(condition)
+        desk.query = changed
     }
 
     private func copy(_ table: DataTable) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(DataTable.separated([table.columns.map(\.name)] + sorted(table).map(\.cells), by: "\t"), forType: .string)
+        didCopy = true
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            didCopy = false
+        }
     }
 
     private func save(_ table: DataTable) {
-        let text = DataTable.separated([table.columns.map(\.name)] + sorted(table).map(\.cells), by: ",")
+        // With its mark, or Excel garbles the accents.
+        let text = "\u{FEFF}" + DataTable.separated([table.columns.map(\.name)] + sorted(table).map(\.cells), by: ",")
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.commaSeparatedText]
         panel.nameFieldStringValue = "\(ConversationExport.fileName(for: table.name)).csv"
@@ -366,7 +452,7 @@ private struct QueryBar: View {
             Picker("by", selection: $query.by) {
                 Text("all together").tag(Int?.none)
                 Divider()
-                ForEach(table.columns.filter { $0.kind != .number || $0.isLabel }) { Text($0.name).tag(Int?.some($0.id)) }
+                ForEach(table.columns.filter { $0.kind != .number || $0.isLabel || $0.id == query.by }) { Text($0.name).tag(Int?.some($0.id)) }
             }
             if let by = query.by, table.columns.indices.contains(by), table.columns[by].kind == .date {
                 Picker("per", selection: $query.part) {
@@ -381,7 +467,7 @@ private struct QueryBar: View {
             HStack(spacing: AppTheme.Spacing.sm) {
                 ForEach(query.conditions, id: \.self) { condition in
                     if table.columns.indices.contains(condition.column) {
-                        let words = "\(table.columns[condition.column].name) \(condition.test.rawValue) \(condition.value)"
+                        let words = said(condition)
                         Button { query.conditions.removeAll { $0 == condition } } label: {
                             HStack(spacing: 4) {
                                 Text(words).lineLimit(1)
@@ -401,6 +487,13 @@ private struct QueryBar: View {
                 }
             }
         }
+    }
+
+    /// "or Category is Fun", after another of its kind.
+    private func said(_ condition: DataQuery.Condition) -> String {
+        let earlier = query.conditions.prefix { $0 != condition }
+        let isOr = earlier.contains { table.isAlternative($0, to: condition) }
+        return (isOr ? "or " : "") + "\(table.columns[condition.column].name) \(condition.test.rawValue) \(condition.value)"
     }
 
     /// A total has to be of something.

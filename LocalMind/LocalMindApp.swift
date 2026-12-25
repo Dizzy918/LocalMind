@@ -687,6 +687,7 @@ struct LocalMindApp: App {
                         // It used to be lost, the question left unanswered.
                         MainActor.assumeIsolated {
                             sharedGenerationService.stopAll()
+                            KnowledgeBaseStore.saveWhatWaits()
                         }
                         // Chat memory, the knowledge base and conversations
                         // save in the background; let the last saves land.

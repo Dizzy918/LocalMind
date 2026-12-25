@@ -25,6 +25,26 @@ final class CitationLinksTests: XCTestCase {
         XCTAssertEqual(CitationLinks.linking("One [1]", count: 0), "One [1]")
     }
 
+    /// What was between two prices was taken for a formula.
+    func testNumbersBesidePricesAndFormulas() {
+        func linked(_ text: String) -> String { CitationLinks.linking(text, count: 4) }
+        XCTAssertEqual(
+            linked("The rent is $500 [1] and the deposit $800 [2]."),
+            "The rent is $500 [[1]](passage:1) and the deposit $800 [[2]](passage:2)."
+        )
+        XCTAssertEqual(linked("(US$500 [1]/US$800 [2])"), "(US$500 [[1]](passage:1)/US$800 [[2]](passage:2))")
+        XCTAssertEqual(linked("$n$ items [1]"), "$n$ items [[1]](passage:1)")
+        for formula in ["$x[1]$", "$$x[1]$$", #"$\frac{x[1]}{2} $"#] { XCTAssertEqual(linked(formula), formula) }
+    }
+
+    func testRangesAndNumbersBeforeAColon() {
+        func linked(_ text: String) -> String { CitationLinks.linking(text, count: 4) }
+        XCTAssertEqual(CitationLinks.numbers(in: "Seen often [1-3].", count: 4), [1, 2, 3])
+        XCTAssertEqual(linked("Both [1; 2]"), "Both [[1]](passage:1)[[2]](passage:2)")
+        XCTAssertEqual(linked("According to [2]: no pets."), "According to [[2]](passage:2): no pets.")
+        for untouched in ["They won [2-1]", "Years [3-9]", "  [1]: note"] { XCTAssertEqual(linked(untouched), untouched) }
+    }
+
     func testTheNumbersAnAnswerNames() {
         XCTAssertEqual(CitationLinks.numbers(in: "A [1], b [3, 1] and c [9]. `x[2]`", count: 4), [1, 3])
         XCTAssertEqual(CitationLinks.number(of: URL(string: "passage:12")!), 12)

@@ -833,6 +833,54 @@ nonisolated enum DocumentImporter {
         return WebPageImporter.readableText(ofBody: body)
     }
 
+    /// The same for the Reader: its chapters are the sections with a title,
+    /// one inside another, and the title and author stand apart.
+    static func fictionBook(_ xml: String) -> (title: String?, author: String?, text: String)? {
+        let source = xml as NSString
+        var body = ""
+        var end = 0
+        var depth = 0, poems = 0
+        var open: String?
+        let tags = try! NSRegularExpression(pattern: #"<(/?)(section|poem|title)\b[^>]*?(/?)>"#)
+        for match in tags.matches(in: xml, range: NSRange(location: 0, length: source.length)) {
+            let isEnd = match.range(at: 1).length > 0
+            guard match.range(at: 3).length == 0 else { continue }
+            switch source.substring(with: match.range(at: 2)) {
+            case "section": depth = max(0, depth + (isEnd ? -1 : 1))
+            case "poem": poems = max(0, poems + (isEnd ? -1 : 1))
+            default:
+                // A poem's title is a line of the chapter it's in.
+                guard isEnd ? open != nil : (poems == 0 && open == nil) else { continue }
+                body += source.substring(with: NSRange(location: end, length: match.range.location - end))
+                end = NSMaxRange(match.range)
+                if isEnd {
+                    body += open ?? ""
+                    open = nil
+                } else {
+                    let level = min(depth + 1, 4)
+                    body += "<h\(level)>"
+                    open = "</h\(level)>"
+                }
+            }
+        }
+        body += source.substring(from: end)
+
+        let about = matches(of: #"(?s)<title-info\b[^>]*>.*?</title-info>"#, in: xml).first ?? ""
+        // Its translators have names too.
+        let writer = matches(of: #"(?s)<author\b[^>]*>.*?</author>"#, in: about).first ?? ""
+        func named(_ tag: String, in part: String) -> String? {
+            matches(of: "(?s)<\(tag)\\b[^>]*>.*?</\(tag)>", in: part).first
+                .flatMap { strippingMarkup($0, paragraphBreaks: []) }
+                .map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+                .flatMap { $0.isEmpty ? nil : $0 }
+        }
+        let author = ["first-name", "middle-name", "last-name"].compactMap { named($0, in: writer) }.joined(separator: " ")
+        body = body.replacingOccurrences(of: #"(?s)<description\b[^>]*>.*?</description>"#, with: "", options: .regularExpression)
+            // Or a title of several lines ends at the first.
+            .replacingOccurrences(of: #"<empty-line\s*/>"#, with: "<br/>", options: .regularExpression)
+        return fictionBookText(BookText.markingHeadings(body)).map { (named("book-title", in: about), author.isEmpty ? nil : author, $0) }
+    }
+
     /// The files in a zip archive that LocalMind reads, each under its path,
     /// as a dropped folder's are. Pictures are left out, as there, and so
     /// are archives in the archive, unless there's nothing else: Notion's
@@ -1044,7 +1092,24 @@ nonisolated enum DocumentImporter {
     /// headings marked for `BookText`. An EPUB's go with the rest of its tags
     /// otherwise, and it had no chapters.
     static func bookText(from url: URL) -> (title: String?, author: String?, text: String)? {
-        guard url.pathExtension.lowercased() == "epub",
+        let ext = url.pathExtension.lowercased()
+        // A page saved from a browser, and a Kindle book, know theirs too.
+        if ["html", "htm", "xhtml"].contains(ext), let data = try? Data(contentsOf: url) {
+            let page = WebPageImporter.pageText(html: WebPageImporter.decodedText(data, declaredEncoding: nil), marksHeadings: true)
+            return page.text.map { (page.title, nil, $0) }
+        }
+        if ["mhtml", "mht"].contains(ext), let html = (try? Data(contentsOf: url)).flatMap(EmailText.savedPage) {
+            let page = WebPageImporter.pageText(html: html, marksHeadings: true)
+            return page.text.map { (page.title, nil, $0) }
+        }
+        if ext == "fb2", let data = try? Data(contentsOf: url) {
+            return fictionBook(WebPageImporter.decodedText(data, declaredEncoding: nil))
+        }
+        if ["mobi", "azw", "azw3"].contains(ext), let page = (try? Data(contentsOf: url)).flatMap(KindleText.page) {
+            let body = page.replacingOccurrences(of: #"(?is)<(head|style)\b[^>]*>.*?</\1\s*>"#, with: " ", options: .regularExpression)
+            return WebPageImporter.readableText(ofBody: BookText.markingHeadings(body)).map { (nil, nil, $0) }
+        }
+        guard ext == "epub",
               let entries = unzippedEntries(of: url, matching: { path in
                   [".xhtml", ".html", ".htm", ".opf", ".xml"].contains { path.hasSuffix($0) }
               }) else {
@@ -1628,6 +1693,9 @@ final class KnowledgeBaseStore {
     /// folder doesn't extract them all over again (OCR included).
     private var unreadableFiles: [String: Date] = [:]
     private var isUpdatingFiles = false
+    /// Documents that got a new version, for a rebuild that may have read the
+    /// one before.
+    @ObservationIgnored private var replacedDocuments: Set<UUID> = []
     @ObservationIgnored private var comingBackObservers: [any NSObjectProtocol] = []
 
     /// Set while a sync is importing: each document's `save()` only marks the
@@ -1734,6 +1802,9 @@ final class KnowledgeBaseStore {
         return await apple.probe() ? apple : nil
     }
 
+    /// Whether passages can be prepared for searching at this moment.
+    func isSearchAnswering() async -> Bool { await resolveProvider() != nil }
+
     /// Chunks + embeds off the main actor, then commits the result. Returns the
     /// number of chunks indexed (0 if it couldn't be embedded just now).
     /// `DocumentPages.mark` in `text` starts a new page. With `updating`, it's
@@ -1747,11 +1818,10 @@ final class KnowledgeBaseStore {
             KeepAwake.shared.jobEnded()
         }
 
-        let documentID = UUID()
         // In the background: splitting up a long book held up the window.
         let (pieces, pages) = await Task.detached(priority: .userInitiated) { Self.passages(of: text) }.value
         var provider: EmbeddingProvider?
-        var produced: [KnowledgeChunk] = []
+        var embedded: [(text: String, vector: [Double])] = []
         // Embedding awaits, and meanwhile a rebuild can switch the store to
         // another model, or a concurrent first import can lock it to one.
         // Vectors from a different model aren't comparable, so a document
@@ -1759,10 +1829,10 @@ final class KnowledgeBaseStore {
         for _ in 0..<2 {
             guard let current = await resolveProvider() else { return 0 }
             provider = current
-            produced = Self.chunks(await current.embedPieces(pieces), pages: pages, of: documentID)
+            embedded = await current.embedPieces(pieces)
             if documents.isEmpty || current.id == embedderID { break }
         }
-        guard let provider, !produced.isEmpty,
+        guard let provider, !embedded.isEmpty,
               documents.isEmpty || provider.id == embedderID else { return 0 }
         // Its folder may have stopped being watched, or the document been
         // deleted, while it was embedded. Adding it now would bring it back.
@@ -1775,6 +1845,7 @@ final class KnowledgeBaseStore {
         // unless a new one was given.
         var effectiveCollection = collection
         var addedAt = Date()
+        var documentID = UUID()
         let existing = if let updating {
             documents.first { $0.id == updating }
         } else {
@@ -1789,10 +1860,16 @@ final class KnowledgeBaseStore {
             effectiveCollection = collection ?? existing.collection
             // Its place in the list is by when it was added.
             if updating != nil { addedAt = existing.addedAt }
+            // It's still the same document to whatever knows it by its id: an
+            // answer's sources, a chat that reads all of it, and "Remove?"
+            // asked while the new version was being read, which did nothing.
+            documentID = existing.id
+            replacedDocuments.insert(documentID)
             chunks.removeAll { $0.documentID == existing.id }
             documents.removeAll { $0.id == existing.id }
         }
 
+        let produced = Self.chunks(embedded, pages: pages, of: documentID)
         // Lock the store to this embedder on the first successful document.
         if documents.isEmpty { embedderID = provider.id }
         documents.append(KnowledgeDocument(
@@ -1959,7 +2036,15 @@ final class KnowledgeBaseStore {
     func setCollection(_ collection: String?, for moved: [KnowledgeDocument]) {
         let ids = Set(moved.map(\.id))
         let trimmed = collection?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let name = (trimmed?.isEmpty ?? true) ? nil : trimmed
+        var name = (trimmed?.isEmpty ?? true) ? nil : trimmed
+        // "recipes" typed when there's a "Recipes" made a second one beside it.
+        if let typed = name {
+            let others = documents.lazy.filter { !ids.contains($0.id) }.compactMap(\.collection)
+            if !others.contains(typed),
+               let existing = others.first(where: { $0.localizedCaseInsensitiveCompare(typed) == .orderedSame }) {
+                name = existing
+            }
+        }
         for index in documents.indices where ids.contains(documents[index].id) {
             documents[index].collection = name
         }
@@ -2116,6 +2201,7 @@ final class KnowledgeBaseStore {
         rebuilding: while !queue.isEmpty {
             for document in queue {
                 visited.insert(document.id)
+                replacedDocuments.remove(document.id)
                 rebuildProgress = (visited.count, max(documents.count, visited.count))
                 guard documents.contains(where: { $0.id == document.id }) else { continue } // deleted meanwhile
                 guard let text = await sourceText(for: document) else {
@@ -2148,7 +2234,7 @@ final class KnowledgeBaseStore {
             // While switching embedders, documents imported mid-rebuild were
             // embedded with the old model and need the new one too. Otherwise
             // they're already current and are kept as they are.
-            queue = switching ? documents.filter { !visited.contains($0.id) } : []
+            queue = switching ? documents.filter { !visited.contains($0.id) || replacedDocuments.contains($0.id) } : []
         }
 
         // Commit against the library as it is now: documents deleted during
@@ -2160,7 +2246,7 @@ final class KnowledgeBaseStore {
         var finalChunks: [KnowledgeChunk] = []
         let existing = Dictionary(grouping: chunks, by: \.documentID)
         for document in documents {
-            if let produced = rebuilt[document.id] {
+            if let produced = rebuilt[document.id], !replacedDocuments.contains(document.id) {
                 var updated = document
                 updated.chunkCount = produced.count
                 finalDocuments.append(updated)
@@ -2479,11 +2565,6 @@ final class KnowledgeBaseStore {
             guard Self.isFile(file, inFolder: folder.path) else { return nil }
             return path + "/" + file.dropFirst(folder.path.count).drop { $0 == "/" }
         }
-        for index in documents.indices where documents[index].collection == collection {
-            guard documents[index].sourcePath == nil, let file = documents[index].addedFrom.flatMap(listed) else { continue }
-            documents[index].sourcePath = file
-            documents[index].addedFrom = nil
-        }
         for (file, modified) in unread {
             if let file = listed(file) { unreadableFiles[file] = modified }
         }
@@ -2584,6 +2665,30 @@ final class KnowledgeBaseStore {
         document.fileModifiedAt.map { isChanged(fileModified, since: $0) } ?? (fileModified > document.addedAt)
     }
 
+    /// Files of a watched folder that were added by hand before are the
+    /// folder's from now on: its sync added each a second time. Only those it
+    /// lists, since the rest it would take for deleted: a recording or a zip
+    /// is read when it's picked itself, not when it's in a folder.
+    private func adoptFiles(ofFolder folder: String, livePaths: Set<String>) {
+        let collection = collection(ofFolder: folder)
+        let names = Set(livePaths.map { ($0 as NSString).lastPathComponent })
+        var taken = Set(documents.compactMap(\.sourcePath))
+        var changed = false
+        for index in documents.indices {
+            let document = documents[index]
+            guard document.sourcePath == nil, let added = document.addedFrom,
+                  document.collection == nil || document.collection == collection,
+                  names.contains((added as NSString).lastPathComponent) else { continue }
+            let path = livePaths.contains(added) ? added : Self.canonicalPath(added)
+            guard livePaths.contains(path), isSynced(path), taken.insert(path).inserted else { continue }
+            documents[index].sourcePath = path
+            documents[index].addedFrom = nil
+            documents[index].collection = collection
+            changed = true
+        }
+        if changed { save() }
+    }
+
     private func syncPass() async {
         var importedSinceSave = 0
         for folder in watchedFolders {
@@ -2610,6 +2715,8 @@ final class KnowledgeBaseStore {
             }) {
                 save()
             }
+
+            adoptFiles(ofFolder: folder, livePaths: livePaths)
 
             // What was indexed when, looked up by path: searching the
             // documents for each file took a big folder seconds.
@@ -2716,9 +2823,12 @@ final class KnowledgeBaseStore {
             return
         }
         let source = FileManager.default.fileExists(atPath: fileURL.path) ? fileURL : legacyFileURL
-        guard let data = try? Data(contentsOf: source) else { return }
+        guard FileManager.default.fileExists(atPath: source.path) else { return }
         let archive: KnowledgeArchive
         do {
+            // One that's there but can't be opened is set aside too: the
+            // library started empty, and its next save replaced the file.
+            let data = try (try? Data(contentsOf: source)) ?? Data(contentsOf: source)
             archive = try JSONDecoder().decode(KnowledgeArchive.self, from: data)
         } catch {
             UnreadableFile.setAside(source, error: error)
@@ -2783,6 +2893,13 @@ final class KnowledgeBaseStore {
     private nonisolated static let saveQueue = DispatchQueue(label: "com.localmind.knowledge-save", qos: .utility)
     /// One per store: each writes its own file.
     private let saveTickets = LatestTicket()
+
+    /// Hands over what a folder's sync has put off saving, before quitting.
+    /// Through a long one, a document removed or a collection renamed was as
+    /// before at the next launch.
+    static func saveWhatWaits() {
+        if sharedIsLoaded { shared.flushDeferredSave() }
+    }
 
     /// Blocks until every save asked for so far is on disk.
     nonisolated static func waitForPendingSaves() {

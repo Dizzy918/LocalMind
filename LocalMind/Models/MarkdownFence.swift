@@ -115,6 +115,43 @@ nonisolated struct MarkdownFence: Equatable, Sendable {
         case code(MarkdownFence, lines: [String])
     }
 
+    /// The line that closes a block of Markdown with blocks of its own in it,
+    /// which models fence no longer than the ones inside. Closed by the first
+    /// of those, a README came out in pieces, and the rest of the answer as
+    /// code. nil when it closes as any other block does.
+    private static func endOfMarkdown(openedBy fence: MarkdownFence, in lines: [String], from start: Int) -> Int? {
+        guard ["markdown", "md"].contains(fence.language.lowercased()) else { return nil }
+        var inner: MarkdownFence?
+        var hasInner = false
+        for index in start..<lines.count {
+            if let open = inner {
+                if open.closingCode(in: lines[index]) != nil { inner = nil }
+            } else if let opened = opened(by: lines[index]), opened.marker == fence.marker, !opened.info.isEmpty {
+                inner = opened
+                hasInner = true
+            } else if fence.closingCode(in: lines[index]) != nil {
+                // Unless the block was closed with the one in it, and this
+                // opens the next.
+                let isRight = hasInner && (endsClosed(lines[(index + 1)...]) || !endsClosed(lines[(start - 1)...]))
+                return isRight ? index : nil
+            }
+        }
+        return nil
+    }
+
+    /// Whether every block opened in `lines` is closed.
+    private static func endsClosed(_ lines: ArraySlice<String>) -> Bool {
+        var open: MarkdownFence?
+        for line in lines {
+            if let fence = open {
+                if fence.closingCode(in: line) != nil { open = nil }
+            } else {
+                open = opened(by: line)
+            }
+        }
+        return open == nil
+    }
+
     static func segments(of text: String) -> [Segment] {
         var segments: [Segment] = []
         var prose: [String] = []
@@ -134,8 +171,9 @@ nonisolated struct MarkdownFence: Equatable, Sendable {
             }
             var code: [String] = []
             index += 1
+            let end = endOfMarkdown(openedBy: fence, in: lines, from: index)
             while index < lines.count {
-                if let last = fence.closingCode(in: lines[index]) {
+                if end.map({ $0 == index }) ?? true, let last = fence.closingCode(in: lines[index]) {
                     if !last.isEmpty { code.append(last) }
                     break
                 }
