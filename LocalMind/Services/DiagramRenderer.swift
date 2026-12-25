@@ -175,7 +175,11 @@ final class DiagramRenderer: NSObject, WKNavigationDelegate {
     }
 
     /// Answers once; the web view's own answer can come after the deadline.
-    private final class Reply<Value> {
+    ///
+    /// Nonisolated, though only used here: Swift 6.3 crashes optimising the
+    /// end of a generic class that belongs to the main actor, and the app
+    /// couldn't be built for release.
+    private nonisolated final class Reply<Value> {
         private var waiting: CheckedContinuation<Value?, Never>?
         init(_ waiting: CheckedContinuation<Value?, Never>) { self.waiting = waiting }
 

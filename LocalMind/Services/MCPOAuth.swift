@@ -564,10 +564,13 @@ enum MCPOAuthError: Error, LocalizedError {
 
 /// Runs one piece of work per key at a time: callers that arrive while it's
 /// under way wait for that result instead of starting it again.
-@MainActor
-final class SharedWork<Value: Sendable> {
-    private var running: [String: Task<Value, Never>] = [:]
+///
+/// Its members are the main actor's, but not the class itself: Swift 6.3
+/// crashes optimising the end of a generic class that is.
+nonisolated final class SharedWork<Value: Sendable> {
+    @MainActor private var running: [String: Task<Value, Never>] = [:]
 
+    @MainActor
     func run(_ key: String, _ work: @escaping @MainActor () async -> Value) async -> Value {
         if let task = running[key] { return await task.value }
         let task = Task { await work() }
