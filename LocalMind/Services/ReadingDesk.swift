@@ -86,14 +86,15 @@ final class ReadingDesk {
             }
             do {
                 let read = try await reading()
-                if let source = read.source, let known = dataStore.readingBooksForActiveProfile.first(where: { $0.source == source }) {
-                    open(known, in: dataStore)
-                    return
-                }
                 let tidied = await Self.tidied(read.text.replacingOccurrences(of: DocumentPages.mark, with: "\n"))
                 guard !tidied.book.text.isEmpty else { throw Unreadable(text: "There’s nothing to read in \u{201C}\(read.title)\u{201D}.") }
                 // Kept from another profile, were they to change meanwhile.
                 guard profile == UserDefaults.standard.string(forKey: "activeProfileID") else { return }
+                if let source = read.source, let known = dataStore.readingBooksForActiveProfile.first(where: { $0.source == source }) {
+                    try update(known, to: tidied, in: dataStore)
+                    open(known, in: dataStore)
+                    return
+                }
                 let book = ReadingBook(
                     title: read.title, author: read.author, source: read.source,
                     length: tidied.book.text.utf16.count, words: tidied.words, headings: tidied.book.headings
@@ -103,6 +104,19 @@ final class ReadingDesk {
             } catch {
                 missed.append(error.localizedDescription)
             }
+        }
+    }
+
+    /// Added again after its file or page changed, the old text opened.
+    private func update(_ known: ReadingBook, to new: (book: BookText.Tidied, words: Int), in dataStore: DataStore) throws {
+        let old = dataStore.readingText(of: known)
+        guard old != new.book.text else { return }
+        // What's open is kept first, and opened again with the new text.
+        if book?.id == known.id { close(in: dataStore) }
+        guard let latest = dataStore.readingBooks.first(where: { $0.id == known.id }) else { return }
+        let updated = latest.updated(from: old ?? "", to: new.book.text, words: new.words, headings: new.book.headings)
+        guard dataStore.replaceReadingBook(updated, text: new.book.text) else {
+            throw Unreadable(text: "It couldn’t be saved. Is the disk full?")
         }
     }
 

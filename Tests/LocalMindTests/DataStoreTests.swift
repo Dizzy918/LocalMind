@@ -773,16 +773,17 @@ final class DataStoreTests: XCTestCase {
         XCTAssertTrue(dataStore.searchConversations(query: "kotlin").isEmpty)
     }
 
-    func testSearchIsCaseInsensitiveButNotAccentFolding() {
+    func testSearchFindsAccentedWordsTypedWithoutAccents() {
         var convo = Conversation(title: "Trip notes")
         convo.messages.append(ChatMessage(role: .user, content: "lunch at the café"))
         dataStore.saveConversation(convo)
 
         XCTAssertFalse(dataStore.searchConversations(query: "CAFÉ").isEmpty, "case is folded")
-        // Accent folding is deliberately not done: it costs ~16x in the search
-        // primitive, and the app never had it — the old lowercased index didn't
-        // fold accents either. Pinned so it's a decision, not a silent drift.
-        XCTAssertTrue(dataStore.searchConversations(query: "cafe").isEmpty)
+        XCTAssertFalse(dataStore.searchConversations(query: "Cafe").isEmpty)
+        XCTAssertTrue(dataStore.searchConversations(query: "cafes").isEmpty)
+        XCTAssertTrue(dataStore.searchConversations(query: "càfe").isEmpty, "an accent that's typed is meant")
+        XCTAssertEqual(dataStore.searchSnippet(for: convo, query: "cafe"), "lunch at the café")
+        XCTAssertEqual(SearchSnippetView.highlight(in: "lunch at the café", term: "cafe"), 13..<17)
     }
 
     func testSearchRequiresEveryTerm() {

@@ -301,6 +301,12 @@ Notable changes to LocalMind. Dates are release dates.
 - A remote MCP server’s long-running tool that closes its connection meanwhile is asked for the rest of its answer, and its questions and changed tools arrive between requests
 - One MCP server that doesn’t answer no longer keeps the other servers’ tools away for a minute and a half after launch
 - With several tool servers on, a model with a small context window refused every message, in a new chat too. It’s now given the tools there is room for and the names of the others, and gets any of those when it asks.
+- Searching chats without accents finds the words that have them: “cafe” finds “café”
+- If the file with Your Documents can’t be opened, it’s set aside instead of being replaced by an empty one
+- Reader: a file or page added again after it changed shows what it says now, with your place and marks kept; a mark’s Copy and Delete buttons can be reached with the keyboard and VoiceOver
+- Merging a chat: the list of chats to merge into can be searched
+- Your Documents: “recipes” typed for a collection when there’s a “Recipes” puts the files there; and answers use a watched folder from its first files on
+- Deleting several chats says so in Edit → Undo
 - Tables: “Food or Fun”, “from March to May” and “at least 100” are looked up as meant, and a question that’s only half understood says so. It was given the total of other rows. Tables of two rows in an answer have numbers too.
 - Source numbers beside prices, and ranges like [1-3], can be clicked, and two documents with one name are separate sources. A note opens from its source, and an open PDF shows the file’s new version.
 - A document read again after a change stays tied to its answers and chats, and what’s removed or renamed while a folder is being read stays so after quitting.

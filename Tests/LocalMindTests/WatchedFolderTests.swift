@@ -359,6 +359,11 @@ final class WatchedFolderTests: XCTestCase {
         let two = store.documents.filter { $0.name != "Three" }
         store.setCollection(" Numbers ", for: two)
         XCTAssertEqual(store.documentCount(inCollection: "Numbers"), 2)
+        // The same name in other letters is the same collection, unless all of it moves.
+        store.setCollection("numbers", for: store.documents.filter { $0.name == "Three" })
+        XCTAssertEqual(store.documentCount(inCollection: "Numbers"), 3)
+        store.setCollection("numbers", for: store.documents)
+        XCTAssertEqual(store.documentCount(inCollection: "numbers"), 3)
         store.deleteDocuments(two)
         XCTAssertEqual(names, ["Three"])
         let hits = await store.retrieve("About One")

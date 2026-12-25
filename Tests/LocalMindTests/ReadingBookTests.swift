@@ -130,6 +130,41 @@ final class ReadingBookTests: XCTestCase {
         XCTAssertEqual(book.marksAsPage(), "# Garden\n\n> It rained.\n\n> a bee\n>\n> flew\n\n**Why?**\n\nTo eat.")
     }
 
+    func testAChangedTextKeepsThePlaceAndTheMarks() {
+        let days = (1...40).map { "Day \($0). We walked to village number \($0) and ate \($0 % 3 == 0 ? "bread" : "soup") there. The bees flew." }
+        let old = days.joined(separator: "\n")
+        let changed = ["A new first page, longer than most of the others in this book of days.", "And one more."]
+            + days.filter { !$0.hasPrefix("Day 12.") }
+        let new = changed.joined(separator: "\n")
+        func place(_ words: String, in text: String) -> Int { (text as NSString).range(of: words).location }
+        var book = ReadingBook(title: "Walk", length: old.utf16.count, words: 9)
+        book.place = place("Day 20.", in: old)
+        book.reached = place("Day 21.", in: old)
+        // The same words on every day: the one that was marked is meant.
+        let bees = place("The bees flew.\nDay 31.", in: old)
+        book.marks = [
+            .init(kind: .highlight, start: bees, length: 14, quote: "The bees flew."),
+            .init(kind: .highlight, start: place("village number 12", in: old), length: 17, quote: "village number 12"),
+        ]
+        book.recaps = [0: "They set off.", place("Day 30.", in: old): "They were tired."]
+
+        let updated = book.updated(from: old, to: new, words: 10, headings: [])
+        XCTAssertEqual(updated.id, book.id)
+        XCTAssertEqual(updated.length, new.utf16.count)
+        XCTAssertEqual(updated.place, place("Day 20.", in: new))
+        XCTAssertEqual(updated.reached, place("Day 21.", in: new))
+        XCTAssertEqual(updated.marks[0].start, place("The bees flew.\nDay 31.", in: new))
+        XCTAssertEqual(updated.marks[0].length, 14)
+        XCTAssertEqual(updated.marks[1].length, 0, "its words are gone")
+        XCTAssertEqual(updated.marks[1].quote, "village number 12")
+        XCTAssertEqual(updated.recaps[place("Day 30.", in: new)], "They were tired.")
+
+        let shorter = book.updated(from: old, to: "Gone.", words: 1, headings: [])
+        XCTAssertLessThanOrEqual(shorter.place, 5)
+        XCTAssertEqual(shorter.recaps, [:])
+        XCTAssertEqual(book.updated(from: "", to: old, words: 9, headings: []).marks, book.marks)
+    }
+
     func testExcerptsAreWhatTheQuestionIsAboutAndTheLastOfIt() {
         let text = (0..<200).map { $0 == 20 ? "The blacksmith Orlin forged a silver key for the miller. \(filler)" : "\($0). \(filler)" }.joined(separator: "\n")
         let found = BookQuestion.excerpts(for: "Who forged the silver key?", in: text, limit: 6_000)

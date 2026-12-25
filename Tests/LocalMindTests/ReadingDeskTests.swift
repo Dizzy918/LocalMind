@@ -48,6 +48,15 @@ final class ReadingDeskTests: XCTestCase {
         XCTAssertNotEqual(desk.jump?.id, jump)
     }
 
+    func testAPageAddedAgainShowsWhatItSaysNow() async throws {
+        let store = DataStore(baseDirectoryOverride: folder)
+        let first = try await added([.text(title: "Garden", text: "Roses.\nTulips.", source: "https://a.b/c")], to: store)
+        let again = try await added([.text(title: "Garden", text: "Lilies.\nRoses.\nTulips.", source: "https://a.b/c")], to: store)
+        XCTAssertEqual(store.readingBooks.count, 1)
+        XCTAssertEqual(again.book?.id, first.book?.id)
+        XCTAssertTrue(again.book.flatMap(store.readingText(of:))?.contains("Lilies.") == true)
+    }
+
     func testThePlaceIsKeptOnQuitting() async throws {
         let store = DataStore(baseDirectoryOverride: folder)
         let desk = try await added([.text(title: "Garden", text: "Roses.\nTulips.", source: nil)], to: store)

@@ -1101,7 +1101,7 @@ struct SidebarView: View {
         chosenChats.clear()
         guard let first = doomed.first else { return }
         dataStore.deleteConversations(doomed, undoable: true)
-        registerUndo(ofDeleting: first.id)
+        registerUndo(ofDeleting: first.id, count: doomed.count)
         leaveDeleted(doomed)
     }
 
@@ -1313,12 +1313,14 @@ struct SidebarView: View {
 
     /// Puts "Undo Delete Chat" in the Edit menu. It opens the chat it brings
     /// back in the front window, as the Undo button does.
-    private func registerUndo(ofDeleting id: UUID) {
-        Self.registerUndo(ofDeleting: id, in: dataStore, with: undoManager)
+    private func registerUndo(ofDeleting id: UUID, count: Int = 1) {
+        Self.registerUndo(ofDeleting: id, count: count, in: dataStore, with: undoManager)
     }
 
     /// Edit → Undo Delete Chat, for the chat just deleted with `undoable`.
-    static func registerUndo(ofDeleting id: UUID, in dataStore: DataStore, with undoManager: UndoManager?) {
+    static func registerUndo(
+        ofDeleting id: UUID, count: Int = 1, in dataStore: DataStore, with undoManager: UndoManager?
+    ) {
         guard let undoManager else { return }
         // Only the latest delete can be undone.
         undoManager.removeAllActions(withTarget: dataStore)
@@ -1328,7 +1330,7 @@ struct SidebarView: View {
                 NotificationCenter.default.post(name: .openConversation, object: restored)
             }
         }
-        undoManager.setActionName("Delete Chat")
+        undoManager.setActionName(count == 1 ? "Delete Chat" : "Delete \(count) Chats")
     }
 
     private var statusFooter: some View {
@@ -1785,6 +1787,12 @@ struct MergeTargetPicker: View {
     let allConversations: [Conversation]
     let onPick: (Conversation) -> Void
     let onCancel: () -> Void
+    @State private var search = ""
+
+    private var found: [Conversation] {
+        let words = search.split(whereSeparator: \.isWhitespace)
+        return candidates.filter { chat in words.allSatisfy { chat.title.localizedStandardContains($0) } }
+    }
 
     private var candidates: [Conversation] {
         allConversations
@@ -1815,9 +1823,18 @@ struct MergeTargetPicker: View {
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding()
             } else {
+                TextField("Search conversations…", text: $search)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("Search conversations")
+                if found.isEmpty {
+                    Text("No matches for \"\(search)\"")
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding()
+                }
                 ScrollView {
                     LazyVStack(spacing: 4) {
-                        ForEach(candidates) { target in
+                        ForEach(found) { target in
                             Button {
                                 onPick(target)
                             } label: {
@@ -1877,9 +1894,7 @@ struct SearchSnippetView: View {
     /// the highlight on the wrong letters or past the end of the snippet.
     nonisolated static func highlight(in snippet: String, term: String) -> Range<Int>? {
         let spellings = term.split(whereSeparator: \.isWhitespace).flatMap { DataStore.spellings(of: String($0)) }
-        let ranges = spellings.lazy.compactMap {
-            snippet.range(of: $0, options: .caseInsensitive, range: nil, locale: .current)
-        }
+        let ranges = spellings.lazy.compactMap { PlainSearch.range(of: $0, in: snippet) }
         guard let range = ranges.first else { return nil }
         let start = snippet.distance(from: snippet.startIndex, to: range.lowerBound)
         let length = snippet.distance(from: range.lowerBound, to: range.upperBound)

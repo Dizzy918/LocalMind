@@ -1001,12 +1001,10 @@ final class DataStore {
     private func snippet(around term: String, in conversation: Conversation) -> String? {
         for message in conversation.messages {
             let content = message.content
-            // Found in the text itself, the way `matches` compares (localized,
-            // case-insensitive). Offsets measured in a lowercased copy were
+            // Found in the text itself, the way `matches` compares. Offsets measured in a lowercased copy were
             // applied to the original, and lowercasing can change a string's
             // length — enough to step past its end and crash.
-            guard let range = content.range(of: term, options: .caseInsensitive,
-                                            range: nil, locale: .current) else { continue }
+            guard let range = PlainSearch.range(of: term, in: content) else { continue }
             let radius = 40
             var start = content.index(range.lowerBound, offsetBy: -radius, limitedBy: content.startIndex)
                 ?? content.startIndex
@@ -1034,7 +1032,7 @@ final class DataStore {
             }
             var excerpt = MarkdownPlainText.oneLine(source, limit: .max)
             // What was found can be a mark itself, such as a block's language.
-            if excerpt.range(of: term, options: .caseInsensitive, range: nil, locale: .current) == nil {
+            if PlainSearch.range(of: term, in: excerpt) == nil {
                 excerpt = source.replacingOccurrences(of: "\n", with: " ")
             }
             return prefix + excerpt.trimmingCharacters(in: .whitespaces) + suffix
@@ -1050,23 +1048,21 @@ final class DataStore {
     /// conversation permanently in memory — a full second copy of the user's
     /// history — and searching it still took ~420ms across a heavy library.
     ///
-    /// `localizedCaseInsensitiveContains` is measurably the fastest option
-    /// here: ~130ms for the same corpus, against ~2.3s for
-    /// `range(of:options:)` with case and diacritic folding, which was the
-    /// obvious-looking choice and is catastrophically slower per call. So this
-    /// is both less memory than the index and faster than it.
-    ///
-    /// Diacritic insensitivity is deliberately not used: it costs that 16×
-    /// and the app never had it — the lowercased index didn't fold accents
-    /// either, so "cafe" never matched "café" and still doesn't (see
-    /// DataStoreTests).
+    /// A word typed without accents is looked for by `PlainSearch`, which
+    /// finds "café" for "cafe". For the others,
+    /// `localizedCaseInsensitiveContains` is measurably the fastest option:
+    /// ~130ms for the same corpus, against ~2.3s for `range(of:options:)`
+    /// with case and diacritic folding.
     nonisolated private static func matches(_ conversation: Conversation, terms: [[String]]) -> Bool {
         terms.allSatisfy { spellings in
             spellings.contains { term in
-                if conversation.title.localizedCaseInsensitiveContains(term) { return true }
-                return conversation.messages.contains { $0.content.localizedCaseInsensitiveContains(term) }
+                holds(conversation.title, term) || conversation.messages.contains { holds($0.content, term) }
             }
         }
+    }
+
+    nonisolated private static func holds(_ text: String, _ term: String) -> Bool {
+        PlainSearch.contains(term, in: text) ?? text.localizedCaseInsensitiveContains(term)
     }
 
     // MARK: - Focus Sessions
@@ -1579,6 +1575,18 @@ final class DataStore {
             return false
         }
         readingBooks.append(book)
+        saveReadingBook(book)
+        return true
+    }
+
+    /// A book already on the shelf with another text. False when that
+    /// couldn't be written.
+    func replaceReadingBook(_ book: ReadingBook, text: String) -> Bool {
+        do {
+            try Data(text.utf8).write(to: readingTextURL(for: book.id), options: .atomic)
+        } catch {
+            return false
+        }
         saveReadingBook(book)
         return true
     }

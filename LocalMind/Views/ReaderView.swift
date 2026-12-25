@@ -464,14 +464,18 @@ private struct MarkCard: View {
                 Spacer(minLength: 0)
                 if step != nil {
                     Button("Stop", action: remove).controlSize(.mini)
-                } else if isHovering {
-                    if !mark.answer.isEmpty {
-                        HoverIconButton(systemName: "doc.on.doc", size: 11, helpText: "Copy the answer") {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(mark.answer, forType: .string)
+                } else {
+                    // Always there, so the keyboard and VoiceOver reach them.
+                    HStack(spacing: 6) {
+                        if !mark.answer.isEmpty {
+                            HoverIconButton(systemName: "doc.on.doc", size: 11, helpText: "Copy the answer") {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(mark.answer, forType: .string)
+                            }
                         }
+                        HoverIconButton(systemName: "trash", size: 11, helpText: "Delete", action: remove)
                     }
-                    HoverIconButton(systemName: "trash", size: 11, helpText: "Delete", action: remove)
+                    .opacity(isHovering ? 1 : 0.4)
                 }
             }
             .frame(height: 18)

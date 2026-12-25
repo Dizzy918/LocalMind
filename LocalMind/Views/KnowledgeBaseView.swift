@@ -338,8 +338,10 @@ struct KnowledgeBaseView: View {
         panel.message = "Supported files in this folder are indexed now and kept in sync as they change."
         guard panel.runModal() == .OK, let url = panel.url else { return }
         Task {
-            await store.addWatchedFolder(url)
+            // Before the first files are read: with many, chats answered
+            // without them until the last one was in.
             useKnowledgeBase = true
+            await store.addWatchedFolder(url)
         }
         #endif
     }

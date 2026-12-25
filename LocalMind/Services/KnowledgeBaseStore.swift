@@ -1981,7 +1981,15 @@ final class KnowledgeBaseStore {
     func setCollection(_ collection: String?, for moved: [KnowledgeDocument]) {
         let ids = Set(moved.map(\.id))
         let trimmed = collection?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let name = (trimmed?.isEmpty ?? true) ? nil : trimmed
+        var name = (trimmed?.isEmpty ?? true) ? nil : trimmed
+        // "recipes" typed when there's a "Recipes" made a second one beside it.
+        if let typed = name {
+            let others = documents.lazy.filter { !ids.contains($0.id) }.compactMap(\.collection)
+            if !others.contains(typed),
+               let existing = others.first(where: { $0.localizedCaseInsensitiveCompare(typed) == .orderedSame }) {
+                name = existing
+            }
+        }
         for index in documents.indices where ids.contains(documents[index].id) {
             documents[index].collection = name
         }
@@ -2760,9 +2768,12 @@ final class KnowledgeBaseStore {
             return
         }
         let source = FileManager.default.fileExists(atPath: fileURL.path) ? fileURL : legacyFileURL
-        guard let data = try? Data(contentsOf: source) else { return }
+        guard FileManager.default.fileExists(atPath: source.path) else { return }
         let archive: KnowledgeArchive
         do {
+            // One that's there but can't be opened is set aside too: the
+            // library started empty, and its next save replaced the file.
+            let data = try (try? Data(contentsOf: source)) ?? Data(contentsOf: source)
             archive = try JSONDecoder().decode(KnowledgeArchive.self, from: data)
         } catch {
             UnreadableFile.setAside(source, error: error)
