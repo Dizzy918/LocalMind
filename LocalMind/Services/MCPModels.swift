@@ -680,7 +680,7 @@ nonisolated extension MCPServerConfig {
 /// Every server's secrets as one Keychain item, so removing or renaming a
 /// server leaves nothing behind.
 nonisolated enum MCPSecretStore {
-    private static let service = "com.localmind.app.mcp-secrets"
+    private static let service = AppFolder.keychain("com.localmind.app.mcp-secrets")
     private static let account = "servers"
 
     enum Loaded {

@@ -69,6 +69,10 @@ final class MockAIService: AIServiceProtocol, @unchecked Sendable {
 
     func checkAvailability() async -> Bool { true }
 
+    /// Whether it lets a chat be read before the question.
+    var readsAhead = false
+    func canReadAhead(model: String?) async -> Bool { readsAhead }
+
     private var _warmUps: [Int?] = []
     /// The context window each warm-up asked for.
     var warmUps: [Int?] { lock.withLock { _warmUps } }
@@ -304,6 +308,70 @@ final class ChatGenerationServiceTests: XCTestCase {
         try? await Task.sleep(nanoseconds: 50_000_000)
         XCTAssertEqual(mock.warmUps.count, 2, "not once per key pressed")
         XCTAssertEqual(mock.warmUps.first, aiManager.aiParameters.contextLength, "another window would load it twice")
+    }
+
+    private func waitForCalls(_ count: Int) async {
+        for _ in 0..<200 where mock.streamCalls.count < count { try? await Task.sleep(nanoseconds: 10_000_000) }
+    }
+
+    private func longChat() -> Conversation {
+        var conversation = makeConversation()
+        conversation.messages = [
+            ChatMessage(role: .user, content: "Tell me about bees."),
+            ChatMessage(role: .assistant, content: String(repeating: "Bees live in a hive and dance to tell where flowers are. ", count: 80)),
+        ]
+        dataStore.saveConversation(conversation)
+        return conversation
+    }
+
+    func testALongChatIsReadOnceWhileTheQuestionIsTyped() async {
+        mock.readsAhead = true
+        var conversation = longChat()
+        for _ in 0..<5 { generationService.warmUp(for: conversation, memoryIsShort: false) }
+        await waitForCalls(1)
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(mock.streamCalls.count, 1)
+
+        conversation.messages.append(ChatMessage(role: .user, content: "How many legs?"))
+        dataStore.saveConversation(conversation)
+        generationService.start(conversationID: conversation.id)
+        await generationService.waitUntilFinished(conversation.id)
+        let ahead = mock.streamCalls[0], asked = mock.streamCalls[1]
+        XCTAssertEqual(ahead.systemPrompt, asked.systemPrompt)
+        XCTAssertEqual(ahead.messageContents.dropLast(), asked.messageContents.dropLast(), "or nothing read is of use")
+        XCTAssertEqual(storedConversation(conversation.id)?.messages.count, 4, "nothing of it is in the chat")
+    }
+
+    func testTheQuestionWaitsForItsChatToBeRead() async {
+        mock.readsAhead = true
+        mock.chunkDelayNanos = 150_000_000
+        var conversation = longChat()
+        generationService.warmUp(for: conversation, memoryIsShort: false)
+        await waitForCalls(1)
+        conversation.messages.append(ChatMessage(role: .user, content: "How many legs?"))
+        dataStore.saveConversation(conversation)
+        generationService.start(conversationID: conversation.id)
+        try? await Task.sleep(nanoseconds: 80_000_000)
+        XCTAssertEqual(mock.streamCalls.count, 1, "a server drops what it read of a request that's broken off")
+        await generationService.waitUntilFinished(conversation.id)
+        XCTAssertEqual(storedConversation(conversation.id)?.messages.last?.content, "Hello world")
+    }
+
+    func testWhatIsShortOrCostsMoneyIsNotReadAhead() async {
+        generationService.warmUp(for: longChat(), memoryIsShort: false)
+        mock.readsAhead = true
+        var short = makeConversation()
+        short.systemPromptOverride = "Be brief."
+        generationService.warmUp(for: short, memoryIsShort: false)
+        try? await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertTrue(mock.streamCalls.isEmpty)
+    }
+
+    func testNewChatsAreReadAsOne() {
+        XCTAssertEqual(
+            ChatGenerationService.whatIsRead(before: nil, in: Conversation(toolType: .chat)),
+            ChatGenerationService.whatIsRead(before: 0, in: Conversation(messages: [ChatMessage(role: .user, content: "Hi")]))
+        )
     }
 
     func testNothingIsLoadedWhenMemoryIsShort() async {

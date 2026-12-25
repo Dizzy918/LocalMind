@@ -49,7 +49,7 @@ nonisolated enum Backup {
     private static let logger = Logger(subsystem: "com.localmind.app", category: "Backup")
 
     static var applicationSupport: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        AppFolder.support
     }
 
     /// Where the app keeps its data, in `support`.

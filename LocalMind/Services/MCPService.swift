@@ -138,7 +138,11 @@ final class MCPService {
         disabledTools = decoded.mapValues(Set.init)
     }
 
+    /// Whether changes are written down. Not to the real settings under test.
+    private var savesChanges: Bool { !AppFolder.isUnderTest || defaults !== UserDefaults.standard }
+
     private func saveDisabledTools() {
+        guard savesChanges else { return }
         let serializable = disabledTools.mapValues { Array($0).sorted() }
         if let data = try? JSONEncoder().encode(serializable) {
             defaults.set(data, forKey: "mcpDisabledTools")
@@ -151,7 +155,7 @@ final class MCPService {
         }
         // Approvals from before they were kept per profile go to the profile
         // signed in now, most likely whoever granted them.
-        if let legacy = defaults.array(forKey: "mcpAutoApprovedTools") as? [String] {
+        if savesChanges, let legacy = defaults.array(forKey: "mcpAutoApprovedTools") as? [String] {
             autoApprovedTools.formUnion(legacy)
             defaults.removeObject(forKey: "mcpAutoApprovedTools")
             saveAutoApprovedTools()
@@ -159,6 +163,7 @@ final class MCPService {
     }
 
     private func saveAutoApprovedTools() {
+        guard savesChanges else { return }
         let stored = autoApprovedByProfile
             .filter { !$0.value.isEmpty }
             .mapValues { Array($0).sorted() }
@@ -221,7 +226,7 @@ final class MCPService {
     }
 
     private func loadConfigs() {
-        guard let data = defaults.data(forKey: "mcpServerConfigs") else {
+        guard savesChanges, let data = defaults.data(forKey: "mcpServerConfigs") else {
             serverConfigs = []
             return
         }
@@ -361,6 +366,7 @@ final class MCPService {
     /// Keychain refuses, they're saved with the list as before rather than
     /// lost.
     private func saveConfigs() {
+        guard savesChanges else { return }
         var toSave = serverConfigs
         if usesKeychain, !secretsUnreadable {
             let split = serverConfigs.map { $0.splittingSecrets() }

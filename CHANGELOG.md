@@ -10,6 +10,7 @@ Notable changes to LocalMind. Dates are release dates.
 ### Added
 - Plans: File → Plans… (⌥⌘S) turns a goal into steps with a day for each, spread until the day it has to be done. Tick them off, have one broken down or ask for help with it, move them by dragging, and choose Catch Up when you fall behind. The next step shows up in a new chat, and a plan can go to Reminders.
 - Write: File → Write an Email or Letter… (⌥⌘K) turns a few words into an email, a reply to what you paste, a message, a letter, a post or a speech, in the tone, length and language you choose. Change the draft yourself, have it shorter or friendlier, or say what should be different; every version stays, and a finished one can be copied or opened in Mail. Reply with LocalMind in any app’s Services menu starts from the message you selected, and Proofread in LocalMind checks a selected text.
+- A question in one language finds what your documents say in another: asked in Bulgarian about an English report, it’s looked up in English and answered in Bulgarian.
 - Practice: rehearse a job interview, a difficult talk, a negotiation or an oral exam, or speak a language you’re learning, with your model playing the other side. It stays in its part, gives a hint when you’re stuck, and says honestly how you did when you ask. In the Studio and in the File menu.
 - Proofread: File → Proofread… (⌥⌘G) opens a window that underlines what a model would change in a text, with each change beside it to apply or dismiss, and Why? to have it explained. It looks for mistakes, or makes a text clearer, shorter, more formal or friendlier, of any length. Nothing is changed by itself, ⌘Z takes a change back, and quotes, dashes and line breaks stay yours. Also in an answer’s, a note’s and a document’s menu.
 - A new chat also offers the book you’re reading, the study cards that are due and your last note, to go on with
@@ -273,6 +274,7 @@ Notable changes to LocalMind. Dates are release dates.
 - The menu-bar quick panel has a stop button, and keeps reasoning out of the answer it shows and copies
 
 ### Changed
+- The first word of an answer comes sooner in a long chat, or with tool servers on: a model on your Mac or network reads the chat while you type, instead of after you press Return.
 - Chats with tables, code and long answers take far less work to draw, so they stay quick while an answer is being written
 - With the tabbed layout, the tabs are in the title bar, without the empty strip over them. Voice Mode has a new orb, in your accent colour.
 - The chat reaches up to the top edge of the window. The title bar above it said the chat's name a second time.

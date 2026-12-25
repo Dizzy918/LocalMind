@@ -231,10 +231,7 @@ final class LiveOllamaTests: XCTestCase {
 
     func testRequestWithToolsEncodesAndTheModelCallsThem() async throws {
         let installed = try await LiveEnvironment.requireOllama()
-        let model = try XCTUnwrap(
-            LiveEnvironment.toolCapableModel(from: installed),
-            "no tool-capable model installed"
-        )
+        guard let model = LiveEnvironment.toolCapableModel(from: installed) else { throw XCTSkip("no tool-capable model installed") }
         let ollama = await MainActor.run { OllamaService(baseURL: LiveEnvironment.ollamaURL, model: model) }
 
         // The exact failure that shipped: the schema is an AnyCodable, and
@@ -277,10 +274,7 @@ final class LiveOllamaTests: XCTestCase {
 
     func testToolResultsAreFedBackAndAnswered() async throws {
         let installed = try await LiveEnvironment.requireOllama()
-        let model = try XCTUnwrap(
-            LiveEnvironment.toolCapableModel(from: installed),
-            "no tool-capable model installed"
-        )
+        guard let model = LiveEnvironment.toolCapableModel(from: installed) else { throw XCTSkip("no tool-capable model installed") }
         let ollama = await MainActor.run { OllamaService(baseURL: LiveEnvironment.ollamaURL, model: model) }
 
         // Round two of the loop: an assistant turn carrying tool_calls, then a

@@ -289,6 +289,11 @@ actor OpenAICompatibleService: AIServiceProtocol {
     /// The one of those that answered.
     private var nativeListingPath: String?
 
+    /// Not a hosted service, which charges for each word.
+    func canReadAhead(model: String?) async -> Bool {
+        baseURL.host.map(WebPageImporter.isOnLocalNetwork) == true
+    }
+
     /// LM Studio loads a model when it's first asked something, so it's asked
     /// for a single word. Only when LM Studio says the model is there and not
     /// loaded: other servers have theirs ready, or charge for each word.

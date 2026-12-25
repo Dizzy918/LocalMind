@@ -11,7 +11,7 @@ import Foundation
 import Security
 
 nonisolated enum ServerTokenStore {
-    private static let service = "com.localmind.app.server-token"
+    private static let service = AppFolder.keychain("com.localmind.app.server-token")
     private static let account = "openai-compatible"
 
     static func load() -> String? {
