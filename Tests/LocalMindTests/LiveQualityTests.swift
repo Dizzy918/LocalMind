@@ -24,6 +24,9 @@ final class LiveQualityTests: XCTestCase {
     private var store: DataStore!
     private var generation: ChatGenerationService!
     private var model = ""
+    private var suite = ""
+    private static let changed = ["useKnowledgeBase"]
+    private var before: [String: Any] = [:]
 
     private func begin() async throws {
         let environment = ProcessInfo.processInfo.environment
@@ -35,13 +38,21 @@ final class LiveQualityTests: XCTestCase {
         let backend = try await LiveEnvironment.requireChatBackend()
         model = backend.model
         store = DataStore(baseDirectoryOverride: folder.appendingPathComponent("data-\(UUID().uuidString)"))
-        manager = AIServiceManager()
+        suite = "LocalMindLive-\(UUID().uuidString)"
+        manager = AIServiceManager(defaults: UserDefaults(suiteName: suite)!)
         manager.setServiceForTesting(backend.service)
         manager.chooseContextLength(16_384)
         manager.aiParameters.thinksFirst = environment["LOCALMIND_THINKS"] == "1" ? nil : false
         _ = await (backend.service as? OpenAICompatibleService)?.nativeModelListing()
         generation = ChatGenerationService(dataStore: store, aiManager: manager)
+        for key in Self.changed { before[key] = UserDefaults.standard.object(forKey: key) }
         UserDefaults.standard.set(true, forKey: "useKnowledgeBase")
+    }
+
+    override func tearDown() async throws {
+        guard !suite.isEmpty else { return }
+        for key in Self.changed { UserDefaults.standard.set(before[key], forKey: key) }
+        UserDefaults().removePersistentDomain(forName: suite)
     }
 
     private func keep(_ name: String, _ text: String, since start: Date, first: Date? = nil) {
@@ -129,6 +140,76 @@ final class LiveQualityTests: XCTestCase {
         )
         keep("followups", reply + "\n\nread: \(FollowUpQuestions.read(reply))", since: start)
         XCTAssertEqual(FollowUpQuestions.read(reply).count, 3)
+    }
+
+    // MARK: Pages, tools, agents
+
+    func testAnswersFromAWebPage() async throws {
+        try await begin()
+        let start = Date()
+        let page = try await WebPageImporter.fetch(try XCTUnwrap(URL(string: "https://en.wikipedia.org/wiki/Rila_Monastery")))
+        let fetched = Date().timeIntervalSince(start)
+        let answer = try await generation.generateForAutomation(
+            prompt: "Who founded it, in which century, and what happened to it in 1833? Three short bullets.",
+            attachments: [ComposerAttachment(name: page.name, fullText: page.text)], timeout: 300
+        )
+        keep("web", "page read in \(String(format: "%.1f", fetched)) s, \(page.text.count) characters\n\n\(answer)", since: start)
+        XCTAssertTrue(answer.contains("10th"))
+        XCTAssertTrue(answer.lowercased().contains("fire") || answer.lowercased().contains("burn"))
+    }
+
+    private static let shop = """
+    import sys, json
+    stock = {"apples": (42, 1.20), "pears": (0, 2.10), "plums": (17, 0.90)}
+    item = {"type": "object", "properties": {"item": {"type": "string", "description": "apples, pears or plums"}}, "required": ["item"]}
+    for line in sys.stdin:
+        msg = json.loads(line)
+        rid, method = msg.get("id"), msg.get("method")
+        if rid is None or method is None: continue
+        if method == "initialize":
+            out = {"protocolVersion": "2024-11-05", "capabilities": {"tools": {}}, "serverInfo": {"name": "shop", "version": "1"}}
+        elif method == "tools/list":
+            out = {"tools": [{"name": "stock", "description": "How many of an item are in stock", "inputSchema": item},
+                             {"name": "price", "description": "What one of an item costs, in euros", "inputSchema": item}]}
+        elif method == "tools/call":
+            name, asked = msg["params"]["name"], msg["params"]["arguments"].get("item", "").lower()
+            found = stock.get(asked)
+            text = "no such item" if found is None else str(found[0] if name == "stock" else found[1])
+            out = {"content": [{"type": "text", "text": text}], "isError": found is None}
+        else: out = {}
+        sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": rid, "result": out}) + "\\n")
+        sys.stdout.flush()
+    """
+
+    func testAnAgentUsesToolsAndAnswersAsItself() async throws {
+        try await begin()
+        let script = folder.appendingPathComponent("shop.py")
+        try Self.shop.write(to: script, atomically: true, encoding: .utf8)
+        UserDefaults(suiteName: suite)?.set(false, forKey: "mcpRequireApproval")
+        let tools = MCPService(dataStore: store, defaults: UserDefaults(suiteName: suite)!)
+        let server = MCPServerConfig(
+            name: "Shop", transport: .stdio(command: "/usr/bin/python3", args: ["-u", script.path], env: nil), enabled: true
+        )
+        await tools.addServer(server)
+        manager.setMCPService(tools)
+        XCTAssertEqual(manager.getAvailableTools().count, 2)
+        store.saveAgent(Agent(name: "Shopkeeper", emoji: "🍎", systemPrompt: "You keep a fruit shop. Answer in one or two sentences and always call the customer “friend”."))
+        var log = ""
+        let start = Date()
+        for question in [
+            "I want 10 apples and 5 plums. Do you have them, and what is it all together?",
+            "Do you have any pears?",
+            "What's a good way to store plums?",
+        ] {
+            let asked = Date()
+            let answer = try await generation.generateForAutomation(prompt: question, agentName: "Shopkeeper")
+            let runs = store.conversations.flatMap(\.messages).filter { $0.role == .assistant }.max { $0.timestamp < $1.timestamp }?.toolRuns ?? []
+            log += "Q: \(question)\ntools: \(runs.map { "\($0.name)(\($0.arguments)) = \($0.result)" })\nA (\(String(format: "%.1f", Date().timeIntervalSince(asked))) s): \(answer)\n\n"
+        }
+        keep("agent-tools", log, since: start)
+        XCTAssertTrue(log.contains("16.5") || log.contains("16,5"), "12 and 4.50")
+        XCTAssertTrue(log.lowercased().contains("friend"))
+        await tools.removeServer(server)
     }
 
     // MARK: Made things
