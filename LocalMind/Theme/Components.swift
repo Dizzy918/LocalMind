@@ -120,56 +120,112 @@ struct GradientButton: View {
 
 // MARK: - Pulsing Dot (Streaming Indicator)
 
+/// Animated by Core Animation, as the typing dots are. SwiftUI animates on
+/// the main thread, going through the window's views for every frame, all
+/// the while an answer is written.
 struct PulsingDot: View {
-    @State private var isAnimating = false
     var color: Color = AppTheme.Colors.accentPrimary
     var size: CGFloat = 8
     /// With Reduce Motion on, the dot fades instead of growing and shrinking.
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Circle()
-            .fill(color)
-            .frame(width: size, height: size)
-            .scaleEffect(reduceMotion ? 1 : (isAnimating ? 1.3 : 0.8))
-            .opacity(isAnimating ? 1.0 : 0.5)
-            .animation(
-                .easeInOut(duration: 0.8)
-                .repeatForever(autoreverses: true),
-                value: isAnimating
-            )
-            .onAppear { isAnimating = true }
+        AnimatedDots(count: 1, size: size, gap: 0, color: color) { layer, _ in
+            if !reduceMotion { layer.add(AnimatedDots.backAndForth("transform.scale", from: 0.8, to: 1.3, in: 0.8), forKey: "size") }
+            layer.add(AnimatedDots.backAndForth("opacity", from: 0.5, to: 1, in: 0.8), forKey: "opacity")
+        }
+        .id(reduceMotion)
+        .frame(width: size, height: size)
     }
+}
+
+/// Round dots in a row that Core Animation keeps moving.
+private struct AnimatedDots: NSViewRepresentable {
+    let count: Int
+    let size: CGFloat
+    let gap: CGFloat
+    let color: Color
+    /// Gives a dot, by its place, what moves it.
+    let animate: (CALayer, Int) -> Void
+
+    static func backAndForth(_ key: String, from: Double, to: Double, in duration: Double, after delay: Double = 0) -> CAAnimation {
+        let animation = CABasicAnimation(keyPath: key)
+        animation.fromValue = from
+        animation.toValue = to
+        animation.duration = duration
+        animation.autoreverses = true
+        animation.repeatCount = .infinity
+        animation.beginTime = delay == 0 ? 0 : CACurrentMediaTime() + delay
+        animation.fillMode = .backwards
+        animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        animation.isRemovedOnCompletion = false
+        return animation
+    }
+
+    final class DotsView: NSView {
+        var color = NSColor.labelColor { didSet { paint() } }
+        let dots: [CALayer]
+
+        init(count: Int, size: CGFloat, gap: CGFloat) {
+            dots = (0..<count).map { place in
+                let dot = CALayer()
+                dot.frame = CGRect(x: CGFloat(place) * (size + gap), y: 0, width: size, height: size)
+                dot.cornerRadius = size / 2
+                return dot
+            }
+            super.init(frame: .zero)
+            wantsLayer = true
+            layer?.masksToBounds = false
+            for dot in dots { layer?.addSublayer(dot) }
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidChangeEffectiveAppearance() {
+            super.viewDidChangeEffectiveAppearance()
+            paint()
+        }
+
+        private func paint() {
+            effectiveAppearance.performAsCurrentDrawingAppearance {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                for dot in dots { dot.backgroundColor = color.cgColor }
+                CATransaction.commit()
+            }
+        }
+    }
+
+    func makeNSView(context: Context) -> DotsView {
+        let view = DotsView(count: count, size: size, gap: gap)
+        view.color = NSColor(color)
+        for (place, dot) in view.dots.enumerated() { animate(dot, place) }
+        return view
+    }
+
+    func updateNSView(_ view: DotsView, context: Context) { view.color = NSColor(color) }
 }
 
 // MARK: - Typing Indicator
 
 struct TypingIndicator: View {
-    @State private var dotOffset: [Bool] = [false, false, false]
     /// With Reduce Motion on, the dots brighten in turn instead of bouncing.
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: 4) {
-            ForEach(0..<3, id: \.self) { index in
-                Circle()
-                    .fill(AppTheme.Colors.textTertiary)
-                    .frame(width: 6, height: 6)
-                    .offset(y: !reduceMotion && dotOffset[index] ? -4 : 0)
-                    .opacity(reduceMotion && !dotOffset[index] ? 0.4 : 1)
-            }
+        AnimatedDots(count: 3, size: 6, gap: 4, color: AppTheme.Colors.textTertiary) { layer, place in
+            layer.add(
+                reduceMotion
+                    ? AnimatedDots.backAndForth("opacity", from: 0.4, to: 1, in: 0.4, after: Double(place) * 0.15)
+                    : AnimatedDots.backAndForth("transform.translation.y", from: 0, to: 4, in: 0.4, after: Double(place) * 0.15),
+                forKey: "waiting"
+            )
         }
-        .onAppear {
-            for i in 0..<3 {
-                withAnimation(
-                    .easeInOut(duration: 0.4)
-                    .repeatForever(autoreverses: true)
-                    .delay(Double(i) * 0.15)
-                ) {
-                    dotOffset[i] = true
-                }
-            }
-        }
+        .id(reduceMotion)
+        .frame(width: 26, height: 6)
     }
 }
 
