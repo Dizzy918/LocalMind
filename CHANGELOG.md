@@ -18,6 +18,7 @@ Notable changes to LocalMind. Dates are release dates.
 - **Look into a bar in Tables** — click March in the chart to see it day by day, or a shop to see it month by month, and go Back; Copy Summary takes the figure of each month or shop to a spreadsheet
 - **Find in the Reader** (⌘F) — every place a word is in the book, with the line around it and its chapter. Looking ahead doesn’t lose your page or count as read: Back to My Page, or Read On from Here
 - Your Documents: ask about one document alone (Ask About It… in its menu), click a document to read its text, and click a collection’s name to see only what’s in it, in a larger window
+- Insert (⌘↩) in the floating bubble puts its answer where you were typing, in any app, and leaves what you had copied as it was. macOS asks once to allow it.
 - LocalMind can back itself up every day or week, in a folder you choose, and keeps the latest five (Settings → Data).
 - A pipeline can answer an automation: draft, review and finish the week’s post every Monday, each step a message in its chat.
 - An automation can save each answer as a Word or Markdown file in a folder you choose, besides its chat.

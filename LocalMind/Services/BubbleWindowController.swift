@@ -114,6 +114,7 @@ class BubbleWindowController: NSWindowController {
     }
 
     func show() {
+        AnswerInserter.noteApp()
         if window?.isVisible != true { positionAtBottom() }
         window?.orderFrontRegardless()
         window?.makeKey()

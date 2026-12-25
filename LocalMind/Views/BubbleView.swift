@@ -25,6 +25,8 @@ struct BubbleView: View {
     @State private var isTargetedByDrop = false
     /// Why the last screenshot didn't come through, shown under the header.
     @State private var screenshotNotice: String?
+    /// Why the answer wasn't put in the app behind.
+    @State private var insertNotice: String?
     /// Why the message wasn't sent, shown above the field until it can be.
     @State private var sendNotice: String?
     @State private var pickedConversationID: UUID?
@@ -187,6 +189,14 @@ struct BubbleView: View {
                         helpText: copiedAnswerID == answer.id ? "Copied" : "Copy the answer",
                         action: { copy(answer) }
                     )
+                    HoverIconButton(
+                        systemName: "text.insert",
+                        baseColor: AppTheme.Colors.textSecondary,
+                        hoverColor: AppTheme.Colors.accentPrimary,
+                        helpText: "Insert where you were typing (⌘↩)",
+                        action: { insert(answer) }
+                    )
+                    .keyboardShortcut(.return)
                 }
 
                 if let conversation = activeConversation {
@@ -246,7 +256,10 @@ struct BubbleView: View {
             Divider().overlay(AppTheme.Colors.divider)
 
             if let screenshotNotice {
-                screenshotNoticeView(screenshotNotice)
+                noticeView(screenshotNotice, pane: "Privacy_ScreenCapture") { self.screenshotNotice = nil }
+            }
+            if let insertNotice {
+                noticeView(insertNotice, pane: "Privacy_Accessibility") { self.insertNotice = nil }
             }
 
             // Answer / streaming area
@@ -370,6 +383,7 @@ struct BubbleView: View {
             files.removeAll()
             files.readings.clear()
             screenshotNotice = nil
+            insertNotice = nil
             sendNotice = nil
             pickedConversationID = nil
             pickedList = .chat
@@ -396,7 +410,8 @@ struct BubbleView: View {
         inputIsFocused = true
     }
 
-    private func screenshotNoticeView(_ notice: String) -> some View {
+    /// With a button to the pane of Privacy & Security that's in the way.
+    private func noticeView(_ notice: String, pane: String, dismiss: @escaping () -> Void) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: AppTheme.Spacing.sm) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(AppTheme.Colors.statusWarning)
@@ -407,14 +422,12 @@ struct BubbleView: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             Button("Open Settings") {
-                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") {
                     NSWorkspace.shared.open(url)
                 }
             }
             .controlSize(.small)
-            Button {
-                screenshotNotice = nil
-            } label: {
+            Button(action: dismiss) {
                 Image(systemName: "xmark")
             }
             .buttonStyle(.borderless)
@@ -531,6 +544,23 @@ struct BubbleView: View {
             try? await Task.sleep(for: .seconds(2))
             if copiedAnswerID == answer.id { copiedAnswerID = nil }
         }
+    }
+
+    /// Puts the answer in the app the bubble was opened over, as plain text:
+    /// a mail showed the Markdown.
+    private func insert(_ answer: ChatMessage) {
+        let text = ConversationExport.plainText(of: answer)
+        let front = AnswerInserter.app
+        guard let app = front, AnswerInserter.isAllowed() else {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+            insertNotice = "Copied: press ⌘V where you want it."
+                + (front == nil ? "" : " To have it put in for you, turn LocalMind on in Privacy & Security → Accessibility.")
+            return
+        }
+        insertNotice = nil
+        onClose()
+        Task { await AnswerInserter.insert(text, in: app) }
     }
 
     private func stopStreaming() {

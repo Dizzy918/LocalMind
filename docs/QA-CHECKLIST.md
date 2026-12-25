@@ -434,6 +434,10 @@ but running any says Shortcuts couldn't communicate with the app.
 - [ ] Press the shortcut with the pointer on a second display: the bubble
       opens there. Its screenshot button captures the screen without the
       bubble in it, and the model can read text in the screenshot.
+- [ ] Copy a picture, start a mail, summon the bubble, ask for a line of text
+      and press ⌘↩: macOS asks for Accessibility access once, and the bubble
+      says the answer is copied. With access given, ⌘↩ puts it in the mail,
+      and ⌘V then pastes the picture.
 - [ ] Turn LocalMind off in Privacy & Security → Screen Recording and press the
       bubble's screenshot button: a notice explains why, and **Open Settings**
       goes to that pane.
