@@ -75,6 +75,10 @@ final class CalendarQuestionsTests: XCTestCase {
         XCTAssertEqual(said("What did I do the day before yesterday?"), ["on 2026-12-22 (the day before yesterday)"])
         XCTAssertEqual(said("What did I do last weekend?"), ["from 2026-12-19 to 2026-12-20 (last weekend)"])
         XCTAssertEqual(said("What do I have this weekend?"), ["from 2026-12-26 to 2026-12-27 (the weekend)"])
+        XCTAssertEqual(said("What do I have the week after next?").first?.hasSuffix("(the week after next)"), true)
+        XCTAssertEqual(said("What do I have in two weeks?").first?.hasSuffix("(in 2 weeks)"), true)
+        XCTAssertEqual(said("Какво имам след 3 дни?"), ["on 2026-12-27 (in 3 days)"])
+        XCTAssertEqual(answer("When is my dentist checkup?").first?.contains("Dentist"), true)
         XCTAssertEqual(said("What do I have on the 8th?"), ["on Friday, 8 January 2027"])
         XCTAssertEqual(said("what do i have in may?"), ["in May 2027"])
         // The eighth of January, or the first of August, and not all year.

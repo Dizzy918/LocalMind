@@ -1498,7 +1498,8 @@ struct ChatView: View {
 
     @ViewBuilder
     private var starPromptBanner: some View {
-        if !didPromptForGitHubStar && dataStore.conversations.count >= 10 {
+        // Not below the welcome: two notes at once were most of the screen.
+        if !didPromptForGitHubStar && hasSeenWelcomeHint && dataStore.conversations.count >= 10 {
             HStack(spacing: AppTheme.Spacing.sm) {
                 Text("⭐")
                 Text("Enjoying LocalMind? A star on GitHub helps others find it.")

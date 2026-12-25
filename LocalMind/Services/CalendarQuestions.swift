@@ -242,7 +242,13 @@ nonisolated enum CalendarQuestions {
             let words = Set(TableQuestions.terms(of: event.title + " " + event.about).map(\.stem))
             return terms.filter { words.contains($0.stem) }.count
         }
-        guard let most = counts.max(), most * 2 > terms.count else { return [] }
+        guard let most = counts.max(), most * 2 > terms.count else {
+            // "Choir practice" is just called "Choir" there.
+            return events.filter { event in
+                let title = TableQuestions.terms(of: event.title).map(\.stem)
+                return !title.isEmpty && title.allSatisfy { word in terms.contains { $0.stem == word } }
+            }
+        }
         return zip(events, counts).filter { $0.1 == most }.map(\.0)
     }
 

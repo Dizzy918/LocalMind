@@ -71,6 +71,15 @@ nonisolated struct AskedPeriod: Equatable {
                 let said = "the next \(number) \(unit == .day ? "day" : unit == .month ? "month" : "week")\(number == 1 ? "" : "s")"
                 return here.date(byAdding: unit, value: number, to: today).map { [dates(today, $0, said)] } ?? []
             }
+            // "What do I have in two weeks?" is about the week it is then.
+            if !looksBack, let (number, word) = counted(in: inDigits, by: inCounts) {
+                let said = "in \(number) "
+                if countedWeeks.contains(word) { return whole(.weekOfYear, back: -number, said + (number == 1 ? "week" : "weeks")).map { [$0] } ?? [] }
+                if countedMonths.contains(word) { return whole(.month, back: -number, said + (number == 1 ? "month" : "months")).map { [$0] } ?? [] }
+                return here.date(byAdding: .day, value: number, to: today).map {
+                    [AskedPeriod(name: "on \(iso($0)) (\(said)\(number == 1 ? "day" : "days"))", first: iso($0), last: iso($0))]
+                } ?? []
+            }
             for (kind, phrases) in spokenAhead where !(kind == .weekend && (looksBack || isLastWeekend)) && phrases.contains(where: { text.contains(" \($0) ") }) {
                 func day(_ from: Int, _ said: String) -> AskedPeriod? {
                     here.date(byAdding: .day, value: from, to: today).map { AskedPeriod(name: "on \(iso($0)) (\(said))", first: iso($0), last: iso($0)) }
@@ -80,6 +89,7 @@ nonisolated struct AskedPeriod: Equatable {
                 case .dayAfterTomorrow: found = day(2, "the day after tomorrow")
                 case .tomorrow: found = day(1, "tomorrow")
                 case .tonight: found = day(0, "today")
+                case .weekAfterNext: found = whole(.weekOfYear, back: -2, "the week after next")
                 case .nextWeek: found = whole(.weekOfYear, back: -1, "next week")
                 case .nextMonth: found = whole(.month, back: -1, "next month")
                 case .nextYear: found = year(this + 1, "next year")
@@ -227,12 +237,13 @@ nonisolated struct AskedPeriod: Equatable {
     private static let dayBeforeYesterday = list("day before yesterday|vorgestern|avant hier|anteayer|antes de ayer|завчера|онзи ден|позавчера|eergisteren|przedwczoraj")
     private static let lastWeekend = list("last weekend|past weekend|previous weekend|letztes wochenende|letzten wochenende|vergangenes wochenende|week end dernier|weekend dernier|fin de semana pasado|weekend scorso|fine settimana scorso|миналия уикенд|миналият уикенд|прошлые выходные|прошлых выходных|vorig weekend|afgelopen weekend")
 
-    private enum KindAhead { case dayAfterTomorrow, tomorrow, tonight, nextWeek, nextMonth, nextYear, weekend }
+    private enum KindAhead { case dayAfterTomorrow, tomorrow, tonight, weekAfterNext, nextWeek, nextMonth, nextYear, weekend }
 
     private static let spokenAhead: [(KindAhead, [String])] = [
         (.dayAfterTomorrow, list("day after tomorrow|вдругиден|übermorgen|après demain|pasado mañana|dopodomani|depois de amanhã|overmorgen|pojutrze|послезавтра|післязавтра")),
         (.tomorrow, list("tomorrow|утре|morgen|demain|mañana|domani|amanhã|jutro|завтра|i morgen|imorgon|zítra|sutra|mâine|yarın")),
         (.tonight, list("tonight|this evening|this afternoon|this morning|довечера|heute abend|ce soir|esta noche|stasera|hoje à noite|vanavond|dziś wieczorem|сегодня вечером|сьогодні ввечері")),
+        (.weekAfterNext, list("week after next|по следващата седмица|übernächste woche|übernächster woche")),
         (.nextWeek, list("next week|coming week|week after this|следващата седмица|другата седмица|идната седмица|nächste woche|nächster woche|kommende woche|kommenden woche|semaine prochaine|próxima semana|semana que viene|settimana prossima|prossima settimana|semana que vem|volgende week|komende week|przyszłym tygodniu|następnym tygodniu|следующей неделе|следующую неделю|наступного тижня|neste uge|neste uke|nästa vecka|příští týden|sljedeći tjedan|sledeće nedelje|săptămâna viitoare|gelecek hafta")),
         (.nextMonth, list("next month|coming month|следващия месец|следващият месец|другия месец|nächsten monat|nächster monat|kommenden monat|mois prochain|próximo mes|mes que viene|mese prossimo|prossimo mese|próximo mês|mês que vem|volgende maand|komende maand|przyszłym miesiącu|następnym miesiącu|следующем месяце|следующий месяц|наступного місяця|næste måned|neste måned|nästa månad|příští měsíc|luna viitoare|gelecek ay")),
         (.nextYear, list("next year|следващата година|догодина|nächstes jahr|nächsten jahr|année prochaine|an prochain|próximo año|año que viene|anno prossimo|prossimo anno|próximo ano|ano que vem|volgend jaar|przyszłym roku|następnym roku|следующем году|наступного року|næste år|neste år|nästa år|příští rok|anul viitor|gelecek yıl")),
@@ -244,6 +255,13 @@ nonisolated struct AskedPeriod: Equatable {
     private static let countedDays = list("day|days|дни|дена|дней|дня|tage|tagen|jours|días|giorni|dagen|dni|днів")
 
     /// "the next 7 days", "die nächsten 7 Tage"
+    /// "in 2 weeks", "след 3 дни"
+    private static let inCounts: [NSRegularExpression] = {
+        let units = "(" + (countedDays + countedWeeks.sorted() + countedMonths.sorted()).joined(separator: "|") + ")"
+        let within = list("in|след|dans|en|dentro de|tra|fra|em|over|za|через").joined(separator: "|")
+        return [" (?:\(within)) (\\d{1,3}) \(units) "].compactMap { try? NSRegularExpression(pattern: $0) }
+    }()
+
     private static let nextCounts: [NSRegularExpression] = {
         let units = "(" + (countedDays + countedWeeks.sorted() + countedMonths.sorted()).joined(separator: "|") + ")"
         let next = "(?:" + list("next|coming|следващите|идните|nächsten|kommenden|prochains|prochaines|próximos|próximas|prossimi|prossime|komende|volgende|najbliższych|najbliższe|следующие|ближайшие|наступні").joined(separator: "|") + ")"

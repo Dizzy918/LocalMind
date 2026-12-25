@@ -139,8 +139,13 @@ nonisolated enum UnitSums {
         pattern: #"^(?:,|\s+(?:and|und|et|y|e|i|и))?\s*(\d+(?:[.,]\d+)?)\s?\#(patternElsewhere)(?![\w/²])"#, options: .caseInsensitive
     )
 
+    /// The 5'10" of "how tall is 5'10" in cm", and "5 ft 10 in", whose "in"
+    /// was taken for the word. Not the minutes and seconds of 48°51'24".
+    private static let feetAndInches = #"(?i)(?<![\w.,°'’])(\d{1,2})\s?(?:'|’|′|ft\b|feet\b|foot\b)\s?(\d{1,2}(?:\.\d+)?)\s?(?:"|”|″|''|in\b(?=\s+(?:in|to|into|as)\b|\s*[?.!]?\s*$))"#
+
     static func results(in text: String) -> [String] {
         guard text.count <= 2_000 else { return [] }
+        let text = text.replacingOccurrences(of: feetAndInches, with: "$1 feet $2 inches", options: .regularExpression)
         let whole = NSRange(text.startIndex..., in: text)
         func group(_ match: NSTextCheckingResult, _ index: Int) -> String? {
             Range(match.range(at: index), in: text).map { String(text[$0]) }

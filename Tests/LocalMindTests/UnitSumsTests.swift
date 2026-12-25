@@ -39,6 +39,9 @@ final class UnitSumsTests: XCTestCase {
     func testFeetAndInchesAreOneLength() {
         for (question, answer) in [
             ("5 feet 10 inches in cm", "5 feet 10 inches = 177.8 cm"),
+            ("What is 5'10\" in cm?", "5 feet 10 inches = 177.8 cm"),
+            ("How many cm is 5’10”?", "5 feet 10 inches = 177.8 cm"),
+            ("5 ft 10 in to cm", "5 feet 10 inches = 177.8 cm"),
             ("How many cm is 5 feet 10 inches?", "5 feet 10 inches = 177.8 cm"),
             ("6 lb 4 oz in kg", "6 pounds 4 ounces ≈ 2.835 kg"),
             ("11 stone and 6 pounds in kg", "11 stone 6 pounds ≈ 72.5748 kg"),
