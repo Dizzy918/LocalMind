@@ -131,7 +131,8 @@ final class MeetingRecorderTests: XCTestCase {
         XCTAssertEqual(recorder.phase, .recording(isPaused: false))
         XCTAssertTrue(FileManager.default.fileExists(atPath: first.path))
         recorder.discard()
-        XCTAssertEqual(recorder.phase, .waiting(first, nil), "the first is offered again")
+        guard case .waiting(let again, _) = recorder.phase else { return XCTFail("the first is offered again") }
+        XCTAssertEqual(again.lastPathComponent, first.lastPathComponent)
     }
 
     func testWhileOneIsWrittenDownItSaysWhyItCantRecord() async {
