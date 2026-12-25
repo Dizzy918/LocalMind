@@ -78,6 +78,11 @@ enum LiveEnvironment {
     /// run on whichever local stack a machine actually has, instead of
     /// skipping wholesale on one without Ollama models.
     static func requireChatBackend() async throws -> ChatBackend {
+        // One of Ollama's by name: TEST_RUNNER_LOCALMIND_OLLAMA_MODEL.
+        if let named = ProcessInfo.processInfo.environment["LOCALMIND_OLLAMA_MODEL"] {
+            let ollama = await MainActor.run { OllamaService(baseURL: LiveEnvironment.ollamaURL, model: named) }
+            return ChatBackend(service: ollama, model: named, label: "Ollama · \(named)")
+        }
         // The services' initializers are main-actor isolated.
         if await ollamaModels().contains(chatModel) {
             let ollama = await MainActor.run { OllamaService(baseURL: LiveEnvironment.ollamaURL, model: LiveEnvironment.chatModel) }

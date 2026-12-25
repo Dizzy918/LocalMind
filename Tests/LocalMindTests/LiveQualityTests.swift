@@ -41,10 +41,13 @@ final class LiveQualityTests: XCTestCase {
         suite = "LocalMindLive-\(UUID().uuidString)"
         manager = AIServiceManager(defaults: UserDefaults(suiteName: suite)!)
         manager.selectedOpenAIModel = model
+        manager.selectedOllamaModel = model
         manager.setServiceForTesting(backend.service)
         manager.chooseContextLength(16_384)
         manager.aiParameters.thinksFirst = environment["LOCALMIND_THINKS"] == "1" ? nil : false
         _ = await (backend.service as? OpenAICompatibleService)?.nativeModelListing()
+        // Which models think is known from this.
+        _ = try await (backend.service as? OllamaService)?.listModels()
         generation = ChatGenerationService(dataStore: store, aiManager: manager)
         for key in Self.changed { before[key] = UserDefaults.standard.object(forKey: key) }
         UserDefaults.standard.set(true, forKey: "useKnowledgeBase")
