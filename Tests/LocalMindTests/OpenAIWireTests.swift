@@ -579,7 +579,8 @@ final class OpenAIWireTests: XCTestCase {
         func model(_ key: String, _ options: String, _ standard: String) -> String {
             #"{"key":"\#(key)","type":"llm","capabilities":{"reasoning":{"allowed_options":[\#(options)],"default":"\#(standard)"}}}"#
         }
-        let models = [model("gemma", #""off","on""#, "on"), model("r1", #""on""#, "on"), model("plain", #""off","on""#, "off"), model("picky", #""off","on""#, "on")]
+        let models = [model("gemma", #""off","on""#, "on"), model("r1", #""on""#, "on"), model("plain", #""off","on""#, "off"), model("picky", #""off","on""#, "on"),
+                      model("levels", #""off","low","high""#, "high")]
         server = try ScriptedHTTPServer(handler: { path, _, body in
             if path == "/api/v1/models" { return ScriptedHTTPServer.json(#"{"models":[\#(models.joined(separator: ","))]}"#) }
             if body.contains("picky"), body.contains("reasoning_effort") {
@@ -597,6 +598,14 @@ final class OpenAIWireTests: XCTestCase {
             )).text
             XCTAssertEqual(text, "Hi", model)
             return server.receivedBodies.last ?? ""
+        }
+        // One with more to choose from can think briefly.
+        for (model, isTold) in [("levels", true), ("gemma", false)] {
+            _ = try await collect(service.streamChat(
+                messages: [ChatMessage(role: .user, content: "hi")], systemPrompt: nil, modelOverride: model,
+                parameters: AIParameters(thinksBriefly: true), tools: nil
+            ))
+            XCTAssertEqual(server.receivedBodies.last?.contains(#""reasoning_effort":"low""#), isTold, model)
         }
         let told = try await body("gemma", thinksFirst: false)
         XCTAssertTrue(told.contains(#""reasoning_effort":"none""#), told)

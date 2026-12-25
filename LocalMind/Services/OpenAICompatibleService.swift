@@ -59,6 +59,7 @@ actor OpenAICompatibleService: AIServiceProtocol {
     private(set) var canSkipThinking = false
     /// Models LM Studio says think, and can be told not to.
     private var modelsWithThinkingSwitch: Set<String> = []
+    private var brieflyThinkingModels: Set<String> = []
 
     /// llama.cpp and vLLM hand `chat_template_kwargs` to the model's prompt
     /// template, where the thinking switch is, and templates without one
@@ -277,6 +278,7 @@ actor OpenAICompatibleService: AIServiceProtocol {
             if status == 200, let models = LMStudioModel.listing(from: data) {
                 nativeListingPath = path
                 modelsWithThinkingSwitch = Set(models.filter(\.hasThinkingSwitch).map(\.id))
+                brieflyThinkingModels = Set(models.filter(\.canThinkBriefly).map(\.id))
                 return models
             }
             if status == 404 { missing += 1 }
@@ -484,6 +486,8 @@ actor OpenAICompatibleService: AIServiceProtocol {
                         } else if await self.modelsWithThinkingSwitch.contains(actualModel) {
                             body["reasoning_effort"] = "none"
                         }
+                    } else if parameters?.thinksBriefly == true, await self.brieflyThinkingModels.contains(actualModel) {
+                        body["reasoning_effort"] = "low"
                     }
 
                     for field in await self.fieldsRefused(by: actualModel) { Self.leaveOut(field, from: &body) }
@@ -942,6 +946,8 @@ nonisolated struct LMStudioModel: Decodable, Sendable {
     var loadedContextLength: Int?
     /// Whether it thinks before it answers unless told not to, and can be.
     var hasThinkingSwitch = false
+    /// Whether it can be told to think less than it does by itself.
+    var canThinkBriefly = false
 
     enum CodingKeys: String, CodingKey {
         case id, type, state, capabilities
@@ -1053,13 +1059,14 @@ nonisolated struct LMStudioCurrentListing: Decodable, Sendable {
             let kind = type == "embedding" ? "embeddings" : type == "llm" && capabilities?.vision == true ? "vlm" : type
             let abilities = capabilities?.trainedForToolUse == true ? ["tool_use"] : []
             let thinks = capabilities?.reasoning.map { $0.allowedOptions?.contains("off") == true && $0.standard != "off" } ?? false
+            let isBrief = capabilities?.reasoning.map { $0.allowedOptions?.contains("low") == true && !["low", "off"].contains($0.standard ?? "") } ?? false
             let loaded = (loadedInstances ?? []).map {
                 LMStudioModel(id: $0.id, type: kind, state: "loaded", capabilities: abilities,
-                              loadedContextLength: $0.config?.contextLength, hasThinkingSwitch: thinks)
+                              loadedContextLength: $0.config?.contextLength, hasThinkingSwitch: thinks, canThinkBriefly: isBrief)
             }
             guard !loaded.contains(where: { $0.id == key }) else { return loaded }
             return loaded + [LMStudioModel(id: key, type: kind, state: "not-loaded", capabilities: abilities,
-                                           hasThinkingSwitch: thinks)]
+                                           hasThinkingSwitch: thinks, canThinkBriefly: isBrief)]
         }
     }
 

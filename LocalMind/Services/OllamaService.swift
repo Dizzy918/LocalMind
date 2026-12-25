@@ -101,6 +101,16 @@ actor OllamaService: AIServiceProtocol {
     private var thinkingModels: Set<String> = []
     private func thinks(_ model: String) -> Bool { thinkingModels.contains(Self.listedName(model)) }
 
+    /// Those that can be told to think less than they do by themselves.
+    private var brieflyThinkingModels: Set<String> = []
+    func modelsThinkingBriefly() -> Set<String> { brieflyThinkingModels }
+    func thinksBriefly(_ model: String) -> Bool { brieflyThinkingModels.contains(Self.listedName(model)) }
+    /// Those of them that can't be told not to think at all.
+    private var alwaysThinkingModels: Set<String> = []
+    private func alwaysThinks(_ model: String) -> Bool { alwaysThinkingModels.contains(Self.listedName(model)) }
+    /// The same, by digest, for those already asked.
+    private var knownToThinkBriefly: Set<String> = [], knownToAlwaysThink: Set<String> = []
+
     /// Models whose thinking has come in a field of its own. What they thought
     /// before calling a tool goes back to them the same way: it used to go
     /// back as "<think>" in the answer, which gpt-oss takes for words it said.
@@ -117,7 +127,7 @@ actor OllamaService: AIServiceProtocol {
     func capabilities(of models: [OllamaModel]) async -> [String: [String]] {
         let url = baseURL.appendingPathComponent("api/show")
         let unknown = models.filter { !$0.runsInCloud && !askedAbout.contains($0.digest ?? $0.name) }
-        let found = await withTaskGroup(of: (key: String, listed: [String], context: Int?)?.self) { group in
+        let found = await withTaskGroup(of: (key: String, listed: [String], context: Int?, isBrief: Bool, isAlways: Bool)?.self) { group in
             for model in unknown {
                 group.addTask {
                     var request = URLRequest(url: url)
@@ -128,10 +138,10 @@ actor OllamaService: AIServiceProtocol {
                     guard let (data, response) = try? await URLSession.shared.data(for: request),
                           (response as? HTTPURLResponse)?.statusCode == 200,
                           let details = try? JSONDecoder().decode(OllamaCapabilities.self, from: data) else { return nil }
-                    return (model.digest ?? model.name, details.capabilities ?? [], details.contextLength)
+                    return (model.digest ?? model.name, details.capabilities ?? [], details.contextLength, details.canThinkBriefly, details.alwaysThinks)
                 }
             }
-            var results: [(key: String, listed: [String], context: Int?)] = []
+            var results: [(key: String, listed: [String], context: Int?, isBrief: Bool, isAlways: Bool)] = []
             for await case let answer? in group { results.append(answer) }
             return results
         }
@@ -139,11 +149,15 @@ actor OllamaService: AIServiceProtocol {
             askedAbout.insert(answer.key)
             if !answer.listed.isEmpty { knownCapabilities[answer.key] = answer.listed }
             if let context = answer.context { knownContexts[answer.key] = context }
+            if answer.isBrief { knownToThinkBriefly.insert(answer.key) }
+            if answer.isAlways { knownToAlwaysThink.insert(answer.key) }
         }
 
         var byName: [String: [String]] = [:]
         for model in models {
             longestContexts[model.name] = knownContexts[model.digest ?? model.name]
+            if knownToThinkBriefly.contains(model.digest ?? model.name) { brieflyThinkingModels.insert(model.name) }
+            if knownToAlwaysThink.contains(model.digest ?? model.name) { alwaysThinkingModels.insert(model.name) }
             // Newer versions say it in the list itself. It was only looked
             // for in the other answer, so a thinking model thought a chat's
             // name over, and tools went to models that refuse them.
@@ -300,8 +314,11 @@ actor OllamaService: AIServiceProtocol {
                     }
 
                     if skipsThinking || parameters?.thinksFirst == false, await self.thinks(actualModel) {
-                        // gpt-oss can only be told to think less.
-                        body["think"] = actualModel.contains("gpt-oss") ? "low" : false
+                        // gpt-oss and Glimmer can only be told to think less.
+                        let isBriefAtLeast = await self.alwaysThinks(actualModel)
+                        body["think"] = actualModel.contains("gpt-oss") || isBriefAtLeast ? "low" : false
+                    } else if parameters?.thinksBriefly == true, await self.thinksBriefly(actualModel) {
+                        body["think"] = "low"
                     }
 
                     request.httpBody = try encodeChatRequestBody(body)
@@ -726,9 +743,20 @@ private nonisolated struct OllamaCapabilities: Decodable {
     /// From `model_info`, under its architecture's name:
     /// "gemma2.context_length".
     let contextLength: Int?
+    /// From `thinking`: {"values": ["low", "high"], "default": "high"}.
+    let canThinkBriefly: Bool
+    /// No "none" or "off" among them, or false.
+    let alwaysThinks: Bool
+
+    private struct Thinking: Decodable {
+        let values: [AnyCodable]?
+        var names: [String] { (values ?? []).map { $0.value as? String ?? ($0.value as? Bool == false ? "off" : "") } }
+        let standard: String?
+        enum CodingKeys: String, CodingKey { case values, standard = "default" }
+    }
 
     private enum CodingKeys: String, CodingKey {
-        case capabilities
+        case capabilities, thinking
         case modelInfo = "model_info"
     }
 
@@ -741,6 +769,10 @@ private nonisolated struct OllamaCapabilities: Decodable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         capabilities = try container.decodeIfPresent([String].self, forKey: .capabilities)
+        let thinking = (try? container.decodeIfPresent(Thinking.self, forKey: .thinking)) ?? nil
+        let names = thinking?.names ?? []
+        canThinkBriefly = names.contains("low") && thinking?.standard != "low"
+        alwaysThinks = names.contains("low") && !names.contains("off") && !names.contains("none")
         let info = (try? container.decodeIfPresent([String: Number].self, forKey: .modelInfo)) ?? [:]
         contextLength = info.first { $0.key.hasSuffix(".context_length") && $0.key.split(separator: ".").count == 2 }?
             .value.value.flatMap { $0 > 0 ? $0 : nil }

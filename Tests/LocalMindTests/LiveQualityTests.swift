@@ -47,7 +47,7 @@ final class LiveQualityTests: XCTestCase {
         manager.aiParameters.thinksFirst = environment["LOCALMIND_THINKS"] == "1" ? nil : false
         _ = await (backend.service as? OpenAICompatibleService)?.nativeModelListing()
         // Which models think is known from this.
-        _ = try await (backend.service as? OllamaService)?.listModels()
+        if let ollama = backend.service as? OllamaService { _ = await ollama.capabilities(of: try await ollama.listModels()) }
         generation = ChatGenerationService(dataStore: store, aiManager: manager)
         for key in Self.changed { before[key] = UserDefaults.standard.object(forKey: key) }
         UserDefaults.standard.set(true, forKey: "useKnowledgeBase")

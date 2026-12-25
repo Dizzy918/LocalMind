@@ -993,6 +993,7 @@ final class ChatGenerationService {
             effectiveParameters.temperature = temperature
         }
         if let thinksFirst = conversation.thinksFirstOverride { effectiveParameters.thinksFirst = thinksFirst }
+        if let thinksBriefly = conversation.thinksBrieflyOverride { effectiveParameters.thinksBriefly = thinksBriefly }
         if let serverWindow {
             effectiveParameters.contextLength = serverWindow
         } else if backend == .openAICompatible {

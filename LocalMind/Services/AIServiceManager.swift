@@ -70,6 +70,8 @@ final class AIServiceManager {
     private(set) var openAIModelWindows: [String: Int] = [:]
     /// The models LM Studio says think, and can be told not to.
     private var openAIModelsThatThink: Set<String> = []
+    /// Those of the connected backend that can be told to think briefly.
+    private(set) var brieflyThinkingModels: Set<String> = []
     /// Whether the server passes on that a model shouldn't think, without
     /// saying which ones do.
     private var openAIServerCanSkipThinking = false
@@ -85,6 +87,15 @@ final class AIServiceManager {
             return openAIModelsThatThink.contains(model ?? selectedOpenAIModel) || (openAIServerCanSkipThinking && hasThought)
         case .appleFoundationModels, .none:
             return false
+        }
+    }
+
+    /// Whether `model` (or the selected one) can be told to think briefly.
+    func canThinkBriefly(_ model: String?) -> Bool {
+        switch currentBackend {
+        case .ollama: brieflyThinkingModels.contains(OllamaService.listedName(model ?? selectedOllamaModel))
+        case .openAICompatible: brieflyThinkingModels.contains(model ?? selectedOpenAIModel)
+        case .appleFoundationModels, .none: false
         }
     }
 
@@ -172,7 +183,7 @@ final class AIServiceManager {
     /// and again for the next chat message.
     func parameters(temperature: Double) -> AIParameters {
         AIParameters(temperature: temperature, topP: nil, maxTokens: nil, contextLength: aiParameters.contextLength,
-                     thinksFirst: aiParameters.thinksFirst)
+                     thinksFirst: aiParameters.thinksFirst, thinksBriefly: aiParameters.thinksBriefly)
     }
 
     /// For what's written from a text at hand: cards, slides, a passage
@@ -1505,6 +1516,7 @@ final class AIServiceManager {
     private func loadOllamaCapabilities() async {
         let known = await ollamaService.capabilities(of: availableModels)
         ollamaContextLimits = await ollamaService.contextLimits()
+        if currentBackend == .ollama { brieflyThinkingModels = await ollamaService.modelsThinkingBriefly() }
         for index in availableModels.indices {
             availableModels[index].capabilities = known[availableModels[index].name] ?? availableModels[index].capabilities
         }
@@ -1567,6 +1579,7 @@ final class AIServiceManager {
             availableOpenAIModels = listed
             openAIModelWindows = LMStudioModel.windows(in: native ?? [])
             openAIModelsThatThink = Set((native ?? []).filter(\.hasThinkingSwitch).map(\.id))
+            brieflyThinkingModels = Set((native ?? []).filter(\.canThinkBriefly).map(\.id))
             openAIServerCanSkipThinking = OpenAICompatibleService.canSkipThinking(listed)
             openAIModelTypes = native.map { listing in
                 Dictionary(listing.compactMap { model in model.type.map { (model.id, $0) } },
