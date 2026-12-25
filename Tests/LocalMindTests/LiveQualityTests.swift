@@ -68,7 +68,7 @@ final class LiveQualityTests: XCTestCase {
         var reply = ""
         _ = try await manager.streamChatWithTools(
             service: try XCTUnwrap(manager.currentService), messages: [ChatMessage(role: .user, content: prompt)],
-            systemPrompt: instructions, modelOverride: nil, parameters: manager.parameters(temperature: temperature), tools: nil,
+            systemPrompt: instructions, modelOverride: nil, parameters: manager.writingParameters(temperature: temperature), tools: nil,
             onDelta: { reply += $0; if first == nil { first = Date() } }
         )
         keep(name, reply, since: start, first: first)
@@ -356,6 +356,104 @@ final class LiveQualityTests: XCTestCase {
         XCTAssertTrue(answer.contains("0.05") || answer.contains("5 cents"))
         XCTAssertFalse(answer.contains("think>"))
         XCTAssertNotNil(message?.reasoning)
+    }
+
+    // MARK: Pictures, meetings, comparisons, choosing an agent
+
+    private func picture(_ size: NSSize, _ draw: () -> Void) throws -> Data {
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: Int(size.width), pixelsHigh: Int(size.height), bitsPerSample: 8, samplesPerPixel: 4,
+            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        ))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+        NSColor.white.setFill()
+        NSRect(origin: .zero, size: size).fill()
+        draw()
+        NSGraphicsContext.restoreGraphicsState()
+        return try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+    }
+
+    func testPicturesAreRead() async throws {
+        try await begin()
+        UserDefaults.standard.set(false, forKey: "useKnowledgeBase")
+        let receipt = try picture(NSSize(width: 700, height: 500)) {
+            for (line, text) in ["ПЕКАРНА СЛЪНЦЕ", "Хляб       2 x 1,80", "Баница     3 x 2,40", "Айран      1 x 1,50", "ОБЩО      12,30 лв"].enumerated() {
+                (text as NSString).draw(at: NSPoint(x: 60, y: 400 - line * 80), withAttributes: [.font: NSFont.monospacedSystemFont(ofSize: 34, weight: .regular), .foregroundColor: NSColor.black])
+            }
+        }
+        let chart = try picture(NSSize(width: 700, height: 500)) {
+            for (index, bar) in [("Mon", 120.0), ("Tue", 340.0), ("Wed", 210.0)].enumerated() {
+                NSColor.systemBlue.setFill()
+                NSRect(x: 100 + index * 190, y: 80, width: 110, height: Int(bar.1)).fill()
+                (bar.0 as NSString).draw(at: NSPoint(x: 120 + index * 190, y: 25), withAttributes: [.font: NSFont.systemFont(ofSize: 30)])
+            }
+        }
+        let start = Date()
+        let read = try await generation.generateForAutomation(prompt: "Колко баници са купени и колко е общата сума?", images: [receipt])
+        let seen = try await generation.generateForAutomation(prompt: "Which day is highest and which is lowest?", images: [chart])
+        keep("pictures", read + "\n\n" + seen, since: start)
+        XCTAssertTrue(read.contains("12,30") || read.contains("12.30"), read)
+        XCTAssertTrue(seen.contains("Tue") && seen.contains("Mon"), seen)
+    }
+
+    func testAMeetingIsWrittenUp() async throws {
+        try await begin()
+        UserDefaults.standard.set(false, forKey: "useKnowledgeBase")
+        let talk = """
+        Добре, да започваме. Днес трябва да решим за сайта. Мария, как върви? Ами почти сме готови, остава страницата за контакти. Кога ще е готова? До петък. Добре, значи Мария до петък. А парите за хостинга? Аз ги платих вчера, сто и двайсет лева. Супер, Иване, благодаря. Другото е за логото. Аз предлагам синьото. И аз съм за синьото. Значи синьото, решено. Някой трябва да пише на печатницата. Аз ще пиша в понеделник, каза Георги. Нещо друго? Може би трябва да помислим за снимките, ама не днес. Добре, следващия път.
+        """
+        let chat = MeetingRecorder.chat(about: talk, named: "Recording")
+        store.saveConversation(chat)
+        let start = Date()
+        generation.start(conversationID: chat.id, quietly: true)
+        await generation.waitUntilFinished(chat.id)
+        let answer = store.conversations.first { $0.id == chat.id }?.messages.last?.content ?? ""
+        keep("meeting", answer, since: start)
+        for word in ["Мария", "Георги", "петък", "понеделник"] { XCTAssertTrue(answer.contains(word), word) }
+    }
+
+    func testChangesBetweenDocumentsAreExplained() async throws {
+        try await begin()
+        let old = "The rent is 900 euros a month, due on the first. The tenant may keep one cat. Either side may end the lease with three months' notice. The landlord repairs the heating."
+        let new = "The rent is 980 euros a month, due on the first. The tenant may keep no animals. Either side may end the lease with one month's notice. The landlord repairs the heating."
+        let changes = "- 900 euros -> 980 euros\n- one cat -> no animals\n- three months' notice -> one month's notice"
+        let start = Date()
+        let answer = try await generation.generateForAutomation(
+            prompt: DocumentComparison.question(earlier: "Lease 2024", later: "Lease 2025"),
+            attachments: [ComposerAttachment(name: "changes.txt", fullText: changes + "\n\nBefore:\n" + old + "\n\nAfter:\n" + new)]
+        )
+        keep("compare", answer, since: start)
+        for word in ["980", "notice"] { XCTAssertTrue(answer.contains(word), word) }
+    }
+
+    func testTheRightAgentIsChosen() async throws {
+        try await begin()
+        let agents = [("Coder", "Writes and fixes code"), ("Writer", "Drafts and polishes prose"), ("Chef", "Recipes and cooking"), ("Tutor", "Explains school subjects")]
+            .map { Agent(name: $0.0, emoji: "🙂", tagline: $0.1, systemPrompt: "") }
+        let service = try XCTUnwrap(manager.currentService)
+        let start = Date()
+        var log = ""
+        for (question, right) in [
+            ("My for loop in Swift never ends", "Coder"), ("Какво да сготвя с тиквички?", "Chef"),
+            ("Направи това писмо по-учтиво: Дай ми парите.", "Writer"), ("Why do leaves turn yellow? I have a test tomorrow", "Tutor"),
+        ] {
+            let reply = try await service.generateOnce(
+                prompt: AgentRouter.routingPrompt(question: question, agents: agents),
+                systemPrompt: "You are a router. Output only one name from the list, nothing else.",
+                modelOverride: nil, parameters: manager.parameters(temperature: 0), tools: nil
+            )
+            let chosen = AgentRouter.match(reply: reply, agents: agents)?.name
+            log += "\(question) -> \(chosen ?? "none")\n"
+            XCTAssertEqual(chosen, right)
+            let name = ConversationName(reply: try await service.generateOnce(
+                prompt: ConversationName.prompt(for: question), systemPrompt: ConversationName.instructions,
+                modelOverride: nil, parameters: manager.parameters(temperature: 0.3), tools: nil
+            ))
+            log += "  named: \(name.emoji ?? "") \(name.title ?? "none")\n"
+            XCTAssertNotNil(name.title)
+        }
+        keep("agents", log, since: start)
     }
 
     // MARK: Made things
