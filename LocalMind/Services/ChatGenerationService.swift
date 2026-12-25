@@ -475,7 +475,9 @@ final class ChatGenerationService {
         let runID = UUID()
         runIDs[conversationID] = runID
         tasks[conversationID] = Task {
-            await run(conversationID: conversationID, oneShotModel: oneShotModel ?? wish?.model, assistant: assistant, wish: wish)
+            await CodeRunner.$files.withValue(tablesForCode(in: conversationID)) {
+                await run(conversationID: conversationID, oneShotModel: oneShotModel ?? wish?.model, assistant: assistant, wish: wish)
+            }
             guard runIDs[conversationID] == runID else { return }
             if waiting[conversationID] != nil {
                 // The answer is seen, and read aloud to its end, before the
@@ -1099,6 +1101,13 @@ final class ChatGenerationService {
     ) async -> (figures: [String], plans: [String], emails: [String]) {
         let attached = conversation.messages.reversed().filter { $0.role == .user }.map(\.content)
         let passages = KnowledgeBaseStore.shared.passages(ofDocuments: Set(hits.compactMap(\.documentID)))
+        var own: [String] = []
+        if MacCalendar.shared.isConnected, CalendarQuestions.isAsking(ComposerAttachment.split(question).text, after: earlier), var agenda = await MacCalendar.wholeAgenda() {
+            agenda.tasks += dataStore.plansForActiveProfile.flatMap { plan in
+                plan.steps.filter { !$0.isDone }.map { Agenda.Task(id: $0.id.uuidString, title: "\($0.title) (\(plan.goal))", due: $0.due) }
+            }
+            own = [agenda.text(named: "")]
+        }
         return await Task.detached(priority: .userInitiated) {
             let typed = ComposerAttachment.split(question).text
             let files = attached.filter { TableQuestions.hasTables($0) || CalendarQuestions.hasCalendar($0) || MailboxQuestions.hasMailbox($0) || ChatLogQuestions.hasChat($0) }
@@ -1107,11 +1116,18 @@ final class ChatGenerationService {
             return (
                 TableQuestions.results(for: typed, after: earlier, in: files + documents),
                 CalendarQuestions.results(for: typed, after: earlier, in: files, attached: true)
-                    + CalendarQuestions.results(for: typed, after: earlier, in: documents),
+                    + CalendarQuestions.results(for: typed, after: earlier, in: own + documents),
                 MailboxQuestions.results(for: typed, after: earlier, in: files + documents)
                     + ChatLogQuestions.results(for: typed, after: earlier, in: files + documents)
             )
         }.value
+    }
+
+    /// The attached files with tables, for a model that works with code.
+    private func tablesForCode(in conversationID: UUID) -> [String] {
+        guard UserDefaults.standard.bool(forKey: CodeRunner.settingsKey), let chat = dataStore.conversations.first(where: { $0.id == conversationID }) else { return [] }
+        return chat.messages.filter { $0.role == .user && TableQuestions.hasTables($0.content) }
+            .flatMap { ComposerAttachment.split($0.content).attachments.map(\.text) }
     }
 
     private func run(conversationID: UUID, oneShotModel: String?, assistant: String?, wish: AnswerWish?) async {

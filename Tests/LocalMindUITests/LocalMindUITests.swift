@@ -887,6 +887,22 @@ final class LocalMindUITests: XCTestCase {
         let page = window.textViews["Text of the book"].firstMatch
         XCTAssertTrue(page.waitForExistence(timeout: 10))
         XCTAssertTrue((page.value as? String)?.contains("forty lamps of Harrow Quay") == true)
+        // A word further on is found, and the page isn't lost.
+        window.typeKey("f", modifierFlags: .command)
+        let find = window.textFields["Find in the book"].firstMatch
+        XCTAssertTrue(find.waitForExistence(timeout: 5))
+        // The keyboard is in it without a click.
+        Thread.sleep(forTimeInterval: 1)
+        find.typeText("slippers")
+        let back = window.buttons["Back to My Page"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 10))
+        XCTAssertTrue(window.staticTexts["1 of 1"].firstMatch.exists)
+        XCTAssertTrue((page.value as? String)?.contains("She came out in her slippers") == true)
+        back.click()
+        XCTAssertTrue(back.waitForNonExistence(timeout: 5))
+        XCTAssertTrue((page.value as? String)?.contains("forty lamps of Harrow Quay") == true)
+        window.buttons["Done"].firstMatch.click()
+        XCTAssertTrue(find.waitForNonExistence(timeout: 5))
         page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).doubleClick()
         let explain = window.buttons["Explain"].firstMatch
         XCTAssertTrue(explain.waitForExistence(timeout: 5), "words selected should offer what to do with them")
@@ -917,6 +933,16 @@ final class LocalMindUITests: XCTestCase {
         example.click()
         let field = window.textFields["Ask about it"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))
+        // One month is looked into, and back again.
+        let into = window.menuButtons["Look Into"].firstMatch
+        XCTAssertTrue(into.waitForExistence(timeout: 5))
+        into.click()
+        app.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey(.return, modifierFlags: [])
+        let back = window.buttons["Back"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        back.click()
+        XCTAssertTrue(back.waitForNonExistence(timeout: 5))
         field.click()
         field.typeText("What do I spend on besides the rent?\r")
         let condition = window.buttons["Only where Shop is not Rent. Take away"].firstMatch
@@ -930,6 +956,153 @@ final class LocalMindUITests: XCTestCase {
         window.buttons["Amount"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).click()
         let isSorted = NSPredicate { _, _ in !rent.exists || rent.frame.minY > before + 200 }
         wait(for: [expectation(for: isSorted, evaluatedWith: nil)], timeout: 30)
+    }
+
+    /// The day's events and to-dos, a briefing on them, and one more typed.
+    @MainActor
+    func testTheDayIsShownAndAddedTo() throws {
+        let app = launchApp(settings: ["-uitestCalendar", "YES", "-usesMacCalendar", "NO", "-preferredBackend", "OpenAI Compatible", "-openAIServerURL", "http://localhost:1234"])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        app.typeKey("y", modifierFlags: [.command, .option])
+        let window = app.windows["Today"].firstMatch
+        XCTAssertTrue(window.buttons["Connect"].waitForExistence(timeout: 10))
+        window.buttons["Connect"].firstMatch.click()
+        XCTAssertTrue(window.staticTexts["Dentist"].waitForExistence(timeout: 10))
+        window.buttons["Not done: Pay the rent"].firstMatch.click()
+        XCTAssertTrue(window.buttons["Not done: Pay the rent"].waitForNonExistence(timeout: 5))
+        window.buttons["Brief Me"].firstMatch.click()
+        XCTAssertTrue(window.staticTexts.matching(NSPredicate(format: "value CONTAINS 'clash in the afternoon'")).firstMatch.waitForExistence(timeout: 20))
+        let add = window.textFields["Add to the day"].firstMatch
+        add.click()
+        add.typeText("buy milk\n")
+        XCTAssertTrue(window.buttons["Not done: Buy milk"].waitForExistence(timeout: 5))
+        // A chat knows of it too.
+        app.typeKey("w", modifierFlags: .command)
+        let message = app.textFields["Message LocalMind..."].firstMatch
+        message.click()
+        message.typeText("What do I have tomorrow?\n")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "value CONTAINS 'pack for Vienna' OR label CONTAINS 'pack for Vienna'")).firstMatch.waitForExistence(timeout: 20))
+    }
+
+    /// A model works something out with code, and a program it writes is run.
+    @MainActor
+    func testCodeIsRun() throws {
+        let app = launchApp(settings: ["-modelsRunCode", "YES", "-preferredBackend", "OpenAI Compatible", "-openAIServerURL", "http://localhost:1234"])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        func text(_ part: String) -> XCUIElement {
+            app.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", part, part)).firstMatch
+        }
+        app.typeText("What do the odd numbers up to 99 come to?")
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(text("They come to 2500.").waitForExistence(timeout: 30))
+        app.typeText("Write me a program")
+        app.typeKey(.return, modifierFlags: [])
+        let run = app.buttons["Run"].firstMatch
+        XCTAssertTrue(run.waitForExistence(timeout: 30))
+        run.click()
+        XCTAssertTrue(text("Both: 1610000").waitForExistence(timeout: 15))
+    }
+
+    /// An app is made from a sentence, keeps what's put in it, asks the
+    /// model, and is changed.
+    @MainActor
+    func testAMiniAppIsMadeUsedAndChanged() throws {
+        let app = launchApp(settings: ["-preferredBackend", "OpenAI Compatible", "-openAIServerURL", "http://localhost:1234"])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        app.typeKey("u", modifierFlags: [.command, .option])
+        let all = app.windows["Mini Apps"].firstMatch
+        let wish = all.descendants(matching: .any)["What the app should do"].firstMatch
+        XCTAssertTrue(wish.waitForExistence(timeout: 10))
+        wish.click()
+        wish.typeText("Count my glasses of water")
+        all.buttons["Make It"].firstMatch.click()
+
+        let page = app.windows["Water Counter"].firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: 30))
+        let web = page.webViews.firstMatch
+        XCTAssertTrue(web.staticTexts["Count 0"].waitForExistence(timeout: 20))
+        web.buttons["Add one"].click()
+        web.buttons["Add one"].click()
+        XCTAssertTrue(web.staticTexts["Count 2"].waitForExistence(timeout: 5))
+        web.buttons["Ask"].click()
+        XCTAssertTrue(web.staticTexts["Counting is fun."].waitForExistence(timeout: 20))
+        web.buttons["Break"].click()
+        XCTAssertTrue(page.buttons["Have It Fixed"].waitForExistence(timeout: 10))
+        page.buttons["Ignore"].firstMatch.click()
+
+        let change = page.descendants(matching: .any)["What to change"].firstMatch
+        XCTAssertTrue(change.waitForExistence(timeout: 5))
+        change.click()
+        change.typeText("Call the button Count it")
+        page.buttons["Change It"].firstMatch.click()
+        // What was in it is still there, changed or changed back.
+        XCTAssertTrue(web.buttons["Count it"].waitForExistence(timeout: 30))
+        XCTAssertTrue(web.staticTexts["Count 2"].exists)
+        page.buttons["Undo the Change"].firstMatch.click()
+        XCTAssertTrue(web.buttons["Add one"].waitForExistence(timeout: 10))
+        XCTAssertTrue(web.staticTexts["Count 2"].exists)
+    }
+
+    /// A goal becomes steps to tick off, and one of them smaller ones.
+    @MainActor
+    func testAPlanIsMadeAndTickedOff() throws {
+        let app = launchApp(settings: ["-preferredBackend", "OpenAI Compatible", "-openAIServerURL", "http://localhost:1234"])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        app.typeKey("s", modifierFlags: [.command, .option])
+        let window = app.windows["Plans"].firstMatch
+        XCTAssertTrue(window.waitForExistence(timeout: 10))
+        // Another run's plans are listed first.
+        if window.buttons["New Plan"].firstMatch.waitForExistence(timeout: 2) { window.buttons["New Plan"].firstMatch.click() }
+        let goal = window.descendants(matching: .any)["Goal"].firstMatch
+        XCTAssertTrue(goal.waitForExistence(timeout: 10))
+        goal.click()
+        goal.typeText("Move to a new flat")
+        window.buttons["Make a Plan"].firstMatch.click()
+        let first = window.buttons["Not done: Compare three movers"].firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 20))
+        first.click()
+        XCTAssertTrue(window.staticTexts["1 of 4 done"].waitForExistence(timeout: 5))
+        window.menuButtons["More for Tell the landlord"].firstMatch.click()
+        app.menuItems["Break It Down"].firstMatch.click()
+        XCTAssertTrue(window.staticTexts["Call each one"].waitForExistence(timeout: 20))
+        window.buttons["All plans"].firstMatch.click()
+        XCTAssertTrue(window.buttons["Move to a new flat, 1 of 4 done"].waitForExistence(timeout: 5))
+    }
+
+    /// An email is written from a few words, then shortened.
+    @MainActor
+    func testAnEmailIsWritten() throws {
+        let app = launchApp(settings: ["-preferredBackend", "OpenAI Compatible", "-openAIServerURL", "http://localhost:1234"])
+        guard reachWelcome(app) else {
+            return XCTFail("app did not reach the welcome screen")
+        }
+        app.typeKey("k", modifierFlags: [.command, .option])
+        let window = app.windows["Write"].firstMatch
+        let points = window.textViews["What you want to say"].firstMatch
+        XCTAssertTrue(points.waitForExistence(timeout: 10))
+        points.click()
+        points.typeText("Can't come Friday, next week instead?")
+        app.typeKey(.return, modifierFlags: .command)
+        let draft = window.textViews["Draft"].firstMatch
+        XCTAssertTrue(draft.waitForExistence(timeout: 20))
+        func reads(_ words: String) -> XCTestExpectation {
+            expectation(for: NSPredicate { _, _ in (draft.value as? String) == words }, evaluatedWith: nil)
+        }
+        wait(for: [reads("Dear Ana,\n\nI'm sorry, but I can't come on Friday. Could we meet next week instead?\n\nBest regards")], timeout: 20)
+        XCTAssertEqual(window.textFields["Subject"].firstMatch.value as? String, "Our meeting on Friday")
+        window.buttons["Shorter"].firstMatch.click()
+        wait(for: [reads("Ana, I can't make Friday. Next week?")], timeout: 20)
+        XCTAssertTrue(window.staticTexts["2 of 2"].exists)
+        window.buttons["The version before"].firstMatch.click()
+        XCTAssertTrue((draft.value as? String)?.hasPrefix("Dear Ana") == true)
     }
 
     /// The model plays the other side, and says how it went when asked.
@@ -1375,6 +1548,9 @@ final class LocalMindUITests: XCTestCase {
         app.typeKey("k", modifierFlags: .command)
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         Thread.sleep(forTimeInterval: 1)
+        app.typeText("1240*0.2")
+        XCTAssertTrue(app.buttons["1240 * 0.2 = 248"].waitForExistence(timeout: 5), "a sum should be worked out as it's typed")
+        app.typeKey("a", modifierFlags: .command)
         app.typeText("library")
         let row = app.buttons["Your Documents"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))

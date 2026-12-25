@@ -120,7 +120,7 @@ final class TextRewriteTests: XCTestCase {
     @MainActor
     func testEveryServiceShowsInTheMenuAndHasItsMethod() throws {
         let services = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "NSServices") as? [[String: Any]])
-        XCTAssertEqual(services.count, 5)
+        XCTAssertEqual(services.count, 7)
         for service in services {
             let message = try XCTUnwrap(service["NSMessage"] as? String)
             XCTAssertNotNil(service["NSRequiredContext"] as? [String: Any], message)

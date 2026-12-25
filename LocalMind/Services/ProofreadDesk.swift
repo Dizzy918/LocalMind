@@ -198,7 +198,30 @@ final class ProofreadDesk {
         )
         recognizer.processString(String(text.prefix(2_000)))
         guard let code = recognizer.dominantLanguage?.rawValue, code != "en" else { return nil }
-        return NSSpellChecker.shared.availableLanguages.first { $0 == code || $0.hasPrefix(code + "_") }
+        let available = NSSpellChecker.shared.availableLanguages
+        var likely = recognizer.languageHypotheses(withMaximum: 5).filter { $0.value > 0.01 }.sorted { $0.value > $1.value }
+            .compactMap { guess in available.first { $0 == guess.key.rawValue || $0.hasPrefix(guess.key.rawValue + "_") } }
+        // The recognizer was so sure of Russian that Bulgarian wasn't even
+        // among its guesses.
+        if text.unicodeScalars.contains(where: { (0x410...0x44F).contains($0.value) }) {
+            likely += available.filter { ["bg", "ru", "uk"].contains(String($0.prefix(2))) && !likely.contains($0) }
+        }
+        // Bulgarian can be on the list with no dictionary behind it, which
+        // finds nothing wrong with anything.
+        likely.removeAll { ["bg", "ru", "uk"].contains(String($0.prefix(2))) && !isUnknown("жшщъфц", in: $0) }
+        guard likely.count > 1 else { return likely.first }
+        // On a Mac set to English a sentence of Bulgarian was taken for
+        // Russian, and each of its words for a misspelling. Its own dictionary
+        // knows the most of them.
+        let words = text.prefix(600).split { !$0.isLetter }.filter { $0.count > 1 }.prefix(40).map(String.init)
+        let best = likely.map { language in (language, words.count { isUnknown($0, in: language) }) }.min { $0.1 < $1.1 }
+        // Bulgarian by the dictionary of Russian would be all mistakes.
+        guard let best, best.1 * 2 <= words.count else { return nil }
+        return best.0
+    }
+
+    private static func isUnknown(_ word: String, in language: String) -> Bool {
+        NSSpellChecker.shared.checkSpelling(of: word, startingAt: 0, language: language, wrap: false, inSpellDocumentWithTag: 0, wordCount: nil).location != NSNotFound
     }
 
     // MARK: - Files

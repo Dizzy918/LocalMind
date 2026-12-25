@@ -14,6 +14,8 @@ final class TableDesk {
         didSet { if query != oldValue { work() } }
     }
     private(set) var answer = DataAnswer()
+    /// What was shown before each look into a bar, to go back to.
+    private(set) var trail: [DataQuery] = []
     /// The question the query comes from, while it's still that one.
     private(set) var asked: (question: String, query: DataQuery)?
     /// Asked of this table before, for "And in April?"
@@ -94,6 +96,7 @@ final class TableDesk {
         // A question still being read was about the other table's columns.
         thinking?.cancel()
         asked = nil
+        trail = []
         lastQuestion = nil
         isUnclear = false
         failure = nil
@@ -156,6 +159,7 @@ final class TableDesk {
                     isUnclear = true
                     return
                 }
+                trail = []
                 query = read
                 asked = (question, read)
                 lastQuestion = question
@@ -163,6 +167,17 @@ final class TableDesk {
                 if !Task.isCancelled { failure = error.localizedDescription }
             }
         }
+    }
+
+    /// What makes up one bar of the chart.
+    func look(into group: DataAnswer.Group) {
+        guard let closer = table?.looking(into: group, of: query) else { return }
+        trail.append(query)
+        query = closer
+    }
+
+    func goBack() {
+        if let last = trail.popLast() { query = last }
     }
 
     func stop() { thinking?.cancel() }

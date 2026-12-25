@@ -70,6 +70,7 @@ final class MCPBridgeTool: FoundationModels.Tool, @unchecked Sendable {
     /// the bridge reaches it the same way the App Intents do.
     @MainActor
     private static func execute(name: String, arguments: [String: Any], clock: ToolClock) async throws -> [MCPToolContent] {
+        if name == CodeRunner.toolName { return [MCPToolContent(type: "text", text: await CodeRunner.run(arguments["code"] as? String ?? "").text, data: nil, mimeType: nil)] }
         guard let service = AppServices.aiManager?.mcpService else {
             throw AIServiceError.backendUnavailable("No tool backend is connected.")
         }

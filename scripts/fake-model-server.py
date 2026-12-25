@@ -154,6 +154,44 @@ That is all.
 """
 
 
+# A small app, for the Mini Apps window.
+TEST_APP = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Water Counter</title>
+<meta name="emoji" content="💧">
+<style>
+:root { color-scheme: light dark; font-family: system-ui; }
+body { margin: 0; padding: 32px 24px; text-align: center; }
+h1 { font-size: 22px; margin: 0 0 4px; }
+.count { font-size: 88px; font-weight: 700; margin: 24px 0 0; font-variant-numeric: tabular-nums; }
+.glasses { font-size: 26px; min-height: 36px; margin: 12px 0 24px; }
+button { font: inherit; font-weight: 600; border: 0; border-radius: 12px; padding: 12px 22px; margin: 4px; }
+.main { background: var(--accent, #6B4EE6); color: white; }
+</style>
+</head>
+<body>
+<h1>Glasses of water today</h1>
+<div class="count" id="count">0</div>
+<div class="glasses" id="glasses"></div>
+<button class="main" onclick="add()">Add one</button>
+<button onclick="tell()">Ask</button>
+<button onclick="missing()">Break</button>
+<p id="answer"></p>
+<script>
+let count = Number(localStorage.getItem("count") || 0);
+function show() {
+    document.getElementById("count").textContent = "Count " + count;
+    document.getElementById("glasses").textContent = "💧".repeat(count);
+}
+function add() { count += 1; localStorage.setItem("count", count); show(); }
+async function tell() { document.getElementById("answer").textContent = await localmind.ask("Say something about counting"); }
+show();
+</script>
+</body>
+</html>"""
+
+
 def label_picture(width=240, height=120):
     """A PNG with a few stripes, as if of a parcel's label."""
     row = b"".join(b"\x20\x20\x20" if (x // 6) % 3 == 0 and 20 < x < width - 20 else b"\xf4\xe3\xc1" for x in range(width))
@@ -276,7 +314,17 @@ class Handler(BaseHTTPRequestHandler):
                 "tool_calls": [{"index": 0, "id": "call_1", "type": "function",
                                 "function": {"name": tool, "arguments": "{}"}}]}, "finish_reason": "tool_calls"}]}))
             return event("[DONE]")
+        coder = any(t["function"]["name"] == "run_javascript" for t in body.get("tools") or [])
+        if not results and coder and last.get("content") == "What do the odd numbers up to 99 come to?":
+            event(json.dumps({"object": "chat.completion.chunk", "model": MODEL, "choices": [{"index": 0, "delta": {
+                "tool_calls": [{"index": 0, "id": "call_1", "type": "function", "function": {
+                    "name": "run_javascript",
+                    "arguments": json.dumps({"code": "let sum = 0;\nfor (let n = 1; n < 100; n += 2) sum += n;\nconsole.log(sum);"})}}]},
+                "finish_reason": "tool_calls"}]}))
+            return event("[DONE]")
         reply = REPLY
+        if last.get("content") == "Write me a program":
+            reply = "Here it is:\n\n```javascript\nconst cities = [{ City: 'Sofia', People: 1280000 }, { City: 'Varna', People: 330000 }];\nconsole.log('Both:', cities.reduce((sum, city) => sum + city.People, 0));\nconsole.table(cities);\n```"
         if "of a long text:" in str(last.get("content")):
             time.sleep(1)
             reply = "- A note on this part." if "part 2 of" in str(last.get("content")) else "NOTHING"
@@ -306,6 +354,27 @@ class Handler(BaseHTTPRequestHandler):
             reply = "Someone in town is lighting a lamp of their own."
         if "Sum up this part in three to five sentences" in str(last.get("content")):
             reply = "Tomas counts one lamp too many."
+        if "<notes>" in str(last.get("content")) and "come Friday" in str(last.get("content")).replace("\u2019", "'"):
+            reply = "Subject: Our meeting on Friday\n\nDear Ana,\n\nI'm sorry, but I can't come on Friday. Could we meet next week instead?\n\nBest regards"
+        if "Make the text about half as long" in str(last.get("content")) and "Our meeting on Friday" in str(last.get("content")):
+            reply = "Subject: Our meeting on Friday\n\nAna, I can't make Friday. Next week?"
+        if "What do I have tomorrow?" in str(last.get("content")):
+            reply = "You have to pack for Vienna." if "Pack for Vienna" in str(last.get("content")) else "I can't see your calendar."
+        if "Brief me on this day" in str(last.get("content")):
+            reply = "Your morning is light, with only the standup at 9:30. The dentist and the call with the bank clash in the afternoon, so move the call first. The rent is late: pay it before lunch."
+        if "Make this app: " in str(last.get("content")):
+            reply = "Here is your app:\n\n```html\n" + TEST_APP + "\n```"
+        if "This is the app as it is:" in str(last.get("content")):
+            changed = TEST_APP.replace("Add one", "Count it") if "setItem" in str(last.get("content")) else "I wasn't given the app."
+            reply = "```html\n" + changed + "\n```"
+            if "Don't write the whole file again" in str(last.get("content")):
+                reply = "<<<<<<< SEARCH\n<button class=\"main\" onclick=\"add()\">Add one</button>\n=======\n<button class=\"main\" onclick=\"add()\">Count it</button>\n>>>>>>> REPLACE"
+        if last.get("content") == "Say something about counting":
+            reply = "Counting is fun."
+        if "Make a plan for this goal" in str(last.get("content")):
+            reply = "Compare three movers | 2\nTell the landlord | 1\nPack the kitchen | 3\nMove | 1"
+        if "Break this one step down" in str(last.get("content")):
+            reply = "Find their numbers\nCall each one\nWrite the prices down"
         if "I'm picking it up again" in str(last.get("content")):
             reply = "Tomas climbed the hill and met Wren, who mends a net for falling stars."
         if "What do they come to?" in str(last.get("content")):
@@ -361,6 +430,8 @@ class Handler(BaseHTTPRequestHandler):
         if results:
             said = str(results[-1].get("content"))
             reply = "The shop says: " + said[max(said.find("sent to"), 0):].split("\n")[0]
+            if coder and "sent to" not in said:
+                reply = "They come to " + said + "."
 
         question = str((body.get("messages") or [{}])[-1].get("content"))
         if question == "Think first":

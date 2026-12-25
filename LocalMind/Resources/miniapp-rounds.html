@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rounds</title>
+<meta name="emoji" content="⏱️">
+<style>
+:root { color-scheme: light dark; --back: light-dark(#fbfbfd, #1c1c1f); --card: light-dark(#ffffff, #29292d); --line: light-dark(#e4e4ea, #3b3b41); --soft: light-dark(#6d6d78, #a3a3ad); --text: light-dark(#1d1d22, #f2f2f5); }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 24px; font: 15px/1.45 system-ui, sans-serif; background: var(--back); color: var(--text); }
+main { max-width: 560px; margin: 0 auto; }
+h1 { font-size: 22px; margin: 0 0 16px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-bottom: 14px; }
+.row { display: flex; align-items: center; gap: 10px; }
+.grow { flex: 1; min-width: 0; }
+.soft { color: var(--soft); font-size: 13px; }
+label { display: block; color: var(--soft); font-size: 13px; margin-bottom: 4px; }
+input, textarea, select { width: 100%; font: inherit; color: inherit; background: var(--back); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; }
+input:focus, textarea:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent, #6B4EE6); outline-offset: 1px; }
+button { font: inherit; font-weight: 600; color: inherit; background: var(--back); border: 1px solid var(--line); border-radius: 10px; padding: 9px 14px; cursor: pointer; }
+button:active { transform: scale(.98); }
+button:disabled { opacity: .5; cursor: default; }
+button.main, button.on { background: var(--accent, #6B4EE6); border-color: transparent; color: white; }
+button.quiet { background: none; border: 0; color: var(--soft); padding: 6px 8px; }
+.empty { text-align: center; color: var(--soft); padding: 28px 12px; }
+.ring { position: relative; width: min(300px, 80vw); margin: 4px auto 20px; }
+.ring svg { display: block; transform: rotate(-90deg); }
+.face { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.time { font-size: 64px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.what { font-size: 18px; font-weight: 600; }
+#arc { stroke: var(--accent, #6B4EE6); transition: stroke-dashoffset .2s linear; }
+.rest #arc { stroke: #2fa36b; }
+.buttons { display: flex; justify-content: center; gap: 10px; margin-bottom: 20px; }
+.fields { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+</style>
+</head>
+<body>
+<main>
+<div class="ring" id="ring">
+  <svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="90" fill="none" stroke="var(--line)" stroke-width="12"/><circle id="arc" cx="100" cy="100" r="90" fill="none" stroke-width="12" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="0"/></svg>
+  <div class="face"><div class="what" id="what"></div><div class="time" id="time"></div><div class="soft" id="round"></div></div>
+</div>
+<div class="buttons"><button class="main" id="go" style="min-width: 110px">Start</button><button id="again">Start Over</button></div>
+<div class="card fields">
+  <div><label for="work">Work, seconds</label><input id="work" type="number" min="5" max="3600"></div>
+  <div><label for="rest">Rest, seconds</label><input id="rest" type="number" min="0" max="3600"></div>
+  <div><label for="rounds">Rounds</label><input id="rounds" type="number" min="1" max="99"></div>
+</div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const load = (key, other) => { try { return JSON.parse(localStorage.getItem(key)) ?? other; } catch { return other; } };
+const save = (key, value) => localStorage.setItem(key, JSON.stringify(value));
+const make = (tag, props = {}, ...inside) => { const it = Object.assign(document.createElement(tag), props); it.append(...inside); return it; };
+const set = load("rounds", { work: 40, rest: 20, rounds: 8 });
+let steps = [], at = 0, left = 0, ends = 0, timer = null, sound = null;
+const beep = (pitch, long = .15) => {
+    try {
+        sound ??= new AudioContext();
+        const tone = sound.createOscillator(), volume = sound.createGain();
+        tone.frequency.value = pitch;
+        volume.gain.setValueAtTime(.25, sound.currentTime);
+        volume.gain.exponentialRampToValueAtTime(.001, sound.currentTime + long);
+        tone.connect(volume).connect(sound.destination);
+        tone.start(); tone.stop(sound.currentTime + long);
+    } catch {}
+};
+function begin() {
+    stop();
+    steps = [];
+    for (let round = 1; round <= set.rounds; round++) {
+        steps.push({ what: "Work", long: set.work, round });
+        if (set.rest > 0 && round < set.rounds) steps.push({ what: "Rest", long: set.rest, round });
+    }
+    at = 0; left = steps[0].long;
+    show();
+}
+function show() {
+    const step = steps[at], seconds = Math.ceil(left - .001);
+    $("what").textContent = step ? step.what : "Done!";
+    $("time").textContent = step ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` : "🎉";
+    $("round").textContent = `Round ${step ? step.round : set.rounds} of ${set.rounds}`;
+    $("arc").style.strokeDashoffset = step ? 100 - 100 * left / step.long : 0;
+    $("ring").className = "ring" + (step?.what === "Rest" ? " rest" : "");
+    $("go").textContent = timer ? "Pause" : step && (at > 0 || left < step.long) ? "Go On" : "Start";
+    $("go").disabled = !step;
+}
+function stop() { clearInterval(timer); timer = null; }
+function tick() {
+    const before = Math.ceil(left);
+    left = (ends - Date.now()) / 1000;
+    // Kept to the clock, so that a window behind others doesn't fall back.
+    while (steps[at] && left <= 0) {
+        at += 1;
+        if (steps[at]) { left += steps[at].long; ends += steps[at].long * 1000; beep(steps[at].what === "Work" ? 880 : 520, .5); }
+        else { stop(); beep(660, .3); setTimeout(() => beep(990, .7), 250); }
+    }
+    if (steps[at] && Math.ceil(left) !== before && Math.ceil(left) <= 3 && left > 0) beep(440);
+    show();
+}
+$("go").onclick = () => {
+    if (timer) { stop(); } else { ends = Date.now() + left * 1000; timer = setInterval(tick, 100); beep(880, .3); }
+    show();
+};
+$("again").onclick = begin;
+for (const [name, least, most] of [["work", 5, 3600], ["rest", 0, 3600], ["rounds", 1, 99]]) {
+    $(name).value = set[name];
+    $(name).onchange = () => {
+        set[name] = Math.min(most, Math.max(least, Math.round(Number($(name).value)) || least));
+        $(name).value = set[name];
+        save("rounds", set);
+        begin();
+    };
+}
+begin();
+</script>
+</body>
+</html>

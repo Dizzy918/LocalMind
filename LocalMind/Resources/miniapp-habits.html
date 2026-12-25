@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Habits</title>
+<meta name="emoji" content="🌱">
+<style>
+:root { color-scheme: light dark; --back: light-dark(#fbfbfd, #1c1c1f); --card: light-dark(#ffffff, #29292d); --line: light-dark(#e4e4ea, #3b3b41); --soft: light-dark(#6d6d78, #a3a3ad); --text: light-dark(#1d1d22, #f2f2f5); }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 24px; font: 15px/1.45 system-ui, sans-serif; background: var(--back); color: var(--text); }
+main { max-width: 560px; margin: 0 auto; }
+h1 { font-size: 22px; margin: 0 0 16px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-bottom: 14px; }
+.row { display: flex; align-items: center; gap: 10px; }
+.grow { flex: 1; min-width: 0; }
+.soft { color: var(--soft); font-size: 13px; }
+label { display: block; color: var(--soft); font-size: 13px; margin-bottom: 4px; }
+input, textarea, select { width: 100%; font: inherit; color: inherit; background: var(--back); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; }
+input:focus, textarea:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent, #6B4EE6); outline-offset: 1px; }
+button { font: inherit; font-weight: 600; color: inherit; background: var(--back); border: 1px solid var(--line); border-radius: 10px; padding: 9px 14px; cursor: pointer; }
+button:active { transform: scale(.98); }
+button:disabled { opacity: .5; cursor: default; }
+button.main, button.on { background: var(--accent, #6B4EE6); border-color: transparent; color: white; }
+button.quiet { background: none; border: 0; color: var(--soft); padding: 6px 8px; }
+.empty { text-align: center; color: var(--soft); padding: 28px 12px; }
+table { width: 100%; border-collapse: collapse; }
+th { font-weight: 500; font-size: 12px; color: var(--soft); padding: 4px 0 8px; }
+th.today { color: var(--accent, #6B4EE6); font-weight: 700; }
+td { padding: 5px 0; text-align: center; vertical-align: middle; }
+td:first-child { text-align: left; padding-right: 8px; overflow-wrap: anywhere; }
+.dot { width: 30px; height: 30px; border-radius: 50%; padding: 0; }
+.dot.on { color: white; }
+@media (prefers-color-scheme: dark) { th.today { filter: brightness(1.6); } }
+</style>
+</head>
+<body>
+<main>
+<div class="row" style="margin-bottom: 14px"><h1 class="grow" style="margin: 0">Habits</h1><button class="quiet" id="before" aria-label="The week before">‹</button><span class="soft" id="week"></span><button class="quiet" id="after" aria-label="The week after">›</button></div>
+<div class="card" id="all"></div>
+<form class="row" id="form"><input id="name" class="grow" placeholder="A new habit, such as: read for ten minutes"><button class="main">Add</button></form>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const load = (key, other) => { try { return JSON.parse(localStorage.getItem(key)) ?? other; } catch { return other; } };
+const save = (key, value) => localStorage.setItem(key, JSON.stringify(value));
+const make = (tag, props = {}, ...inside) => { const it = Object.assign(document.createElement(tag), props); it.append(...inside); return it; };
+let habits = load("habits", []), back = 0;
+const key = day => `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+const shifted = (day, by) => new Date(day.getFullYear(), day.getMonth(), day.getDate() + by, 12);
+const streak = habit => {
+    let day = new Date(), days = 0;
+    // Today isn't over yet.
+    if (!habit.done.includes(key(day))) day = shifted(day, -1);
+    while (habit.done.includes(key(day))) { days += 1; day = shifted(day, -1); }
+    return days;
+};
+function keep() { save("habits", habits); show(); }
+function show() {
+    const now = new Date(), monday = shifted(now, -((now.getDay() + 6) % 7) - back * 7);
+    const days = [...Array(7).keys()].map(by => shifted(monday, by)), today = key(now);
+    const written = day => day.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+    $("week").textContent = back === 0 ? "This week" : `${written(days[0])} to ${written(days[6])}`;
+    $("after").disabled = back === 0;
+    if (!habits.length) return $("all").replaceChildren(make("div", { className: "empty", textContent: "Add something you want to do every day." }));
+    const head = make("tr", {}, make("th"), ...days.map(day => make("th", { textContent: day.toLocaleDateString(undefined, { weekday: "short" }), className: key(day) === today ? "today" : "" })), make("th"));
+    const rows = habits.map(habit => make("tr", {},
+        make("td", {}, make("div", { textContent: habit.name }), make("div", { className: "soft", textContent: streak(habit) > 1 ? `🔥 ${streak(habit)} days in a row` : "" })),
+        ...days.map(day => {
+            const isDone = habit.done.includes(key(day));
+            return make("td", {}, make("button", {
+                className: "dot" + (isDone ? " on" : ""), textContent: isDone ? "✓" : "", disabled: key(day) > today,
+                ariaLabel: `${habit.name}, ${written(day)}${isDone ? ", done" : ""}`,
+                onclick: () => { habit.done = isDone ? habit.done.filter(done => done !== key(day)) : [...habit.done, key(day)]; keep(); }
+            }));
+        }),
+        make("td", {}, make("button", { className: "quiet", textContent: "×", ariaLabel: `Remove ${habit.name}`, onclick: () => { if (confirm(`Remove “${habit.name}” and its days?`)) { habits = habits.filter(other => other !== habit); keep(); } } }))
+    ));
+    $("all").replaceChildren(make("table", {}, head, ...rows));
+}
+$("before").onclick = () => { back += 1; show(); };
+$("after").onclick = () => { back = Math.max(0, back - 1); show(); };
+$("form").onsubmit = event => {
+    event.preventDefault();
+    const name = $("name").value.trim();
+    if (!name) return;
+    habits.push({ name, done: [] });
+    $("name").value = "";
+    keep();
+};
+addEventListener("focus", show);
+show();
+</script>
+</body>
+</html>

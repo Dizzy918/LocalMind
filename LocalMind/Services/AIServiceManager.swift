@@ -504,11 +504,16 @@ final class AIServiceManager {
     /// Runs tool calls and returns their results paired with the originating
     /// call id, so they can be fed back to the model as `.tool` messages.
     func runToolCalls(_ calls: [AIToolCall], modelSeesPictures: Bool = false) async -> [AIToolResult] {
-        guard let mcpService else {
-            return calls.map { AIToolResult(toolCallId: $0.id, content: "No tool backend is connected.", isError: true) }
-        }
         var results: [AIToolResult] = []
         for call in calls {
+            if call.name == CodeRunner.toolName {
+                results.append(await CodeRunner.result(of: call))
+                continue
+            }
+            guard let mcpService else {
+                results.append(AIToolResult(toolCallId: call.id, content: "No tool backend is connected.", isError: true))
+                continue
+            }
             let clock = ToolClock()
             do {
                 guard let args = Self.toolArguments(from: call.arguments) else {
@@ -814,8 +819,9 @@ final class AIServiceManager {
 
     /// Gets available tools from MCP service for the current conversation
     func getAvailableTools() -> [AITool] {
-        guard let mcpService = mcpService else { return [] }
-        return mcpService.availableTools.map { mcpTool in
+        let own = defaults.bool(forKey: CodeRunner.settingsKey) ? [CodeRunner.tool] : []
+        guard let mcpService = mcpService else { return own }
+        return own + mcpService.availableTools.map { mcpTool in
             AITool(
                 id: mcpTool.id,
                 name: mcpTool.name,

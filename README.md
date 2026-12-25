@@ -57,6 +57,11 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **File Attachments** — right-click a file in the Finder → Open With → LocalMind, drop it on the Dock icon, or drop PDFs, Office, Pages, Numbers, Keynote and OpenDocument files, spreadsheets, emails, calendars, contacts, subtitles, notebooks, text files and zip archives directly into the chat, or a link from your browser to attach the page. Type or paste an address in a message and **Read This Page** does the same. They wait as chips above the message box and show folded in the chat; a file longer than the model reads at once can be read to its end part by part (**Read All of It**), or go into the knowledge base with one click
 - **To-dos to Reminders** — **More** → **Add to Reminders…** under an answer picks out what has to be done, with dates, and puts what you tick in the Reminders app
 - **Reports** (⌥⌘E) — several pages on a subject: a plan first, then a section at a time, each looked up in your documents (or one group of them) and with its sources, to save as Word or PDF
+- **Code that runs** — **Run** on a JavaScript block shows what it prints; and a model you allow to works out sums, dates and the tables you attach with a short program, shut off from your files and the internet
+- **Today** (⌥⌘Y) — your calendar, reminders and plans for the day, summed up by your model; and once connected, any chat answers “What do I have on Friday?”
+- **Plans** (⌥⌘S) — a goal as steps with a day for each, to tick off, break down and catch up on; the next one waits in every new chat
+- **Mini Apps** (⌥⌘U) — say what a small app should do and your model makes it: a timer, a tracker, a game. It runs offline, keeps what you put in it, and changes when you ask
+- **Write** (⌥⌘K) — an email, a reply, a letter, a post or a speech from a few words of what it has to say, in your tone and language, then on to Mail
 - **Practice** — a job interview, a difficult talk, an oral exam or a new language, with your model on the other side, hints when you’re stuck, and honest feedback after
 - **Proofread** (⌥⌘G) — mistakes in a text or file underlined, each change beside it to take or leave, with the reason if you ask; or have it clearer, shorter, more formal or friendlier
 - **Translate** (⌥⌘L) — a window for any text or file, from a line to a book: the original on the left, the translation on the right, in 40-odd languages, formal or informal
@@ -65,7 +70,7 @@ It's a native Swift/SwiftUI app (no Electron), MIT-licensed, with **no telemetry
 - **Studio** — one button in the sidebar for everything made in a place of its own: notes, reader, mind maps, tables, podcasts, slides, reports, study cards, translations
 - **Slides** (⌥⌘P) — a presentation from a topic, an answer or a document, to show from LocalMind or save for PowerPoint, Keynote or as a PDF
 - **Notes** (⌥⌘J) — your own notes, with your model at hand to go on, rewrite or begin one; chats can answer from the ones you choose, and say which
-- **Reader** (⌥⌘O) — books, papers and web articles to read in the app: have a passage explained or translated, highlight it, ask without spoilers, have it read aloud, and be reminded of the story so far
+- **Reader** (⌥⌘O) — books, papers and web articles to read in the app: find any word (⌘F), have a passage explained or translated, highlight it, ask without spoilers, have it read aloud, and be reminded of the story so far
 - **Tables** (⌥⌘B) — ask a spreadsheet or bank statement in your own words; the model says what to look up, the app does the sums exactly and draws them
 - **Mind maps** (⌥⌘I) — a subject, an answer or a document drawn as branches; go deeper into any of them, ask about it, add your own, and save the map as a picture
 - **Podcasts** (⌥⌘A) — two voices talk through a subject, an answer or a document, made and spoken on this Mac; follow the words as they’re said, or save the sound
@@ -432,7 +437,7 @@ All settings are available in the app's Settings panel (`Cmd + ,`):
   - **New LocalMind Chat** — opens a fresh conversation
   - **Start Focus Session in LocalMind** — starts the Focus Timer without bringing the app to the front
 - **URL scheme** — `localmind://ask?prompt=Summarize%20this&agent=Coder` (or `localmind://new`) from scripts or other apps, with `tool=` for a custom tool and `project=` for a project, by name; `localmind://open?id=…`, from a chat's **Copy Link**, opens that chat. Fire-and-forget: it starts the ask but returns nothing, so prefer the Shortcuts actions when you need the answer.
-- **Services menu** — select text in any app → right-click → Services → "Ask LocalMind", or "Summarize with LocalMind" for a summary of it, or of files selected in the Finder; "Correct Spelling and Grammar with LocalMind" and "Rewrite More Clearly with LocalMind" change the selected text in place
+- **Services menu** — select text in any app → right-click → Services → "Ask LocalMind", or "Summarize with LocalMind" for a summary of it, or of files selected in the Finder; "Correct Spelling and Grammar with LocalMind" and "Rewrite More Clearly with LocalMind" change the selected text in place; "Reply with LocalMind" and "Proofread in LocalMind" open it in Write or Proofread
 - See [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md) for building signed releases and publishing a Homebrew cask
 
 ## Running Tests

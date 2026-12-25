@@ -164,7 +164,7 @@ struct CommandPalette: View {
         guard !asked.isEmpty else {
             // Not those put away in the archive, which only a search finds.
             let recent = dataStore.conversationsForActiveProfile().filter { $0.id != conversation?.id }
-            shown = recent.prefix(5).map(Self.item) + commands
+            shown = recent.prefix(5).map { Self.item(for: $0) } + commands
             return
         }
         var found = PaletteSearch.results(for: asked, in: items)
@@ -173,23 +173,27 @@ struct CommandPalette: View {
             let titled = Set(found.map(\.id))
             let inside = dataStore.searchConversations(query: asked)
                 .filter { $0.id != conversation?.id }
-                .map(Self.item).filter { !titled.contains($0.id) }.prefix(5)
+                .map { Self.item(for: $0) }.filter { !titled.contains($0.id) }.prefix(5)
             foundInside = Set(inside.map(\.id))
             found += inside
         }
         // Last, so Return on a long question that matches nothing asks it.
         found.append(PaletteItem(id: Self.askID, kind: .command, title: "Ask \u{201C}\(asked)\u{201D}", symbol: "sparkles"))
+        if let result = PaletteSearch.workedOut(asked) {
+            found.insert(PaletteItem(id: Self.resultID, kind: .command, title: result, symbol: "equal.circle", shortcut: "Copy"), at: 0)
+        }
         shown = found
     }
 
     private static let askID = "ask"
+    private static let resultID = "result"
 
     private nonisolated static func item(for chat: Conversation) -> PaletteItem {
         PaletteItem(id: "chat." + chat.id.uuidString, kind: .chat, title: chat.title, emoji: chat.displayEmoji)
     }
 
     private var chats: [PaletteItem] {
-        dataStore.conversationsForActiveProfile(includeArchived: true).filter { $0.id != conversation?.id }.map(Self.item)
+        dataStore.conversationsForActiveProfile(includeArchived: true).filter { $0.id != conversation?.id }.map { Self.item(for: $0) }
     }
 
     private func command(_ id: String, _ title: String, _ symbol: String, _ shortcut: String? = nil, words: String = "") -> PaletteItem {
@@ -207,6 +211,10 @@ struct CommandPalette: View {
             command("report", "Write a Report", "doc.richtext", "⌥⌘E", words: "essay paper long document research write article"),
             command("translate", "Translate", "translate", "⌥⌘L", words: "translation language translator text file"),
             command("practice", "Practice a Conversation", "theatermasks", words: "practise roleplay interview language speak negotiation exam rehearse"),
+            command("today", "Today", "sun.max", "⌥⌘Y", words: "calendar agenda events reminders day briefing appointments schedule meetings"),
+            command("plans", "Plans", "checklist", "⌥⌘S", words: "goal steps tasks deadline project todo planner schedule"),
+            command("apps", "Mini Apps", "square.grid.2x2", "⌥⌘U", words: "make build own calculator timer tracker game widget page html"),
+            command("letter", "Write an Email or Letter", "square.and.pencil", "⌥⌘K", words: "compose reply answer mail message post speech draft"),
             command("proofread", "Proofread", "text.badge.checkmark", "⌥⌘G", words: "correct spelling grammar mistakes typos rewrite clearer shorter formal text"),
             command("podcast", "Podcasts", "headphones", "⌥⌘A", words: "listen audio voices talk conversation sound overview"),
             command("notes", "Notes", "note.text", "⌥⌘J", words: "write jot memo journal text notebook"),
@@ -255,7 +263,14 @@ struct CommandPalette: View {
             PaletteItem(id: "agent." + $0.id.uuidString, kind: .agent, title: $0.name, words: $0.tagline, emoji: $0.emoji)
         } + dataStore.customTools.map {
             PaletteItem(id: "tool." + $0.id, kind: .tool, title: $0.name, symbol: $0.icon)
+        } + dataStore.miniAppsForActiveProfile.map { Self.item(for: $0) }
+    }
+
+    private static func item(for app: MiniApp) -> PaletteItem {
+        guard let emoji = app.emoji else {
+            return PaletteItem(id: "app." + app.id.uuidString, kind: .app, title: app.name, symbol: "square.grid.2x2")
         }
+        return PaletteItem(id: "app." + app.id.uuidString, kind: .app, title: app.name, emoji: emoji)
     }
 
     private var notes: [PaletteItem] {
@@ -264,17 +279,16 @@ struct CommandPalette: View {
         }
     }
 
-    /// What was made in the Studio.
+    /// From the Reader, Study, Slides, Podcasts and Mind Maps.
     private var made: [PaletteItem] {
-        dataStore.decksForActiveProfile.map {
-            PaletteItem(id: "deck." + $0.id.uuidString, kind: .deck, title: $0.title, words: "flashcards quiz", symbol: "rectangle.on.rectangle.angled")
-        } + dataStore.presentationsForActiveProfile.map {
-            PaletteItem(id: "slides." + $0.id.uuidString, kind: .slides, title: $0.title, words: "presentation", symbol: "rectangle.on.rectangle")
-        } + dataStore.podcastsForActiveProfile.map {
-            PaletteItem(id: "podcast." + $0.id.uuidString, kind: .podcast, title: $0.title, symbol: "headphones")
-        } + dataStore.mindMapsForActiveProfile.map {
-            PaletteItem(id: "mindmap." + $0.id.uuidString, kind: .mindMap, title: $0.title, symbol: "point.3.connected.trianglepath.dotted")
+        func items(_ kind: PaletteItem.Kind, _ symbol: String, _ all: [(id: UUID, title: String)]) -> [PaletteItem] {
+            all.map { PaletteItem(id: "made." + $0.id.uuidString, kind: kind, title: $0.title, symbol: symbol) }
         }
+        return items(.book, "book", dataStore.readingBooksForActiveProfile.map { ($0.id, $0.title) })
+            + items(.deck, "rectangle.on.rectangle.angled", dataStore.decksForActiveProfile.map { ($0.id, $0.title) })
+            + items(.slides, "rectangle.on.rectangle", dataStore.presentationsForActiveProfile.map { ($0.id, $0.title) })
+            + items(.podcast, "headphones", dataStore.podcastsForActiveProfile.map { ($0.id, $0.title) })
+            + items(.mindMap, "point.3.connected.trianglepath.dotted", dataStore.mindMapsForActiveProfile.map { ($0.id, $0.title) })
     }
 
     private var documents: [PaletteItem] {
@@ -320,17 +334,23 @@ struct CommandPalette: View {
             chat.agentID = agent.id
             chat.emoji = agent.emoji
             begin(chat)
+        case .app:
+            if let subjectID { openWindow(id: MiniAppView.windowID, value: subjectID) }
         case .note:
             if let subjectID { post(.openNote, subjectID) }
+        case .book:
+            guard let book = dataStore.readingBooks.first(where: { $0.id == subjectID }) else { return }
+            ReadingDesk.shared.open(book, in: dataStore)
+            openWindow(id: ReaderView.windowID)
         case .deck:
-            if let subjectID { NotificationCenter.default.post(name: .showStudy, object: subjectID, userInfo: ["opens": true]) }
+            NotificationCenter.default.post(name: .showStudy, object: subjectID, userInfo: ["chosen": true])
         case .slides:
-            if let subjectID { NotificationCenter.default.post(name: .showSlides, object: subjectID, userInfo: ["opens": true]) }
+            NotificationCenter.default.post(name: .showSlides, object: subjectID, userInfo: ["chosen": true])
         case .podcast:
-            PodcastMaker.shared.wantedID = subjectID
+            PodcastMaker.shared.chosenID = subjectID
             openWindow(id: PodcastsView.windowID)
         case .mindMap:
-            MindMapMaker.shared.wantedID = subjectID
+            MindMapMaker.shared.chosenID = subjectID
             openWindow(id: MindMapsView.windowID)
         case .document:
             openDocument(subjectID)
@@ -349,6 +369,10 @@ struct CommandPalette: View {
             dataStore.saveConversation(chat)
             post(.openConversation, chat.id)
             generationService.start(conversationID: chat.id)
+        case Self.resultID:
+            guard let result = PaletteSearch.workedOut(asked) else { return }
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(PaletteSearch.answer(in: result), forType: .string)
         case "new": FrontWindow.startNewChat()
         case "temporary":
             FrontWindow.nextChatIsTemporary = true
@@ -363,6 +387,10 @@ struct CommandPalette: View {
         case "record": post(.recordMeeting)
         case "search": post(.searchChats)
         case "translate": openWindow(id: TranslateView.windowID)
+        case "today": openWindow(id: TodayView.windowID)
+        case "plans": openWindow(id: PlansView.windowID)
+        case "apps": openWindow(id: MiniAppsView.windowID)
+        case "letter": openWindow(id: LetterView.windowID)
         case "proofread": openWindow(id: ProofreadView.windowID)
         case "podcast": openWindow(id: PodcastsView.windowID)
         case "notes": openWindow(id: NotesView.windowID)

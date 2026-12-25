@@ -71,13 +71,21 @@ struct Feature: Identifiable {
             Feature(symbol: "note.text", title: "Notes",
                     text: "Write your own, have your model go on or change them, and let chats answer from the ones you choose.", shortcut: "⌥⌘J", start: .window(NotesView.windowID)),
             Feature(symbol: "book", title: "Reader",
-                    text: "Books, papers and web articles to read here. Have a passage explained or translated, and be reminded of the story so far.", shortcut: "⌥⌘O", start: .window(ReaderView.windowID)),
+                    text: "Books, papers and web articles to read here. Find any word in them, have a passage explained or translated, and be reminded of the story so far.", shortcut: "⌥⌘O", start: .window(ReaderView.windowID)),
             Feature(symbol: "tablecells", title: "Tables",
                     text: "Ask a spreadsheet or bank statement in your own words. Totals are worked out exactly and drawn.", shortcut: "⌥⌘B", start: .window(TablesView.windowID)),
             Feature(symbol: "point.3.connected.trianglepath.dotted", title: "Mind Maps",
                     text: "A subject, an answer or a document drawn as branches. Click one to go deeper or ask about it.", shortcut: "⌥⌘I", start: .window(MindMapsView.windowID)),
             Feature(symbol: "headphones", title: "Podcasts",
                     text: "Two voices talk through a subject, an answer or a document. Listen here, or take the sound along.", shortcut: "⌥⌘A", start: .window(PodcastsView.windowID)),
+            Feature(symbol: "sun.max", title: "Today",
+                    text: "Your calendar, reminders and plans for the day, summed up by your model. Ask about them in any chat too.", shortcut: "⌥⌘Y", start: .window(TodayView.windowID)),
+            Feature(symbol: "flag.checkered", title: "Plans",
+                    text: "A goal becomes steps with a day for each, to tick off. Fall behind, and the rest moves along.", shortcut: "⌥⌘S", start: .window(PlansView.windowID)),
+            Feature(symbol: "square.grid.2x2", title: "Mini Apps",
+                    text: "Say what a small app should do, and your model makes it: a timer, a tracker, a game. It’s kept with what you put in it.", shortcut: "⌥⌘U", start: .window(MiniAppsView.windowID)),
+            Feature(symbol: "square.and.pencil", title: "Write",
+                    text: "An email, a reply, a letter or a speech from a few words of what it has to say, in the tone you choose.", shortcut: "⌥⌘K", start: .window(LetterView.windowID)),
             Feature(symbol: "theatermasks", title: "Practice",
                     text: "A job interview, a difficult talk or a new language, with your model on the other side. Then ask how you did.", start: .post(.practice)),
             Feature(symbol: "text.badge.checkmark", title: "Proofread",
@@ -194,7 +202,7 @@ private struct FeatureCard: View {
 /// more to show.
 struct FeaturesLink: View {
     static let key = "seenFeaturesEdition"
-    static let edition = 5
+    static let edition = 7
     @AppStorage(FeaturesLink.key) private var seen = 0
 
     init() {}

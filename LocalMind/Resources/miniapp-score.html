@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scoreboard</title>
+<meta name="emoji" content="🏆">
+<style>
+:root { color-scheme: light dark; --back: light-dark(#fbfbfd, #1c1c1f); --card: light-dark(#ffffff, #29292d); --line: light-dark(#e4e4ea, #3b3b41); --soft: light-dark(#6d6d78, #a3a3ad); --text: light-dark(#1d1d22, #f2f2f5); }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 24px; font: 15px/1.45 system-ui, sans-serif; background: var(--back); color: var(--text); }
+main { max-width: 560px; margin: 0 auto; }
+h1 { font-size: 22px; margin: 0 0 16px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-bottom: 14px; }
+.row { display: flex; align-items: center; gap: 10px; }
+.grow { flex: 1; min-width: 0; }
+.soft { color: var(--soft); font-size: 13px; }
+label { display: block; color: var(--soft); font-size: 13px; margin-bottom: 4px; }
+input, textarea, select { width: 100%; font: inherit; color: inherit; background: var(--back); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; }
+input:focus, textarea:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent, #6B4EE6); outline-offset: 1px; }
+button { font: inherit; font-weight: 600; color: inherit; background: var(--back); border: 1px solid var(--line); border-radius: 10px; padding: 9px 14px; cursor: pointer; }
+button:active { transform: scale(.98); }
+button:disabled { opacity: .5; cursor: default; }
+button.main, button.on { background: var(--accent, #6B4EE6); border-color: transparent; color: white; }
+button.quiet { background: none; border: 0; color: var(--soft); padding: 6px 8px; }
+.empty { text-align: center; color: var(--soft); padding: 28px 12px; }
+.player { display: flex; align-items: center; gap: 12px; }
+.points { font-size: 34px; font-weight: 700; min-width: 74px; text-align: right; font-variant-numeric: tabular-nums; }
+.first .points::after { content: " 👑"; font-size: 18px; vertical-align: middle; }
+.add { width: 76px; text-align: center; }
+</style>
+</head>
+<body>
+<main>
+<div class="row" style="margin-bottom: 14px"><h1 class="grow" style="margin: 0">Scoreboard</h1><button id="undo">Undo</button><button id="new">New Game</button></div>
+<div id="all"></div>
+<div class="soft" id="turns" style="margin: 0 4px 14px"></div>
+<form class="row" id="form"><input id="name" class="grow" placeholder="A player’s name"><button class="main">Add</button></form>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const load = (key, other) => { try { return JSON.parse(localStorage.getItem(key)) ?? other; } catch { return other; } };
+const save = (key, value) => localStorage.setItem(key, JSON.stringify(value));
+const make = (tag, props = {}, ...inside) => { const it = Object.assign(document.createElement(tag), props); it.append(...inside); return it; };
+const game = load("game", { players: [], turns: [] });
+const total = player => game.turns.reduce((sum, turn) => sum + (turn.player === player ? turn.points : 0), 0);
+function keep() { save("game", game); show(); }
+function score(player, points) { if (points) { game.turns.push({ player, points }); keep(); } }
+function show() {
+    const totals = game.players.map((name, player) => total(player)), best = Math.max(...totals), hasBegun = game.turns.length > 0;
+    $("undo").disabled = $("new").disabled = !hasBegun;
+    $("turns").textContent = game.turns.slice(-6).map(turn => `${game.players[turn.player]} ${turn.points > 0 ? "+" : "−"}${Math.abs(turn.points)}`).join("  ·  ");
+    if (!game.players.length) return $("all").replaceChildren(make("div", { className: "card empty", textContent: "Who is playing? Add everyone below." }));
+    $("all").replaceChildren(...game.players.map((name, player) => {
+        const input = make("input", { className: "add", inputMode: "numeric", placeholder: "Points", ariaLabel: `Points for ${name}` });
+        input.onkeydown = event => { if (event.key === "Enter") score(player, parseInt(input.value.replace("−", "-")) || 0); };
+        return make("div", { className: "card player" + (hasBegun && totals[player] === best ? " first" : "") },
+            make("div", { className: "grow", textContent: name, style: "font-weight: 600; overflow-wrap: anywhere" }),
+            input, make("button", { textContent: "−1", onclick: () => score(player, -1), ariaLabel: `One less for ${name}` }), make("button", { textContent: "+1", onclick: () => score(player, 1), ariaLabel: `One more for ${name}` }),
+            make("div", { className: "points", textContent: totals[player] }));
+    }));
+}
+$("undo").onclick = () => { game.turns.pop(); keep(); };
+$("new").onclick = () => { if (confirm("Start a new game with the same players?")) { game.turns = []; keep(); } };
+$("form").onsubmit = event => {
+    event.preventDefault();
+    const name = $("name").value.trim();
+    if (!name) return;
+    game.players.push(name);
+    $("name").value = "";
+    keep();
+};
+show();
+</script>
+</body>
+</html>

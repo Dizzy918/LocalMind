@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import LocalMind
 
@@ -20,7 +21,10 @@ final class ProofreadingTests: XCTestCase {
 
     @MainActor func testMisspellingsInOtherLanguagesAreToldFromGrammar() throws {
         let text = "Вчера отидохме в библеотеката и взехме две книги за децата."
-        guard let language = ProofreadDesk.spellingLanguage(of: text) else { throw XCTSkip("no Bulgarian dictionary on this Mac") }
+        // On some Macs it's on the list and knows no mistakes.
+        let nonsense = NSSpellChecker.shared.checkSpelling(of: "жшщъфц", startingAt: 0, language: "bg", wrap: false, inSpellDocumentWithTag: 0, wordCount: nil)
+        try XCTSkipUnless(NSSpellChecker.shared.availableLanguages.contains("bg") && nonsense.location != NSNotFound, "no Bulgarian dictionary on this Mac")
+        let language = try XCTUnwrap(ProofreadDesk.spellingLanguage(of: text))
         XCTAssertEqual(language, "bg")
         func kind(_ old: String, _ new: String) -> Proofreading.Kind {
             ProofreadDesk.kind(of: .init(range: NSRange(location: 0, length: 0), old: old, new: new), in: language)

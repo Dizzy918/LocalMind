@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bill Splitter</title>
+<meta name="emoji" content="💸">
+<style>
+:root { color-scheme: light dark; --back: light-dark(#fbfbfd, #1c1c1f); --card: light-dark(#ffffff, #29292d); --line: light-dark(#e4e4ea, #3b3b41); --soft: light-dark(#6d6d78, #a3a3ad); --text: light-dark(#1d1d22, #f2f2f5); }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 24px; font: 15px/1.45 system-ui, sans-serif; background: var(--back); color: var(--text); }
+main { max-width: 560px; margin: 0 auto; }
+h1 { font-size: 22px; margin: 0 0 16px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-bottom: 14px; }
+.row { display: flex; align-items: center; gap: 10px; }
+.grow { flex: 1; min-width: 0; }
+.soft { color: var(--soft); font-size: 13px; }
+label { display: block; color: var(--soft); font-size: 13px; margin-bottom: 4px; }
+input, textarea, select { width: 100%; font: inherit; color: inherit; background: var(--back); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; }
+input:focus, textarea:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent, #6B4EE6); outline-offset: 1px; }
+button { font: inherit; font-weight: 600; color: inherit; background: var(--back); border: 1px solid var(--line); border-radius: 10px; padding: 9px 14px; cursor: pointer; }
+button:active { transform: scale(.98); }
+button:disabled { opacity: .5; cursor: default; }
+button.main, button.on { background: var(--accent, #6B4EE6); border-color: transparent; color: white; }
+button.quiet { background: none; border: 0; color: var(--soft); padding: 6px 8px; }
+.empty { text-align: center; color: var(--soft); padding: 28px 12px; }
+.tips { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.tips button { padding: 9px 4px; }
+.each { font-size: 52px; font-weight: 700; letter-spacing: -1px; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.step { width: 42px; padding: 9px 0; }
+#people { text-align: center; }
+</style>
+</head>
+<body>
+<main>
+<h1>Bill Splitter</h1>
+<div class="card">
+  <label for="bill">The bill</label>
+  <input id="bill" inputmode="decimal" placeholder="0.00" autocomplete="off">
+  <div style="height: 14px"></div>
+  <label>Tip</label>
+  <div class="tips" id="tips"></div>
+  <div style="height: 14px"></div>
+  <label for="people">People</label>
+  <div class="row"><button class="step" id="fewer" aria-label="One fewer">−</button><input id="people" inputmode="numeric" class="grow"><button class="step" id="more" aria-label="One more">+</button></div>
+</div>
+<div class="card">
+  <div class="soft">Each pays</div>
+  <div class="each" id="each">0.00</div>
+  <div class="soft" id="sum"></div>
+</div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const load = (key, other) => { try { return JSON.parse(localStorage.getItem(key)) ?? other; } catch { return other; } };
+const save = (key, value) => localStorage.setItem(key, JSON.stringify(value));
+const make = (tag, props = {}, ...inside) => { const it = Object.assign(document.createElement(tag), props); it.append(...inside); return it; };
+const state = load("bill", { bill: "", tip: 10, people: 2 });
+const number = text => {
+    // "1.234,50" and "1,234.50" are both one thousand and something.
+    const clean = String(text).replace(/[^0-9.,]/g, ""), last = Math.max(clean.lastIndexOf(","), clean.lastIndexOf("."));
+    if (last < 0) return Number(clean) || 0;
+    return Number(clean.slice(0, last).replace(/[.,]/g, "") + "." + clean.slice(last + 1)) || 0;
+};
+const money = value => value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function show() {
+    const bill = number(state.bill), tip = bill * state.tip / 100, total = bill + tip, people = Math.max(1, state.people);
+    // Rounded up to the cent, so that it's never short.
+    $("each").textContent = money(Math.max(0, Math.ceil(Math.round(total * 10000) / 100 / people - 1e-9)) / 100);
+    $("sum").textContent = `${money(total)} in all, ${money(tip)} of it the tip`;
+    $("tips").replaceChildren(...[0, 5, 10, 15, 20].map(tip => make("button", { textContent: tip + "%", className: tip === state.tip ? "on" : "", onclick: () => set({ tip }) })));
+    if (document.activeElement !== $("people")) $("people").value = people;
+    $("fewer").disabled = people <= 1;
+}
+function set(change) { Object.assign(state, change); save("bill", state); show(); }
+$("bill").value = state.bill;
+$("bill").oninput = () => set({ bill: $("bill").value });
+$("people").oninput = () => set({ people: Math.max(1, parseInt($("people").value) || 1) });
+$("people").onblur = show;
+$("fewer").onclick = () => set({ people: Math.max(1, state.people - 1) });
+$("more").onclick = () => set({ people: state.people + 1 });
+show();
+</script>
+</body>
+</html>

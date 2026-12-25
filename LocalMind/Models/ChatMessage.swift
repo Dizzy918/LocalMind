@@ -55,7 +55,10 @@ nonisolated struct ToolRun: Codable, Identifiable, Sendable {
     /// when the model emitted something that isn't valid JSON.
     var formattedArguments: String {
         guard let data = arguments.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: data),
+              let object = try? JSONSerialization.jsonObject(with: data) else { return arguments }
+        // Code on one line, its line breaks written "\\n", can't be read.
+        if name == CodeRunner.toolName, let code = (object as? [String: Any])?["code"] as? String { return code }
+        guard
               let pretty = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]),
               let text = String(data: pretty, encoding: .utf8) else {
             return arguments

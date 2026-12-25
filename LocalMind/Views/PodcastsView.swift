@@ -33,10 +33,16 @@ struct PodcastsView: View {
         .background(AppTheme.Colors.backgroundPrimary)
         .onAppear {
             if player.isPlaying { openID = player.podcast?.id }
+            if let chosen = maker.chosenID { openID = chosen }
+            maker.chosenID = nil
             makeWanted()
         }
+        .onChange(of: maker.chosenID) {
+            guard let chosen = maker.chosenID else { return }
+            openID = chosen
+            maker.chosenID = nil
+        }
         .onChange(of: maker.wanted?.title) { makeWanted() }
-        .onChange(of: maker.wantedID) { makeWanted() }
         .task {
             try? await Task.sleep(for: .milliseconds(250))
             isTopicFocused = true
@@ -105,10 +111,6 @@ struct PodcastsView: View {
     }
 
     private func makeWanted() {
-        if let id = maker.wantedID {
-            maker.wantedID = nil
-            openID = id
-        }
         guard let wanted = maker.wanted else { return }
         maker.wanted = nil
         openID = nil

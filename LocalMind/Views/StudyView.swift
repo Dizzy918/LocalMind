@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 extension Notification.Name {
     /// File → Study…; the note's object is a `StudyDeck.ID` to open, if any.
+    /// With `userInfo` it was chosen, rather than just made.
     static let showStudy = Notification.Name("LocalMind.showStudy")
 }
 

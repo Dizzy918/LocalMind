@@ -615,6 +615,37 @@ final class LiveQualityTests: XCTestCase {
         XCTAssertGreaterThan(count, 8)
     }
 
+    func testPlans() async throws {
+        try await begin()
+        let goal = "Да се преместя в нов апартамент"
+        for (name, asked) in [("plan", "Run my first 10 km"), ("plan-bg", goal)] {
+            let by = Calendar.current.date(byAdding: .day, value: 45, to: Date())
+            let reply = try await write(name, Plan.prompt(goal: asked, about: "", by: by), Plan.instructions, temperature: 0.4)
+            let plan = Plan(goal: asked, by: by, steps: Plan.read(reply))
+            XCTAssertTrue((5...14).contains(plan.steps.count), "\(plan.steps.count) steps")
+            guard let step = plan.steps.first else { continue }
+            let parts = Plan.readParts(try await write(name + "-broken-down", Plan.breakdown(of: step, in: plan), Plan.instructions, temperature: 0.4))
+            XCTAssertTrue((2...8).contains(parts.count), "\(parts.count) parts")
+        }
+    }
+
+    func testABriefingOnTheDay() async throws {
+        try await begin()
+        let today = Calendar.current.startOfDay(for: Date())
+        func at(_ hour: Double) -> Date { today.addingTimeInterval(hour * 3_600) }
+        let agenda = Agenda(
+            events: [
+                .init(key: "1", title: "Екипна среща", start: at(9.5), end: at(10), people: ["Ана"]),
+                .init(key: "2", title: "Зъболекар", start: at(14), end: at(14.75), place: "Витошка 10"),
+                .init(key: "3", title: "Разговор с банката", start: at(14.5), end: at(15))
+            ],
+            tasks: [.init(id: "1", title: "Плати наема", due: today.addingTimeInterval(-86_400))]
+        )
+        let reply = try await write("briefing", try XCTUnwrap(agenda.briefing(on: today, now: at(8))), Agenda.instructions, temperature: 0.4)
+        XCTAssertTrue(reply.contains("банк"), "the clash should be named")
+        XCTAssertTrue(reply.contains("наем"))
+    }
+
     func testReport() async throws {
         try await begin()
         _ = await KnowledgeBaseStore.shared.addDocument(name: "Vitosha water.txt", text: Self.article)

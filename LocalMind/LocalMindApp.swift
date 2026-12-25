@@ -233,6 +233,8 @@ struct FocusTimerCommand: Commands {
 final class ServicesProvider: NSObject {
     var onAsk: ((String) -> Void)?
     var onSaveNote: ((String) -> Void)?
+    var onReply: ((String) -> Void)?
+    var onProofread: ((String) -> Void)?
     var onSummarize: ((String) -> Void)?
     var onSummarizeFiles: (([URL]) -> Void)?
     var onRewrite: ((String, TextRewrite) async throws -> String)?
@@ -246,6 +248,17 @@ final class ServicesProvider: NSObject {
     @objc func saveToLocalMindNotes(_ pasteboard: NSPasteboard, userData: String, error: AutoreleasingUnsafeMutablePointer<NSString>) {
         guard let text = Self.selectedText(on: pasteboard) else { return }
         onSaveNote?(text)
+    }
+
+    /// The message to answer, in the Write window.
+    @objc func replyWithLocalMind(_ pasteboard: NSPasteboard, userData: String, error: AutoreleasingUnsafeMutablePointer<NSString>) {
+        guard let text = Self.selectedText(on: pasteboard) else { return }
+        onReply?(text)
+    }
+
+    @objc func proofreadInLocalMind(_ pasteboard: NSPasteboard, userData: String, error: AutoreleasingUnsafeMutablePointer<NSString>) {
+        guard let text = Self.selectedText(on: pasteboard) else { return }
+        onProofread?(text)
     }
 
     /// "Summarize with LocalMind": the selection goes in as a file, folded,
@@ -613,6 +626,22 @@ struct LocalMindApp: App {
                         NSApp.activate(ignoringOtherApps: true)
                         NotificationCenter.default.post(name: .openNote, object: note.id)
                     }
+                    servicesProvider.onReply = { text in
+                        guard sharedProfileStore.isSignedIn else { return }
+                        LetterDesk.shared.reply(to: text)
+                        NSApp.activate(ignoringOtherApps: true)
+                        AppWindows.open(LetterView.windowID)
+                    }
+                    servicesProvider.onProofread = { [sharedAIManager] text in
+                        guard sharedProfileStore.isSignedIn else { return }
+                        ProofreadDesk.shared.begin(with: text)
+                        NSApp.activate(ignoringOtherApps: true)
+                        AppWindows.open(ProofreadView.windowID)
+                        Task {
+                            await AppServices.waitUntilReady(needsBackend: true)
+                            ProofreadDesk.shared.check(with: sharedAIManager)
+                        }
+                    }
                     servicesProvider.onSummarize = { text in
                         guard sharedProfileStore.isSignedIn else { return }
                         NSApp.activate(ignoringOtherApps: true)
@@ -790,6 +819,8 @@ struct LocalMindApp: App {
                         FrontWindow.send(.practice)
                     }
 
+                    LetterButton()
+
                     TranslateButton()
 
                     ProofreadButton()
@@ -799,6 +830,12 @@ struct LocalMindApp: App {
                     ReaderButton()
 
                     MindMapsButton()
+
+                    PlansButton()
+
+                    MiniAppsButton()
+
+                    TodayButton()
 
                     TablesButton()
 
@@ -948,6 +985,52 @@ struct LocalMindApp: App {
                 .tint(AppTheme.Colors.controlTint)
         }
         .defaultSize(width: 920, height: 560)
+        .commandsRemoved()
+
+        Window("Today", id: TodayView.windowID) {
+            TodayView(dataStore: sharedDataStore, aiManager: sharedAIManager, generationService: sharedGenerationService)
+                .frame(minWidth: 580, minHeight: 440)
+                .preferredColorScheme(appearance.colorScheme)
+                .tint(AppTheme.Colors.controlTint)
+        }
+        .defaultSize(width: 760, height: 660)
+        .commandsRemoved()
+
+        Window("Plans", id: PlansView.windowID) {
+            PlansView(dataStore: sharedDataStore, aiManager: sharedAIManager, generationService: sharedGenerationService)
+                .frame(minWidth: 560, minHeight: 440)
+                .preferredColorScheme(appearance.colorScheme)
+                .tint(AppTheme.Colors.controlTint)
+        }
+        .defaultSize(width: 720, height: 620)
+        .commandsRemoved()
+
+        Window("Mini Apps", id: MiniAppsView.windowID) {
+            MiniAppsView(dataStore: sharedDataStore, aiManager: sharedAIManager)
+                .frame(minWidth: 480, minHeight: 440)
+                .preferredColorScheme(appearance.colorScheme)
+                .tint(AppTheme.Colors.controlTint)
+        }
+        .defaultSize(width: 760, height: 620)
+        .commandsRemoved()
+
+        WindowGroup("Mini App", id: MiniAppView.windowID, for: UUID.self) { $id in
+            MiniAppView(id: id, dataStore: sharedDataStore, aiManager: sharedAIManager)
+                .frame(minWidth: 380, minHeight: 360)
+                .preferredColorScheme(appearance.colorScheme)
+                .tint(AppTheme.Colors.controlTint)
+        }
+        .defaultSize(width: 560, height: 720)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
+
+        Window("Write", id: LetterView.windowID) {
+            LetterView(aiManager: sharedAIManager)
+                .frame(minWidth: 820, minHeight: 440)
+                .preferredColorScheme(appearance.colorScheme)
+                .tint(AppTheme.Colors.controlTint)
+        }
+        .defaultSize(width: 960, height: 600)
         .commandsRemoved()
 
         Window("Proofread", id: ProofreadView.windowID) {
