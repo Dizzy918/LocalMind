@@ -41,6 +41,23 @@ final class ArithmeticTests: XCTestCase {
         XCTAssertEqual(result("20% of 50% of people"), [])
     }
 
+    /// "1.250 + 3.400" is 4.65 in English and 4650 in German.
+    func testAThousandOrLittleOverOne() {
+        XCTAssertEqual(result("What is 1.250 + 3.400?"), ["1.25 + 3.4 = 4.65"])
+        XCTAssertEqual(result("Was ist 1.250 + 3.400?"), [])
+        XCTAssertEqual(result("1.250 + 3.400"), [])
+        XCTAssertEqual(result("Колко е 1,250 + 3,4?"), [])
+        XCTAssertEqual(result("What is 1,250 + 3,4?"), [])
+        XCTAssertEqual(result("0,001 * 60,985"), [])
+        XCTAssertEqual(result("Was ist 1.249,99 + 50,01?"), ["1249.99 + 50.01 = 1300"])
+    }
+
+    func testDiscountsAndMillions() {
+        XCTAssertEqual(result("A 20% discount on $50"), ["20% of 50 = 10, which taken off leaves 40"])
+        XCTAssertEqual(result("What is 15% of $1.2 million?"), [])
+        XCTAssertEqual(result("What is 3 + 4 million?"), [])
+    }
+
     func testNumbersThatAreNoSumsAreLeftAlone() {
         for text in [
             "We're open 24/7", "Call me on +359 88 123 4567", "Meet me 10-12 on 2026-12-24", "It was 24/12/2026",
