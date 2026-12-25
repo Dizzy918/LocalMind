@@ -187,4 +187,25 @@ final class DataTableTests: XCTestCase {
         XCTAssertEqual(german.matching(DataQuery(conditions: [.init(column: 1, test: .is, value: "1.200")])), [0])
         XCTAssertEqual(DataTable.separated([["a\nb", "c\td"]], by: "\t"), "a b\tc d\n")
     }
+
+    func testCurrenciesAreNotAddedTogether() {
+        let rows = [["Hotel", "200", "EUR"], ["Taxi", "30", "USD"], ["Lunch", "20", "EUR"], ["Museum", "15", "USD"], ["Train", "45", "EUR"]]
+        let table = DataTable(name: "Trip", header: ["What", "Amount", "Currency"], rows: rows)
+        XCTAssertEqual(table.currency, 2)
+        var query = DataQuery(measure: .total, of: 1, by: 0)
+        let answer = table.answer(query)
+        XCTAssertNil(answer.value)
+        XCTAssertTrue(answer.groups.isEmpty)
+        XCTAssertEqual(answer.currencies.map(\.name), ["EUR", "USD"])
+        XCTAssertEqual(answer.currencies.map(\.value), [265, 45])
+        XCTAssertNil(table.leader(of: query, in: answer))
+
+        query.conditions = [.init(column: 2, test: .is, value: "USD")]
+        XCTAssertEqual(table.answer(query).value, 45)
+        XCTAssertEqual(table.answer(query).groups.count, 2)
+        XCTAssertEqual(table.answer(DataQuery()).value, 5, "rows are rows")
+
+        let converted = DataTable(name: "Trip", header: ["What", "Amount (EUR)", "Paid in"], rows: rows)
+        XCTAssertEqual(converted.answer(DataQuery(measure: .total, of: 1)).value, 310)
+    }
 }

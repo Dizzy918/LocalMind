@@ -131,7 +131,7 @@ struct TablesView: View {
                         .foregroundStyle(AppTheme.Colors.textSecondary)
                 }
                 HStack(alignment: .firstTextBaseline, spacing: AppTheme.Spacing.sm) {
-                    Text(desk.answer.value.map(text) ?? "Nothing to add up")
+                    Text(desk.answer.currencies.isEmpty ? desk.answer.value.map(text) ?? "Nothing to add up" : inEachCurrency)
                         .font(.system(size: 28, weight: .semibold, design: .rounded))
                         .textSelection(.enabled)
                         .contentTransition(.numericText())
@@ -140,6 +140,20 @@ struct TablesView: View {
                         .foregroundStyle(AppTheme.Colors.textSecondary)
                 }
                 .accessibilityElement(children: .combine)
+                if let currency = table.currency, !desk.answer.currencies.isEmpty {
+                    HStack(spacing: AppTheme.Spacing.sm) {
+                        Text("Different currencies aren’t added together.")
+                            .foregroundStyle(AppTheme.Colors.textSecondary)
+                        ForEach(desk.answer.currencies.filter { !$0.name.isEmpty }.prefix(4)) { one in
+                            Button("Only \(one.name)") {
+                                desk.query.conditions.removeAll { $0.column == currency }
+                                desk.query.conditions.append(.init(column: currency, test: .is, value: one.name))
+                            }
+                            .controlSize(.small)
+                        }
+                    }
+                    .font(AppTheme.Typography.callout)
+                }
                 if let found = desk.answer.found, table.rows.indices.contains(found) {
                     Text(table.rows[found].filter { !$0.isEmpty }.joined(separator: "  ·  "))
                         .font(AppTheme.Typography.callout)
@@ -200,6 +214,12 @@ struct TablesView: View {
     private func text(_ value: Decimal) -> String {
         guard desk.query.measure != .rows, let of = desk.query.of, let table = desk.table, table.columns.indices.contains(of) else { return DataAnswer.text(value) }
         return DataAnswer.text(value, cents: table.columns[of].hasCents)
+    }
+
+    /// "312.40 EUR · 20.00 USD"
+    private var inEachCurrency: String {
+        let measured = desk.answer.currencies.map { $0.name.isEmpty ? text($0.value) : "\(text($0.value)) \($0.name)" }
+        return measured.prefix(4).joined(separator: "  ·  ") + (measured.count > 4 ? "  ·  …" : "")
     }
 
     /// When there's nothing to draw of them.

@@ -29,6 +29,8 @@ nonisolated struct DataTable: Sendable {
     let name: String
     let columns: [Column]
     let rows: [[String]]
+    /// The column that says which of several currencies an amount is in.
+    let currency: Int?
 
     /// `counted` are the columns a file was read to have numbers in: whether
     /// 1,200 is a thousand was only known then. Nil when nobody looked.
@@ -40,6 +42,7 @@ nonisolated struct DataTable: Sendable {
             Array(row.prefix(width)) + Array(repeating: "", count: max(0, width - row.count))
         }
         self.rows = rows
+        currency = (0..<width).first { index in ColumnFigures.currencies(in: [rows.map { $0[index] }]) != nil }
         columns = (0..<width).map { index in
             let title = header.indices.contains(index) ? header[index].trimmingCharacters(in: .whitespaces) : ""
             let name = title.isEmpty ? "Column \(index + 1)" : title
@@ -176,6 +179,9 @@ nonisolated struct DataAnswer: Equatable, Sendable {
     /// The row that has the smallest or largest.
     var found: Int?
     var groups: [Group] = []
+    /// Each currency by itself where there are several: euros and dollars
+    /// were added up as if they were the same. `value` is nil then.
+    var currencies: [Group] = []
 
     /// Rounded for reading, with the thousands apart. Money keeps its cents:
     /// 1,532.70 read as "1,532.7".
@@ -329,6 +335,15 @@ nonisolated extension DataTable {
             case .average: return (found.reduce(0) { $0 + $1.value } / Decimal(found.count), nil)
             case .smallest: return found.reduce(first) { $1.value < $0.value ? $1 : $0 }
             case .largest: return found.reduce(first) { $1.value > $0.value ? $1 : $0 }
+            }
+        }
+        if let currency, let of = query.of, numbers != nil, !ColumnFigures.isConverted(columns[of].name, among: rows.map { $0[currency] }) {
+            let each = Dictionary(grouping: matching) { rows[$0][currency] }.compactMap { name, rows in
+                worked(rows).map { DataAnswer.Group(id: name, name: name, value: $0.value, rows: rows.count) }
+            }
+            if each.count > 1 {
+                answer.currencies = each.sorted { $0.rows != $1.rows ? $0.rows > $1.rows : $0.id < $1.id }
+                return answer
             }
         }
         let whole = worked(matching)

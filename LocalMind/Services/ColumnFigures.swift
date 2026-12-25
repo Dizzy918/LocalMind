@@ -60,7 +60,7 @@ nonisolated enum ColumnFigures {
             // Percentages don't add up to anything.
             let isShare = columns[column].contains { $0.contains("%") }
             let places = min(4, max(2, values.map { max(0, -$0.exponent) }.max() ?? 0))
-            if let currencies, !isShare {
+            if let currencies, !isShare, !isConverted(header[column], among: currencies) {
                 figures.append("\(header[column]): total " + totals(of: found, by: currencies, kinds: directions) + ", not to be added together")
                 continue
             }
@@ -98,6 +98,12 @@ nonisolated enum ColumnFigures {
             let sides = sides(of: those.values, kinds: kinds == nil ? nil : those.kinds).map { ", \($0)" } ?? ""
             return "\(currency.isEmpty ? "without a currency" : currency) \(text(those.values.reduce(Decimal(0), +))) (\(count) row\(count == 1 ? "" : "s")\(sides))"
         }.joined(separator: ", ")
+    }
+
+    /// "Amount (EUR)" beside what was paid in others is all euros.
+    static func isConverted(_ name: String, among currencies: [String]) -> Bool {
+        let words = name.uppercased().split { !$0.isLetter && !"€$£".contains($0) }.map(String.init)
+        return Set(currencies.map { $0.uppercased() }).contains { !$0.isEmpty && words.contains($0) }
     }
 
     /// The column that says which currency each amount is in, where that's

@@ -302,6 +302,7 @@ Notable changes to LocalMind. Dates are release dates.
 - A remote MCP server’s long-running tool that closes its connection meanwhile is asked for the rest of its answer, and its questions and changed tools arrive between requests
 - One MCP server that doesn’t answer no longer keeps the other servers’ tools away for a minute and a half after launch
 - With several tool servers on, a model with a small context window refused every message, in a new chat too. It’s now given the tools there is room for and the names of the others, and gets any of those when it asks.
+- Tables gives each currency its own total instead of adding euros and dollars together
 - Questions about a table can ask since, before, between or on a day; its euros and dollars aren’t added together, nor is its own total row; “without the rent” leaves the rent out, and a shop that isn’t in the table is said to be missing
 - Calendars and emails are looked up “since Monday”, “before the 20th”, “from Monday to Wednesday” and “last weekend”; people asked about in Cyrillic are found by their names in Latin letters
 - Days from one date to another are counted between those two; “1.250 + 3.400” isn’t guessed at, a discount is taken off, and 5 feet 10 inches is converted whole

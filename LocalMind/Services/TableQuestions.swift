@@ -280,7 +280,7 @@ nonisolated enum TableQuestions {
             let figures = numbers.keys.sorted().compactMap { column -> String? in
                 let values = place.compactMap { numbers[column]?[$0] }
                 guard !values.isEmpty else { return nil }
-                if let currencies {
+                if let currencies, !ColumnFigures.isConverted(header[column], among: currencies) {
                     let rows = place.sorted()
                     return "\(header[column]) total \(ColumnFigures.totals(of: rows.map { numbers[column]?[$0] ?? nil }, by: rows.map { currencies[$0] }, kinds: directions.map { ways in rows.map { ways[$0] } }))"
                 }
