@@ -19,7 +19,7 @@ final class ProofreadingTests: XCTestCase {
     }
 
     @MainActor func testMisspellingsInOtherLanguagesAreToldFromGrammar() throws {
-        let text = "Вчера отидохме в библеотеката и взехме две книги за децата, защото учителката им каза, че ще ги четат в часа по български език."
+        let text = "Вчера отидохме в библеотеката и взехме две книги за децата."
         guard let language = ProofreadDesk.spellingLanguage(of: text) else { throw XCTSkip("no Bulgarian dictionary on this Mac") }
         XCTAssertEqual(language, "bg")
         func kind(_ old: String, _ new: String) -> Proofreading.Kind {
