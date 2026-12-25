@@ -1105,6 +1105,30 @@ private struct DiagramPicture: View {
     })
 }
 
+/// What a code block printed, under it.
+private struct CodeOutcome: View {
+    let outcome: CodeRunner.Outcome
+    let close: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: AppTheme.Spacing.sm) {
+            FittingScrollView(maxHeight: 320) {
+                if outcome.text.contains("| --- |") {
+                    MessageMarkdownView(text: outcome.text)
+                } else {
+                    Text(outcome.text.isEmpty ? "It ran and printed nothing." : outcome.text)
+                        .font(.system(size: 12, design: .monospaced))
+                        .foregroundStyle(outcome.isError ? AppTheme.Colors.statusWarning : outcome.text.isEmpty ? AppTheme.Colors.textTertiary : AppTheme.Colors.textPrimary)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            HoverIconButton(systemName: "xmark", size: 10, helpText: "Close what it printed", action: close)
+        }
+        .padding(AppTheme.Spacing.md)
+    }
+}
+
 struct CodeBlockView: View {
     let language: String
     let code: String
@@ -1121,6 +1145,8 @@ struct CodeBlockView: View {
     /// A diagram, once it's drawn; its code shows until then.
     @State private var diagram: Diagram?
     @State private var showsCode = false
+    @State private var outcome: CodeRunner.Outcome?
+    @State private var isRunning = false
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.messageTextSize) private var textSize
     @Environment(\.isTextArriving) private var isTextArriving
@@ -1165,6 +1191,17 @@ struct CodeBlockView: View {
                     .buttonStyle(.roomy)
                     .help("See the page running, in a window of its own")
                 }
+                if !isTextArriving, CodeRunner.canRun(code, language: language) {
+                    Button(action: run) {
+                        Label(isRunning ? "Running…" : "Run", systemImage: "play")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .padding(4)
+                    }
+                    .buttonStyle(.roomy)
+                    .disabled(isRunning)
+                    .help("Run it here, without files or internet")
+                }
                 Button(action: saveToFile) {
                     Image(systemName: "square.and.arrow.down")
                         .font(.system(size: 12))
@@ -1199,6 +1236,10 @@ struct CodeBlockView: View {
             } else {
                 codeText
             }
+            if let outcome {
+                Divider()
+                CodeOutcome(outcome: outcome) { self.outcome = nil }
+            }
         }
         .background(AppTheme.Colors.codeBackground)
         .cornerRadius(AppTheme.Dimensions.cornerRadiusSmall)
@@ -1210,6 +1251,14 @@ struct CodeBlockView: View {
             guard let wanted = diagramToDraw else { return }
             let drawn = await DiagramRenderer.shared.diagram(of: wanted.code, dark: wanted.dark)
             if !Task.isCancelled { diagram = drawn }
+        }
+    }
+
+    private func run() {
+        isRunning = true
+        Task {
+            outcome = await CodeRunner.run(code)
+            isRunning = false
         }
     }
 

@@ -961,6 +961,7 @@ final class MCPService {
     /// A tool's own name, without the server's prefix the model calls it by
     /// ("trains__find_trains"). A prefix never has an underscore in it.
     nonisolated static func displayName(ofTool name: String) -> String {
+        if name == CodeRunner.toolName { return "code" }
         guard let mark = name.range(of: "__"), mark.lowerBound > name.startIndex,
               mark.upperBound < name.endIndex else { return name }
         return String(name[mark.upperBound...])
