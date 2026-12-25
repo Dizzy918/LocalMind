@@ -45,6 +45,13 @@ final class MailboxQuestionsTests: XCTestCase {
         XCTAssertEqual(ask("Did Boris write over the weekend?").first, "No emails from Boris from 2026-03-28 to 2026-03-29 (the weekend)")
     }
 
+    /// Whose name is in Latin letters in the address.
+    func testNamesInCyrillic() {
+        XCTAssertEqual(ask("Какво писа Борис миналата седмица?").first?.contains("“Keys” from Boris"), true)
+        XCTAssertEqual(TableQuestions.inLatin("илия"), TableQuestions.inLatin("iliya"))
+        XCTAssertEqual(TableQuestions.inLatin("чавдар"), "chavdar")
+    }
+
     func testEmailsAreCounted() {
         XCTAssertTrue(ask("How many emails did I get in March?").first?.hasPrefix("4 emails ") == true, "\(ask("How many emails did I get in March?"))")
         XCTAssertTrue(ask("Which emails mention the deposit?").first?.hasPrefix("2 emails with the word “deposit”") == true, "\(ask("Which emails mention the deposit?"))")

@@ -224,16 +224,18 @@ nonisolated enum TableQuestions {
         if !texts.isEmpty {
             // "Лидл" is LIDL on the statement.
             var latin: [String: String] = [:]
-            for term in asked.terms.joined() {
-                guard term.stem.unicodeScalars.contains(where: { (0x400..<0x530).contains($0.value) }),
-                      let name = term.stem.applyingTransform(.toLatin, reverse: false).flatMap({ words(of: $0).first }) else { continue }
-                latin[name] = term.stem
-            }
-            let wanted = Set(asked.terms.joined().map(\.stem)).subtracting(known).union(latin.keys)
+            for term in asked.terms.joined() where isCyrillic(term.stem) { latin[inLatin(term.stem)] = term.stem }
+            let wanted = Set(asked.terms.joined().map(\.stem)).subtracting(known)
             var places: [String: Set<Int>] = [:]
             for row in rows.indices {
                 for column in texts {
-                    for word in words(of: columns[column][row]) where wanted.contains(word) { places[latin[word] ?? word, default: []].insert(row) }
+                    for word in words(of: columns[column][row]) {
+                        if wanted.contains(word) {
+                            places[word, default: []].insert(row)
+                        } else if !latin.isEmpty, let written = latin[inLatin(word)], wanted.contains(written) {
+                            places[written, default: []].insert(row)
+                        }
+                    }
                 }
             }
             let naming = asked.terms.prefix(asked.hasToNameRows ? 1 : asked.terms.count).first { $0.contains { places[$0.stem].map { $0.count < rows.count } ?? false } } ?? []
@@ -365,8 +367,28 @@ nonisolated enum TableQuestions {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).lowercased()
             .split { !$0.isLetter && !$0.isNumber }
             .filter { $0.count >= 3 && $0.contains(where: \.isLetter) }
-            .map { $0.count > 3 && $0.hasSuffix("s") && !$0.hasSuffix("ss") ? String($0.dropLast()) : String($0) }
+            .map { withoutPlural(String($0)) }
     }
+
+    private static func withoutPlural(_ word: String) -> String {
+        word.count > 3 && word.hasSuffix("s") && !word.hasSuffix("ss") ? String(word.dropLast()) : word
+    }
+
+    private static func isCyrillic(_ word: String) -> Bool { word.unicodeScalars.contains { (0x400..<0x530).contains($0.value) } }
+
+    /// A folded word in Latin letters, to compare names by: "Илия" and
+    /// "Iliya", "Николай" and "Nikolay" or "Nikolai".
+    static func inLatin(_ word: String) -> String {
+        guard isCyrillic(word) else { return word.replacingOccurrences(of: "y", with: "i") }
+        // "Boris" has lost its s by now, "Борис" hasn't.
+        return withoutPlural(word.map { letters[$0] ?? String($0) }.joined()).replacingOccurrences(of: "y", with: "i")
+    }
+
+    private static let letters: [Character: String] = [
+        "а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "е": "e", "ж": "zh", "з": "z", "и": "i", "й": "i", "к": "k", "л": "l", "м": "m", "н": "n", "о": "o",
+        "п": "p", "р": "r", "с": "s", "т": "t", "у": "u", "ф": "f", "х": "h", "ц": "ts", "ч": "ch", "ш": "sh", "щ": "sht", "ъ": "a", "ь": "", "ю": "yu", "я": "ya",
+        "ы": "i", "э": "e", "і": "i",
+    ]
 
     private static let common: Set<String> = [
         "without", "except", "excluding", "apart", "aside", "besides", "counting", "including", "outside", "everything", "other", "else",
