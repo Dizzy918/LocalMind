@@ -779,7 +779,7 @@ final class ChatGenerationService {
     /// loaded with 32K got 4K of the chat, and one with less was overrun.
     func prepare(
         _ conversation: Conversation, agent: Agent?, backend: AIBackend, assistant: String? = nil, toolTokens: Int = 0,
-        serverWindow: Int? = nil
+        serverWindow: Int? = nil, translatingWith service: (any AIServiceProtocol)? = nil, model: String? = nil
     ) async -> PreparedRequest? {
         let original = conversation
         var conversation = conversation
@@ -804,10 +804,18 @@ final class ChatGenerationService {
         let searchQuery = isReadWhole ? "" : SmallTalk.isAll(of: lastUserMessage) ? "" : Self.retrievalQuery(from: lastUserMessage)
         if knowledgeEnabled, !searchQuery.isEmpty {
             let collections = agent?.knowledgeCollections ?? project?.knowledgeCollections
-            hits = await KnowledgeBaseStore.shared.retrieve(
-                searchQuery, context: Self.followUpQuery(in: conversation.messages), collections: collections,
-                onlyIfAbout: isMadeForDocuments ? nil : DocumentTalk.subject(of: lastUserMessage)
-            )
+            let translated = await inDocumentsLanguage(searchQuery, asked: original, collections: collections, service: service, model: model)
+            if let translated {
+                hits = await KnowledgeBaseStore.shared.retrieve(
+                    translated, collections: collections, onlyIfAbout: isMadeForDocuments ? nil : translated
+                )
+            }
+            if hits.isEmpty {
+                hits = await KnowledgeBaseStore.shared.retrieve(
+                    searchQuery, context: Self.followUpQuery(in: conversation.messages), collections: collections,
+                    onlyIfAbout: isMadeForDocuments ? nil : DocumentTalk.subject(of: lastUserMessage)
+                )
+            }
         }
         if Task.isCancelled { return nil }
 
@@ -898,6 +906,26 @@ final class ChatGenerationService {
             figures: Arithmetic.figures(for: lastUserMessage, after: earlier, tables: figures),
             excludedCount: selection.excludedCount
         )
+    }
+
+    /// The question as the documents would put it, where all of them are in
+    /// another language; nil otherwise.
+    private func inDocumentsLanguage(
+        _ query: String, asked conversation: Conversation, collections: [String]?, service: (any AIServiceProtocol)?, model: String?
+    ) async -> String? {
+        guard let service, query.count <= 600 else { return nil }
+        let beginnings = KnowledgeBaseStore.shared.beginnings(in: collections)
+        guard let language = await Task.detached(priority: .userInitiated, operation: {
+            QuestionLanguage.toSearchIn(for: query, texts: beginnings)
+        }).value else { return nil }
+        var parameters = aiManager.parameters(temperature: 0)
+        parameters.thinksFirst = false
+        let before = Self.earlierQuestions(in: conversation).last.map { String($0.prefix(300)) }
+        let reply = try? await service.generateOnce(
+            prompt: QuestionLanguage.prompt(query, before: before, into: language), systemPrompt: QuestionLanguage.instructions,
+            modelOverride: model, parameters: parameters, tools: nil
+        )
+        return reply.flatMap(QuestionLanguage.read)
     }
 
     /// The few questions before the last, as they were typed.
@@ -1092,7 +1120,7 @@ final class ChatGenerationService {
         }
         guard var request = await prepare(
             conversation, agent: agent, backend: service.backend, assistant: assistant, toolTokens: toolTokens,
-            serverWindow: serverWindow
+            serverWindow: serverWindow, translatingWith: service, model: effectiveModel
         ) else { return }
         if service.backend == aiManager.currentBackend, aiManager.isKnownNotToSeePictures(effectiveModel) {
             request.messages = Self.withoutEarlierPictures(request.messages)

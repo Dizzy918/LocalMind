@@ -8,6 +8,7 @@ Notable changes to LocalMind. Dates are release dates.
      release workflow copies this section into the GitHub release notes. -->
 
 ### Added
+- A question in one language finds what your documents say in another: asked in Bulgarian about an English report, it’s looked up in English and answered in Bulgarian.
 - Practice: rehearse a job interview, a difficult talk, a negotiation or an oral exam, or speak a language you’re learning, with your model playing the other side. It stays in its part, gives a hint when you’re stuck, and says honestly how you did when you ask. In the Studio and in the File menu.
 - Proofread: File → Proofread… (⌥⌘G) opens a window that underlines what a model would change in a text, with each change beside it to apply or dismiss, and Why? to have it explained. It looks for mistakes, or makes a text clearer, shorter, more formal or friendlier, of any length. Nothing is changed by itself, ⌘Z takes a change back, and quotes, dashes and line breaks stay yours. Also in an answer’s, a note’s and a document’s menu.
 - A new chat also offers the book you’re reading, the study cards that are due and your last note, to go on with

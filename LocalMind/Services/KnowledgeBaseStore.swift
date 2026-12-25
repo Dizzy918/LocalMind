@@ -2297,6 +2297,17 @@ final class KnowledgeBaseStore {
     }
 
     /// The passages of the documents in some collections, or of them all.
+    /// How up to forty of the documents begin, to tell their language by.
+    func beginnings(in collections: [String]?) -> [String] {
+        var seen: Set<UUID> = []
+        var found: [String] = []
+        for chunk in chunks(in: collections) where seen.insert(chunk.documentID).inserted {
+            found.append(String(chunk.text.prefix(1_000)))
+            if found.count == 40 { break }
+        }
+        return found
+    }
+
     private func chunks(in collections: [String]?) -> [KnowledgeChunk] {
         guard let collections, !collections.isEmpty else { return chunks }
         let allowed = Set(documents.filter { document in
