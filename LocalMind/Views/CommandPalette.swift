@@ -143,7 +143,7 @@ struct CommandPalette: View {
         })
         .onChange(of: query) { _, _ in search() }
         .onAppear {
-            items = commands + chats + notes + places + documents + settings
+            items = commands + chats + notes + made + places + documents + settings
             search()
         }
         .task {
@@ -264,6 +264,19 @@ struct CommandPalette: View {
         }
     }
 
+    /// What was made in the Studio.
+    private var made: [PaletteItem] {
+        dataStore.decksForActiveProfile.map {
+            PaletteItem(id: "deck." + $0.id.uuidString, kind: .deck, title: $0.title, words: "flashcards quiz", symbol: "rectangle.on.rectangle.angled")
+        } + dataStore.presentationsForActiveProfile.map {
+            PaletteItem(id: "slides." + $0.id.uuidString, kind: .slides, title: $0.title, words: "presentation", symbol: "rectangle.on.rectangle")
+        } + dataStore.podcastsForActiveProfile.map {
+            PaletteItem(id: "podcast." + $0.id.uuidString, kind: .podcast, title: $0.title, symbol: "headphones")
+        } + dataStore.mindMapsForActiveProfile.map {
+            PaletteItem(id: "mindmap." + $0.id.uuidString, kind: .mindMap, title: $0.title, symbol: "point.3.connected.trianglepath.dotted")
+        }
+    }
+
     private var documents: [PaletteItem] {
         guard KnowledgeBaseStore.shared.isAvailable else { return [] }
         return KnowledgeBaseStore.shared.documents.map {
@@ -309,6 +322,16 @@ struct CommandPalette: View {
             begin(chat)
         case .note:
             if let subjectID { post(.openNote, subjectID) }
+        case .deck:
+            if let subjectID { NotificationCenter.default.post(name: .showStudy, object: subjectID, userInfo: ["opens": true]) }
+        case .slides:
+            if let subjectID { NotificationCenter.default.post(name: .showSlides, object: subjectID, userInfo: ["opens": true]) }
+        case .podcast:
+            PodcastMaker.shared.wantedID = subjectID
+            openWindow(id: PodcastsView.windowID)
+        case .mindMap:
+            MindMapMaker.shared.wantedID = subjectID
+            openWindow(id: MindMapsView.windowID)
         case .document:
             openDocument(subjectID)
         case .setting:

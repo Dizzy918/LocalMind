@@ -8,6 +8,8 @@ final class PodcastMaker {
 
     /// Asked for from an answer or a document; the window starts on it.
     var wanted: (title: String, text: String)?
+    /// One there is, for the window to open.
+    var wantedID: UUID?
     private(set) var making: String?
     private(set) var lineCount = 0
     var failure: String?

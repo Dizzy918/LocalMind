@@ -8,6 +8,8 @@ final class MindMapMaker {
 
     /// Asked for from an answer or a document; the window starts on it.
     var wanted: (title: String, text: String)?
+    /// One there is, for the window to open.
+    var wantedID: UUID?
     private(set) var making: String?
     /// As far as it's written.
     private(set) var draft: MindMap.Node?

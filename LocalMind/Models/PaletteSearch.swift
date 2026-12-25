@@ -4,7 +4,7 @@ import Foundation
 nonisolated struct PaletteItem: Identifiable, Equatable {
     /// In the order they're listed when a search finds them equally well.
     enum Kind: Int, CaseIterable {
-        case command, chat, project, agent, tool, note, document, setting
+        case command, chat, project, agent, tool, note, deck, slides, podcast, mindMap, document, setting
 
         var label: String {
             switch self {
@@ -14,6 +14,10 @@ nonisolated struct PaletteItem: Identifiable, Equatable {
             case .agent: "Agent"
             case .tool: "Tool"
             case .note: "Note"
+            case .deck: "Study"
+            case .slides: "Slides"
+            case .podcast: "Podcast"
+            case .mindMap: "Mind Map"
             case .document: "Document"
             case .setting: "Settings"
             }

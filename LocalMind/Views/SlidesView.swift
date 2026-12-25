@@ -135,7 +135,7 @@ struct SlidesCommandReceiver: ViewModifier {
             }
             .onReceive(NotificationCenter.default.publisher(for: .showSlides)) { note in
                 let wanted = note.object as? UUID
-                guard wanted == nil ? controlActiveState == .key : isShown else { return }
+                guard wanted == nil || note.userInfo != nil ? controlActiveState == .key : isShown else { return }
                 deckID = wanted
                 isShown = true
             }

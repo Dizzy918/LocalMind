@@ -36,6 +36,7 @@ struct PodcastsView: View {
             makeWanted()
         }
         .onChange(of: maker.wanted?.title) { makeWanted() }
+        .onChange(of: maker.wantedID) { makeWanted() }
         .task {
             try? await Task.sleep(for: .milliseconds(250))
             isTopicFocused = true
@@ -104,6 +105,10 @@ struct PodcastsView: View {
     }
 
     private func makeWanted() {
+        if let id = maker.wantedID {
+            maker.wantedID = nil
+            openID = id
+        }
         guard let wanted = maker.wanted else { return }
         maker.wanted = nil
         openID = nil

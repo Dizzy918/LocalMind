@@ -1091,6 +1091,15 @@ final class LocalMindUITests: XCTestCase {
         app.sheets.buttons["Honey"].firstMatch.click()
         XCTAssertTrue(app.sheets.buttons["Next"].firstMatch.isEnabled)
         app.sheets.buttons["Done"].firstMatch.click()
+
+        // Found again by its name.
+        XCTAssertTrue(app.sheets.firstMatch.waitForNonExistence(timeout: 5))
+        app.typeKey("k", modifierFlags: .command)
+        Thread.sleep(forTimeInterval: 1)
+        app.typeText("bees")
+        Thread.sleep(forTimeInterval: 1)
+        app.typeText("\r")
+        XCTAssertTrue(app.sheets.buttons["Take a Quiz"].firstMatch.waitForExistence(timeout: 5), "⌘K should open the deck")
     }
 
     /// A web page added to the documents, and the text that was read in it.

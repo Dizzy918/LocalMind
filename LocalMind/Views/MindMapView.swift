@@ -38,6 +38,7 @@ struct MindMapsView: View {
         .background(AppTheme.Colors.backgroundPrimary)
         .onAppear(perform: makeWanted)
         .onChange(of: maker.wanted?.title) { makeWanted() }
+        .onChange(of: maker.wantedID) { makeWanted() }
         .task {
             try? await Task.sleep(for: .milliseconds(250))
             isTopicFocused = true
@@ -96,6 +97,10 @@ struct MindMapsView: View {
     }
 
     private func makeWanted() {
+        if let id = maker.wantedID {
+            maker.wantedID = nil
+            openID = id
+        }
         guard let wanted = maker.wanted else { return }
         maker.wanted = nil
         start(wanted.title, from: wanted.text)

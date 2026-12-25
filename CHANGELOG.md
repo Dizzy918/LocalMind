@@ -47,7 +47,7 @@ Notable changes to LocalMind. Dates are release dates.
 - Bookmark an answer with the button under it, and find it again in File → Bookmarks (⇧⌘B), which opens its chat at that answer.
 - Up to three follow-up questions under a new answer; a click asks one. Settings → Chat turns them off.
 - "Show as Chart" under a table with numbers in an answer: lines for years and months, bars for the rest, with a copy as a picture.
-- ⌘K goes to anything by name: chats, projects, agents, tools, documents, settings and commands. What it doesn't find it can ask in a new chat.
+- ⌘K goes to anything by name: chats, projects, agents, tools, notes, study decks, slides, podcasts, mind maps, documents, settings and commands. What it doesn't find it can ask in a new chat.
 - Colour: pick one of eight accent colours in Settings → General. Buttons, links, selections and your own messages take it.
 - A new home screen: a greeting by name, quick starts under the message box, and your last three chats to go on with.
 - Dark mode is a soft dark grey now, easier on the eyes than black. "Black background in dark mode" in Settings brings black back.
