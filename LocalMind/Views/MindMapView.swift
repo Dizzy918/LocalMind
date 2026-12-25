@@ -594,7 +594,8 @@ private struct MindMapCanvas: View {
             return .handled
         }
         // As other mind map apps have it.
-        .onKeyPress(keys: [.tab, .return, .delete, .deleteForward]) { press in
+        // ⌫ comes as a character of its own, which isn't `.delete`.
+        .onKeyPress(keys: [.tab, .return, .delete, .deleteForward, KeyEquivalent("\u{7F}")]) { press in
             guard let selected, let actions else { return .ignored }
             switch press.key {
             case .tab: actions.add(selected)
